@@ -1,6 +1,6 @@
 # Piloto · Meeting Copilot
 
-A entrada original `python3 scripts/run-codex-tasks.py` permanece disponível no consumidor. Após comprovar a paridade, a primeira integração oferece `python3 scripts/run-flexus-tasks.py` no checkout do Meeting Copilot. O wrapper usa o checkout Flexus irmão ou o caminho informado em `FLEXUS_DIR`, verifica o hash do script da fase A e encaminha flags, saída e status. O projeto de execução continua o checkout do Meeting Copilot por padrão.
+A entrada original `python3 scripts/run-codex-tasks.py` permanece disponível no consumidor. Após comprovar a paridade, a primeira integração oferece `python3 scripts/run-flexus-tasks.py` no checkout do Meeting Copilot. O Flexus fica em `side-prj/flexus`, com Git próprio. A partir da raiz do consumidor, o wrapper procura o Runner em `../flexus` e depois em `../../flexus`. No checkout local `side-prj/meeting-copilot/meeting-copilot-codex`, o segundo caminho aponta para o Flexus. A variável `FLEXUS_DIR` permite indicar outro checkout. O wrapper verifica o hash do script da fase A e encaminha flags, saída e status. O projeto de execução continua o checkout do Meeting Copilot por padrão.
 
 ```sh
 python3 scripts/run-flexus-tasks.py --dry-run
