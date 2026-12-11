@@ -1,0 +1,63 @@
+# Gates de metodologia e de projeto
+
+O executor em [runner/gates.py](../runner/gates.py) aplica na mesma rodada o [catálogo de metodologia](../quality-gates/methodology.json) do Flexus e o catálogo do projeto. O ciclo de dogfooding o usa sozinho. Para uma execução manual, use o checkout de desenvolvimento do Flexus com o ambiente do [guia de configuração](CONFIGURATION.md):
+
+```sh
+.venv/bin/python -m runner.gates --project-dir /caminho/do/projeto --stage task --base main --catalog quality-gates/project.json
+```
+
+O retorno é 0 quando a etapa pode ser concluída, 1 quando há impedimento ou erro e 2 para sintaxe inválida. As etapas são `task`, `feature` e `release`. As duas últimas exigem árvore limpa. Em `task`, alterações locais são aceitas para conferir a entrega antes do commit.
+
+`--base` indica o commit aprovado com o qual a entrega é comparada. Os gates, as exceções e os perfis desse commit continuam valendo. Uma definição nova ou alterada roda além da anterior. Remover, adiar ou rebaixar um gate só tem efeito depois que uma pessoa adota o commit como base.
+
+## Catálogo
+
+```json
+{
+  "version": "0.1.0",
+  "gates": [
+    {"id": "lint", "command": ["npm", "run", "lint"], "stages": ["task"], "profiles": ["typescript"]},
+    {"id": "verify", "command": ["npm", "run", "verify"], "stages": ["feature", "release"], "timeout": 1800},
+    {"id": "coverage", "command": ["npm", "run", "coverage"], "mode": "diagnostic", "evidence": "coverage/summary.json"}
+  ]
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `id` | Nome único, inclusive em relação aos gates de metodologia. |
+| `command`, `python` ou `verifier` | Exatamente um. `command` é a lista de argumentos, sem shell. `python` usa o interpretador do Runner. `verifier` usa uma verificação do Flexus. |
+| `stages` | Etapas em que o gate roda. Padrão: todas. |
+| `mode` | `required`, padrão, ou `diagnostic`, que relata sem impedir. |
+| `profiles` | Roda se o projeto tiver ao menos um dos [perfis](CONFIGURATION.md#configuração-mínima). Padrão: sempre. |
+| `evidence` | Arquivo que o comando precisa gravar nesta execução. Mantenha-o ignorado pelo Git. |
+| `timeout` | Limite em segundos. Ao exceder, o comando e seus filhos são encerrados. |
+| `exceptions` | `never`, padrão, ou `allowed`. |
+
+O [schema](../schemas/gates-0.1.0.schema.json) recusa campos desconhecidos. Uma lista de `{id, python}`, como a do [catálogo de dogfooding](../quality-gates/dogfood.json), equivale a gates obrigatórios em todas as etapas.
+
+## Resultados
+
+| Resultado | Quando | Gate obrigatório |
+| --- | --- | --- |
+| `PASS` | Comando aprovado e evidência gravada. | Atende |
+| `FAIL` | Código diferente de zero, limite excedido ou verificação reprovada. | Impede |
+| `BLOCKED` | Comando indisponível ou evidência ausente. | Impede |
+| `NOT_APPLICABLE` | Gate de outra etapa ou perfil. | Não impede |
+
+Todos os gates são relatados com o motivo, mesmo após uma falha. A etapa também fica impedida quando nenhum gate obrigatório do projeto se aplica. Um gate que altera arquivos do projeto invalida a rodada.
+
+**Deduplicação.** Gates com o mesmo comando, evidência e limite compartilham uma execução, e cada um mantém seu resultado e sua obrigatoriedade. O executor não deduz que um comando agregado cobre outro. Para evitar repetição entre `npm run verify` e seus componentes, separe-os por etapa, como no exemplo. Mantenha o `verify` ao menos em `feature` e `release` enquanto ele for a referência de compatibilidade.
+
+**Exceções.** Um gate com `"exceptions": "allowed"` pode ser dispensado até uma data, inclusive:
+
+```json
+"exceptions": [{"gate": "coverage", "reason": "motivo e decisão", "expires": "2027-01-31"}]
+```
+
+O gate continua rodando e aparece com o resultado real e a exceção. A exceção vale depois de fazer parte da base e deixa de valer ao vencer.
+
+## Gates de metodologia
+
+- `diff-check` recusa erros de espaço e marcadores de conflito introduzidos desde a base.
+- `task-evidence` exige que cada tarefa marcada `DONE` desde a base tenha na linha do backlog um link `[Evidências](caminho)` para um arquivo versionável do projeto. Ele confere a existência do arquivo. O mérito cabe à revisão.

@@ -28,6 +28,6 @@ python ../flexus-runtime/scripts/flexus-worktree.py promote HEAD
 python ../flexus-runtime/scripts/flexus-worktree.py rollback COMMIT_VALIDADO
 ```
 
-Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato com os gates ativos e com as definições novas ou alteradas. Rollback troca apenas o runtime. Os comandos concorrem pelo mesmo lock e falham imediatamente se houver ciclo ativo. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
+Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato na etapa release, com os [gates](GATES.md) ativos e com as definições novas ou alteradas. Rollback troca apenas o runtime. Os comandos concorrem pelo mesmo lock e falham imediatamente se houver ciclo ativo. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
 
-Um gate com falha interrompe o ciclo e preserva o commit e o estado registrados pelo executor. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.
+Após cada sessão, o ciclo aplica os gates fixados na etapa task. Um gate obrigatório reprovado ou bloqueado interrompe o ciclo e preserva o commit e o estado registrados pelo executor. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.

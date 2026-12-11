@@ -1,6 +1,6 @@
 # Backlog
 
-Os IDs `TNNN` são únicos no projeto. Liste dependências por ID, ou use `—` para uma tarefa sem pré-requisitos. Inclua critérios verificáveis e vincule as evidências duráveis.
+Os IDs `TNNN` são únicos no projeto. Liste dependências por ID, ou use `—` para uma tarefa sem pré-requisitos. Inclua critérios verificáveis e vincule as evidências duráveis com `[Evidências](caminho)`.
 
 | ID | Estado | Depende de | Entrega | Critério verificável |
 | --- | --- | --- | --- | --- |

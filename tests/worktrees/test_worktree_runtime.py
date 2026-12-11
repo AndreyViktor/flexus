@@ -17,7 +17,8 @@ CATALOG = Path("quality-gates/dogfood.json")
 BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
-RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "providers/__init__.py",
+RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
+                "quality-gates/methodology.json", "schemas/gates-0.1.0.schema.json", "providers/__init__.py",
                 "providers/contract.py", "providers/codex.py", "providers/claude_code.py", "flexus_config/__init__.py",
                 "flexus_config/configuration.py", "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
 ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
@@ -60,11 +61,17 @@ if (fixture / "hold").exists():
         raise SystemExit("timeout da fixture")
 backlog = Path("docs/TASKS.md")
 content = backlog.read_text()
-backlog.write_text(content.replace(f"| {task} | TODO |", f"| {task} | DONE |"))
+content = content.replace(f"| {task} | TODO |", f"| {task} | DONE |")
+if not (fixture / "omit-evidence").exists():
+    record = Path(f"docs/evidence/{task}-run.md")
+    record.write_text("simulated\n")
+    content = re.sub(rf"(\| {task} \|.*)evidence \|", rf"\1[Evidências](evidence/{record.name}) |", content)
+backlog.write_text(content)
 if task == "T001":
     Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
     Path("agents/codex-executor.md").write_text("PAPEL CANDIDATO\n")
-    for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "providers/claude_code.py", "providers/codex.py"):
+    for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "runner/gates.py", "providers/claude_code.py",
+                 "providers/codex.py"):
         Path(path).write_text("raise SystemExit(99)\n")
     Path("quality-gates/dogfood.json").write_text(
         '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
@@ -214,9 +221,56 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertIn("Gate stable falhou", retry)
         self.assertEqual(len(self.prompts()), 1)
 
-    def test_promotion_runs_old_and_new_gates_and_rollback_does_not_move_dev(self):
+    def test_missing_evidence_stops_before_next_session(self):
+        self.init()
+        (self.root / "omit-evidence").touch()
+        for _ in range(2):
+            output = self.cli(self.runtime, "run", "--harness", "codex", "--max-tasks", "2", code=1)
+            self.assertIn("Gate task-evidence não encontrou", output)
+            self.assertIn("T001", output)
+            self.assertNotIn("T001: DONE", output)
+            self.assertEqual(len(self.prompts()), 1)
+
+    def test_prompt_lists_only_required_task_gates(self):
+        passing = {"python": ["-c", "pass"]}
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [
+            {"id": "unit", **passing}, {"id": "hint", "mode": "diagnostic", **passing},
+            {"id": "package", "stages": ["release"], **passing}]}))
+        self.first = self.commit("catálogo completo")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        output = self.cli(self.runtime, "run", "--harness", "codex")
+        self.assertIn("Gates obrigatórios do runtime: diff-check, task-evidence, unit\n", self.prompts()[0]["prompt"])
+        self.assertIn("fora da etapa task", output)
+
+    def test_promotion_uses_release_stage_and_keeps_stricter_definition(self):
+        self.init()
+        failing = {"id": "stable", "python": ["-c", "raise SystemExit(9)"], "mode": "diagnostic"}
+        unit = {"id": "unit", "python": ["-c", "pass"]}
+        package = {"id": "package", "python": ["-c", "raise SystemExit(8)"], "stages": ["release"]}
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [failing, package, unit]}))
+        self.commit("gate de release falha")
+        self.assertIn("Gate package falhou com código 8", self.cli(self.runtime, "promote", code=1))
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [failing]}))
+        self.commit("sem gate obrigatório no candidato")
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não tem gate obrigatório", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_operations_leave_runtime_without_bytecode(self):
         self.init()
         self.gates("candidate")
+        self.commit("candidato")
+        environment = {key: value for key, value in self.env.items() if key != "PYTHONDONTWRITEBYTECODE"}
+        for arguments in (["promote"], ["run", "--dry-run"], ["status"]):
+            result = subprocess.run([sys.executable, str(self.runtime / ENTRY), *arguments], cwd=self.root,
+                                    env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
+
+    def test_promotion_runs_old_and_new_gates_and_rollback_does_not_move_dev(self):
+        self.init()
+        self.gates("candidate", "pass")
         second = self.commit("candidato")
         self.git(self.dev, "tag", "stable-2", second)
         output = self.cli(self.runtime, "promote", "stable-2")

@@ -24,7 +24,7 @@ agents:
 - **Perfis.** Use `auto` ou uma lista de `typescript`, `react`, `electron` e `swift`. Uma lista explícita substitui a detecção e mantém a ordem fornecida. `[]` declara um projeto sem perfis na saída.
 - **Documentos.** `tasks`, `progress` e `architecture` são caminhos Markdown relativos, distintos e contidos na raiz. Um override troca somente o documento indicado. [Modelo de backlog](../templates/TASKS.md) · [Modelo de handoff](../templates/PROGRESS.md) · [Modelo de ADR](../templates/ADR.md).
 - **Papéis.** `technical_planner`, `tester`, `developer` e `reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`) e `model` (`reasoning`, `coding` ou `efficient`). Campos omitidos herdam o default do papel. `default` herda o harness informado em `--harness` na [execução](DOGFOODING.md). Um provider explícito vale somente para o papel indicado.
-- **Workflow.** `feature-delivery` é o único identificador reconhecido. Execução do workflow, gates e política de release entram nas fases correspondentes do [backlog](TASKS.md). A configuração atual aceita apenas os campos do schema e não concede permissões.
+- **Workflow.** `feature-delivery` é o único identificador reconhecido. Os gates têm [catálogo próprio](GATES.md). Execução do workflow e política de release entram nas fases correspondentes do [backlog](TASKS.md). A configuração atual aceita apenas os campos do schema e não concede permissões.
 
 ## Harness e aliases
 

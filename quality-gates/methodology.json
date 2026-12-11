@@ -1,0 +1,7 @@
+{
+  "version": "0.1.0",
+  "gates": [
+    {"id": "diff-check", "verifier": "diff-check"},
+    {"id": "task-evidence", "verifier": "task-evidence"}
+  ]
+}

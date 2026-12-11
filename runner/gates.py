@@ -1,0 +1,332 @@
+"""Run methodology and project gates of one stage and decide whether it can be concluded."""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass, field, replace
+import datetime
+import json
+import os
+from pathlib import Path
+import posixpath
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+from jsonschema import Draft202012Validator
+
+from flexus_config.configuration import ConfigError, inside_project, resolve_config, unique_json_object, validate
+from runner.backlog import TASK_ROW
+
+CHECKOUT = Path(__file__).resolve().parents[1]
+METHODOLOGY_CATALOG = "quality-gates/methodology.json"
+SCHEMA = CHECKOUT / "schemas/gates-0.1.0.schema.json"
+METHODOLOGY = "metodologia"
+PROJECT = "projeto"
+STAGES = ("task", "feature", "release")
+# Files read by flexus_config.detect_profiles, plus the configuration itself.
+PROFILE_SOURCES = re.compile(r"flexus\.yaml|package(-lock)?\.json|tsconfig[^/]*\.json|(native/([^/]+/)?)?Package\.swift")
+PASS, FAIL, NOT_APPLICABLE, BLOCKED = "PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED"
+EVIDENCE = re.compile(r"\[Evidências?\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
+
+
+class GateError(RuntimeError):
+    """The gates cannot support the conclusion of the stage."""
+
+
+@dataclass(frozen=True)
+class Gate:
+    id: str
+    scope: str
+    command: tuple[str, ...] = ()
+    verifier: str | None = None
+    stages: tuple[str, ...] = STAGES
+    required: bool = True
+    profiles: tuple[str, ...] = ()
+    evidence: str | None = None
+    timeout: int | None = None
+    excusable: bool = False
+
+    @property
+    def execution(self) -> tuple:
+        return self.command, self.verifier, self.evidence, self.timeout
+
+
+@dataclass(frozen=True)
+class Waiver:
+    reason: str
+    expires: datetime.date
+
+
+@dataclass(frozen=True)
+class Catalog:
+    gates: tuple[Gate, ...] = ()
+    waivers: dict[str, Waiver] = field(default_factory=dict)
+
+    def joined(self, other: Catalog) -> Catalog:
+        """Combine two scopes, which cannot share an ID."""
+        repeated = {gate.id for gate in self.gates} & {gate.id for gate in other.gates}
+        if repeated:
+            raise GateError(f"Gate repetido entre metodologia e projeto: {', '.join(sorted(repeated))}.")
+        return Catalog(self.gates + other.gates, {**self.waivers, **other.waivers})
+
+    def revised(self, proposed: Catalog) -> Catalog:
+        """Add new or changed definitions. Nothing proposed removes a trusted gate or grants an exception."""
+        return Catalog(self.gates + tuple(gate for gate in proposed.gates if gate not in self.gates), self.waivers)
+
+
+@dataclass(frozen=True)
+class Context:
+    """Base is the tree-ish that the delivery is compared with."""
+    root: Path
+    base: str
+    profiles: frozenset[str]
+    backlog: str = "docs/TASKS.md"
+
+
+@dataclass(frozen=True)
+class Result:
+    gate: Gate
+    status: str
+    reason: str
+    excused: bool = False
+
+    @property
+    def impedes(self) -> bool:
+        return self.gate.required and self.status in (FAIL, BLOCKED) and not self.excused
+
+
+def read_catalog(text: str, label: str, scope: str) -> Catalog:
+    try:
+        raw = json.loads(text, object_pairs_hook=unique_json_object)
+    except (ValueError, RecursionError):
+        raise ConfigError(f"{label}: JSON inválido ou com chaves duplicadas.") from None
+    if isinstance(raw, list):
+        # The list is the format that earlier dogfooding runtimes read. They refuse any other field.
+        if any(not isinstance(entry, dict) or entry.keys() != {"id", "python"} for entry in raw):
+            raise ConfigError(f"{label}: a lista aceita somente id e python; use o objeto com version e gates.")
+        raw = {"version": "0.1.0", "gates": raw}
+    validate(raw, Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8"))), label)
+
+    gates: dict[str, Gate] = {}
+    for entry in raw["gates"]:
+        if entry["id"] in gates:
+            raise ConfigError(f"{label}: gate {entry['id']} repetido.")
+        command = entry.get("command") or ([sys.executable, "-B", *entry["python"]] if "python" in entry else [])
+        gates[entry["id"]] = Gate(
+            entry["id"], scope, tuple(command), entry.get("verifier"),
+            tuple(stage for stage in STAGES if stage in entry.get("stages", STAGES)),
+            entry.get("mode", "required") == "required", tuple(sorted(entry.get("profiles", ()))),
+            entry.get("evidence"), entry.get("timeout"), entry.get("exceptions") == "allowed")
+    waivers: dict[str, Waiver] = {}
+    for entry in raw.get("exceptions", ()):
+        name = entry["gate"]
+        if name in waivers or name not in gates or not gates[name].excusable:
+            raise ConfigError(f"{label}: exceção repetida ou não permitida para o gate {name}.")
+        try:
+            waivers[name] = Waiver(entry["reason"], datetime.date.fromisoformat(entry["expires"]))
+        except ValueError:
+            raise ConfigError(f"{label}: data de expiração inválida para o gate {name}.") from None
+    return Catalog(tuple(gates.values()), waivers)
+
+
+def git(root: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=root, text=True, encoding="utf-8", capture_output=True)
+    if result.returncode:
+        raise GateError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
+    return result.stdout
+
+
+def file_at(root: Path, revision: str, path: str) -> str | None:
+    """Return a tracked file of a revision, or None when it is absent there."""
+    return git(root, "show", f"{revision}:{path}") if git(root, "ls-tree", revision, "--", path) else None
+
+
+def profiles_since(root: Path, revision: str) -> frozenset[str]:
+    """Join the profiles of a trusted revision with the current ones, so a delivery cannot drop a gate with them."""
+    with tempfile.TemporaryDirectory(prefix="flexus-profiles-") as directory:
+        for path in git(root, "ls-tree", "-r", "-z", "--name-only", revision).split("\0"):
+            if PROFILE_SOURCES.fullmatch(path):
+                target = Path(directory, path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(git(root, "show", f"{revision}:{path}"), encoding="utf-8")
+        trusted = resolve_config(Path(directory))["profiles"]
+    return frozenset(trusted) | frozenset(resolve_config(root)["profiles"])
+
+
+def snapshot(root: Path) -> list[str]:
+    lines = git(root, "status", "--porcelain=v2", "--branch", "--untracked-files=all").splitlines()
+    # A concurrent fetch moves the distance to the upstream without changing the project.
+    return [line for line in lines if not line.startswith("# branch.ab ")]
+
+
+def check_whitespace(context: Context) -> str | None:
+    result = subprocess.run(["git", "--no-pager", "diff", "--check", context.base, "--"], cwd=context.root)
+    return "encontrou erros de espaço ou marcadores de conflito" if result.returncode else None
+
+
+def finished_tasks(markdown: str) -> dict[str, str]:
+    return {match[1]: match[5] for match in TASK_ROW.finditer(markdown) if match[2] == "DONE"}
+
+
+def check_evidence(context: Context) -> str | None:
+    """Require a versionable evidence file for every task finished since the base."""
+    backlog = context.root / context.backlog
+    if not backlog.is_file():
+        return f"não encontrou {context.backlog}"
+    before = finished_tasks(file_at(context.root, context.base, context.backlog) or "")
+    missing = []
+    for task, text in finished_tasks(backlog.read_text(encoding="utf-8")).items():
+        if task in before:
+            continue
+        paths = [posixpath.normpath(posixpath.join(posixpath.dirname(context.backlog), link))
+                 for link in EVIDENCE.findall(text)]
+        if not paths or not all(versionable(context.root, path) for path in paths):
+            missing.append(task)
+    return f"não encontrou [Evidências](caminho) versionável em {', '.join(missing)}" if missing else None
+
+
+def versionable(root: Path, path: str) -> bool:
+    return (not path.startswith(("../", "/")) and (root / path).is_file()
+            and bool(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--", f":(literal){path}")))
+
+
+VERIFIERS = {"diff-check": check_whitespace, "task-evidence": check_evidence}
+
+
+def stop(process: subprocess.Popen) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
+
+
+def run_command(gate: Gate, root: Path) -> tuple[str, str]:
+    def signature():
+        try:
+            status = inside_project(root, root / gate.evidence, gate.evidence).stat()
+        except FileNotFoundError:
+            return None
+        return (status.st_ino, status.st_mtime_ns, status.st_size) if status.st_size else None
+
+    before = signature() if gate.evidence else None
+    try:
+        # Its own session lets the time limit also reach what the command started.
+        process = subprocess.Popen(gate.command, cwd=root, stdin=subprocess.DEVNULL, start_new_session=True)
+    except OSError as exc:
+        return BLOCKED, f"não iniciou {gate.command[0]}: {exc.strerror}"
+    try:
+        code = process.wait(gate.timeout)
+    except subprocess.TimeoutExpired:
+        stop(process)
+        return FAIL, f"excedeu o limite de {gate.timeout}s"
+    except BaseException:
+        stop(process)
+        raise
+    if code:
+        return FAIL, f"falhou com código {code}"
+    if gate.evidence and signature() in (None, before):
+        return BLOCKED, f"evidência ausente: {gate.evidence}"
+    return PASS, ""
+
+
+def applicability(gate: Gate, stage: str, profiles: frozenset[str]) -> str | None:
+    if stage not in gate.stages:
+        return f"fora da etapa {stage}"
+    if gate.profiles and not profiles.intersection(gate.profiles):
+        return f"exige perfil {' ou '.join(gate.profiles)}"
+    return None
+
+
+def excuse(result: Result, waiver: Waiver | None) -> Result:
+    if waiver is None or not result.impedes or not result.gate.excusable:
+        return result
+    valid = datetime.date.today() <= waiver.expires
+    note = f"exceção até {waiver.expires}: {waiver.reason}" if valid else f"exceção vencida em {waiver.expires}"
+    return replace(result, reason=f"{result.reason}; {note}", excused=valid)
+
+
+def execute(context: Context, stage: str, catalog: Catalog) -> list[Result]:
+    """Run every applicable gate, sharing a run only between identical executions."""
+    results: list[Result] = []
+    finished: dict[tuple, Result] = {}
+    before = snapshot(context.root)
+    for gate in catalog.gates:
+        reason = applicability(gate, stage, context.profiles)
+        previous = finished.get(gate.execution)
+        if reason:
+            result = Result(gate, NOT_APPLICABLE, reason)
+        elif previous:
+            note = f"mesma execução de {previous.gate.id}"
+            result = Result(gate, previous.status, f"{previous.reason}; {note}")
+        else:
+            print(f"Gate {gate.id} · {stage}", flush=True)
+            started = time.monotonic()
+            if gate.verifier:
+                problem = VERIFIERS[gate.verifier](context)
+                status, reason = (FAIL, problem) if problem else (PASS, "")
+            else:
+                status, reason = run_command(gate, context.root)
+            if snapshot(context.root) != before:
+                raise GateError(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
+            result = Result(gate, status, reason or f"{time.monotonic() - started:.1f}s")
+            finished[gate.execution] = result
+        results.append(excuse(result, catalog.waivers.get(gate.id)))
+    return results
+
+
+def conclude(results: list[Result], stage: str) -> None:
+    """Report every result and raise when the stage lacks mandatory evidence."""
+    print(f"Resultados da etapa {stage}:")
+    seen = set()
+    for result in results:
+        mode = "obrigatório" if result.gate.required else "diagnóstico"
+        # Trusted definitions come first, so a repeated ID is the one that the delivery proposes.
+        if result.gate.id in seen:
+            mode += " · definição proposta"
+        seen.add(result.gate.id)
+        print(f"{result.status:<14} {result.gate.id} · {result.gate.scope} · {mode} · {result.reason}", flush=True)
+    problems = [f"Gate {result.gate.id} {result.reason}." for result in results if result.impedes]
+    if not any(result.gate.scope == PROJECT and result.gate.required and result.status != NOT_APPLICABLE
+               for result in results):
+        problems.append(f"Nenhuma evidência: nenhum gate obrigatório do projeto se aplica à etapa {stage}.")
+    if problems:
+        raise GateError(" ".join(problems))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-dir", type=Path, required=True, help="raiz Git do projeto")
+    parser.add_argument("--stage", choices=STAGES, required=True)
+    parser.add_argument("--base", required=True, metavar="REF",
+                        help="commit aprovado cujos gates e exceções valem para a entrega")
+    parser.add_argument("--catalog", required=True, metavar="CAMINHO", help="catálogo do projeto, relativo à raiz")
+    args = parser.parse_args()
+    try:
+        root = args.project_dir.resolve()
+        backlog = resolve_config(root)["paths"]["tasks"]
+        if git(root, "rev-parse", "--show-prefix").strip():
+            raise GateError("Informe a raiz do repositório Git em --project-dir.")
+        base = git(root, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}").strip()
+        if args.stage != "task" and any(not line.startswith("#") for line in snapshot(root)):
+            raise GateError(f"A etapa {args.stage} exige um commit. Há alterações locais.")
+        methodology = read_catalog((CHECKOUT / METHODOLOGY_CATALOG).read_text(encoding="utf-8"),
+                                   METHODOLOGY_CATALOG, METHODOLOGY)
+        path = inside_project(root, root / args.catalog, args.catalog)
+        proposed = read_catalog(path.read_text(encoding="utf-8"), args.catalog, PROJECT)
+        trusted = file_at(root, base, path.relative_to(root).as_posix())
+        project = read_catalog(trusted, f"{base[:12]}:{args.catalog}", PROJECT) if trusted else Catalog()
+        context = Context(root, base, profiles_since(root, base), backlog)
+        conclude(execute(context, args.stage, methodology.joined(project.revised(proposed))), args.stage)
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return 1
+    print(f"Gates da etapa {args.stage} aprovados.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

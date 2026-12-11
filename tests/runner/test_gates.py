@@ -1,0 +1,315 @@
+"""Exercise the shared gate executor with real Git repositories and real gate processes."""
+import datetime
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+from runner import gates
+
+ROOT = Path(__file__).resolve().parents[2]
+CATALOG = "quality-gates/project.json"
+BACKLOG = "docs/TASKS.md"
+STAGES = ("task", "feature", "release")
+
+
+def day(offset):
+    return (datetime.date.today() + datetime.timedelta(days=offset)).isoformat()
+
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-gates-")
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name).resolve()
+        self.log = base / "log"
+        self.bin = base / "bin"
+        self.bin.mkdir()
+        self.root = base / "project"
+        self.root.mkdir()
+        self.git("init", "-qb", "main")
+        for key, value in (("user.name", "Flexus Test"), ("user.email", "flexus@example.invalid"),
+                           ("commit.gpgsign", "false")):
+            self.git("config", key, value)
+        self.write(".gitignore", "out/\n")
+        self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n")
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+
+    def write(self, path, text):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def commit(self, message="chore: fixture"):
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+
+    def gate(self, name, code="pass", **fields):
+        """A gate that logs its execution before running the given code."""
+        return {"id": name, "python": ["-c", f"open({str(self.log)!r}, 'a').write({name + chr(10)!r})\n{code}"], **fields}
+
+    def catalog(self, *entries, exceptions=None):
+        document = {"version": "0.1.0", "gates": list(entries)}
+        if exceptions is not None:
+            document["exceptions"] = exceptions
+        self.write(CATALOG, json.dumps(document))
+
+    def run_stage(self, stage="task", code=0, base="HEAD", catalog=CATALOG):
+        """Return the output and the gates executed, in order."""
+        self.log.write_text("")
+        result = subprocess.run(
+            [sys.executable, "-B", "-m", "runner.gates", "--project-dir", str(self.root), "--stage", stage,
+             "--base", base, "--catalog", catalog],
+            cwd=ROOT, capture_output=True, text=True, timeout=60,
+            env=dict(os.environ, PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}"))
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, code, output)
+        self.assertNotIn("Traceback", output)
+        return output, self.log.read_text().splitlines()
+
+    def assertResult(self, output, status, gate, reason=""):
+        self.assertRegex(output, rf"(?m)^{status} +{gate} · .*{reason}")
+
+    def test_each_stage_runs_methodology_and_project_gates(self):
+        self.catalog(self.gate("always"), *(self.gate(f"only-{stage}", stages=[stage]) for stage in STAGES))
+        self.commit()
+        for stage in STAGES:
+            with self.subTest(stage=stage):
+                output, executed = self.run_stage(stage)
+                self.assertEqual(executed, ["always", f"only-{stage}"])
+                self.assertResult(output, "PASS", "always", "projeto")
+                self.assertResult(output, "PASS", "diff-check", "metodologia")
+                other = "task" if stage != "task" else "release"
+                self.assertResult(output, "NOT_APPLICABLE", f"only-{other}", f"fora da etapa {stage}")
+
+    def test_required_failure_block_or_missing_evidence_prevents_conclusion(self):
+        cases = {
+            "fail": (self.gate("bad", "raise SystemExit(3)"), "FAIL", "código 3"),
+            "absent tool": ({"id": "bad", "command": ["flexus-missing-tool"]}, "BLOCKED", "flexus-missing-tool"),
+            "timeout": (self.gate("bad", "import time; time.sleep(30)", timeout=1), "FAIL", "limite de 1s"),
+            "evidence": (self.gate("bad", evidence="out/report.json"), "BLOCKED", "evidência ausente: out/report.json"),
+            "empty evidence": (self.gate("bad", "import pathlib; p = pathlib.Path('out'); p.mkdir(exist_ok=True); "
+                                                "(p / 'empty').touch()", evidence="out/empty"),
+                               "BLOCKED", "evidência ausente"),
+        }
+        for name, (entry, status, reason) in cases.items():
+            for mode, code in (("required", 1), ("diagnostic", 0)):
+                with self.subTest(case=name, mode=mode):
+                    self.catalog({**entry, "mode": mode}, self.gate("later"))
+                    self.commit()
+                    output, executed = self.run_stage(code=code)
+                    self.assertResult(output, status, "bad", reason)
+                    # Remaining gates still report, so one run shows every problem.
+                    self.assertIn("later", executed)
+
+    def test_evidence_must_come_from_this_execution(self):
+        self.write("out/report.json", "old")
+        self.catalog(self.gate("report", evidence="out/report.json"))
+        self.commit()
+        self.assertResult(self.run_stage(code=1)[0], "BLOCKED", "report", "evidência ausente")
+        self.catalog(self.gate("report", "open('out/report.json', 'w').write('new')", evidence="out/report.json"))
+        self.commit()
+        self.assertResult(self.run_stage()[0], "PASS", "report")
+
+    def test_timeout_stops_descendants(self):
+        marker = self.root.parent / "survived"
+        child = f"import time; time.sleep(3); open({str(marker)!r}, 'w')"
+        self.catalog(self.gate("slow", f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])",
+                               timeout=1))
+        self.commit()
+        self.run_stage(code=1)
+        time.sleep(3)
+        self.assertFalse(marker.exists())
+
+    def test_profiles_decide_applicability_with_reason(self):
+        self.write("tsconfig.json", "{}")
+        self.catalog(self.gate("types", profiles=["typescript", "electron"]), self.gate("native", profiles=["swift"]))
+        self.commit()
+        output, executed = self.run_stage()
+        self.assertEqual(executed, ["types"])
+        self.assertResult(output, "NOT_APPLICABLE", "native", "swift")
+
+    def test_delivery_cannot_drop_a_profile_of_the_base(self):
+        self.write("tsconfig.json", "{}")
+        self.write("native/core/Package.swift", "// swift\n")
+        self.catalog(self.gate("types", profiles=["typescript"]), self.gate("native", profiles=["swift"]),
+                     self.gate("react", profiles=["react"]))
+        self.commit()
+        self.write("flexus.yaml", "profiles: [react]\n")
+        (self.root / "tsconfig.json").unlink()
+        self.assertEqual(self.run_stage()[1], ["types", "native", "react"])
+        self.commit()
+        self.assertEqual(self.run_stage()[1], ["react"])
+
+    def test_stage_without_project_evidence_is_not_concluded(self):
+        for entries in ((self.gate("native", profiles=["swift"]),), (self.gate("later", stages=["release"]),),
+                        (self.gate("hint", mode="diagnostic"),)):
+            self.catalog(*entries)
+            self.commit()
+            self.assertIn("nenhum gate obrigatório do projeto", self.run_stage(code=1)[0])
+
+    def test_gates_of_the_base_survive_weaker_definitions(self):
+        strict = self.gate("strict", "raise SystemExit(4)")
+        self.catalog(strict, self.gate("other"))
+        self.commit()
+        for name, entries in {
+            "removed": (self.gate("other"),),
+            "diagnostic": ({**strict, "mode": "diagnostic"}, self.gate("other")),
+            "other command": (self.gate("strict"), self.gate("other")),
+            "other stage": ({**strict, "stages": ["release"]}, self.gate("other")),
+        }.items():
+            with self.subTest(name):
+                self.catalog(*entries)
+                output, executed = self.run_stage(code=1)
+                self.assertResult(output, "FAIL", "strict", "código 4")
+                self.assertEqual(output.count("definição proposta"), name != "removed")
+                self.assertEqual(executed.count("other"), 1)
+        (self.root / CATALOG).unlink()
+        self.assertIn(CATALOG, self.run_stage(code=1)[0])
+
+    def test_exception_is_adopted_from_base_and_never_hides_the_gate(self):
+        entry = self.gate("flaky", "raise SystemExit(5)", exceptions="allowed")
+        waiver = {"gate": "flaky", "reason": "fornecedor fora do ar", "expires": day(0)}
+        self.catalog(entry)
+        self.commit()
+        self.catalog(entry, exceptions=[waiver])
+        self.assertResult(self.run_stage(code=1)[0], "FAIL", "flaky")
+        self.commit()
+        output, executed = self.run_stage()
+        self.assertEqual(executed, ["flaky"])
+        self.assertResult(output, "FAIL", "flaky", f"exceção até {day(0)}: fornecedor fora do ar")
+        self.catalog(entry, exceptions=[{**waiver, "expires": day(-1)}])
+        self.commit()
+        self.assertIn("exceção vencida", self.run_stage(code=1)[0])
+
+    def test_deduplication_shares_identical_executions_only(self):
+        shared = self.gate("shared", "raise SystemExit(6)")
+        self.catalog({**shared, "id": "diagnostic", "mode": "diagnostic"}, {**shared, "id": "required"},
+                     {**shared, "id": "limited", "timeout": 60}, {**shared, "id": "native", "profiles": ["swift"]})
+        self.commit()
+        output, executed = self.run_stage(code=1)
+        self.assertEqual(executed, ["shared", "shared"])
+        for name in ("diagnostic", "required", "limited"):
+            self.assertResult(output, "FAIL", name, "código 6")
+        self.assertResult(output, "FAIL", "required", "mesma execução de diagnostic")
+        self.assertIn("Gate required falhou", output)
+
+    def test_legacy_verify_keeps_every_check_beside_its_components(self):
+        checks = ("lint", "format", "types", "vitest", "python", "build")
+        npm = self.bin / "npm"
+        npm.write_text(f"""#!{sys.executable}
+import os, sys
+names = {checks!r} if sys.argv[2] == "verify" else (sys.argv[2],)
+with open({str(self.log)!r}, "a") as log:
+    for name in names:
+        print(name, file=log)
+        if os.path.exists("out/break-" + name):
+            sys.exit(1)
+""")
+        npm.chmod(0o700)
+        self.catalog({"id": "lint", "command": ["npm", "run", "lint"], "stages": ["task"]},
+                     {"id": "verify", "command": ["npm", "run", "verify"]},
+                     {"id": "verify-ci", "command": ["npm", "run", "verify"], "stages": ["release"]})
+        self.commit()
+        self.assertEqual(self.run_stage("task")[1], ["lint", *checks])
+        for stage in ("feature", "release"):
+            self.assertEqual(self.run_stage(stage)[1], list(checks))
+        for check in checks:
+            with self.subTest(check):
+                self.write(f"out/break-{check}", "")
+                self.assertResult(self.run_stage("release", code=1)[0], "FAIL", "verify")
+                (self.root / f"out/break-{check}").unlink()
+
+    def test_finished_task_needs_evidence_in_the_project(self):
+        self.catalog(self.gate("tests"))
+        self.write(BACKLOG, "| T001 | TODO | — | first | x |\n| T002 | DONE | — | before the rule | x |\n")
+        self.commit()
+        for row, code in (("T001 | DONE | — | first | x", 1),
+                          ("T001 | DONE | — | first | [Evidências](evidence/none.md)", 1),
+                          ("T001 | DONE | — | first | [Evidências](../out/ignored.md)", 1),
+                          ("T001 | DONE | — | first | [Evidências](../../outside.md)", 1),
+                          ("T001 | DONE | — | first | [Evidências](evidence/T001.md)", 0),
+                          ("T001 | DONE + ACEITE_PENDENTE | — | first | [AGUARDA_HUMANO] ouvir", 1),
+                          ("T001 | BLOCKED | — | first | [AGUARDA_HUMANO] ouvir", 0)):
+            with self.subTest(row=row):
+                self.write("docs/evidence/T001.md", "ok\n")
+                self.write("out/ignored.md", "ok\n")
+                (self.root.parent / "outside.md").write_text("ok\n")
+                self.write(BACKLOG, f"| {row} |\n| T002 | DONE | — | before the rule | x |\n")
+                output, _ = self.run_stage(code=code)
+                self.assertResult(output, "FAIL" if code else "PASS", "task-evidence", "T001" if code else "")
+                self.assertNotIn("T002", output)
+
+    def test_whitespace_errors_since_the_base_are_refused(self):
+        self.catalog(self.gate("tests"))
+        self.write("old.txt", "legacy  \n")
+        self.commit()
+        self.run_stage()
+        self.write("old.txt", "legacy  \nnew  \n")
+        output, _ = self.run_stage(code=1)
+        self.assertResult(output, "FAIL", "diff-check")
+        self.assertIn("old.txt:2", output)
+
+    def test_gate_that_changes_the_project_discards_the_run(self):
+        self.catalog(self.gate("format", "open('docs/TASKS.md', 'a').write('x')", mode="diagnostic"), self.gate("later"))
+        self.commit()
+        output, executed = self.run_stage(code=1)
+        self.assertIn("format alterou o projeto", output)
+        self.assertEqual(executed, ["format"])
+
+    def test_integrated_stages_require_a_commit(self):
+        self.catalog(self.gate("tests"))
+        self.commit()
+        self.write("draft.txt", "x\n")
+        self.run_stage("task")
+        for stage in ("feature", "release"):
+            output, executed = self.run_stage(stage, code=1)
+            self.assertIn("alterações locais", output)
+            self.assertEqual(executed, [])
+
+    def test_contract_rejects_ambiguous_catalogs(self):
+        valid = {"id": "x", "command": ["true"]}
+        waiver = {"gate": "x", "reason": "r", "expires": day(1)}
+        invalid = [
+            [], {}, {"version": "0.1.0", "gates": []}, {"version": "0.2.0", "gates": [valid]},
+            [{"id": "x", "python": ["-c", ""], "mode": "diagnostic"}], [valid],
+            *({"version": "0.1.0", "gates": [entry]} for entry in (
+                {"id": "x"}, {**valid, "python": ["-c", ""]}, {**valid, "mode": "optional"}, {**valid, "command": "true"},
+                {**valid, "command": []}, {**valid, "stages": []}, {**valid, "stages": ["deploy"]},
+                {**valid, "profiles": []}, {**valid, "timeout": 0}, {**valid, "timeout": True},
+                {**valid, "evidence": "/tmp/x"}, {**valid, "evidence": "../x"}, {**valid, "verifier": "unknown"},
+                {**valid, "covers": ["lint"]}, {**valid, "id": "X Y"})),
+            {"version": "0.1.0", "gates": [valid, {**valid, "command": ["false"]}]},
+            *({"version": "0.1.0", "gates": [{**valid, "exceptions": "allowed"}], "exceptions": entries} for entries in (
+                [{**waiver, "gate": "y"}], [waiver, waiver], [{**waiver, "expires": "2026-02-30"}],
+                [{**waiver, "reason": " "}], [{"gate": "x", "reason": "r"}])),
+            {"version": "0.1.0", "gates": [valid], "exceptions": [waiver]},
+        ]
+        for document in invalid:
+            with self.subTest(document=document), self.assertRaisesRegex(ValueError, "catalog.json"):
+                gates.read_catalog(json.dumps(document), "catalog.json", gates.PROJECT)
+        with self.assertRaisesRegex(ValueError, "duplicadas"):
+            gates.read_catalog('[{"id": "x", "id": "y", "python": ["-c", ""]}]', "catalog.json", gates.PROJECT)
+
+    def test_project_cannot_redefine_methodology_gate(self):
+        self.catalog(self.gate("diff-check"), self.gate("tests"))
+        self.commit()
+        self.assertIn("diff-check", self.run_stage(code=1)[0])
+
+    def test_pinned_dogfood_format_means_required_in_every_stage(self):
+        self.write(CATALOG, json.dumps([self.gate("short", "raise SystemExit(7)")]))
+        self.commit()
+        for stage in STAGES:
+            output, executed = self.run_stage(stage, code=1)
+            self.assertEqual(executed, ["short"])
+            self.assertResult(output, "FAIL", "short", "código 7")
+
+
+if __name__ == "__main__":
+    unittest.main()

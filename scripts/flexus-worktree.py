@@ -6,7 +6,6 @@ import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass
 import fcntl
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -14,8 +13,12 @@ import sys
 
 ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
-CATALOG = Path("quality-gates/dogfood.json")
+CATALOG = "quality-gates/dogfood.json"
+METHODOLOGY = "quality-gates/methodology.json"
 EXECUTION = (
+    METHODOLOGY,
+    "schemas/gates-0.1.0.schema.json",
+    "runner/gates.py",
     "runner/backlog.py",
     "runner/cycle.py",
     "providers/__init__.py",
@@ -111,40 +114,35 @@ def exclusive(worktrees: Worktrees):
         yield lock.fileno()
 
 
-def catalog(worktrees: Worktrees, revision: str) -> dict[str, list[str]]:
+def catalog(worktrees: Worktrees, revision: str) -> gates.Catalog:
+    from runner import gates
+
     # Verify that the runtime entry points and instruction sources are tracked regular files.
     assets = (ENTRY, LEGACY, CATALOG, *EXECUTION, *INSTRUCTIONS)
     entries = git(worktrees.development, "ls-tree", revision, "--", *map(str, assets)).splitlines()
     if len(entries) != len(assets) or any(not entry.startswith("100") for entry in entries):
         raise RuntimeError(f"{revision[:12]} não contém os arquivos do runtime de dogfooding.")
-    raw = json.loads(git(worktrees.development, "show", f"{revision}:{CATALOG}"))
-    result: dict[str, list[str]] = {}
-    if not isinstance(raw, list) or not raw:
-        raise RuntimeError(f"Catálogo vazio ou inválido em {revision[:12]}:{CATALOG}.")
-    for gate in raw:
-        if not isinstance(gate, dict) or gate.keys() != {"id", "python"}:
-            raise RuntimeError(f"Gate inválido em {revision[:12]}:{CATALOG}.")
-        name, args = gate["id"], gate["python"]
-        if (not isinstance(name, str) or not name or name in result
-                or not isinstance(args, list) or not args
-                or not all(isinstance(arg, str) and arg and "\0" not in arg for arg in args)):
-            raise RuntimeError(f"Gate inválido ou repetido em {revision[:12]}:{CATALOG}.")
-        result[name] = args
-    return result
+    methodology, project = (
+        gates.read_catalog(git(worktrees.development, "show", f"{revision}:{path}"), f"{revision[:12]}:{path}", scope)
+        for path, scope in ((METHODOLOGY, gates.METHODOLOGY), (CATALOG, gates.PROJECT)))
+    for stage in ("task", "release"):
+        if not any(gate.required and stage in gate.stages for gate in project.gates):
+            raise RuntimeError(f"{revision[:12]}:{CATALOG} não tem gate obrigatório na etapa {stage}.")
+    return methodology.joined(project)
 
 
-def run_gates(worktrees: Worktrees, revision: str, gates: dict[str, list[str]],
-              *, previous: str | None = None) -> None:
+def run_gates(worktrees: Worktrees, revision: str, stage: str, selected: gates.Catalog,
+              *, trusted: str | None = None, previous: str | None = None) -> None:
+    """Apply the gates to a commit. Trusted is the runtime whose profiles remain applicable."""
+    from runner import gates
+
     project = worktrees.development
     worktrees.candidate(revision)
-    baseline = previous or git(project, "hash-object", "-t", "tree", "/dev/null")
-    git(project, "diff", "--check", baseline, revision, "--")
-    for name, args in gates.items():
-        print(f"Gate {name} · {revision[:12]}", flush=True)
-        result = subprocess.run([sys.executable, "-B", *args], cwd=project)
-        if result.returncode:
-            raise RuntimeError(f"Gate {name} falhou com código {result.returncode}.")
-        worktrees.candidate(revision)
+    empty = git(project, "hash-object", "-t", "tree", "/dev/null")
+    context = gates.Context(project, previous or empty, gates.profiles_since(project, trusted or empty))
+    print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
+    gates.conclude(gates.execute(context, stage, selected), stage)
+    worktrees.candidate(revision)
 
 
 def activate(worktrees: Worktrees, revision: str, *, initialize: bool) -> None:
@@ -169,12 +167,9 @@ def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: b
         if revision == active:
             raise RuntimeError("O candidato já é a versão ativa.")
     candidate = catalog(worktrees, revision)
-    gates = catalog(worktrees, active) if active else candidate
-    run_gates(worktrees, revision, gates, previous=active)
+    selected = catalog(worktrees, active).revised(candidate) if active else candidate
+    run_gates(worktrees, revision, "release", selected, trusted=active, previous=active)
     if active:
-        changed_gates = {name: args for name, args in candidate.items() if gates.get(name) != args}
-        if changed_gates:
-            run_gates(worktrees, revision, changed_gates, previous=active)
         worktrees.require_active(active)
     activate(worktrees, revision, initialize=initialize)
 
@@ -187,12 +182,11 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         raise RuntimeError("A execução requer o lock do controlador.")
     acquire(args.lease)
     worktrees.require_active(revision)
-    gates = catalog(worktrees, revision)
+    pinned = catalog(worktrees, revision)
+    required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = "\n\n".join(
         f"## {path}\n{git(worktrees.runtime, 'show', f'{revision}:{path}')}" for path in INSTRUCTIONS
     )
-    # Isolated mode leaves the import path empty of checkouts. Only the pinned runtime is added.
-    sys.path.insert(0, str(worktrees.runtime))
     from flexus_config.configuration import resolve_config
     from providers import resolve_agent
     from runner import cycle
@@ -205,7 +199,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             f"Tarefa: {task.id}\n"
             f"Desenvolvimento: {worktrees.development}\n"
             f"Runtime: {revision}\n"
-            f"Gates obrigatórios do runtime: {', '.join(gates)}\n\n"
+            f"Gates obrigatórios do runtime: {required}\n\n"
             f"{instructions}"
         )
 
@@ -216,7 +210,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         head = git(root, "rev-parse", "HEAD")
         worktrees.candidate(head)
         if head != verified_head:
-            run_gates(worktrees, head, gates, previous=verified_head)
+            run_gates(worktrees, head, "task", pinned, trusted=revision, previous=verified_head)
             worktrees.require_active(revision)
             verified_head = head
 
@@ -262,6 +256,10 @@ def main() -> int:
     else:
         args = parser.parse_args()
     source = Path(__file__).resolve().parents[1]
+    # Modules come from the checkout of this file, which must stay free of bytecode when it is the runtime.
+    # The cycle starts in isolated mode, so no other checkout is importable there.
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(source))
     try:
         worktrees = Worktrees.locate(source)
         if args.command == "_cycle":

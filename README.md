@@ -21,6 +21,10 @@ Use o [workflow de dogfooding](docs/DOGFOODING.md) para executar o backlog em um
 
 A CLI `python -m flexus_config --project-dir /caminho/do/consumidor` resolve e valida o contrato de configuração da fase B. Veja a instalação, as opções e o schema no [guia da configuração](docs/CONFIGURATION.md).
 
+## Executar gates
+
+O [guia de gates](docs/GATES.md) mostra como declarar o catálogo de um projeto e verificar uma entrega nas etapas task, feature e release.
+
 ## Documentação de trabalho
 
 - [PRD](docs/PRD.md) e [arquitetura](docs/ARCHITECTURE.md)

@@ -3,7 +3,7 @@
 ## Condução da tarefa
 
 1. Abra uma sessão por tarefa. Confira Git, dependências e critérios de aceite. Antes de editar código ou testes, marque `IN_PROGRESS` no [backlog](TASKS.md) e registre no [handoff](PROGRESS.md) o objetivo, etapas, arquivos previstos, gates e possíveis bloqueios. Mantenha o plano atualizado conforme o escopo e prossiga com o trabalho já autorizado.
-2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local com o ID da tarefa no título e encerre a sessão.
+2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog com `[Evidências](caminho)`, relativo a `docs/`. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local com o ID da tarefa no título e encerre a sessão.
 3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Se a aprovação for recusada ou estiver indisponível, registre o bloqueio e encerre.
 
 ### Aceite manual e dependências
@@ -38,7 +38,7 @@ Os itens abaixo valem para a CLI da fase A, que usa somente Codex, e para o cicl
 
 - O Runner lê `docs/TASKS.md` no checkout consumidor. As linhas reconhecidas começam por `| Txxx | ESTADO | dependências |`. Na seleção automática, escolhe a primeira `TODO` elegível sem continuação humana pela ordem do arquivo. A seleção explícita exige IDs `TODO` únicos em ordem de dependência. O modo padrão roda uma tarefa, e a lista explícita usa seu próprio tamanho por padrão. Use `--max-tasks` para limitar o ciclo.
 - `IN_PROGRESS` ou `BLOCKED` sem espera humana impede o início, incluindo dry-run. Em execução, o Runner exige Git limpo, HEAD existente e CLI do harness com suporte a aprovação revisada e sandbox. Abre uma sessão nova por tarefa com escrita no workspace. A trilha de aprovação também se aplica às operações em `.git`.
-- Sucesso exige retorno zero, resultado confirmado pelo harness no ciclo de dogfooding, estado `DONE`, commit com ID no título e árvore limpa. No ciclo de dogfooding, a sessão também precisa preservar os aceites e as dependências que os exigem. Aceites pendentes e esperas humanas exigem commit e permitem avançar tarefas independentes. O Runner pula dependentes, relata pendências com código 2 e interrompe ao encontrar falha técnica. A avaliação do mérito das evidências e a aprovação do aceite cabem ao papel ou à pessoa responsável.
+- Sucesso exige retorno zero, resultado confirmado pelo harness no ciclo de dogfooding, estado `DONE`, commit com ID no título e árvore limpa. No ciclo de dogfooding, a sessão também precisa preservar os aceites e as dependências que os exigem, e os [gates obrigatórios](GATES.md) da etapa task precisam aprovar o commit. Aceites pendentes e esperas humanas exigem commit e permitem avançar tarefas independentes. O Runner pula dependentes, relata pendências com código 2 e interrompe ao encontrar falha técnica. A avaliação do mérito das evidências e a aprovação do aceite cabem ao papel ou à pessoa responsável.
 
 ## Dogfooding com Git Worktrees
 
