@@ -1,4 +1,4 @@
-"""Exercise dogfooding with real Git worktrees and simulated Codex subprocesses."""
+"""Exercise dogfooding with real Git worktrees and simulated harness subprocesses."""
 import json
 import os
 from pathlib import Path
@@ -17,6 +17,9 @@ CATALOG = Path("quality-gates/dogfood.json")
 BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
+RUNTIME_CODE = ("runner/__init__.py", "runner/cycle.py", "providers/__init__.py", "providers/contract.py",
+                "providers/codex.py", "providers/claude_code.py", "flexus_config/__init__.py",
+                "flexus_config/configuration.py", "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
 ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
                   "docs/history/EXTRACTION.md", "docs/evidence/T001.md")
 AGENT = r"""import json
@@ -27,15 +30,27 @@ import subprocess
 import sys
 import time
 
-if sys.argv[1:] == ["exec", "--help"]:
-    print("--approve-for-me")
+harness = sys.argv.pop(1)
+if "--help" in sys.argv:
+    print("--approve-for-me --json --model --print --output-format \"stream-json\" --verbose --permission-mode"
+          " \"auto\" --permission-prompts --strict-mcp-config --settings")
     raise SystemExit(0)
-assert sys.argv[1:] == ["exec", "--approve-for-me", "-"]
+model = sys.argv[sys.argv.index("--model") + 1]
+session = f"{harness}-{os.getpid()}"
+if harness == "codex":
+    events = [{"type": "thread.started", "thread_id": session},
+              {"type": "turn.completed", "usage": {"input_tokens": 17}}]
+else:
+    events = [{"type": "system", "subtype": "init", "cwd": os.getcwd(), "session_id": session, "model": model,
+               "permissionMode": "auto"},
+              {"type": "result", "subtype": "success", "is_error": False, "result": "", "modelUsage": {},
+               "total_cost_usd": 0, "permission_denials": []}]
+print(json.dumps(events[0]), flush=True)
 fixture = Path(os.environ["FLEXUS_WORKTREE_FIXTURE"])
 prompt = sys.stdin.read()
 task = re.search(r"^Tarefa: (T\d+)$", prompt, re.M)[1]
 with (fixture / "prompts.jsonl").open("a") as log:
-    print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd())}), file=log)
+    print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model}), file=log)
 if (fixture / "hold").exists():
     for attempt in range(300):
         if (fixture / "resume").exists():
@@ -49,7 +64,8 @@ backlog.write_text(content.replace(f"| {task} | TODO |", f"| {task} | DONE |"))
 if task == "T001":
     Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
     Path("agents/codex-executor.md").write_text("PAPEL CANDIDATO\n")
-    Path("scripts/run-codex-tasks.py").write_text("raise SystemExit(99)\n")
+    for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "providers/claude_code.py", "providers/codex.py"):
+        Path(path).write_text("raise SystemExit(99)\n")
     Path("quality-gates/dogfood.json").write_text(
         '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
     )
@@ -57,6 +73,7 @@ if task == "T001":
         Path("fail-gate").touch()
 subprocess.run(["git", "add", "."], check=True)
 subprocess.run(["git", "commit", "-qm", f"feat({task}): simulated"], check=True)
+print(json.dumps(events[1]), flush=True)
 """
 
 
@@ -74,7 +91,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.git(self.dev, "config", "commit.gpgsign", "false")
         self.git(self.dev, "config", "tag.gpgSign", "false")
         for path in (ENTRY, LEGACY, "AGENTS.md", "docs/WORKFLOW.md",
-                     "docs/ENGINEERING-STANDARDS.md", ROLE):
+                     "docs/ENGINEERING-STANDARDS.md", ROLE, *RUNTIME_CODE):
             self.write(path, (ROOT / path).read_text(encoding="utf-8"))
         self.write(RULES, "METODOLOGIA ESTÁVEL\n")
         for path in ON_DEMAND_DOCS:
@@ -82,9 +99,11 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n"
                             "| T002 | TODO | T001 | second | evidence |\n")
         self.gates("stable")
-        codex = self.root / "codex"
-        codex.write_text(f"#!/bin/sh\nexec {shlex_quote(sys.executable)} -B {shlex_quote(str(self.root / 'agent.py'))} \"$@\"\n")
-        codex.chmod(0o700)
+        for name in ("codex", "claude"):
+            command = self.root / name
+            command.write_text(f"#!/bin/sh\nexec {shlex_quote(sys.executable)} -B "
+                               f"{shlex_quote(str(self.root / 'agent.py'))} {name} \"$@\"\n")
+            command.chmod(0o700)
         (self.root / "agent.py").write_text(AGENT)
         self.env = dict(os.environ, PATH=f"{self.root}{os.pathsep}{os.environ['PATH']}",
                         FLEXUS_WORKTREE_FIXTURE=str(self.root))
@@ -138,7 +157,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
 
     def test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin(self):
         self.init()
-        output = self.cli(self.runtime, "run", "--tasks", "T001", "T002")
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002")
         self.assertEqual(output.count("Gate stable"), 2)
         self.assertIn("T002: DONE", output)
         for record in self.prompts():
@@ -146,7 +165,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
             self.assertIn("METODOLOGIA ESTÁVEL", record["prompt"])
             self.assertNotIn("METODOLOGIA CANDIDATA", record["prompt"])
             self.assertIn(self.first, record["prompt"])
-            self.assertIn("Executor Codex do Flexus", record["prompt"])
+            self.assertIn("# Executor do Flexus", record["prompt"])
             self.assertNotIn("PAPEL CANDIDATO", record["prompt"])
             self.assertNotIn("EXCLUSIVAMENTE na tarefa", record["prompt"])
             self.assertIn("## Condução da tarefa", record["prompt"])
@@ -159,15 +178,39 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertIn("T002 | TODO", (self.runtime / BACKLOG).read_text())
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
+    def test_harness_switch_keeps_adapters_pinned_and_yaml_unchanged(self):
+        self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n")
+        self.first = self.commit("configuração do projeto")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        output = self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001")
+        self.assertIn("Nova sessão Claude Code para T001", output)
+        # T001 left broken adapters in development. The pinned ones keep running.
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002")
+        self.assertIn("Nova sessão Codex para T002", output)
+        self.assertEqual([(record["harness"], record["model"], record["cwd"]) for record in self.prompts()],
+                         [("claude", "claude-haiku-5-5", str(self.dev)), ("codex", "gpt-6-luna", str(self.dev))])
+        self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
+        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
+
+    def test_execution_requires_an_explicit_known_harness(self):
+        self.init()
+        self.assertIn("informe --harness", self.cli(self.runtime, "run", code=1))
+        self.assertIn("Harness desconhecido", self.cli(self.runtime, "run", "--harness", "outro", code=1))
+        output = self.cli(self.runtime, "run", "--harness", "claude-code", "--dry-run")
+        self.assertIn("claude-opus-5-5", output)
+        self.assertIn("Próxima tarefa elegível: T001", output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
     def test_failed_pinned_gate_stops_before_next_session(self):
         self.init()
         (self.root / "break-gate").touch()
-        output = self.cli(self.runtime, "run", "--max-tasks", "2", code=1)
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--max-tasks", "2", code=1)
         self.assertIn("Gate stable falhou", output)
         self.assertEqual(len(self.prompts()), 1)
         self.assertIn("T002 | TODO", (self.dev / BACKLOG).read_text())
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
-        retry = self.cli(self.runtime, "run", code=1)
+        retry = self.cli(self.runtime, "run", "--harness", "codex", code=1)
         self.assertIn("Gate stable falhou", retry)
         self.assertEqual(len(self.prompts()), 1)
 
@@ -214,7 +257,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
     def test_run_holds_shared_lock_through_simulated_agent(self):
         self.init()
         (self.root / "hold").touch()
-        with subprocess.Popen(self.command(self.runtime, "run"), cwd=self.root, env=self.env,
+        with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex"), cwd=self.root, env=self.env,
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as cycle:
             try:
                 deadline = time.monotonic() + 10

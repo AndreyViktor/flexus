@@ -12,11 +12,13 @@ Quando parte do aceite depender de uma pessoa, avance o trabalho independente au
 
 Se a entrega for indivisível, marque `BLOCKED` no backlog com `[AGUARDA_HUMANO] ação concreta`. Reserve o marcador de espera humana para aceite ou intervenção real. Uma falha técnica, recusa de aprovação ou falha Git ou de segurança interrompe o ciclo.
 
-## Contrato da fase A
+## Contrato do ciclo
+
+Os itens abaixo valem para a CLI da fase A, que usa somente Codex, e para o ciclo de dogfooding, que usa o harness informado em `--harness`.
 
 - O Runner lê `docs/TASKS.md` no checkout consumidor. As linhas reconhecidas começam por `| Txxx | ESTADO | dependências |`. Na seleção automática, escolhe a primeira `TODO` elegível sem continuação humana pela ordem do arquivo. A seleção explícita exige IDs `TODO` únicos em ordem de dependência. O modo padrão roda uma tarefa, e a lista explícita usa seu próprio tamanho por padrão. Use `--max-tasks` para limitar o ciclo.
-- `IN_PROGRESS` ou `BLOCKED` sem espera humana impede o início, incluindo dry-run. Em execução, o Runner exige Git limpo, HEAD existente e Codex CLI com suporte a `codex exec --approve-for-me`. Abre uma sessão com `workspace-write` por tarefa. A trilha de aprovação também se aplica às operações em `.git`.
-- Sucesso exige retorno zero, estado `DONE`, commit com ID no título e árvore limpa. Esperas humanas exigem commit e permitem avançar tarefas independentes. O Runner pula dependentes, relata pendências com código 2 e interrompe ao encontrar falha técnica. A avaliação do mérito das evidências e a aprovação do aceite cabem ao papel ou à pessoa responsável.
+- `IN_PROGRESS` ou `BLOCKED` sem espera humana impede o início, incluindo dry-run. Em execução, o Runner exige Git limpo, HEAD existente e CLI do harness com suporte a aprovação revisada e sandbox. Abre uma sessão nova por tarefa com escrita no workspace. A trilha de aprovação também se aplica às operações em `.git`.
+- Sucesso exige retorno zero, resultado confirmado pelo harness no ciclo de dogfooding, estado `DONE`, commit com ID no título e árvore limpa. Esperas humanas exigem commit e permitem avançar tarefas independentes. O Runner pula dependentes, relata pendências com código 2 e interrompe ao encontrar falha técnica. A avaliação do mérito das evidências e a aprovação do aceite cabem ao papel ou à pessoa responsável.
 
 ## Dogfooding com Git Worktrees
 

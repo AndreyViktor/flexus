@@ -1,15 +1,25 @@
 # Operar o runtime de dogfooding
 
-Execute os comandos da raiz de desenvolvimento. O exemplo usa o checkout principal `flexus`, Python 3.9 ou posterior, Git com suporte a `git worktree list --porcelain -z` e um ambiente virtual com [as dependências de configuração](CONFIGURATION.md). Para executar tarefas, configure também o Codex CLI com suporte a `codex exec --approve-for-me`.
+Execute os comandos da raiz de desenvolvimento. O exemplo usa o checkout principal `flexus`, Python 3.9 ou posterior, Git com suporte a `git worktree list --porcelain -z` e um ambiente virtual com [as dependências de configuração](CONFIGURATION.md). Para executar tarefas, instale e autentique também o harness escolhido e deixe seu comando no `PATH`: `codex` com suporte a `codex exec --approve-for-me --json`, ou `claude` com suporte a `--permission-mode auto` e `--permission-prompts none`. A extensão do VSCode não coloca `claude` no `PATH`.
 
 ```sh
 python scripts/flexus-worktree.py init HEAD
 python ../flexus-runtime/scripts/flexus-worktree.py status
 python ../flexus-runtime/scripts/flexus-worktree.py run --dry-run
-python ../flexus-runtime/scripts/flexus-worktree.py run --tasks T003
+python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --dry-run
+python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN
 ```
 
-`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. O alvo é sempre o checkout principal.
+`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness e o modelo resolvidos, sem verificar a CLI. O alvo é sempre o checkout principal.
+
+| | Codex | Claude Code |
+| --- | --- | --- |
+| Aprovação | `--approve-for-me` | `--permission-mode auto`. O que ainda exigiria resposta humana é negado. |
+| Sandbox | `workspace-write` | Sandbox de Bash obrigatória. Repetições fora dela passam pelo classificador. |
+| Push | Depende de escalada | Regra nega `git push` como comando direto. |
+| MCP | Configuração do usuário | Nenhum servidor carregado. |
+
+A sessão Claude Code é encerrada se o modo de permissão, o modelo ou o diretório efetivos diferirem do solicitado. Ao fim de cada sessão, o ciclo mostra ID, duração e os tokens, recusas e custo que o harness informar.
 
 Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.
 

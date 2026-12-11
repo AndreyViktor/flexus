@@ -9,13 +9,22 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import runpy
 import subprocess
 import sys
 
 ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
 CATALOG = Path("quality-gates/dogfood.json")
+EXECUTION = (
+    "runner/cycle.py",
+    "providers/__init__.py",
+    "providers/contract.py",
+    "providers/codex.py",
+    "providers/claude_code.py",
+    "flexus_config/configuration.py",
+    "defaults/flexus-0.1.0.json",
+    "schemas/flexus-0.1.0.schema.json",
+)
 INSTRUCTIONS = (
     "agents/codex-executor.md",
     "AGENTS.md",
@@ -24,6 +33,7 @@ INSTRUCTIONS = (
     "methodology/ENGINEERING-STANDARDS.md",
 )
 VALIDATED = "refs/flexus/validated"
+ROLE = "developer"
 
 
 def git(root: Path, *args: str) -> str:
@@ -102,7 +112,7 @@ def exclusive(worktrees: Worktrees):
 
 def catalog(worktrees: Worktrees, revision: str) -> dict[str, list[str]]:
     # Verify that the runtime entry points and instruction sources are tracked regular files.
-    assets = (ENTRY, LEGACY, CATALOG, *INSTRUCTIONS)
+    assets = (ENTRY, LEGACY, CATALOG, *EXECUTION, *INSTRUCTIONS)
     entries = git(worktrees.development, "ls-tree", revision, "--", *map(str, assets)).splitlines()
     if len(entries) != len(assets) or any(not entry.startswith("100") for entry in entries):
         raise RuntimeError(f"{revision[:12]} não contém os arquivos do runtime de dogfooding.")
@@ -180,9 +190,12 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     instructions = "\n\n".join(
         f"## {path}\n{git(worktrees.runtime, 'show', f'{revision}:{path}')}" for path in INSTRUCTIONS
     )
-    legacy = runpy.run_path(str(worktrees.runtime / LEGACY))
-    state = legacy["run"].__globals__
-    check_clean_git = state["check_clean_git"]
+    # Isolated mode leaves the import path empty of checkouts. Only the pinned runtime is added.
+    sys.path.insert(0, str(worktrees.runtime))
+    from flexus_config.configuration import resolve_config
+    from providers import resolve_agent
+    from runner import cycle
+
     verified_head = revision
 
     def pinned_prompt(task) -> str:
@@ -197,7 +210,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
 
     def check_with_gates(root: Path) -> None:
         nonlocal verified_head
-        check_clean_git(root)
+        cycle.BASELINE["check_clean_git"](root)
         worktrees.require_active(revision)
         head = git(root, "rev-parse", "HEAD")
         worktrees.candidate(head)
@@ -206,13 +219,17 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             worktrees.require_active(revision)
             verified_head = head
 
-    # The baseline entry remains byte-for-byte compatible for its other consumers.
-    state.update(make_prompt=pinned_prompt, check_clean_git=check_with_gates)
     maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks) if args.tasks else 1)
     if not 1 <= maximum <= 35:
         raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
     print(f"Runtime: {revision} · Desenvolvimento: {worktrees.development}", flush=True)
-    result = legacy["run"](worktrees.development, maximum, args.dry_run, args.tasks)
+    agent = None
+    if args.harness or not args.dry_run:
+        # Resolved once, so a delivery cannot change the agent of the sessions that follow it.
+        agent = resolve_agent(resolve_config(worktrees.development), ROLE, args.harness)
+        print(f"Papel {ROLE}: {agent.harness.label} · {agent.model}", flush=True)
+    result = cycle.run(worktrees.development, maximum, args.dry_run, args.tasks, agent=agent,
+                       make_prompt=pinned_prompt, check_clean_git=check_with_gates)
     worktrees.require_active(revision)
     return result
 
@@ -221,6 +238,8 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
+    parser.add_argument("--harness", metavar="NOME",
+                        help="harness de origem, codex ou claude-code, herdado por provider: default")
 
 
 def main() -> int:
@@ -280,7 +299,7 @@ def main() -> int:
                         raise RuntimeError("Rollback exige um commit anteriormente validado.")
                     activate(worktrees, revision, initialize=False)
         return 0
-    except (RuntimeError, OSError, ValueError) as exc:
+    except (RuntimeError, OSError, ValueError, ImportError) as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
         return 1
 

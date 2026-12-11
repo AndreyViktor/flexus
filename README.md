@@ -15,7 +15,7 @@ O modo dry-run avalia o backlog e retorna o código do Runner sem iniciar o Code
 
 ## Executar o backlog do Flexus
 
-Use o [workflow de dogfooding](docs/DOGFOODING.md) para executar o backlog em um checkout de desenvolvimento com um runtime fixado.
+Use o [workflow de dogfooding](docs/DOGFOODING.md) para executar o backlog em um checkout de desenvolvimento com um runtime fixado, usando Codex ou Claude Code.
 
 ## Inspecionar a configuração
 

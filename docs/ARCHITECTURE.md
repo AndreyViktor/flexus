@@ -11,11 +11,13 @@
 
 A entrada de compatibilidade da fase A é `scripts/run-codex-tasks.py` com a suite legada em `tests/runner/`. O supervisor chama a CLI com a raiz do consumidor. O Runner lê `docs/TASKS.md`, verifica bloqueios, seleciona uma tarefa e, fora de dry-run, valida Git e abre uma sessão Codex com entrada por stdin. O agente aplica regras locais, executa os gates e atualiza a tarefa. O Runner verifica a saída, o estado, o commit e a árvore limpa. O [inventário](history/EXTRACTION.md) detalha casos e limites.
 
-A primeira parte da fase B expõe o [contrato de configuração](CONFIGURATION.md) no módulo `flexus_config`. Ele resolve defaults, perfis e overrides no checkout consumidor e pode ser chamado sem iniciar uma tarefa. A integração com adaptadores e execução segue a ordem do backlog.
+A primeira parte da fase B expõe o [contrato de configuração](CONFIGURATION.md) no módulo `flexus_config`. Ele resolve defaults, perfis e overrides no checkout consumidor e pode ser chamado sem iniciar uma tarefa.
+
+O ciclo em `runner/cycle.py` executa o backlog com qualquer harness. Ele recebe um agente já resolvido e reutiliza do script da fase A o parser, a seleção e as verificações Git. O módulo `providers` contém o contrato de sessão, os adaptadores Codex e Claude Code e a resolução de papéis. Cada adaptador define comando, permissões, aliases de modelo e leitura dos eventos JSON, e devolve ID de sessão e métricas normalizadas. A entrada legada permanece idêntica porque o piloto fixa seu hash. [Decisão](adr/0005-adaptadores-de-harness.md).
 
 ## Runtime de dogfooding
 
-O Flexus é simultaneamente runtime e consumidor. O checkout principal recebe tarefas, commits e evidências. O worktree irmão usa HEAD destacado em um commit validado do mesmo repositório. O controlador inicia o Runner a partir do runtime e usa o desenvolvimento como diretório de cada sessão. O backlog e o handoff vêm do desenvolvimento. O prompt, a metodologia, o workflow e o catálogo de gates vêm do commit estável.
+O Flexus é simultaneamente runtime e consumidor. O checkout principal recebe tarefas, commits e evidências. O worktree irmão usa HEAD destacado em um commit validado do mesmo repositório. O controlador inicia o Runner a partir do runtime e usa o desenvolvimento como diretório de cada sessão. O backlog e o handoff vêm do desenvolvimento. O ciclo, os adaptadores, os defaults, o prompt, a metodologia, o workflow e o catálogo de gates vêm do commit estável. O `flexus.yaml` vem do desenvolvimento e é resolvido uma vez, antes da primeira sessão.
 
 O mesmo lock no diretório Git compartilhado serializa execução, instalação, promoção e rollback. O runtime aplica os gates fixados a cada HEAD de desenvolvimento ainda sem validação no ciclo. Na promoção, exige HEAD limpo, aplica os gates ativos e verifica definições novas ou alteradas. As referências Git de validação guardam os commits que podem ser reativados. O worktree do consumidor do piloto e a CLI legada continuam disponíveis. [Operação](DOGFOODING.md) · [Decisão](adr/0004-runtime-dogfooding.md).
 
