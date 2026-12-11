@@ -1,0 +1,22 @@
+# Flexus
+
+Plataforma local de engenharia e automação de desenvolvimento de software. O Runner determinístico coordena tarefas, e uma LLM supervisora é a interface conversacional. O Meeting Copilot é o primeiro consumidor.
+
+## Executar a fase A
+
+Requer Python 3.9 ou posterior para a CLI e os testes, e Git para os testes e a execução. Uma execução com agente também requer Codex CLI autenticado com suporte a `codex exec --approve-for-me`, além das autorizações aplicáveis.
+
+```sh
+python3 -m unittest discover -s tests/runner -v
+python3 scripts/run-codex-tasks.py --dry-run
+python3 scripts/run-codex-tasks.py --project-dir /caminho/do/consumidor --dry-run
+```
+
+O modo dry-run avalia o backlog e retorna o código do Runner sem iniciar o Codex. A fase A usa o contrato legado de Markdown. Os gates do consumidor continuam sendo executados pelo agente nessa versão.
+
+## Fontes do projeto
+
+- [PRD](docs/PRD.md) e [arquitetura](docs/ARCHITECTURE.md)
+- [Decisões técnicas](docs/DECISIONS.md) e [inventário da extração](docs/EXTRACTION.md)
+- [Roadmap](docs/ROADMAP.md), [backlog](docs/TASKS.md) e [handoff](docs/PROGRESS.md)
+- [Workflow](docs/WORKFLOW.md), [metodologia](methodology/ENGINEERING-STANDARDS.md) e [playbook do piloto](docs/PILOT.md)
