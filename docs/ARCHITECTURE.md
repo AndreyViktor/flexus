@@ -9,9 +9,15 @@
 | Perfis por stack, executor e catálogo de qualidade | Código, testes, comandos e evidências dos gates locais |
 | Adaptadores de harness e schemas versionados | flexus.yaml, seleção de versão, overrides explícitos e checklist de release |
 
-Na fase A, a única entrada executável é `scripts/run-codex-tasks.py` com a suite legada em `tests/runner/`. O supervisor chama a CLI com a raiz do consumidor. O Runner lê `docs/TASKS.md`, verifica bloqueios, seleciona uma tarefa e, fora de dry-run, valida Git e abre uma sessão Codex com entrada por stdin. O agente aplica regras locais, executa os gates e atualiza a tarefa. O Runner verifica a saída, o estado, o commit e a árvore limpa. O [inventário](EXTRACTION.md) detalha casos e limites.
+A entrada de compatibilidade da fase A é `scripts/run-codex-tasks.py` com a suite legada em `tests/runner/`. O supervisor chama a CLI com a raiz do consumidor. O Runner lê `docs/TASKS.md`, verifica bloqueios, seleciona uma tarefa e, fora de dry-run, valida Git e abre uma sessão Codex com entrada por stdin. O agente aplica regras locais, executa os gates e atualiza a tarefa. O Runner verifica a saída, o estado, o commit e a árvore limpa. O [inventário](EXTRACTION.md) detalha casos e limites.
 
 A primeira parte da fase B expõe o [contrato de configuração](CONFIGURATION.md) no módulo `flexus_config`. Ele resolve defaults, perfis e overrides no checkout consumidor e pode ser chamado sem iniciar uma tarefa. A integração com adaptadores e execução segue a ordem do backlog.
+
+## Runtime de dogfooding
+
+O Flexus é simultaneamente runtime e consumidor. O checkout principal recebe tarefas, commits e evidências. O worktree irmão usa HEAD destacado em um commit validado do mesmo repositório. O controlador inicia o Runner a partir do runtime e usa o desenvolvimento como diretório de cada sessão. O backlog e o handoff vêm do desenvolvimento. O prompt, a metodologia, o workflow e o catálogo de gates vêm do commit estável.
+
+O mesmo lock no diretório Git compartilhado serializa execução, instalação, promoção e rollback. O runtime aplica os gates fixados a cada HEAD de desenvolvimento ainda sem validação no ciclo. Na promoção, exige HEAD limpo, aplica os gates ativos e verifica definições novas ou alteradas. As referências Git de validação guardam os commits que podem ser reativados. O worktree do consumidor do piloto e a CLI legada continuam disponíveis. [Operação](WORKFLOW.md#dogfooding-com-git-worktrees) · [Decisão](adr/0004-runtime-dogfooding.md).
 
 ## Fluxo alvo · fases B–F
 

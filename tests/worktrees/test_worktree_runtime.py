@@ -1,0 +1,226 @@
+"""Exercise dogfooding with real Git worktrees and simulated Codex subprocesses."""
+import json
+import os
+from pathlib import Path
+from shlex import quote as shlex_quote
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+ENTRY = Path("scripts/flexus-worktree.py")
+LEGACY = Path("scripts/run-codex-tasks.py")
+CATALOG = Path("quality-gates/dogfood.json")
+BACKLOG = Path("docs/TASKS.md")
+RULES = Path("methodology/ENGINEERING-STANDARDS.md")
+AGENT = r"""import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+if sys.argv[1:] == ["exec", "--help"]:
+    print("--approve-for-me")
+    raise SystemExit(0)
+assert sys.argv[1:] == ["exec", "--approve-for-me", "-"]
+fixture = Path(os.environ["FLEXUS_WORKTREE_FIXTURE"])
+prompt = sys.stdin.read()
+task = re.search(r"EXCLUSIVAMENTE na tarefa (T\d+)", prompt)[1]
+with (fixture / "prompts.jsonl").open("a") as log:
+    print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd())}), file=log)
+if (fixture / "hold").exists():
+    for attempt in range(300):
+        if (fixture / "resume").exists():
+            break
+        time.sleep(0.05)
+    else:
+        raise SystemExit("timeout da fixture")
+backlog = Path("docs/TASKS.md")
+content = backlog.read_text()
+backlog.write_text(content.replace(f"| {task} | TODO |", f"| {task} | DONE |"))
+if task == "T001":
+    Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
+    Path("scripts/run-codex-tasks.py").write_text("raise SystemExit(99)\n")
+    Path("quality-gates/dogfood.json").write_text(
+        '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
+    )
+    if (fixture / "break-gate").exists():
+        Path("fail-gate").touch()
+subprocess.run(["git", "add", "."], check=True)
+subprocess.run(["git", "commit", "-qm", f"feat({task}): simulated"], check=True)
+"""
+
+
+class WorktreeRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-worktrees-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.dev = self.root / "flexus dev"
+        self.runtime = self.root / "flexus dev-runtime"
+        self.dev.mkdir()
+        self.git(self.dev, "init", "-b", "main")
+        self.git(self.dev, "config", "user.name", "Flexus Test")
+        self.git(self.dev, "config", "user.email", "flexus@example.invalid")
+        self.git(self.dev, "config", "commit.gpgsign", "false")
+        self.git(self.dev, "config", "tag.gpgSign", "false")
+        for path in (ENTRY, LEGACY, "AGENTS.md", "docs/WORKFLOW.md",
+                     "docs/ENGINEERING-STANDARDS.md", "agents/legacy-codex.md"):
+            self.write(path, (ROOT / path).read_text(encoding="utf-8"))
+        self.write(RULES, "METODOLOGIA ESTÁVEL\n")
+        self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n"
+                            "| T002 | TODO | T001 | second | evidence |\n")
+        self.gates("stable")
+        codex = self.root / "codex"
+        codex.write_text(f"#!/bin/sh\nexec {shlex_quote(sys.executable)} -B {shlex_quote(str(self.root / 'agent.py'))} \"$@\"\n")
+        codex.chmod(0o700)
+        (self.root / "agent.py").write_text(AGENT)
+        self.env = dict(os.environ, PATH=f"{self.root}{os.pathsep}{os.environ['PATH']}",
+                        FLEXUS_WORKTREE_FIXTURE=str(self.root))
+        self.first = self.commit("runtime inicial")
+        self.git(self.dev, "tag", "stable-1")
+
+    def git(self, path, *args):
+        return subprocess.run(["git", *args], cwd=path, capture_output=True, text=True, check=True).stdout.strip()
+
+    def write(self, path, text):
+        path = self.dev / path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def commit(self, message):
+        self.git(self.dev, "add", ".")
+        self.git(self.dev, "commit", "-qm", message)
+        return self.git(self.dev, "rev-parse", "HEAD")
+
+    def gates(self, name, code=None):
+        if code is None:
+            code = "from pathlib import Path; assert not Path('fail-gate').exists()"
+        self.write(CATALOG, json.dumps([{"id": name, "python": ["-c", code]}]))
+
+    def command(self, checkout, *args):
+        return [sys.executable, "-B", str(checkout / ENTRY), *args]
+
+    def cli(self, checkout, *args, code=0):
+        result = subprocess.run(self.command(checkout, *args), cwd=self.root, env=self.env,
+                                capture_output=True, text=True, timeout=25)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def init(self):
+        output = self.cli(self.dev, "init", "stable-1")
+        self.assertIn(self.first, output)
+
+    def prompts(self):
+        return [json.loads(line) for line in (self.root / "prompts.jsonl").read_text().splitlines()]
+
+    def test_runtime_is_detached_and_dry_run_uses_live_backlog(self):
+        self.init()
+        self.assertEqual(self.git(self.runtime, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD")
+        self.assertEqual(self.git(self.runtime, "rev-parse", "--git-common-dir"), str(self.dev / ".git"))
+        self.assertTrue((self.runtime / ".git").is_file())
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.write(BACKLOG, "| T010 | TODO | — | only in dev | evidence |\n")
+        output = self.cli(self.runtime, "run", "--tasks", "T010", "--dry-run")
+        self.assertIn("Sequência selecionada: T010", output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin(self):
+        self.init()
+        output = self.cli(self.runtime, "run", "--tasks", "T001", "T002")
+        self.assertEqual(output.count("Gate stable"), 2)
+        self.assertIn("T002: DONE", output)
+        for record in self.prompts():
+            self.assertEqual(record["cwd"], str(self.dev))
+            self.assertIn("METODOLOGIA ESTÁVEL", record["prompt"])
+            self.assertNotIn("METODOLOGIA CANDIDATA", record["prompt"])
+            self.assertIn(self.first, record["prompt"])
+        self.assertEqual(len(self.prompts()), 2)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.assertIn("T002 | TODO", (self.runtime / BACKLOG).read_text())
+        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
+
+    def test_failed_pinned_gate_stops_before_next_session(self):
+        self.init()
+        (self.root / "break-gate").touch()
+        output = self.cli(self.runtime, "run", "--max-tasks", "2", code=1)
+        self.assertIn("Gate stable falhou", output)
+        self.assertEqual(len(self.prompts()), 1)
+        self.assertIn("T002 | TODO", (self.dev / BACKLOG).read_text())
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        retry = self.cli(self.runtime, "run", code=1)
+        self.assertIn("Gate stable falhou", retry)
+        self.assertEqual(len(self.prompts()), 1)
+
+    def test_promotion_runs_old_and_new_gates_and_rollback_does_not_move_dev(self):
+        self.init()
+        self.gates("candidate")
+        second = self.commit("candidato")
+        self.git(self.dev, "tag", "stable-2", second)
+        output = self.cli(self.runtime, "promote", "stable-2")
+        self.assertIn("Gate stable", output)
+        self.assertIn("Gate candidate", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
+        self.cli(self.runtime, "rollback", "stable-1")
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), second)
+
+    def test_dirty_or_failed_candidate_never_activates(self):
+        self.init()
+        self.write("fail-gate", "")
+        self.gates("weaker", "pass")
+        self.assertIn("alterações locais", self.cli(self.runtime, "promote", code=1))
+        second = self.commit("não pode desativar o gate estável")
+        self.assertIn("Gate stable falhou", self.cli(self.runtime, "promote", code=1))
+        output = self.cli(self.runtime, "rollback", second, code=1)
+        self.assertIn("anteriormente validado", output)
+        (self.dev / "fail-gate").unlink()
+        self.gates("broken", "raise SystemExit(3)")
+        self.commit("gate candidato falha")
+        self.assertIn("Gate broken falhou", self.cli(self.runtime, "promote", code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_unmanaged_runtime_changes_are_refused(self):
+        self.init()
+        (self.runtime / RULES).write_text("dirty")
+        output = self.cli(self.runtime, "run", "--dry-run", code=1)
+        self.assertIn("alterações locais", output)
+        self.git(self.runtime, "restore", str(RULES))
+        self.write(RULES, "outro commit")
+        second = self.commit("candidato não validado")
+        self.git(self.runtime, "switch", "--detach", second)
+        output = self.cli(self.runtime, "run", "--dry-run", code=1)
+        self.assertIn("commit validado", output)
+
+    def test_run_holds_shared_lock_through_simulated_agent(self):
+        self.init()
+        (self.root / "hold").touch()
+        with subprocess.Popen(self.command(self.runtime, "run"), cwd=self.root, env=self.env,
+                              text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as cycle:
+            try:
+                deadline = time.monotonic() + 10
+                while not (self.root / "prompts.jsonl").exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue((self.root / "prompts.jsonl").exists())
+                for checkout, command in ((self.runtime, "promote"),
+                                          (self.runtime, "rollback"),
+                                          (self.runtime, "run"),
+                                          (self.dev, "init")):
+                    args = ("stable-1",) if command == "rollback" else ()
+                    self.assertIn("runtime está ocupado", self.cli(checkout, command, *args, code=1))
+                self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+            finally:
+                (self.root / "resume").touch()
+                output, _ = cycle.communicate(timeout=20)
+        self.assertEqual(cycle.returncode, 0, output)
+        self.assertIn("T001: DONE", output)
+        self.assertIn(self.first, self.cli(self.runtime, "status"))
+
+
+if __name__ == "__main__":
+    unittest.main()

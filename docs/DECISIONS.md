@@ -5,3 +5,4 @@
 | [0001](adr/0001-baseline-local.md) | Aceito | Extração idêntica em Git independente, paridade e piloto opt-in antes de evoluir. |
 | [0002](adr/0002-governanca-do-runner.md) | Aceito para as fases B–F | Runner controla transições, adaptadores normalizam sessões e gates usam evidência independente. |
 | [0003](adr/0003-contrato-de-configuracao.md) | Aceito | Configuração estrita e versionada, inspeção independente da execução e detecção com evidência local. |
+| [0004](adr/0004-runtime-dogfooding.md) | Aceito | Runtime de dogfooding em worktree de commit validado, com promoção serializada pelo Git. |

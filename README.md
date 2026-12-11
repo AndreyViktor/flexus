@@ -7,12 +7,15 @@ Plataforma local de engenharia e automação de desenvolvimento de software. O R
 Requer Python 3.9 ou posterior para a CLI e os testes, e Git para os testes e a execução. Uma execução com agente também requer Codex CLI autenticado com suporte a `codex exec --approve-for-me`, além das autorizações aplicáveis.
 
 ```sh
-python3 -m unittest discover -s tests/runner -v
 python3 scripts/run-codex-tasks.py --dry-run
 python3 scripts/run-codex-tasks.py --project-dir /caminho/do/consumidor --dry-run
 ```
 
 O modo dry-run avalia o backlog e retorna o código do Runner sem iniciar o Codex. A fase A usa o contrato legado de Markdown. Os gates do consumidor continuam sendo executados pelo agente nessa versão.
+
+## Executar o backlog do Flexus
+
+Use o [workflow de dogfooding](docs/WORKFLOW.md#dogfooding-com-git-worktrees) para executar o backlog em um checkout de desenvolvimento com um runtime fixado.
 
 ## Inspecionar a configuração
 
