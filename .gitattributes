@@ -1,0 +1,2 @@
+/scripts/run-codex-tasks.py text eol=lf
+/tests/runner/test_task_runner.py text eol=lf
