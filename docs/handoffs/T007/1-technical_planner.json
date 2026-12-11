@@ -1,0 +1,97 @@
+{
+  "version": "0.1.0",
+  "task": "T007",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Falha recuperável é corrigida dentro da autorização: com `run --recoveries 1`, um gate obrigatório reprovado após o developer abre uma nova sessão do mesmo papel, que corrige, e a tarefa chega a DONE com os gates aprovados e revisão.",
+      "verification": "RED sugerido, gate worktrees: em tests/worktrees, o agente simulado quebra o gate só na primeira sessão do developer. `run --recoveries 1` deve retornar 0 com os papéis planner, tester, developer, developer, reviewer. Hoje a opção não existe, e o helper cli falha com AssertionError: 2 != 0."
+    },
+    {
+      "criterion": "Sem autorização não há sessão extra: o padrão é 0 recuperações. O limite vale por tarefa, somando todos os papéis, e valores fora de 0 a 3 são recusados antes de qualquer sessão.",
+      "verification": "Os casos atuais de parada em test_delivery.py e test_worktree_runtime.py continuam com as mesmas sessões e sem mudança de asserção. Novo caso com duas falhas diferentes e limite 1 para na segunda. Valor inválido retorna erro sem registrar prompt."
+    },
+    {
+      "criterion": "Também são recuperáveis, no papel de origem: handoff ausente ou inválido, RED não confirmado, evidência inexistente, achado sem resposta e teste alterado sem declaração. A sessão recebe o motivo e o handoff recusado, se existir, e grava um handoff novo com o número seguinte.",
+      "verification": "Casos parametrizados em tests/runner conferem a sequência de papéis, o motivo no prompt, o novo caminho e a preservação do handoff recusado."
+    },
+    {
+      "criterion": "Loop sem progresso para o ciclo: a mesma falha já vista na etapa do papel interrompe mesmo com recuperações restantes. Commits, estado IN_PROGRESS e tarefas dependentes em TODO ficam preservados.",
+      "verification": "Com limite 3, o developer repete a falha e o ciclo para após a segunda sessão, com mensagem de falta de progresso, commits presentes, árvore limpa e próxima tarefa não iniciada. Uma alternância A, B, A também para na terceira."
+    },
+    {
+      "criterion": "Progresso parcial não é confundido com loop: a comparação usa papel, motivo e saída do gate normalizada, sem durações, endereços e caminhos temporários.",
+      "verification": "O mesmo gate com outra asserção falhando permite nova tentativa. Saídas iguais que só diferem em tempo e diretório temporário param."
+    },
+    {
+      "criterion": "A recuperação não esconde enfraquecimento de teste: a declaração de testes existentes alterados é cumulativa desde a primeira tentativa do papel e chega ao reviewer.",
+      "verification": "O developer enfraquece um teste sem declarar, é recusado e, na recuperação, entrega sem mudar nem citar o teste. O ciclo precisa recusar. Com a declaração cumulativa, o prompt do reviewer lista o arquivo."
+    },
+    {
+      "criterion": "Parada após recusa: qualquer permissão recusada informada pelo harness para o ciclo logo após a sessão, mesmo com resultado válido ou recuperação autorizada, e preserva commits e estado.",
+      "verification": "Sessão com denials maior que 0 para sem abrir outra, tanto com resultado válido quanto com falha recuperável e com erro do harness. Em tests/providers, item do Codex com status declined é contado, e a ausência dele mantém None."
+    },
+    {
+      "criterion": "Falhas fora da autorização não são repetidas: arquivo fora do papel, estado indevido, árvore suja, erro do harness, gate BLOCKED, gate que altera o projeto e parecer inválido do reviewer.",
+      "verification": "Casos com limite 3 conferem que nenhuma sessão extra foi aberta para cada uma dessas causas."
+    },
+    {
+      "criterion": "Métricas por papel: cada execução grava um registro por sessão com tarefa, papel, tentativa, harness, modelo, duração, tokens, custo, recusas e resultado, inclusive em sessão que falhou. O ciclo mostra totais por tarefa e papel, recuperações e paradas que exigem uma pessoa, também quando termina em erro.",
+      "verification": "Teste soma um fluxo com recuperação e confere totais por papel e tentativas. Valor não informado aparece como ausente, nunca como zero. Erro do harness com evento final mantém duração e tokens em tests/providers."
+    },
+    {
+      "criterion": "Logs sob demanda: sem `--logs`, mensagens de agentes e saída bruta de gates não aparecem no terminal do ciclo nem em disco. Com `--logs`, ficam em um arquivo cujo caminho é informado. A CLI runner.gates e a promoção mantêm a saída atual.",
+      "verification": "Um marcador emitido pelo agente e pelo gate simulados fica ausente da saída e do diretório de registros por padrão e presente no arquivo com `--logs`. Os testes atuais de gates e promoção seguem aprovados."
+    },
+    {
+      "criterion": "Proteção de dados: registros ficam no diretório Git comum, fora das árvores de trabalho, com arquivos 0600 em diretório 0700. Métricas não têm texto livre. Erros exibidos e logs mascaram valores de variáveis sensíveis do ambiente e formatos conhecidos de credencial. O prompt de recuperação leva só o motivo, sem a saída do gate.",
+      "verification": "Segredo fictício emitido por agente, gate e erro de API não aparece em terminal, métricas, log nem prompt. O teste confere permissões, árvores limpas no desenvolvimento e no runtime e o conjunto exato de chaves das métricas."
+    },
+    {
+      "criterion": "Compatibilidade e runtime fixado: script e suíte da fase A iguais a v0.1.0, módulo novo listado entre os arquivos exigidos do runtime e entrega promovível pelo runtime cc5c4ee.",
+      "verification": "git diff v0.1.0 vazio nos dois arquivos legados, gates obrigatórios aprovados e ensaio de promote e rollback em clone temporário registrado na evidência."
+    }
+  ],
+  "steps": [
+    "Tester: escrever somente o RED do primeiro critério em tests/worktrees, pela CLI pública, reutilizando o agente simulado e o marcador break-gate. Declarar o arquivo em test_changes.",
+    "Em runner/gates.py, distinguir a falha corrigível das demais com uma subclasse de GateError que carrega a impressão digital da saída normalizada. Permitir que execute receba um destino para a saída, sem mudar a CLI nem a promoção.",
+    "Em providers, contar recusas do Codex e anexar as métricas disponíveis ao HarnessError.",
+    "Em runner/delivery.py, criar a subclasse recuperável de DeliveryError e envolver cada etapa de planner, tester e developer em um laço com limite por tarefa, falhas já vistas e base fixa para test_changes. Numerar handoffs por sessão aberta.",
+    "Verificar recusas antes de qualquer outra validação da sessão e encerrar sem recuperação.",
+    "Criar runner/telemetry.py com registro por sessão, totais por papel, mascaramento e log opcional. Ligar ao ciclo em scripts/flexus-worktree.py com --recoveries e --logs e incluir o módulo em EXECUTION.",
+    "Acrescentar os demais casos em tests/runner e tests/providers e comprovar, com alterações temporárias, que cada proteção derruba o teste correspondente.",
+    "Orientar a sessão de recuperação em agents/codex-executor.md, inclusive a declaração cumulativa. Atualizar workflow, guia de operação, arquitetura e gates, registrar o ADR 0009 e a evidência com os limites."
+  ],
+  "files": [
+    "runner/delivery.py",
+    "runner/gates.py",
+    "runner/telemetry.py",
+    "providers/contract.py",
+    "providers/codex.py",
+    "scripts/flexus-worktree.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_recovery.py",
+    "tests/runner/test_gates.py",
+    "tests/providers/test_adapters.py",
+    "agents/codex-executor.md",
+    "docs/WORKFLOW.md",
+    "docs/DOGFOODING.md",
+    "docs/GATES.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DECISIONS.md",
+    "docs/adr/0009-recuperacao-e-observabilidade.md",
+    "docs/evidence/T007.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "Decisão a revisar: parar em toda recusa segue o workflow ao pé da letra e pode interromper uma entrega em que o agente contornou a recusa por um caminho permitido. A alternativa de parar só quando a sessão falha enfraqueceria a regra.",
+    "O status declined foi visto no binário local do Codex, mas não em um evento real de codex exec. Sem esse evento, uma recusa do Codex não é detectada. Registrar como limite.",
+    "Saída de gate com variação não prevista na normalização parece progresso. O limite de recuperações continua contendo o custo.",
+    "O mascaramento reconhece variáveis sensíveis e formatos conhecidos, não qualquer dado privado. Por isso a saída bruta exige pedido explícito.",
+    "Sessões precisam escrever em .git para fazer commit e poderiam alterar os registros. As métricas servem para medir, não como prova de aceite.",
+    "O runtime cc5c4ee não tem recuperação. Uma recusa durante a entrega de T007 ainda para o ciclo e exige uma pessoa.",
+    "Nenhum modelo real será usado no ensaio. O ganho e o custo reais da recuperação ficam para o piloto T008."
+  ]
+}
