@@ -1,6 +1,6 @@
 # Backlog Flexus
 
-Os IDs são locais ao Flexus. Na fase A, o parser usa as três primeiras colunas e os marcadores descritos em [Workflow](WORKFLOW.md). As tarefas posteriores preservam este contrato até existir migração explícita.
+Os IDs são locais ao Flexus. As colunas, os estados e os marcadores seguem o [workflow](WORKFLOW.md). Dependências sem tipo exigem o resultado completo da tarefa indicada.
 
 | ID | Estado | Depende de | Entrega | Critério verificável |
 | --- | --- | --- | --- | --- |
@@ -9,7 +9,7 @@ Os IDs são locais ao Flexus. Na fase A, o parser usa as três primeiras colunas
 | T010 | DONE | T002 | B · dogfooding com Git Worktrees | Worktree estável no mesmo Git, ciclo de duas sessões com Runner, prompts, metodologia e gates estáveis. Promoção executa gates, rollback preserva desenvolvimento e operações concorrentes são recusadas. [Evidências](evidence/T010.md). |
 | T011 | DONE | T010 | Consolidar documentação e contexto do executor | Regras com fontes canônicas. Dogfooding usa prompt fixado e contexto operacional. Histórico preservado sob consulta e CLI legada verificada. [Evidências](evidence/T011.md). |
 | T003 | DONE | T010 | B · adaptadores Codex e Claude Code | CLI simulada comprova sessão nova, cwd, permissões, eventos, métricas e erros. Harness explícito resolve default e aliases por papel, sem editar YAML ao trocar harness. Falhar para alias, flags ou capacidades indisponíveis. Preservar o cwd de desenvolvimento e o adaptador fixado no runtime de dogfooding. Smoke real depende de ambiente e autorização. CLIs reais verificadas com API simulada, sem modelo real. [Evidências](evidence/T003.md). |
-| T004 | TODO | T003 | C · conclusão técnica e aceite manual | Dependências indicam evidência técnica ou manual. Testes provam que trabalho independente continua e que dependentes de aceite, permissão ou segurança continuam bloqueados. Migração mantém significado do backlog legado. |
+| T004 | DONE | T003 | C · conclusão técnica e aceite manual | Dependências indicam evidência técnica ou manual. Testes provam que trabalho independente continua e que dependentes de aceite, permissão ou segurança continuam bloqueados. Migração mantém significado do backlog legado. [Evidências](evidence/T004.md). |
 | T005 | TODO | T003,T004 | C · catálogo e executor de gates | Gates de metodologia e produto compartilham executor em task/feature/release e incorporam o catálogo fixado do dogfooding. Falha obrigatória, bloqueio ou evidência ausente impedem conclusão. Diagnóstico, aplicabilidade, exceções e deduplicação preservam verificações, inclusive as do verify legado. |
 | T006 | TODO | T005 | D · papéis, TDD e revisão | Ensaiar plano, teste mínimo RED pela causa esperada, GREEN/regressão, revisão independente e correção dirigida. Handoffs validados, alteração de teste de aceite revisada, exceções justificadas e fluxo simplificado para tarefa trivial. |
 | T007 | TODO | T006 | E · recuperação e observabilidade | Simular falha recuperável e loop sem progresso. Runner corrige a primeira dentro da autorização e para no segundo preservando estado. Evidenciar métricas por papel, logs sob demanda, proteção de dados e parada após recusa. |

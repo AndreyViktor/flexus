@@ -7,3 +7,4 @@
 | [0003](adr/0003-contrato-de-configuracao.md) | Aceito | Configuração estrita e versionada, inspeção independente da execução e detecção com evidência local. |
 | [0004](adr/0004-runtime-dogfooding.md) | Aceito | Runtime de dogfooding em worktree de commit validado, com promoção serializada pelo Git. |
 | [0005](adr/0005-adaptadores-de-harness.md) | Aceito | Ciclo independente de harness, adaptadores Codex e Claude Code e script da fase A congelado. |
+| [0006](adr/0006-aceite-e-dependencias.md) | Aceito | Aceite manual em eixo próprio, dependências técnicas ou de aceite e migração por linha. |

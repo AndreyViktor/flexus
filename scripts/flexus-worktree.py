@@ -16,6 +16,7 @@ ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
 CATALOG = Path("quality-gates/dogfood.json")
 EXECUTION = (
+    "runner/backlog.py",
     "runner/cycle.py",
     "providers/__init__.py",
     "providers/contract.py",

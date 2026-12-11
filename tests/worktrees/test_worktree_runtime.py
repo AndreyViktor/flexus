@@ -17,8 +17,8 @@ CATALOG = Path("quality-gates/dogfood.json")
 BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
-RUNTIME_CODE = ("runner/__init__.py", "runner/cycle.py", "providers/__init__.py", "providers/contract.py",
-                "providers/codex.py", "providers/claude_code.py", "flexus_config/__init__.py",
+RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "providers/__init__.py",
+                "providers/contract.py", "providers/codex.py", "providers/claude_code.py", "flexus_config/__init__.py",
                 "flexus_config/configuration.py", "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
 ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
                   "docs/history/EXTRACTION.md", "docs/evidence/T001.md")

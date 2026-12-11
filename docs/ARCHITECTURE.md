@@ -13,7 +13,7 @@ A entrada de compatibilidade da fase A é `scripts/run-codex-tasks.py` com a sui
 
 A primeira parte da fase B expõe o [contrato de configuração](CONFIGURATION.md) no módulo `flexus_config`. Ele resolve defaults, perfis e overrides no checkout consumidor e pode ser chamado sem iniciar uma tarefa.
 
-O ciclo em `runner/cycle.py` executa o backlog com qualquer harness. Ele recebe um agente já resolvido e reutiliza do script da fase A o parser, a seleção e as verificações Git. O módulo `providers` contém o contrato de sessão, os adaptadores Codex e Claude Code e a resolução de papéis. Cada adaptador define comando, permissões, aliases de modelo e leitura dos eventos JSON, e devolve ID de sessão e métricas normalizadas. A entrada legada permanece idêntica porque o piloto fixa seu hash. [Decisão](adr/0005-adaptadores-de-harness.md).
+O ciclo em `runner/cycle.py` executa o backlog com qualquer harness. Ele recebe um agente já resolvido e reutiliza do script da fase A a seleção e as verificações Git. `runner/backlog.py` lê o backlog com estado técnico e aceite manual em eixos separados e preserva o significado das linhas legadas. [Decisão](adr/0006-aceite-e-dependencias.md). O módulo `providers` contém o contrato de sessão, os adaptadores Codex e Claude Code e a resolução de papéis. Cada adaptador define comando, permissões, aliases de modelo e leitura dos eventos JSON, e devolve ID de sessão e métricas normalizadas. A entrada legada permanece idêntica porque o piloto fixa seu hash. [Decisão](adr/0005-adaptadores-de-harness.md).
 
 ## Runtime de dogfooding
 

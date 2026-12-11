@@ -1,19 +1,17 @@
 """Run backlog tasks with one fresh session of the resolved agent per task.
 
-Backlog parsing, selection and Git checks come from the phase A script, which stays frozen for the pilot.
+Selection and Git checks come from the phase A script, which stays frozen for the pilot.
 """
 from __future__ import annotations
 
 from pathlib import Path
-import runpy
 import shutil
 from typing import Callable
 
 from providers import Agent, HarnessError
 from providers.contract import Metrics
+from runner.backlog import BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance
 
-BASELINE = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/run-codex-tasks.py"))
-parse_tasks = BASELINE["parse_tasks"]
 eligible_task = BASELINE["eligible_task"]
 check_pending_tasks = BASELINE["check_pending_tasks"]
 validate_selection = BASELINE["validate_selection"]
@@ -47,28 +45,37 @@ def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
 
 def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, agent: Agent | None,
         make_prompt: Callable, check_clean_git: Callable[[Path], None]) -> int:
-    if dry_run:
-        return BASELINE["run"](root, maximum, True, selected)
-    if agent is None:
-        raise HarnessError("A execução exige um agente resolvido.")
     task_file = root / "docs/TASKS.md"
     if not task_file.is_file():
         raise RuntimeError(f"docs/TASKS.md não encontrado em {root}")
+
+    def backlog() -> list[Task]:
+        tasks = parse_tasks(task_file.read_text(encoding="utf-8"))
+        check_records(tasks, task_file.parent)
+        check_pending_tasks(tasks)
+        return tasks
+
+    if dry_run:
+        tasks = effective(backlog())
+        if selected is not None:
+            validate_selection(tasks, selected)
+            print(f"Sequência selecionada: {', '.join(selected[:maximum])}")
+            return 0
+        task = eligible_task(tasks)
+        print(f"Próxima tarefa elegível: {task.id}" if task else "Nenhuma tarefa elegível.")
+        return 0
+    if agent is None:
+        raise HarnessError("A execução exige um agente resolvido.")
     if not shutil.which("git"):
         raise RuntimeError("Git não encontrado no PATH.")
     agent.harness.check()
 
-    def backlog() -> list:
-        tasks = parse_tasks(task_file.read_text(encoding="utf-8"))
-        check_pending_tasks(tasks)
-        return tasks
-
     tasks = backlog()
-    existing_wait = [task.id for task in tasks if task.state == "BLOCKED" and task.human_wait]
+    existing_wait = [task.id for task in tasks if task.awaits_person]
     if existing_wait:
         print(f"Aguardando intervenção humana: {', '.join(existing_wait)}.", flush=True)
     if selected is not None:
-        validate_selection(tasks, selected)
+        validate_selection(effective(tasks), selected)
     queue = list(selected or ())
     waiting: list[str] = []
     skipped: list[str] = []
@@ -76,15 +83,16 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, 
     while index < maximum:
         check_clean_git(root)
         tasks = backlog()
+        ready = effective(tasks)
         if selected is None:
-            task = eligible_task(tasks)
+            task = eligible_task(ready)
             if task is None:
                 break
         else:
             if not queue:
                 break
             task_id = queue.pop(0)
-            by_id = {item.id: item for item in tasks}
+            by_id = {item.id: item for item in ready}
             task = by_id.get(task_id)
             if task is None or task.state != "TODO":
                 raise RuntimeError(f"{task_id}: estado alterado inesperadamente durante o ciclo.")
@@ -109,6 +117,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, 
         after = git(root, "rev-parse", "HEAD")
         verify_delivery(root, task.id, before, after)
         check_clean_git(root)
+        validate_acceptance(tasks, updated)
         if current.state == "BLOCKED":
             waiting.append(task.id)
             print(f"{task.id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
@@ -116,6 +125,8 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, 
         validate_split(tasks, updated, task.id)
         if current.continuation:
             waiting.append(f"{task.id} → {current.continuation}")
+        if current.awaits_person:
+            waiting.append(f"{task.id} (aceite manual)")
         print(f"{task.id}: DONE, commit local {after[:8]} verificado. Contexto encerrado.", flush=True)
     if waiting or skipped:
         print(f"Pendências: aguardam ação humana: {', '.join(waiting) or 'nenhuma'}; "

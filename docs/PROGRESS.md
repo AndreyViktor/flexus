@@ -1,5 +1,5 @@
 # Estado e handoff
 
-T003 concluída: o ciclo de dogfooding executa com Codex ou Claude Code por `--harness`. [Evidências e limites](evidence/T003.md).
+T004 concluída: o ciclo separa conclusão técnica e aceite manual e lê dependências técnicas ou de aceite. [Evidências e limites](evidence/T004.md).
 
-A próxima tarefa é T004. Para executá-la pelo Runner, promova este commit ao runtime e deixe `claude` ou `codex` no `PATH`, conforme o [guia de operação](DOGFOODING.md). A primeira sessão com modelo real ainda precisa de autorização e serve como smoke dos adaptadores.
+A próxima tarefa é T005. Antes de usar a [nova notação](WORKFLOW.md#aceite-manual-e-dependências) neste backlog, promova este commit ao runtime conforme o [guia de operação](DOGFOODING.md). O runtime anterior ignora linhas com aceite e mantém seus dependentes impedidos.
