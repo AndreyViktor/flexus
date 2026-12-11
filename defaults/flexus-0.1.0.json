@@ -1,0 +1,16 @@
+{
+  "flexus_version": "0.1.0",
+  "profiles": "auto",
+  "workflow": "feature-delivery",
+  "paths": {
+    "tasks": "docs/TASKS.md",
+    "progress": "docs/PROGRESS.md",
+    "architecture": "docs/ARCHITECTURE.md"
+  },
+  "agents": {
+    "technical_planner": { "provider": "default", "model": "reasoning" },
+    "tester": { "provider": "default", "model": "efficient" },
+    "developer": { "provider": "default", "model": "coding" },
+    "reviewer": { "provider": "default", "model": "reasoning" }
+  }
+}

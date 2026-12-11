@@ -1,5 +1,5 @@
 # Estado e handoff
 
-**2026-12-11 · T001 concluída.** Extração byte a byte com 26 testes legados aprovados, 11 comparações de CLI e piloto opt-in no Meeting Copilot. Cinco testes do wrapper e `npm run verify` do consumidor passaram. T038 continua bloqueando o backlog real, e as sessões e commits por tarefa foram verificados em fixtures com CLI simulada. [Evidências](evidence/T001.md) e [piloto](PILOT.md).
+**2026-12-11 · T002 concluída.** O contrato versionado resolve YAML estrito, defaults, perfis e overrides explícitos em uma CLI de inspeção. Passaram 16 testes de configuração e 26 legados. A leitura do Meeting Copilot detectou TypeScript, React, Electron e Swift. A execução legada segue usando os arquivos do baseline e o bloqueio da T038 permanece. [Configuração](CONFIGURATION.md) · [Evidências](evidence/T002.md).
 
-A próxima tarefa é T002. Implementar primeiro o contrato da configuração, preservando a CLI e os testes da fase A. A validação com sessões reais do piloto e a comparação de produtividade ficam na fase F e dependem de tarefa elegível e autorização.
+A próxima tarefa é T003. Usar o módulo de configuração para resolver o harness de origem, aliases e overrides por papel e testar adaptadores Codex e Claude Code com CLIs simuladas. Validações reais do piloto continuam na fase F.

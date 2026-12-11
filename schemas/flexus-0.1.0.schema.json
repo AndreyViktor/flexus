@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Flexus project configuration 0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "flexus_version": { "const": "0.1.0" },
+    "project": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?![\\s\\S])" },
+    "profiles": {
+      "oneOf": [
+        { "const": "auto" },
+        { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/profile" } }
+      ]
+    },
+    "workflow": { "const": "feature-delivery" },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tasks": { "$ref": "#/$defs/documentPath" },
+        "progress": { "$ref": "#/$defs/documentPath" },
+        "architecture": { "$ref": "#/$defs/documentPath" }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "technical_planner": { "$ref": "#/$defs/agent" },
+        "tester": { "$ref": "#/$defs/agent" },
+        "developer": { "$ref": "#/$defs/agent" },
+        "reviewer": { "$ref": "#/$defs/agent" }
+      }
+    }
+  },
+  "$defs": {
+    "profile": { "enum": ["typescript", "react", "electron", "swift"] },
+    "documentPath": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^[^\\\\:<>\"|?*\\u0000-\\u001f\\u007f]+\\.md(?![\\s\\S])"
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "enum": ["default", "codex", "claude-code"] },
+        "model": { "enum": ["reasoning", "coding", "efficient"] }
+      }
+    }
+  }
+}

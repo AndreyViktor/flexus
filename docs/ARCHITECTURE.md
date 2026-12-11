@@ -11,6 +11,8 @@
 
 Na fase A, a única entrada executável é `scripts/run-codex-tasks.py` com a suite legada em `tests/runner/`. O supervisor chama a CLI com a raiz do consumidor. O Runner lê `docs/TASKS.md`, verifica bloqueios, seleciona uma tarefa e, fora de dry-run, valida Git e abre uma sessão Codex com entrada por stdin. O agente aplica regras locais, executa os gates e atualiza a tarefa. O Runner verifica a saída, o estado, o commit e a árvore limpa. O [inventário](EXTRACTION.md) detalha casos e limites.
 
+A primeira parte da fase B expõe o [contrato de configuração](CONFIGURATION.md) no módulo `flexus_config`. Ele resolve defaults, perfis e overrides no checkout consumidor e pode ser chamado sem iniciar uma tarefa. A integração com adaptadores e execução segue a ordem do backlog.
+
 ## Fluxo alvo · fases B–F
 
 ```mermaid

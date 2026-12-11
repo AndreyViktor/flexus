@@ -14,6 +14,10 @@ python3 scripts/run-codex-tasks.py --project-dir /caminho/do/consumidor --dry-ru
 
 O modo dry-run avalia o backlog e retorna o código do Runner sem iniciar o Codex. A fase A usa o contrato legado de Markdown. Os gates do consumidor continuam sendo executados pelo agente nessa versão.
 
+## Inspecionar a configuração
+
+A CLI `python -m flexus_config --project-dir /caminho/do/consumidor` resolve e valida o contrato de configuração da fase B. Veja a instalação, as opções e o schema no [guia da configuração](docs/CONFIGURATION.md).
+
 ## Fontes do projeto
 
 - [PRD](docs/PRD.md) e [arquitetura](docs/ARCHITECTURE.md)

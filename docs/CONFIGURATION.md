@@ -1,0 +1,46 @@
+# Configuração de projeto
+
+O Flexus lê `flexus.yaml` na raiz explícita do projeto consumidor. O arquivo é opcional. Use UTF-8 e um único mapeamento YAML. O [schema 0.1.0](../schemas/flexus-0.1.0.schema.json) valida campos e valores. Configurações com chave repetida, alias, âncora, tag insegura, campo desconhecido ou versão não suportada retornam erro.
+
+## Configuração mínima
+
+```yaml
+project: meeting-copilot
+```
+
+O nome é opcional e usa letras ASCII minúsculas, números e hífens. Ao omitir `flexus_version`, vale a versão dos [defaults de configuração](../defaults/flexus-0.1.0.json) deste checkout. Para registrar a versão do contrato no consumidor, use `flexus_version: "0.1.0"`. Essa versão identifica o schema, mesmo se os defaults forem distribuídos por uma versão posterior do Flexus.
+
+```yaml
+flexus_version: "0.1.0"
+project: example-project
+profiles: [typescript, react]
+paths:
+  tasks: planning/backlog.md
+agents:
+  developer:
+    provider: claude-code
+```
+
+- **Perfis.** Use `auto` ou uma lista de `typescript`, `react`, `electron` e `swift`. Uma lista explícita substitui a detecção e mantém a ordem fornecida. `[]` declara um projeto sem perfis na saída.
+- **Documentos.** `tasks`, `progress` e `architecture` são caminhos Markdown relativos, distintos e contidos na raiz. Um override troca somente o documento indicado. [Modelo de backlog](../templates/TASKS.md) · [Modelo de handoff](../templates/PROGRESS.md) · [Modelo de ADR](../templates/ADR.md).
+- **Papéis.** `technical_planner`, `tester`, `developer` e `reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`) e `model` (`reasoning`, `coding` ou `efficient`). Campos omitidos herdam o default do papel. Os aliases e o harness serão resolvidos pelos adaptadores da T003.
+- **Workflow.** `feature-delivery` é o único identificador reconhecido. Execução do workflow, gates e política de release entram nas fases correspondentes do [backlog](TASKS.md). A configuração atual aceita apenas os campos do schema e não concede permissões.
+
+## Resolução
+
+A precedência vai dos defaults versionados e do resultado da detecção aos campos explícitos do projeto e, por fim, aos parâmetros informados na inspeção. A CLI valida o YAML inteiro antes de aplicar overrides. Quando o projeto ou `--profiles` informa uma lista explícita, a inspeção usa essa lista sem abrir os manifests de detecção. Ao trocar apenas um caminho ou campo de papel, os demais herdam dos defaults.
+
+A lista automática tem ordem fixa TypeScript, React, Electron e Swift. A origem primária de dependências diretas é `package.json` da raiz, incluindo dependências normais, de desenvolvimento, de pares e opcionais. Quando ele está ausente, o fallback usa os metadados do pacote raiz em `package-lock.json` v2/v3. O lock v1 e as entradas de dependências transitivas não determinam perfis. `tsconfig*.json` na raiz também indica TypeScript. `Package.swift` na raiz, em `native/` ou em um filho imediato de `native/` indica Swift. Para outros layouts, declare os perfis explicitamente.
+
+## Inspeção
+
+No checkout do Flexus:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-config.txt
+.venv/bin/python -m flexus_config --project-dir /caminho/do/projeto
+.venv/bin/python -m flexus_config --project-dir /caminho/do/projeto --profiles swift react
+```
+
+A CLI imprime JSON resolvido no sucesso. Configuração ou manifesto inválido retorna código 1, com o arquivo ou campo pertinente em stderr. Erros de sintaxe da CLI retornam 2. A inspeção lê os arquivos declarados e seus metadados locais, sem carregar `.env`, executar comandos do consumidor ou consultar provedores. A CLI legada `scripts/run-codex-tasks.py` continua usando seu contrato da fase A.
