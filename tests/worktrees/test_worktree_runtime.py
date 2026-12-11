@@ -16,6 +16,9 @@ LEGACY = Path("scripts/run-codex-tasks.py")
 CATALOG = Path("quality-gates/dogfood.json")
 BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
+ROLE = Path("agents/codex-executor.md")
+ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
+                  "docs/history/EXTRACTION.md", "docs/evidence/T001.md")
 AGENT = r"""import json
 import os
 from pathlib import Path
@@ -30,7 +33,7 @@ if sys.argv[1:] == ["exec", "--help"]:
 assert sys.argv[1:] == ["exec", "--approve-for-me", "-"]
 fixture = Path(os.environ["FLEXUS_WORKTREE_FIXTURE"])
 prompt = sys.stdin.read()
-task = re.search(r"EXCLUSIVAMENTE na tarefa (T\d+)", prompt)[1]
+task = re.search(r"^Tarefa: (T\d+)$", prompt, re.M)[1]
 with (fixture / "prompts.jsonl").open("a") as log:
     print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd())}), file=log)
 if (fixture / "hold").exists():
@@ -45,6 +48,7 @@ content = backlog.read_text()
 backlog.write_text(content.replace(f"| {task} | TODO |", f"| {task} | DONE |"))
 if task == "T001":
     Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
+    Path("agents/codex-executor.md").write_text("PAPEL CANDIDATO\n")
     Path("scripts/run-codex-tasks.py").write_text("raise SystemExit(99)\n")
     Path("quality-gates/dogfood.json").write_text(
         '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
@@ -70,9 +74,11 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.git(self.dev, "config", "commit.gpgsign", "false")
         self.git(self.dev, "config", "tag.gpgSign", "false")
         for path in (ENTRY, LEGACY, "AGENTS.md", "docs/WORKFLOW.md",
-                     "docs/ENGINEERING-STANDARDS.md", "agents/legacy-codex.md"):
+                     "docs/ENGINEERING-STANDARDS.md", ROLE):
             self.write(path, (ROOT / path).read_text(encoding="utf-8"))
         self.write(RULES, "METODOLOGIA ESTÁVEL\n")
+        for path in ON_DEMAND_DOCS:
+            self.write(path, f"Conteúdo sob demanda de {path}\n")
         self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n"
                             "| T002 | TODO | T001 | second | evidence |\n")
         self.gates("stable")
@@ -140,6 +146,14 @@ class WorktreeRuntimeTests(unittest.TestCase):
             self.assertIn("METODOLOGIA ESTÁVEL", record["prompt"])
             self.assertNotIn("METODOLOGIA CANDIDATA", record["prompt"])
             self.assertIn(self.first, record["prompt"])
+            self.assertIn("Executor Codex do Flexus", record["prompt"])
+            self.assertNotIn("PAPEL CANDIDATO", record["prompt"])
+            self.assertNotIn("EXCLUSIVAMENTE na tarefa", record["prompt"])
+            self.assertIn("## Condução da tarefa", record["prompt"])
+            self.assertIn("## docs/ENGINEERING-STANDARDS.md", record["prompt"])
+            self.assertNotIn("promote HEAD", record["prompt"])
+            for path in ON_DEMAND_DOCS:
+                self.assertNotIn(f"Conteúdo sob demanda de {path}", record["prompt"])
         self.assertEqual(len(self.prompts()), 2)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
         self.assertIn("T002 | TODO", (self.runtime / BACKLOG).read_text())

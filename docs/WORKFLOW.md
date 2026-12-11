@@ -1,37 +1,23 @@
 # Workflow de tarefas e Git
 
-A tarefa e seu aceite vivem no backlog. O handoff guarda plano e estado essenciais. Evidências detalhadas ficam ligadas pelo backlog. Uma tarefa por sessão nova e commits locais com o ID no título preservam rastreabilidade. Antes de editar, examine Git, pré-requisitos e fontes relevantes, marque IN_PROGRESS e registre objetivo, aceite, arquivos, etapas, gates e possíveis bloqueios.
+## Condução da tarefa
+
+1. Abra uma sessão por tarefa. Confira Git, dependências e critérios de aceite. Antes de editar código ou testes, marque `IN_PROGRESS` no [backlog](TASKS.md) e registre no [handoff](PROGRESS.md) o objetivo, etapas, arquivos previstos, gates e possíveis bloqueios. Mantenha o plano atualizado conforme o escopo e prossiga com o trabalho já autorizado.
+2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local com o ID da tarefa no título e encerre a sessão.
+3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Se a aprovação for recusada ou estiver indisponível, registre o bloqueio e encerre.
+
+### Espera humana
+
+Quando parte do aceite depender de uma pessoa, avance o trabalho independente autorizado. Se a parte entregue for verificável e separável, marque a tarefa original `DONE`, inclua `[CONTINUA:Txxx]` e abra uma continuação `TODO` dependente da original com todos os critérios restantes. Use `[AGUARDA_HUMANO] ação concreta` na continuação e redirecione para ela as dependências que exigem o resultado completo. Registre as evidências e atualize roadmap e handoff conforme o escopo restante.
+
+Se a entrega for indivisível, marque `BLOCKED` no backlog com `[AGUARDA_HUMANO] ação concreta`. Reserve o marcador de espera humana para aceite ou intervenção real. Uma falha técnica, recusa de aprovação ou falha Git ou de segurança interrompe o ciclo.
 
 ## Contrato da fase A
 
-- O Runner usa `docs/TASKS.md`, `docs/PROGRESS.md`, `AGENTS.md`, `docs/WORKFLOW.md`, `docs/ENGINEERING-STANDARDS.md` e `docs/DECISIONS.md` no consumidor. Apenas o backlog é lido diretamente pelo código. Os demais caminhos são referências no prompt.
-- As linhas reconhecidas começam por `| Txxx | ESTADO | dependências |`. Na seleção automática, o Runner escolhe a primeira TODO elegível pela ordem do arquivo. Na seleção explícita, valide IDs únicos, TODO e em ordem de dependência. Use `--max-tasks` para limitar o ciclo. O modo padrão roda uma tarefa, e a lista explícita usa seu próprio tamanho por padrão.
-- IN_PROGRESS ou BLOCKED sem espera humana impede início, incluindo dry-run. Em modo de execução, o Runner verifica suporte a `codex exec --approve-for-me` e exige HEAD existente e Git limpo a cada passagem. O Codex recebe sessão nova, sandbox e aprovação por mecanismo normal. Ausência da flag ou recusa impede a execução aplicável.
-- Sucesso exige retorno zero, estado DONE, novo commit cujo título contém o ID e árvore limpa. Essa fase pede ao agente a execução dos gates e o registro de evidências. Para bloqueio humano válido, marque BLOCKED e registre `[AGUARDA_HUMANO] ação concreta`, com commit. O Runner pula dependentes, pode continuar independentes e relata pendências do ciclo com código 2. Falha técnica interrompe.
-- Se houver parte concluída separável, registre `[CONTINUA:Txxx]` na tarefa de origem e abra nova TODO dependente dela, com todos os critérios restantes e a ação após `[AGUARDA_HUMANO]`. Redirecione as dependências em aberto à continuação. A seleção automática ignora continuidades marcadas. A avaliação do mérito e das evidências continua humana ou semântica.
-
-A [metodologia](../methodology/ENGINEERING-STANDARDS.md) contém práticas comuns. O texto da sessão legada fica em [`make_prompt`](../scripts/run-codex-tasks.py).
+- O Runner lê `docs/TASKS.md` no checkout consumidor. As linhas reconhecidas começam por `| Txxx | ESTADO | dependências |`. Na seleção automática, escolhe a primeira `TODO` elegível sem continuação humana pela ordem do arquivo. A seleção explícita exige IDs `TODO` únicos em ordem de dependência. O modo padrão roda uma tarefa, e a lista explícita usa seu próprio tamanho por padrão. Use `--max-tasks` para limitar o ciclo.
+- `IN_PROGRESS` ou `BLOCKED` sem espera humana impede o início, incluindo dry-run. Em execução, o Runner exige Git limpo, HEAD existente e Codex CLI com suporte a `codex exec --approve-for-me`. Abre uma sessão com `workspace-write` por tarefa. A trilha de aprovação também se aplica às operações em `.git`.
+- Sucesso exige retorno zero, estado `DONE`, commit com ID no título e árvore limpa. Esperas humanas exigem commit e permitem avançar tarefas independentes. O Runner pula dependentes, relata pendências com código 2 e interrompe ao encontrar falha técnica. A avaliação do mérito das evidências e a aprovação do aceite cabem ao papel ou à pessoa responsável.
 
 ## Dogfooding com Git Worktrees
 
-Execute os comandos da raiz de desenvolvimento. O exemplo usa o checkout principal `flexus`, Python 3.9 ou posterior, Git com suporte a `git worktree list --porcelain -z` e um ambiente virtual com [as dependências de configuração](CONFIGURATION.md). Para executar tarefas, configure também o Codex CLI com a aprovação descrita acima.
-
-```sh
-python scripts/flexus-worktree.py init HEAD
-python ../flexus-runtime/scripts/flexus-worktree.py status
-python ../flexus-runtime/scripts/flexus-worktree.py run --dry-run
-python ../flexus-runtime/scripts/flexus-worktree.py run --tasks T003
-```
-
-`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. O alvo é sempre o checkout principal.
-
-Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.
-
-```sh
-python ../flexus-runtime/scripts/flexus-worktree.py promote HEAD
-python ../flexus-runtime/scripts/flexus-worktree.py rollback <commit-validado>
-```
-
-Substitua `<commit-validado>` por um hash ou tag de `status`. A troca testa o candidato com os gates ativos e com as definições novas ou alteradas. Rollback troca apenas o runtime. Os comandos concorrem pelo mesmo lock e falham imediatamente se houver ciclo ativo. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
-
-Um gate com falha interrompe o ciclo e preserva o commit e o estado registrados pelo executor. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.
+Use o [guia de operação](DOGFOODING.md) para instalar o runtime, executar o backlog, promover um candidato ou reativar uma versão validada.

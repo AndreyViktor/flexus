@@ -1,9 +1,14 @@
 # Flexus — instruções do repositório
 
-Comece por Git, pela tarefa e suas dependências em [TASKS.md](docs/TASKS.md), pelo [handoff](docs/PROGRESS.md) e pelo código relacionado. Abra a documentação especializada conforme a tarefa. Preserve alterações humanas e as instruções locais do consumidor.
+Comece pelo estado do Git, pela linha e pelas dependências da tarefa em [TASKS.md](docs/TASKS.md), pelo [handoff](docs/PROGRESS.md) e pelo código relacionado. Use a versão das regras operacionais indicada pelo runtime em sessões de dogfooding. Backlog, handoff e código vêm do checkout de desenvolvimento.
 
-Em uma sessão de execução, trabalhe em uma tarefa. Registre estado IN_PROGRESS e plano curto antes de alterar código ou testes. Ao concluir, registre evidência no backlog ou em documento ligado, atualize o handoff e faça commit local com o ID no título. Use [Workflow](docs/WORKFLOW.md) e os [padrões](docs/ENGINEERING-STANDARDS.md).
+| Assunto | Fonte |
+| --- | --- |
+| Ciclo da tarefa, plano, evidências, Git e bloqueios | [Workflow](docs/WORKFLOW.md) |
+| Práticas de engenharia e TDD | [Metodologia](methodology/ENGINEERING-STANDARDS.md) |
+| Gates aplicáveis ao Flexus e comandos automatizados | [Padrões locais](docs/ENGINEERING-STANDARDS.md) e [catálogo](quality-gates/dogfood.json) |
+| Responsabilidade do executor Codex | [Papel do executor](agents/codex-executor.md) |
 
-A supervisão aprova escopo com a pessoa e chama a CLI documentada para a raiz do consumidor. Agentes executores seguem o papel e o contexto recebidos. Na fase A, há um único agente Codex executor por tarefa. As instruções e condições de aceite do consumidor se aplicam à execução.
+Abra as especificações e decisões pertinentes conforme o aceite. Consulte [ADRs](docs/DECISIONS.md), [histórico](docs/history/EXTRACTION.md) e [evidências](docs/evidence/) quando precisar justificar uma decisão, investigar uma regressão ou reproduzir um resultado. Mantenha históricos integrais e segredos fora do contexto, dos logs, das evidências e do Git.
 
-Exija autorização para custos, transmissão de dados privados, permissões adicionais, instalação privilegiada, push e deploy. Preserve as recusas do mecanismo normal de aprovação. Não copie históricos integrais ou segredos para sessões, logs, evidências ou Git.
+Exija autorização para custos, captura, uso de credenciais, transmissão de dados privados, permissões adicionais, instalação privilegiada, push e deploy. Use o mecanismo normal de aprovação, respeite suas recusas e preserve a configuração aprovada de sandbox, permissões e locks.

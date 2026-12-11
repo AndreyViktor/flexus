@@ -15,15 +15,18 @@ O modo dry-run avalia o backlog e retorna o código do Runner sem iniciar o Code
 
 ## Executar o backlog do Flexus
 
-Use o [workflow de dogfooding](docs/WORKFLOW.md#dogfooding-com-git-worktrees) para executar o backlog em um checkout de desenvolvimento com um runtime fixado.
+Use o [workflow de dogfooding](docs/DOGFOODING.md) para executar o backlog em um checkout de desenvolvimento com um runtime fixado.
 
 ## Inspecionar a configuração
 
 A CLI `python -m flexus_config --project-dir /caminho/do/consumidor` resolve e valida o contrato de configuração da fase B. Veja a instalação, as opções e o schema no [guia da configuração](docs/CONFIGURATION.md).
 
-## Fontes do projeto
+## Documentação de trabalho
 
 - [PRD](docs/PRD.md) e [arquitetura](docs/ARCHITECTURE.md)
-- [Decisões técnicas](docs/DECISIONS.md) e [inventário da extração](docs/EXTRACTION.md)
 - [Roadmap](docs/ROADMAP.md), [backlog](docs/TASKS.md) e [handoff](docs/PROGRESS.md)
 - [Workflow](docs/WORKFLOW.md), [metodologia](methodology/ENGINEERING-STANDARDS.md) e [playbook do piloto](docs/PILOT.md)
+
+## Referência e histórico
+
+- [Índice de decisões](docs/DECISIONS.md), [inventário da extração](docs/history/EXTRACTION.md) e [evidências](docs/evidence/).

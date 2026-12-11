@@ -17,11 +17,11 @@ ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
 CATALOG = Path("quality-gates/dogfood.json")
 INSTRUCTIONS = (
+    "agents/codex-executor.md",
     "AGENTS.md",
     "docs/WORKFLOW.md",
     "docs/ENGINEERING-STANDARDS.md",
     "methodology/ENGINEERING-STANDARDS.md",
-    "agents/legacy-codex.md",
 )
 VALIDATED = "refs/flexus/validated"
 
@@ -182,22 +182,17 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     )
     legacy = runpy.run_path(str(worktrees.runtime / LEGACY))
     state = legacy["run"].__globals__
-    make_prompt = state["make_prompt"]
     check_clean_git = state["check_clean_git"]
     verified_head = revision
 
     def pinned_prompt(task) -> str:
         worktrees.require_active(revision)
         return (
-            f"Dogfooding do Flexus. A tarefa ocorre em {worktrees.development}.\n"
-            f"Runner e regras fixados no commit {revision}. Use as instruções versionadas "
-            "abaixo para o processo, a metodologia e os gates desta sessão. "
-            "A tarefa, o handoff e as decisões do produto vêm do desenvolvimento. "
-            "As referências do roteiro a AGENTS.md, workflow e padrões do Flexus "
-            "apontam para as versões incorporadas ao final. "
-            "A promoção e o rollback ficam com o operador.\n"
-            f"Gates obrigatórios executados pelo runtime: {', '.join(gates)}.\n\n"
-            f"{make_prompt(task)}\n\n{instructions}"
+            f"Tarefa: {task.id}\n"
+            f"Desenvolvimento: {worktrees.development}\n"
+            f"Runtime: {revision}\n"
+            f"Gates obrigatórios do runtime: {', '.join(gates)}\n\n"
+            f"{instructions}"
         )
 
     def check_with_gates(root: Path) -> None:
