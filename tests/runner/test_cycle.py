@@ -9,6 +9,21 @@ import test_task_runner as legacy_suite
 from providers import HARNESSES, Agent, HarnessError
 from providers.contract import Metrics, Session
 from runner.cycle import BASELINE, run
+from runner.delivery import open_session
+
+
+class OneSession:
+    """The smallest executor: one session that concludes the task. It isolates the cycle from the role flow."""
+
+    def __init__(self, root, agent):
+        self.root = root
+        self.agent = agent
+
+    def check(self):
+        self.agent.harness.check()
+
+    def __call__(self, task):
+        open_session(self.agent, "developer", task.id, BASELINE["make_prompt"](task), self.root)
 
 
 class CycleTests(legacy_suite.RunnerTests):
@@ -38,8 +53,8 @@ class CycleTests(legacy_suite.RunnerTests):
                 patch("shutil.which", return_value="/test/tool"), \
                 patch.object(harness, "launch", launch, create=True), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
-            result = run(self.root, maximum, dry_run, selected, agent=Agent(harness, harness.models["coding"]),
-                         make_prompt=BASELINE["make_prompt"], check_clean_git=BASELINE["check_clean_git"])
+            result = run(self.root, maximum, dry_run, selected, check_clean_git=BASELINE["check_clean_git"],
+                         delivery=OneSession(self.root, Agent(harness, harness.models["coding"])))
         return result, output.getvalue()
 
     def test_fresh_session_uses_reviewed_approvals_and_requires_commit(self):

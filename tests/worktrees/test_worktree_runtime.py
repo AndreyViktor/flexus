@@ -18,11 +18,18 @@ BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
-                "quality-gates/methodology.json", "schemas/gates-0.1.0.schema.json", "providers/__init__.py",
-                "providers/contract.py", "providers/codex.py", "providers/claude_code.py", "flexus_config/__init__.py",
-                "flexus_config/configuration.py", "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
+                "runner/delivery.py", "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
+                "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
+                "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/codex.py",
+                "providers/claude_code.py", "flexus_config/__init__.py", "flexus_config/configuration.py",
+                "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
 ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
                   "docs/history/EXTRACTION.md", "docs/evidence/T001.md")
+ROLES = ["technical_planner", "tester", "developer", "reviewer"]
+# Every file in tests/ needs its counterpart in done/, so a tester alone makes the gate fail.
+GATE = ("from pathlib import Path; assert not Path('fail-gate').exists(); "
+        "pending = [test.name for test in Path('tests').glob('*') if not Path('done', test.name).exists()]; "
+        "assert not pending, f'sem implementação: {pending}'")
 AGENT = r"""import json
 import os
 from pathlib import Path
@@ -50,8 +57,10 @@ print(json.dumps(events[0]), flush=True)
 fixture = Path(os.environ["FLEXUS_WORKTREE_FIXTURE"])
 prompt = sys.stdin.read()
 task = re.search(r"^Tarefa: (T\d+)$", prompt, re.M)[1]
+role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
 with (fixture / "prompts.jsonl").open("a") as log:
-    print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model}), file=log)
+    print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model,
+                      "role": role}), file=log)
 if (fixture / "hold").exists():
     for attempt in range(300):
         if (fixture / "resume").exists():
@@ -59,25 +68,43 @@ if (fixture / "hold").exists():
         time.sleep(0.05)
     else:
         raise SystemExit("timeout da fixture")
+handoff = {"version": "0.1.0", "task": task, "role": role}
 backlog = Path("docs/TASKS.md")
 content = backlog.read_text()
-content = content.replace(f"| {task} | TODO |", f"| {task} | DONE |")
-if not (fixture / "omit-evidence").exists():
+if role == "technical_planner":
+    content = content.replace(f"| {task} | TODO |", f"| {task} | IN_PROGRESS |")
+    handoff.update(criteria=[{"criterion": "simulated", "verification": "stable"}], steps=["x"], files=["x"])
+elif role == "tester":
+    Path("tests").mkdir(exist_ok=True)
+    Path("tests", task).write_text("simulated\n")
+    handoff["red"] = {"gate": "stable", "test": task, "cause": "AssertionError: sem implementação"}
+elif role == "reviewer":
+    content = content.replace(f"| {task} | IN_PROGRESS |", f"| {task} | DONE |")
+    handoff.update(verdict="approved", summary="simulated")
+else:
+    Path("done").mkdir(exist_ok=True)
+    Path("done", task).write_text("simulated\n")
     record = Path(f"docs/evidence/{task}-run.md")
     record.write_text("simulated\n")
-    content = re.sub(rf"(\| {task} \|.*)evidence \|", rf"\1[Evidências](evidence/{record.name}) |", content)
+    handoff.update(summary="simulated", evidence=[str(record)])
+    if not (fixture / "omit-evidence").exists():
+        content = re.sub(rf"(\| {task} \|.*)evidence \|", rf"\1[Evidências](evidence/{record.name}) |", content)
+    if task == "T001":
+        Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
+        for path in ("codex-executor", "tester", "reviewer"):
+            Path(f"agents/{path}.md").write_text("PAPEL CANDIDATO\n")
+        for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "runner/gates.py", "runner/delivery.py",
+                     "providers/claude_code.py", "providers/codex.py", "schemas/handoff-0.1.0.schema.json"):
+            Path(path).write_text("raise SystemExit(99)\n")
+        Path("quality-gates/dogfood.json").write_text(
+            '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
+        )
+        if (fixture / "break-gate").exists():
+            Path("fail-gate").touch()
 backlog.write_text(content)
-if task == "T001":
-    Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
-    Path("agents/codex-executor.md").write_text("PAPEL CANDIDATO\n")
-    for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "runner/gates.py", "providers/claude_code.py",
-                 "providers/codex.py"):
-        Path(path).write_text("raise SystemExit(99)\n")
-    Path("quality-gates/dogfood.json").write_text(
-        '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
-    )
-    if (fixture / "break-gate").exists():
-        Path("fail-gate").touch()
+path = Path(re.search(r"^Handoff a gravar: (\S+)$", prompt, re.M)[1])
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(json.dumps(handoff))
 subprocess.run(["git", "add", "."], check=True)
 subprocess.run(["git", "commit", "-qm", f"feat({task}): simulated"], check=True)
 print(json.dumps(events[1]), flush=True)
@@ -130,9 +157,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.git(self.dev, "commit", "-qm", message)
         return self.git(self.dev, "rev-parse", "HEAD")
 
-    def gates(self, name, code=None):
-        if code is None:
-            code = "from pathlib import Path; assert not Path('fail-gate').exists()"
+    def gates(self, name, code=GATE):
         self.write(CATALOG, json.dumps([{"id": name, "python": ["-c", code]}]))
 
     def command(self, checkout, *args):
@@ -165,9 +190,14 @@ class WorktreeRuntimeTests(unittest.TestCase):
     def test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin(self):
         self.init()
         output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002")
-        self.assertEqual(output.count("Gate stable"), 2)
+        # Each delivery runs the gate after the developer and again on the concluded commit.
+        self.assertEqual(output.count("Gate stable"), 4)
+        self.assertEqual(output.count("RED confirmado · stable"), 2)
         self.assertIn("T002: DONE", output)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES * 2)
         for record in self.prompts():
+            for role in ROLES:
+                self.assertEqual(f"## agents/{role}.md" in record["prompt"], role == record["role"])
             self.assertEqual(record["cwd"], str(self.dev))
             self.assertIn("METODOLOGIA ESTÁVEL", record["prompt"])
             self.assertNotIn("METODOLOGIA CANDIDATA", record["prompt"])
@@ -180,13 +210,12 @@ class WorktreeRuntimeTests(unittest.TestCase):
             self.assertNotIn("promote HEAD", record["prompt"])
             for path in ON_DEMAND_DOCS:
                 self.assertNotIn(f"Conteúdo sob demanda de {path}", record["prompt"])
-        self.assertEqual(len(self.prompts()), 2)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
         self.assertIn("T002 | TODO", (self.runtime / BACKLOG).read_text())
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
     def test_harness_switch_keeps_adapters_pinned_and_yaml_unchanged(self):
-        self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n")
+        self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n  reviewer:\n    provider: codex\n")
         self.first = self.commit("configuração do projeto")
         self.git(self.dev, "tag", "-f", "stable-1")
         self.init()
@@ -195,8 +224,10 @@ class WorktreeRuntimeTests(unittest.TestCase):
         # T001 left broken adapters in development. The pinned ones keep running.
         output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002")
         self.assertIn("Nova sessão Codex para T002", output)
-        self.assertEqual([(record["harness"], record["model"], record["cwd"]) for record in self.prompts()],
+        self.assertEqual([(record["harness"], record["model"], record["cwd"]) for record in self.prompts()
+                          if record["role"] == "developer"],
                          [("claude", "claude-haiku-5-5", str(self.dev)), ("codex", "gpt-6-luna", str(self.dev))])
+        self.assertEqual([record["harness"] for record in self.prompts()], ["claude"] * 3 + ["codex"] * 5)
         self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
@@ -214,12 +245,12 @@ class WorktreeRuntimeTests(unittest.TestCase):
         (self.root / "break-gate").touch()
         output = self.cli(self.runtime, "run", "--harness", "codex", "--max-tasks", "2", code=1)
         self.assertIn("Gate stable falhou", output)
-        self.assertEqual(len(self.prompts()), 1)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3])
         self.assertIn("T002 | TODO", (self.dev / BACKLOG).read_text())
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
         retry = self.cli(self.runtime, "run", "--harness", "codex", code=1)
-        self.assertIn("Gate stable falhou", retry)
-        self.assertEqual(len(self.prompts()), 1)
+        self.assertIn("IN_PROGRESS", retry)
+        self.assertEqual(len(self.prompts()), 3)
 
     def test_missing_evidence_stops_before_next_session(self):
         self.init()
@@ -229,18 +260,18 @@ class WorktreeRuntimeTests(unittest.TestCase):
             self.assertIn("Gate task-evidence não encontrou", output)
             self.assertIn("T001", output)
             self.assertNotIn("T001: DONE", output)
-            self.assertEqual(len(self.prompts()), 1)
+            self.assertEqual(len(self.prompts()), 4)
 
     def test_prompt_lists_only_required_task_gates(self):
         passing = {"python": ["-c", "pass"]}
         self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [
-            {"id": "unit", **passing}, {"id": "hint", "mode": "diagnostic", **passing},
+            {"id": "stable", "python": ["-c", GATE]}, {"id": "hint", "mode": "diagnostic", **passing},
             {"id": "package", "stages": ["release"], **passing}]}))
         self.first = self.commit("catálogo completo")
         self.git(self.dev, "tag", "-f", "stable-1")
         self.init()
         output = self.cli(self.runtime, "run", "--harness", "codex")
-        self.assertIn("Gates obrigatórios do runtime: diff-check, task-evidence, unit\n", self.prompts()[0]["prompt"])
+        self.assertIn("Gates obrigatórios do runtime: diff-check, task-evidence, stable\n", self.prompts()[0]["prompt"])
         self.assertIn("fora da etapa task", output)
 
     def test_promotion_uses_release_stage_and_keeps_stricter_definition(self):

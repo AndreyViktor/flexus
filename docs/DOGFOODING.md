@@ -10,7 +10,7 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN
 ```
 
-`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness e o modelo resolvidos, sem verificar a CLI. O alvo é sempre o checkout principal.
+`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness e o modelo de cada papel, sem verificar a CLI. O alvo é sempre o checkout principal.
 
 | | Codex | Claude Code |
 | --- | --- | --- |
@@ -30,4 +30,4 @@ python ../flexus-runtime/scripts/flexus-worktree.py rollback COMMIT_VALIDADO
 
 Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato na etapa release, com os [gates](GATES.md) ativos e com as definições novas ou alteradas. Rollback troca apenas o runtime. Os comandos concorrem pelo mesmo lock e falham imediatamente se houver ciclo ativo. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
 
-Após cada sessão, o ciclo aplica os gates fixados na etapa task. Um gate obrigatório reprovado ou bloqueado interrompe o ciclo e preserva o commit e o estado registrados pelo executor. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.
+Cada tarefa passa pelas sessões descritas na [entrega por papéis](WORKFLOW.md#entrega-por-papéis). O ciclo aplica os gates fixados na etapa task após cada sessão do developer e no commit final. Um gate obrigatório reprovado ou bloqueado interrompe o ciclo e preserva os commits e o estado. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.

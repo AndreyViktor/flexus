@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import IO
 
 from jsonschema import Draft202012Validator
 
@@ -204,7 +205,7 @@ def stop(process: subprocess.Popen) -> None:
     process.wait()
 
 
-def run_command(gate: Gate, root: Path) -> tuple[str, str]:
+def run_command(gate: Gate, root: Path, output: IO[bytes] | None = None) -> tuple[str, str]:
     def signature():
         try:
             status = inside_project(root, root / gate.evidence, gate.evidence).stat()
@@ -215,7 +216,8 @@ def run_command(gate: Gate, root: Path) -> tuple[str, str]:
     before = signature() if gate.evidence else None
     try:
         # Its own session lets the time limit also reach what the command started.
-        process = subprocess.Popen(gate.command, cwd=root, stdin=subprocess.DEVNULL, start_new_session=True)
+        process = subprocess.Popen(gate.command, cwd=root, stdin=subprocess.DEVNULL, start_new_session=True,
+                                   stdout=output, stderr=None if output is None else subprocess.STDOUT)
     except OSError as exc:
         return BLOCKED, f"não iniciou {gate.command[0]}: {exc.strerror}"
     try:
@@ -276,6 +278,31 @@ def execute(context: Context, stage: str, catalog: Catalog) -> list[Result]:
             finished[gate.execution] = result
         results.append(excuse(result, catalog.waivers.get(gate.id)))
     return results
+
+
+def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...]) -> None:
+    """Prove that a mandatory project gate fails with every expected text in its output."""
+    gate = next((gate for gate in catalog.gates if gate.id == gate_id and gate.scope == PROJECT and gate.required
+                 and gate.command and gate.id not in catalog.waivers
+                 and not applicability(gate, stage, context.profiles)), None)
+    if gate is None:
+        raise GateError(f"RED exige um gate obrigatório do projeto, sem exceção, na etapa {stage}. {gate_id} não atende.")
+    print(f"RED · gate {gate.id}", flush=True)
+    before = snapshot(context.root)
+    with tempfile.TemporaryFile() as output:
+        status, reason = run_command(gate, context.root, output)
+        output.seek(0)
+        text = output.read().decode("utf-8", errors="replace")
+    if snapshot(context.root) != before:
+        raise GateError(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
+    missing = [item for item in expected if item not in text]
+    if status == FAIL and not missing:
+        print(f"RED confirmado · {gate.id} {reason} · {' · '.join(expected)}", flush=True)
+        return
+    print(text, flush=True)
+    if status == PASS:
+        raise GateError(f"RED não confirmado: o gate {gate.id} passou sem a implementação.")
+    raise GateError(f"RED não confirmado: o gate {gate.id} {reason}, sem a causa esperada: {' · '.join(missing)}.")
 
 
 def conclude(results: list[Result], stage: str) -> None:

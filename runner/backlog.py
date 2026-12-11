@@ -18,6 +18,7 @@ MANUAL = "aceite"
 TASK_ROW = re.compile(
     r"^\|\s*(T\d{3})\s*\|\s*(TODO|IN_PROGRESS|BLOCKED|DONE|DEFERRED)\s*(?:\+([^|\n]*))?\|\s*([^|]*)\|([^\n]*)", re.M)
 DEPENDENCY = re.compile(r"(T\d{3})(?::(\w+))?")
+TRIVIAL = re.compile(r"\[TRIVIAL\](\s+[^|\s])?")
 RECORD = re.compile(r"\[Aceite\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 
 
@@ -32,6 +33,7 @@ class Task:
     record: str | None = None
     technical: frozenset[str] = frozenset()
     manual: frozenset[str] = frozenset()
+    trivial: bool = False
 
     @property
     def awaits_person(self) -> bool:
@@ -42,6 +44,9 @@ def parse_row(match: re.Match) -> Task:
     task_id, state, acceptance, dependencies, text = match.groups()
     human_wait = bool(BASELINE["HUMAN_WAIT"].search(text))
     split = BASELINE["SPLIT"].search(text)
+    trivial = TRIVIAL.search(text)
+    if trivial and not trivial.group(1):
+        raise RuntimeError(f"{task_id}: [TRIVIAL] exige o motivo.")
     record = None
     if acceptance is not None:
         acceptance = acceptance.strip()
@@ -65,7 +70,7 @@ def parse_row(match: re.Match) -> Task:
     return Task(task_id, state, tuple(dependency for dependency, _ in entries), human_wait,
                 split.group(1) if split else None, acceptance, record,
                 # A repeated dependency keeps its strictest kind.
-                frozenset(kinds[TECHNICAL] - kinds[MANUAL] - kinds[""]), frozenset(kinds[MANUAL]))
+                frozenset(kinds[TECHNICAL] - kinds[MANUAL] - kinds[""]), frozenset(kinds[MANUAL]), bool(trivial))
 
 
 def parse_tasks(markdown: str) -> list[Task]:
@@ -117,3 +122,10 @@ def validate_acceptance(before: list[Task], after: list[Task]) -> None:
             if weakened or removed:
                 names = ", ".join(sorted(weakened)) or dependency
                 raise RuntimeError(f"{task.id}: a sessão enfraqueceu a dependência {names}; revise o backlog.")
+
+
+def validate_trivial(before: list[Task], after: list[Task]) -> None:
+    """Refuse sessions that choose the simplified flow for a later task."""
+    marked = {task.id for task in after if task.trivial} - {task.id for task in before if task.trivial}
+    if marked:
+        raise RuntimeError(f"{', '.join(sorted(marked))}: a sessão marcou [TRIVIAL]; somente uma pessoa pode fazê-lo.")

@@ -1,5 +1,7 @@
 """Exercise the shared gate executor with real Git repositories and real gate processes."""
+import contextlib
 import datetime
+import io
 import json
 import os
 from pathlib import Path
@@ -309,6 +311,28 @@ with open({str(self.log)!r}, "a") as log:
             output, executed = self.run_stage(stage, code=1)
             self.assertEqual(executed, ["short"])
             self.assertResult(output, "FAIL", "short", "código 7")
+
+    def test_red_needs_a_binding_gate_that_leaves_the_project_unchanged(self):
+        self.commit()
+        failing = "raise SystemExit('causa esperada')"
+        entries = [self.gate("unit", failing), self.gate("later", failing, stages=["release"]),
+                   self.gate("swift", failing, profiles=["swift"]), self.gate("waived", failing, exceptions="allowed"),
+                   self.gate("writer", f"open('docs/TASKS.md', 'a').write('x')\n{failing}"),
+                   {"id": "absent", "command": ["flexus-missing-tool"]},
+                   {"id": "whitespace", "verifier": "diff-check"}]
+        catalog = gates.read_catalog(json.dumps({"version": "0.1.0", "gates": entries, "exceptions": [
+            {"gate": "waived", "reason": "r", "expires": day(1)}]}), CATALOG, gates.PROJECT)
+        context = gates.Context(self.root, "HEAD", frozenset())
+
+        def confirm(name):
+            with contextlib.redirect_stdout(io.StringIO()):
+                gates.confirm_failure(context, "task", catalog, name, ("causa esperada",))
+
+        confirm("unit")
+        for name, message in (("later", "não atende"), ("swift", "não atende"), ("waived", "não atende"),
+                              ("whitespace", "não atende"), ("absent", "não iniciou"), ("writer", "alterou o projeto")):
+            with self.subTest(gate=name), self.assertRaisesRegex(gates.GateError, message):
+                confirm(name)
 
 
 if __name__ == "__main__":

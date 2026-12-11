@@ -2,9 +2,30 @@
 
 ## Condução da tarefa
 
+Esta seção vale para uma sessão única, manual ou da CLI da fase A. No ciclo de dogfooding, as mesmas responsabilidades se dividem entre os [papéis](#entrega-por-papéis).
+
 1. Abra uma sessão por tarefa. Confira Git, dependências e critérios de aceite. Antes de editar código ou testes, marque `IN_PROGRESS` no [backlog](TASKS.md) e registre no [handoff](PROGRESS.md) o objetivo, etapas, arquivos previstos, gates e possíveis bloqueios. Mantenha o plano atualizado conforme o escopo e prossiga com o trabalho já autorizado.
 2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog com `[Evidências](caminho)`, relativo a `docs/`. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local com o ID da tarefa no título e encerre a sessão.
 3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Se a aprovação for recusada ou estiver indisponível, registre o bloqueio e encerre.
+
+### Entrega por papéis
+
+O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando o Runner aceita o resultado. Cada sessão faz commit local com o ID da tarefa.
+
+| Ordem | Papel | Entrega | O Runner exige |
+| --- | --- | --- | --- |
+| 1 | [Technical Planner](../agents/technical_planner.md) | Plano com uma verificação por critério. Marca `IN_PROGRESS`. | Somente backlog, handoff do projeto e handoff do papel alterados. |
+| 2 | [Test Engineer](../agents/tester.md) | Teste mínimo RED. | Somente testes alterados. O gate declarado falha com o teste e a causa informados. |
+| 3 | [Developer](../agents/developer.md) | Implementação e evidências. | Todos os gates obrigatórios da etapa task aprovados, inclusive o do RED. |
+| 4 | [Reviewer](../agents/reviewer.md) | Parecer independente. Ao aprovar, marca `DONE`. | Parecer sobre cada teste existente alterado e sobre a exceção ao RED. Gates aprovados no commit final. |
+
+- **Handoffs.** Cada sessão grava `docs/handoffs/Txxx/N-papel.json` conforme o [schema](../schemas/handoff-0.1.0.schema.json). As instruções de cada papel trazem exemplos. Handoffs de sessões anteriores ficam preservados.
+- **Correção dirigida.** Uma revisão com pedido de correção devolve a tarefa ao developer, que responde a cada achado. Seguem novos gates e nova revisão. Após duas correções sem aprovação, o ciclo para.
+- **Testes existentes.** Quem altera ou remove um arquivo de teste existente, inclusive para acrescentar casos, declara o arquivo e o motivo. A conclusão exige aprovação da revisão para cada um.
+- **Exceção ao RED.** O planner pode justificar que nenhum teste falharia pela ausência do comportamento. O Runner dispensa o tester, e a revisão aprova ou recusa o motivo.
+- **Tarefa trivial.** Uma pessoa escreve `[TRIVIAL] motivo` na linha do backlog. O fluxo fica com developer e reviewer, com os mesmos gates e a avaliação da dispensa do RED. Uma sessão não pode incluir esse marcador.
+- **Espera humana.** Qualquer papel pode registrar `BLOCKED` com `[AGUARDA_HUMANO]`. Deixe os gates aprovados e os testes existentes como estavam no commit inicial. Ao voltar para `TODO`, o fluxo recomeça pelo plano.
+- **Parada.** Um resultado recusado interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Antes de devolvê-la a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
 
 ### Aceite manual e dependências
 
@@ -37,8 +58,8 @@ Se a entrega for indivisível, marque `BLOCKED` no backlog com `[AGUARDA_HUMANO]
 Os itens abaixo valem para a CLI da fase A, que usa somente Codex, e para o ciclo de dogfooding, que usa o harness informado em `--harness`.
 
 - O Runner lê `docs/TASKS.md` no checkout consumidor. As linhas reconhecidas começam por `| Txxx | ESTADO | dependências |`. Na seleção automática, escolhe a primeira `TODO` elegível sem continuação humana pela ordem do arquivo. A seleção explícita exige IDs `TODO` únicos em ordem de dependência. O modo padrão roda uma tarefa, e a lista explícita usa seu próprio tamanho por padrão. Use `--max-tasks` para limitar o ciclo.
-- `IN_PROGRESS` ou `BLOCKED` sem espera humana impede o início, incluindo dry-run. Em execução, o Runner exige Git limpo, HEAD existente e CLI do harness com suporte a aprovação revisada e sandbox. Abre uma sessão nova por tarefa com escrita no workspace. A trilha de aprovação também se aplica às operações em `.git`.
-- Sucesso exige retorno zero, resultado confirmado pelo harness no ciclo de dogfooding, estado `DONE`, commit com ID no título e árvore limpa. No ciclo de dogfooding, a sessão também precisa preservar os aceites e as dependências que os exigem, e os [gates obrigatórios](GATES.md) da etapa task precisam aprovar o commit. Aceites pendentes e esperas humanas exigem commit e permitem avançar tarefas independentes. O Runner pula dependentes, relata pendências com código 2 e interrompe ao encontrar falha técnica. A avaliação do mérito das evidências e a aprovação do aceite cabem ao papel ou à pessoa responsável.
+- `IN_PROGRESS` ou `BLOCKED` sem espera humana impede o início, incluindo dry-run. Em execução, o Runner exige Git limpo, HEAD existente e CLI do harness com suporte a aprovação revisada e sandbox. A CLI da fase A abre uma sessão por tarefa, e o ciclo de dogfooding, uma por [papel](#entrega-por-papéis), com escrita no workspace. A trilha de aprovação também se aplica às operações em `.git`.
+- Sucesso exige retorno zero, resultado confirmado pelo harness no ciclo de dogfooding, estado `DONE`, commit com ID no título e árvore limpa. No ciclo de dogfooding, as sessões também precisam preservar os aceites e as dependências que os exigem, e os [gates obrigatórios](GATES.md) da etapa task precisam aprovar o commit. Aceites pendentes e esperas humanas exigem commit e permitem avançar tarefas independentes. O Runner pula dependentes, relata pendências com código 2 e interrompe ao encontrar falha técnica. A avaliação do mérito das evidências e a aprovação do aceite cabem ao papel ou à pessoa responsável.
 
 ## Dogfooding com Git Worktrees
 

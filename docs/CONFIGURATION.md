@@ -24,7 +24,7 @@ agents:
 - **Perfis.** Use `auto` ou uma lista de `typescript`, `react`, `electron` e `swift`. Uma lista explícita substitui a detecção e mantém a ordem fornecida. `[]` declara um projeto sem perfis na saída.
 - **Documentos.** `tasks`, `progress` e `architecture` são caminhos Markdown relativos, distintos e contidos na raiz. Um override troca somente o documento indicado. [Modelo de backlog](../templates/TASKS.md) · [Modelo de handoff](../templates/PROGRESS.md) · [Modelo de ADR](../templates/ADR.md).
 - **Papéis.** `technical_planner`, `tester`, `developer` e `reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`) e `model` (`reasoning`, `coding` ou `efficient`). Campos omitidos herdam o default do papel. `default` herda o harness informado em `--harness` na [execução](DOGFOODING.md). Um provider explícito vale somente para o papel indicado.
-- **Workflow.** `feature-delivery` é o único identificador reconhecido. Os gates têm [catálogo próprio](GATES.md). Execução do workflow e política de release entram nas fases correspondentes do [backlog](TASKS.md). A configuração atual aceita apenas os campos do schema e não concede permissões.
+- **Workflow.** `feature-delivery` é o único identificador reconhecido. Os gates têm [catálogo próprio](GATES.md). O ciclo de dogfooding executa esse fluxo com os papéis descritos no [workflow](WORKFLOW.md#entrega-por-papéis). A política de release entra na fase correspondente do [backlog](TASKS.md). A configuração atual aceita apenas os campos do schema e não concede permissões.
 
 ## Harness e aliases
 
@@ -34,7 +34,7 @@ agents:
 | `coding` | `gpt-6.2-sol` | `claude-opus-5-5` |
 | `efficient` | `gpt-6-luna` | `claude-haiku-5-5` |
 
-Os nomes ficam em [providers](../providers/). Harness não informado, harness ou alias desconhecido e CLI sem as flags exigidas encerram a execução antes da primeira sessão. Um modelo indisponível para a conta encerra a sessão com o erro do harness. Nenhum desses casos troca de modelo ou de harness. O ciclo atual abre uma sessão por tarefa com o papel `developer`.
+Os nomes ficam em [providers](../providers/). Harness não informado, harness ou alias desconhecido e CLI sem as flags exigidas encerram a execução antes da primeira sessão. Um modelo indisponível para a conta encerra a sessão com o erro do harness. Nenhum desses casos troca de modelo ou de harness. O ciclo de dogfooding resolve os quatro papéis antes da primeira sessão e abre uma sessão por [papel](WORKFLOW.md#entrega-por-papéis).
 
 ## Resolução
 

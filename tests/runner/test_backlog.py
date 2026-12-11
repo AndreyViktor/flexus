@@ -83,6 +83,7 @@ class BacklogTests(unittest.TestCase):
             ("| T001 | DONE + ACEITO | — | first | evidence |\n", "T001.*evidência"),
             (PENDING_T001 + dependent.format("T001:técnica"), "T002.*T001:técnica"),
             ("| T001 | DONE | — | first | evidence |\n" + dependent.format("T001:aceite"), "T002.*T001.*aceite"),
+            ("| T001 | TODO | — | first | [TRIVIAL] |\n", "T001.*motivo"),
             (PENDING_T001 + "| T001 | DONE | — | again | evidence |\n", "T001.*duplicad"),
         ):
             with self.subTest(markdown=markdown):

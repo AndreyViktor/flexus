@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Flexus role handoff 0.1.0",
+  "oneOf": [
+    { "$ref": "#/$defs/technical_planner" },
+    { "$ref": "#/$defs/tester" },
+    { "$ref": "#/$defs/developer" },
+    { "$ref": "#/$defs/reviewer" }
+  ],
+  "$defs": {
+    "version": { "const": "0.1.0" },
+    "task": { "type": "string", "pattern": "^T\\d{3}(?![\\s\\S])" },
+    "text": { "type": "string", "maxLength": 1000, "pattern": "^\\S[^\\u0000-\\u001f]*(?![\\s\\S])" },
+    "texts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
+    "test_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "reason"],
+        "properties": { "path": { "$ref": "#/$defs/text" }, "reason": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "technical_planner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "task", "role", "criteria", "steps", "files"],
+      "properties": {
+        "version": { "$ref": "#/$defs/version" },
+        "task": { "$ref": "#/$defs/task" },
+        "role": { "const": "technical_planner" },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["criterion", "verification"],
+            "properties": { "criterion": { "$ref": "#/$defs/text" }, "verification": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "steps": { "$ref": "#/$defs/texts" },
+        "files": { "$ref": "#/$defs/texts" },
+        "risks": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "exception": { "$ref": "#/$defs/text" }
+      }
+    },
+    "tester": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "task", "role", "red"],
+      "properties": {
+        "version": { "$ref": "#/$defs/version" },
+        "task": { "$ref": "#/$defs/task" },
+        "role": { "const": "tester" },
+        "red": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gate", "test", "cause"],
+          "properties": {
+            "gate": { "$ref": "#/$defs/text" },
+            "test": { "$ref": "#/$defs/text" },
+            "cause": { "$ref": "#/$defs/text" }
+          }
+        },
+        "test_changes": { "$ref": "#/$defs/test_changes" }
+      }
+    },
+    "developer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "task", "role", "summary", "evidence"],
+      "properties": {
+        "version": { "$ref": "#/$defs/version" },
+        "task": { "$ref": "#/$defs/task" },
+        "role": { "const": "developer" },
+        "summary": { "$ref": "#/$defs/text" },
+        "evidence": { "$ref": "#/$defs/texts" },
+        "test_changes": { "$ref": "#/$defs/test_changes" },
+        "resolutions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["finding", "action"],
+            "properties": { "finding": { "$ref": "#/$defs/text" }, "action": { "$ref": "#/$defs/text" } }
+          }
+        }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "task", "role", "verdict", "summary"],
+      "properties": {
+        "version": { "$ref": "#/$defs/version" },
+        "task": { "$ref": "#/$defs/task" },
+        "role": { "const": "reviewer" },
+        "verdict": { "enum": ["approved", "changes_requested"] },
+        "summary": { "$ref": "#/$defs/text" },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "file", "problem", "correction"],
+            "properties": {
+              "id": { "$ref": "#/$defs/text" },
+              "file": { "$ref": "#/$defs/text" },
+              "problem": { "$ref": "#/$defs/text" },
+              "correction": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "test_changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "approved", "reason"],
+            "properties": {
+              "path": { "$ref": "#/$defs/text" },
+              "approved": { "type": "boolean" },
+              "reason": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "exception": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["approved", "reason"],
+          "properties": { "approved": { "type": "boolean" }, "reason": { "$ref": "#/$defs/text" } }
+        }
+      },
+      "if": { "properties": { "verdict": { "const": "approved" } } },
+      "then": {
+        "properties": {
+          "findings": { "maxItems": 0 },
+          "test_changes": { "items": { "properties": { "approved": { "const": true } } } },
+          "exception": { "properties": { "approved": { "const": true } } }
+        }
+      },
+      "else": { "required": ["findings"], "properties": { "findings": { "minItems": 1 } } }
+    }
+  }
+}

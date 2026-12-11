@@ -21,6 +21,8 @@ EXECUTION = (
     "runner/gates.py",
     "runner/backlog.py",
     "runner/cycle.py",
+    "runner/delivery.py",
+    "schemas/handoff-0.1.0.schema.json",
     "providers/__init__.py",
     "providers/contract.py",
     "providers/codex.py",
@@ -36,8 +38,8 @@ INSTRUCTIONS = (
     "docs/ENGINEERING-STANDARDS.md",
     "methodology/ENGINEERING-STANDARDS.md",
 )
+ROLE_INSTRUCTIONS = {role: f"agents/{role}.md" for role in ("technical_planner", "tester", "developer", "reviewer")}
 VALIDATED = "refs/flexus/validated"
-ROLE = "developer"
 
 
 def git(root: Path, *args: str) -> str:
@@ -118,7 +120,7 @@ def catalog(worktrees: Worktrees, revision: str) -> gates.Catalog:
     from runner import gates
 
     # Verify that the runtime entry points and instruction sources are tracked regular files.
-    assets = (ENTRY, LEGACY, CATALOG, *EXECUTION, *INSTRUCTIONS)
+    assets = (ENTRY, LEGACY, CATALOG, *EXECUTION, *INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())
     entries = git(worktrees.development, "ls-tree", revision, "--", *map(str, assets)).splitlines()
     if len(entries) != len(assets) or any(not entry.startswith("100") for entry in entries):
         raise RuntimeError(f"{revision[:12]} não contém os arquivos do runtime de dogfooding.")
@@ -131,15 +133,21 @@ def catalog(worktrees: Worktrees, revision: str) -> gates.Catalog:
     return methodology.joined(project)
 
 
-def run_gates(worktrees: Worktrees, revision: str, stage: str, selected: gates.Catalog,
-              *, trusted: str | None = None, previous: str | None = None) -> None:
-    """Apply the gates to a commit. Trusted is the runtime whose profiles remain applicable."""
+def gate_context(worktrees: Worktrees, trusted: str | None, previous: str | None) -> gates.Context:
+    """Compare development with the previous commit. Trusted is the runtime whose profiles remain applicable."""
     from runner import gates
 
     project = worktrees.development
-    worktrees.candidate(revision)
     empty = git(project, "hash-object", "-t", "tree", "/dev/null")
-    context = gates.Context(project, previous or empty, gates.profiles_since(project, trusted or empty))
+    return gates.Context(project, previous or empty, gates.profiles_since(project, trusted or empty))
+
+
+def run_gates(worktrees: Worktrees, revision: str, stage: str, selected: gates.Catalog,
+              *, trusted: str | None = None, previous: str | None = None) -> None:
+    from runner import gates
+
+    worktrees.candidate(revision)
+    context = gate_context(worktrees, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
     gates.conclude(gates.execute(context, stage, selected), stage)
     worktrees.candidate(revision)
@@ -184,24 +192,27 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     worktrees.require_active(revision)
     pinned = catalog(worktrees, revision)
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
-    instructions = "\n\n".join(
-        f"## {path}\n{git(worktrees.runtime, 'show', f'{revision}:{path}')}" for path in INSTRUCTIONS
-    )
+    instructions = {path: f"## {path}\n{git(worktrees.runtime, 'show', f'{revision}:{path}')}"
+                    for path in (*INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())}
     from flexus_config.configuration import resolve_config
     from providers import resolve_agent
-    from runner import cycle
+    from runner import cycle, gates
+    from runner.delivery import Delivery
 
     verified_head = revision
 
-    def pinned_prompt(task) -> str:
+    def pinned_prompt(task, role: str, details: list[str]) -> str:
         worktrees.require_active(revision)
-        return (
-            f"Tarefa: {task.id}\n"
-            f"Desenvolvimento: {worktrees.development}\n"
-            f"Runtime: {revision}\n"
-            f"Gates obrigatórios do runtime: {required}\n\n"
-            f"{instructions}"
-        )
+        header = (f"Tarefa: {task.id}", f"Papel: {role}", f"Desenvolvimento: {worktrees.development}",
+                  f"Runtime: {revision}", f"Gates obrigatórios do runtime: {required}", *details)
+        selected = (INSTRUCTIONS[0], ROLE_INSTRUCTIONS[role], *INSTRUCTIONS[1:])
+        return "\n\n".join(("\n".join(header), *(instructions[path] for path in selected)))
+
+    def confirm_red(red: dict) -> None:
+        worktrees.require_active(revision)
+        gates.confirm_failure(gate_context(worktrees, revision, verified_head), "task", pinned,
+                              red["gate"], (red["test"], red["cause"]))
+        worktrees.require_active(revision)
 
     def check_with_gates(root: Path) -> None:
         nonlocal verified_head
@@ -218,13 +229,16 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     if not 1 <= maximum <= 35:
         raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
     print(f"Runtime: {revision} · Desenvolvimento: {worktrees.development}", flush=True)
-    agent = None
+    delivery = None
     if args.harness or not args.dry_run:
-        # Resolved once, so a delivery cannot change the agent of the sessions that follow it.
-        agent = resolve_agent(resolve_config(worktrees.development), ROLE, args.harness)
-        print(f"Papel {ROLE}: {agent.harness.label} · {agent.model}", flush=True)
-    result = cycle.run(worktrees.development, maximum, args.dry_run, args.tasks, agent=agent,
-                       make_prompt=pinned_prompt, check_clean_git=check_with_gates)
+        # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
+        settings = resolve_config(worktrees.development)
+        agents = {role: resolve_agent(settings, role, args.harness) for role in ROLE_INSTRUCTIONS}
+        for role, agent in agents.items():
+            print(f"Papel {role}: {agent.harness.label} · {agent.model}", flush=True)
+        delivery = Delivery(worktrees.development, agents, pinned_prompt, check_with_gates, confirm_red)
+    result = cycle.run(worktrees.development, maximum, args.dry_run, args.tasks, delivery=delivery,
+                       check_clean_git=check_with_gates)
     worktrees.require_active(revision)
     return result
 

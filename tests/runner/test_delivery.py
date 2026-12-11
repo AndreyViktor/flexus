@@ -1,0 +1,403 @@
+"""Rehearse the role flow with real Git, real gates and simulated harness sessions."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from providers import HARNESSES, Agent
+from providers.contract import Metrics, Session
+from runner import cycle, gates
+from runner.delivery import MAX_CORRECTIONS, ROLES, TEST_FILE, Delivery, read_handoff
+
+ROOT = Path(__file__).resolve().parents[2]
+BACKLOG = "docs/TASKS.md"
+RED_TEST = "tests/test_total.py"
+OLD_TEST = "tests/test_name.py"
+CAUSE = "AssertionError: 0 != 3"
+PLANNER, TESTER, DEVELOPER, REVIEWER = ROLES
+FULL = [PLANNER, TESTER, DEVELOPER, REVIEWER]
+
+
+def case(name, body):
+    return (f"import unittest\nimport product\n\n\nclass {name}(unittest.TestCase):\n"
+            f"    def test_{name.lower()}(self):\n        {body}\n")
+
+
+class DeliveryTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-delivery-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.git("init", "-qb", "main")
+        for key, value in (("user.name", "Flexus Test"), ("user.email", "flexus@example.invalid"),
+                           ("commit.gpgsign", "false")):
+            self.git("config", key, value)
+        self.write("product.py", "NAME = 'flexus'\n\n\ndef total(values):\n    return 0\n")
+        self.write(OLD_TEST, case("Name", "self.assertEqual(product.NAME, 'flexus')"))
+        self.write("docs/PROGRESS.md", "estado\n")
+        self.backlog("T001 | TODO | — | somar valores | total soma a lista")
+        self.sessions = []
+        self.overrides = {}
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+
+    def read(self, path):
+        return (self.root / path).read_text(encoding="utf-8")
+
+    def write(self, path, text):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def replace(self, path, old, new):
+        self.assertIn(old, self.read(path))
+        self.write(path, self.read(path).replace(old, new))
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-qm", message)
+
+    def backlog(self, *rows):
+        self.write(BACKLOG, "".join(f"| {row} |\n" for row in rows))
+        self.commit("docs: backlog")
+
+    def state(self, value):
+        self.write(BACKLOG, re.sub(r"^(\| T001 \|) \w+", rf"\1 {value}", self.read(BACKLOG), flags=re.M))
+
+    def hand(self, author, **fields):
+        """Write the handoff at the path that the Runner requested. None removes a default field."""
+        defaults = {
+            PLANNER: {"criteria": [{"criterion": "total soma a lista", "verification": RED_TEST}],
+                      "steps": ["testar", "implementar"], "files": ["product.py"]},
+            TESTER: {"red": {"gate": "unit", "test": "test_total", "cause": CAUSE}},
+            DEVELOPER: {"summary": "total soma a lista", "evidence": ["docs/evidence/T001.md"]},
+            REVIEWER: {"verdict": "approved", "summary": "aceite comprovado"},
+        }[author]
+        handoff = {"version": "0.1.0", "task": "T001", "role": author, **defaults, **fields}
+        self.write(self.sessions[-1]["handoff"],
+                   json.dumps({key: value for key, value in handoff.items() if value is not None}))
+
+    def plan(self, **fields):
+        self.state("IN_PROGRESS")
+        self.hand(PLANNER, **fields)
+
+    def red(self, **fields):
+        self.write(RED_TEST, case("Total", "self.assertEqual(product.total([1, 2]), 3)"))
+        self.hand(TESTER, **fields)
+
+    def implement(self, **fields):
+        self.state("IN_PROGRESS")
+        self.write("product.py", self.read("product.py").replace("return 0", "return sum(values)"))
+        self.write("docs/evidence/T001.md", "total comprovado\n")
+        if "[Evidências]" not in self.read(BACKLOG):
+            self.replace(BACKLOG, "total soma a lista |", "total soma a lista. [Evidências](evidence/T001.md) |")
+        self.hand(DEVELOPER, **fields)
+
+    def review(self, **fields):
+        if fields.get("verdict", "approved") == "approved":
+            self.state("DONE")
+        self.hand(REVIEWER, **fields)
+
+    def request_changes(self, *names, **fields):
+        self.review(verdict="changes_requested", findings=[
+            {"id": name, "file": "product.py", "problem": "caso vazio", "correction": "tratar"} for name in names], **fields)
+
+    def run_task(self, **overrides):
+        """Run the cycle. Each override lists the actions of the successive sessions of a role."""
+        defaults = {PLANNER: self.plan, TESTER: self.red, DEVELOPER: self.implement, REVIEWER: self.review}
+        pending = {role: list(actions) for role, actions in overrides.items()}
+        catalog = gates.read_catalog(
+            (ROOT / gates.METHODOLOGY_CATALOG).read_text(encoding="utf-8"), "metodologia", gates.METHODOLOGY
+        ).joined(gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [
+            {"id": "unit", "python": ["-m", "unittest", "discover", "-s", "tests", "-v"]},
+            {"id": "hint", "python": ["-c", "raise SystemExit(1)"], "mode": "diagnostic"}]}), "projeto", gates.PROJECT))
+        start = self.git("rev-parse", "HEAD")
+        context = gates.Context(self.root, start, frozenset())
+        verified = [start]
+
+        def check_gates(root):
+            cycle.BASELINE["check_clean_git"](root)
+            head = self.git("rev-parse", "HEAD")
+            if head != verified[-1]:
+                gates.conclude(gates.execute(context, "task", catalog), "task")
+                verified.append(head)
+
+        def confirm_red(red):
+            gates.confirm_failure(context, "task", catalog, red["gate"], (red["test"], red["cause"]))
+
+        def make_prompt(task, role, details):
+            return "\n".join([f"Papel: {role}", *details])
+
+        def launch(prompt, cwd, model, report):
+            role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
+            self.sessions.append({"role": role, "prompt": prompt, "model": model, "before": self.git("rev-parse", "HEAD"),
+                                  "handoff": re.search(r"^Handoff a gravar: (\S+)$", prompt, re.M)[1]})
+            actions = pending.get(role)
+            (actions.pop(0) if actions else defaults[role])()
+            self.commit(f"feat(T001): {role}")
+            return Session(f"session-{len(self.sessions)}", Metrics(1.0))
+
+        harness = HARNESSES["claude-code"]
+        agents = {role: Agent(harness, f"model-{role}") for role in ROLES}
+        with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            result = cycle.run(self.root, 1, False, None, check_clean_git=check_gates,
+                               delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red))
+        return result, output.getvalue()
+
+    def roles(self):
+        return [session["role"] for session in self.sessions]
+
+    def assertStops(self, message, roles, **overrides):
+        """The cycle stops after the given sessions and never reports the task as delivered."""
+        self.sessions.clear()
+        start = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex((RuntimeError, ValueError), message):
+            self.run_task(**overrides)
+        self.assertEqual(self.roles(), roles)
+        self.git("reset", "-q", "--hard", start)
+
+    def test_plan_red_green_and_review_run_in_separate_sessions(self):
+        result, output = self.run_task()
+        self.assertEqual((result, self.roles()), (0, FULL))
+        self.assertEqual([session["model"] for session in self.sessions], [f"model-{role}" for role in ROLES])
+        self.assertIn("RED confirmado", output)
+        self.assertIn("T001: DONE", output)
+        developer, reviewer = self.sessions[2:]
+        self.assertIn(CAUSE, developer["prompt"])
+        self.assertIn("docs/handoffs/T001/2-tester.json", developer["prompt"])
+        self.assertIn("docs/handoffs/T001/3-developer.json", reviewer["prompt"])
+        self.assertIn(self.sessions[0]["before"], reviewer["prompt"])
+        self.assertEqual(self.git("ls-files", "docs/handoffs").splitlines(), [
+            f"docs/handoffs/T001/{number}-{role}.json" for number, role in enumerate(FULL, 1)])
+
+    def test_red_must_fail_for_the_declared_cause(self):
+        def passing():
+            self.red()
+            self.write(RED_TEST, case("Total", "self.assertEqual(product.total([]), 0)"))
+
+        def broken():
+            self.red()
+            self.write(RED_TEST, "import missing_module\n")
+
+        for tester, message in (
+            (passing, "passou"),
+            (broken, "causa esperada.*AssertionError"),
+            (lambda: self.red(red={"gate": "unit", "test": "test_other", "cause": CAUSE}), "causa esperada.*test_other"),
+            *((lambda gate=gate: self.red(red={"gate": gate, "test": "test_total", "cause": CAUSE}), f"{gate} não atende")
+              for gate in ("unknown", "hint", "diff-check")),
+        ):
+            with self.subTest(message=message):
+                self.assertStops(message, FULL[:2], tester=[tester])
+
+    def test_missing_green_or_regression_stops_before_review(self):
+        def unfinished():
+            self.implement()
+            self.write("product.py", self.read("product.py").replace("sum(values)", "0"))
+
+        def regression():
+            self.implement()
+            self.replace("product.py", "'flexus'", "'outro'")
+
+        for developer in (unfinished, regression):
+            with self.subTest(developer=developer.__name__):
+                self.assertStops("Gate unit falhou", FULL[:3], developer=[developer])
+
+    def test_directed_correction_answers_findings_and_is_reviewed_again(self):
+        def correct():
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "trata vazio"}])
+
+        result, output = self.run_task(reviewer=[lambda: self.request_changes("R1")],
+                                       developer=[self.implement, correct])
+        self.assertEqual((result, self.roles()), (0, FULL + [DEVELOPER, REVIEWER]))
+        self.assertIn("Correção dirigida: docs/handoffs/T001/4-reviewer.json", self.sessions[4]["prompt"])
+        self.assertEqual(output.count("PASS           unit"), 3)
+
+    def test_correction_must_answer_every_finding_and_keep_gates(self):
+        def ignore():
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "trata vazio"}])
+
+        def regress():
+            self.replace("product.py", "sum(values)", "1")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "trata vazio"}])
+
+        self.assertStops("R2", FULL + [DEVELOPER], reviewer=[lambda: self.request_changes("R1", "R2")],
+                         developer=[self.implement, ignore])
+        self.assertStops("Gate unit falhou", FULL + [DEVELOPER], reviewer=[lambda: self.request_changes("R1")],
+                         developer=[self.implement, regress])
+
+    def test_unapproved_review_stops_after_the_correction_limit(self):
+        def correct():
+            self.write("product.py", self.read("product.py") + "# ajuste\n")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "ajuste"}])
+
+        self.assertStops("não aprovada", FULL + [DEVELOPER, REVIEWER] * MAX_CORRECTIONS,
+                         reviewer=[lambda: self.request_changes("R1")] * (MAX_CORRECTIONS + 1),
+                         developer=[self.implement] + [correct] * MAX_CORRECTIONS)
+
+    def test_existing_test_changes_require_declaration_and_review(self):
+        weaker = case("Total", "self.assertIsNotNone(product.total([1, 2]))")
+        declared = [{"path": RED_TEST, "reason": "contrato revisto"}]
+
+        def verdict(approved):
+            return [{"path": RED_TEST, "approved": approved, "reason": "avaliado"}]
+
+        def weaken(**fields):
+            self.implement(**fields)
+            self.write(RED_TEST, weaker)
+
+        def remove_old():
+            self.implement()
+            (self.root / OLD_TEST).unlink()
+
+        def tester_edits_old():
+            self.red()
+            self.replace(OLD_TEST, "'flexus'", "product.NAME")
+
+        self.assertStops(RED_TEST, FULL[:3], developer=[weaken])
+        self.assertStops(OLD_TEST, FULL[:3], developer=[remove_old])
+        self.assertStops(OLD_TEST, FULL[:2], tester=[tester_edits_old])
+        developer = [lambda: weaken(test_changes=declared)]
+        self.assertStops(RED_TEST, FULL, developer=list(developer))
+        self.assertStops("4-reviewer.json", FULL, developer=list(developer),
+                         reviewer=[lambda: self.review(test_changes=verdict(False))])
+        self.sessions.clear()
+        result, _ = self.run_task(developer=list(developer), reviewer=[lambda: self.review(test_changes=verdict(True))])
+        self.assertEqual((result, self.roles()), (0, FULL))
+        self.assertIn(f"Testes existentes alterados: {RED_TEST}", self.sessions[-1]["prompt"])
+
+    def test_justified_exception_skips_red_and_needs_a_verdict(self):
+        planner = [lambda: self.plan(exception="mudança sem comportamento testável")]
+        roles = [PLANNER, DEVELOPER, REVIEWER]
+        self.assertStops("exceção", roles, **{PLANNER: list(planner)})
+        self.assertStops("3-reviewer.json", roles, **{PLANNER: list(planner), REVIEWER: [
+            lambda: self.review(exception={"approved": False, "reason": "há comportamento"})]})
+        self.assertStops("1-technical_planner.json", [PLANNER], **{PLANNER: [lambda: self.plan(exception="")]})
+        self.sessions.clear()
+        result, _ = self.run_task(**{PLANNER: planner, REVIEWER: [
+            lambda: self.review(exception={"approved": True, "reason": "procede"})]})
+        self.assertEqual((result, self.roles()), (0, roles))
+        self.assertIn("mudança sem comportamento testável", self.sessions[-1]["prompt"])
+
+    def test_trivial_task_keeps_gates_and_review_only(self):
+        self.backlog("T001 | TODO | — | corrigir texto | [TRIVIAL] só texto. total soma a lista")
+        accepted = {"approved": True, "reason": "procede"}
+        self.assertStops("exceção", [DEVELOPER, REVIEWER])
+        self.sessions.clear()
+        result, output = self.run_task(reviewer=[lambda: self.review(exception=accepted)])
+        self.assertEqual((result, self.roles()), (0, [DEVELOPER, REVIEWER]))
+        self.assertIn("PASS           unit", output)
+
+    def test_session_cannot_mark_a_task_as_trivial(self):
+        self.backlog("T001 | TODO | — | somar | total soma a lista", "T002 | TODO | T001 | outra | aceite")
+
+        def simplify():
+            self.implement()
+            self.replace(BACKLOG, "outra | aceite", "outra | [TRIVIAL] simples")
+
+        self.assertStops("T002.*TRIVIAL", FULL, developer=[simplify])
+
+    def test_roles_cannot_change_files_outside_their_scope(self):
+        def also(action, path):
+            def session():
+                action()
+                self.write(path, "alterado = True\n")
+            return session
+
+        plan = "docs/handoffs/T001/1-technical_planner.json"
+        for role, action, path in ((PLANNER, self.plan, "product.py"), (TESTER, self.red, "product.py"),
+                                   (DEVELOPER, self.implement, plan), (REVIEWER, self.review, "product.py"),
+                                   (REVIEWER, self.review, RED_TEST)):
+            with self.subTest(role=role, path=path):
+                self.assertStops(f"{role}.*{re.escape(path)}", FULL[:FULL.index(role) + 1], **{role: [also(action, path)]})
+
+    def test_only_an_approving_reviewer_concludes_the_task(self):
+        def early():
+            self.implement()
+            self.state("DONE")
+
+        def contradictory():
+            self.request_changes("R1")
+            self.state("DONE")
+
+        def unmarked():
+            self.review()
+            self.state("IN_PROGRESS")
+
+        def failed():
+            self.hand(DEVELOPER)
+            self.state("BLOCKED")
+
+        self.assertStops("'DONE'", FULL[:3], developer=[early])
+        self.assertStops("'BLOCKED'", FULL[:3], developer=[failed])
+        for reviewer, message in ((contradictory, "'DONE'"), (unmarked, "'IN_PROGRESS'")):
+            self.assertStops(message, FULL, reviewer=[reviewer])
+
+    def test_invalid_handoffs_stop_the_flow(self):
+        def missing():
+            self.state("IN_PROGRESS")
+
+        def malformed():
+            self.plan()
+            self.write(self.sessions[-1]["handoff"], '{"version": "0.1.0", "version": "0.1.0"}')
+
+        for planner in (missing, malformed, lambda: self.plan(task="T002"), lambda: self.plan(role=TESTER),
+                        lambda: self.plan(criteria=[]), lambda: self.plan(extra=1), lambda: self.plan(version="9")):
+            self.assertStops("1-technical_planner.json", [PLANNER], **{PLANNER: [planner]})
+        for evidence in (["docs/evidence/ausente.md"], ["../fora.md"], []):
+            self.assertStops("3-developer.json", FULL[:3], developer=[lambda: self.implement(evidence=evidence)])
+        for reviewer in (lambda: self.review(verdict="changes_requested"),
+                         lambda: self.review(findings=[{"id": "R1", "file": "a", "problem": "b", "correction": "c"}])):
+            self.assertStops("4-reviewer.json", FULL, reviewer=[reviewer])
+
+    def test_handoff_of_an_earlier_attempt_is_not_reused(self):
+        stale = "docs/handoffs/T001/1-technical_planner.json"
+        self.sessions.append({"handoff": stale})
+        self.hand(PLANNER)
+        self.commit("docs: tentativa anterior")
+        self.assertStops(f"não gravou {stale}", [PLANNER], **{PLANNER: [lambda: self.state("IN_PROGRESS")]})
+
+    def test_human_wait_ends_the_flow_without_later_sessions(self):
+        def wait(*_):
+            self.state("BLOCKED")
+            self.replace(BACKLOG, "total soma a lista", "[AGUARDA_HUMANO] autorizar captura")
+
+        def wait_with_weaker_test():
+            wait()
+            self.write(OLD_TEST, case("Name", "pass"))
+
+        self.assertStops("revisão.*" + OLD_TEST, FULL[:3], developer=[
+            lambda: (wait_with_weaker_test(), (self.root / RED_TEST).unlink())])
+        self.sessions.clear()
+        result, output = self.run_task(**{PLANNER: [wait]})
+        self.assertEqual((result, self.roles()), (2, [PLANNER]))
+        self.assertIn("aguardam ação humana: T001", output)
+
+    def test_test_files_are_recognized_across_stacks(self):
+        for path in ("tests/runner/test_cycle.py", "src/sum.test.ts", "src/Sum.spec.tsx", "src/__tests__/sum.ts", "conftest.py",
+                     "src/__snapshots__/sum.snap", "e2e/flow.ts", "native/Audio/Tests/AudioTests/MixerTests.swift",
+                     "native/AudioTests/fixture.json", "test_sum.py"):
+            self.assertTrue(TEST_FILE.search(path), path)
+        for path in ("runner/delivery.py", "src/latest/index.ts", "src/contest.ts", "docs/evidence/T001.md", "src/testing.ts",
+                     "src/attestation/key.ts"):
+            self.assertFalse(TEST_FILE.search(path), path)
+
+    def test_role_instructions_show_valid_handoffs(self):
+        for role in ROLES:
+            text = (ROOT / f"agents/{role}.md").read_text(encoding="utf-8")
+            examples = re.findall(r"```json\n(.*?)```", text, re.S)
+            self.assertTrue(examples, role)
+            for example in examples:
+                self.assertEqual(read_handoff(example, role, "T001", role)["role"], role)
+
+
+if __name__ == "__main__":
+    unittest.main()

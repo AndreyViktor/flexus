@@ -57,6 +57,10 @@ Todos os gates são relatados com o motivo, mesmo após uma falha. A etapa tamb�
 
 O gate continua rodando e aparece com o resultado real e a exceção. A exceção vale depois de fazer parte da base e deixa de valer ao vencer.
 
+## RED na entrega por papéis
+
+O tester indica um gate obrigatório do projeto, aplicável à etapa task e sem exceção vigente. O Runner executa esse gate no commit do tester e exige falha com o nome do teste e a causa declarados na saída. O GREEN é a aprovação do mesmo gate na rodada completa após a implementação. Um teste em uma suíte que o catálogo fixado ainda não executa não serve como RED. Use uma suíte existente ou a [exceção](WORKFLOW.md#entrega-por-papéis).
+
 ## Gates de metodologia
 
 - `diff-check` recusa erros de espaço e marcadores de conflito introduzidos desde a base.

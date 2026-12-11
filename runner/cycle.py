@@ -1,4 +1,4 @@
-"""Run backlog tasks with one fresh session of the resolved agent per task.
+"""Select backlog tasks, hand each one to its delivery and verify the result.
 
 Selection and Git checks come from the phase A script, which stays frozen for the pilot.
 """
@@ -6,11 +6,11 @@ from __future__ import annotations
 
 from pathlib import Path
 import shutil
-from typing import Callable
+from typing import Callable, Protocol
 
-from providers import Agent, HarnessError
-from providers.contract import Metrics
-from runner.backlog import BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance
+from providers import HarnessError
+from runner.backlog import (BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance,
+                            validate_trivial)
 
 eligible_task = BASELINE["eligible_task"]
 check_pending_tasks = BASELINE["check_pending_tasks"]
@@ -19,20 +19,12 @@ validate_split = BASELINE["validate_split"]
 git = BASELINE["git"]
 
 
-def report(kind: str, text: str) -> None:
-    prefix = {"started": "Sessão ", "warning": "Aviso: "}.get(kind, "")
-    print(f"{prefix}{text}", flush=True)
+class Executor(Protocol):
+    def check(self) -> None:
+        """Refuse an unavailable harness before any session."""
 
-
-def describe(metrics: Metrics) -> str:
-    parts = [f"{metrics.duration_seconds:.1f}s"]
-    for label, value in (("tokens de entrada", metrics.input_tokens), ("em cache", metrics.cached_input_tokens),
-                         ("de saída", metrics.output_tokens), ("recusas", metrics.denials)):
-        if value is not None:
-            parts.append(f"{label} {value}")
-    if metrics.cost_usd is not None:
-        parts.append(f"custo estimado US$ {metrics.cost_usd:.4f}")
-    return " · ".join(parts)
+    def __call__(self, task: Task) -> None:
+        """Work on the task and leave its state committed."""
 
 
 def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
@@ -43,8 +35,8 @@ def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
         raise RuntimeError(f"{task_id} não aparece no título de commit. Parado.")
 
 
-def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, agent: Agent | None,
-        make_prompt: Callable, check_clean_git: Callable[[Path], None]) -> int:
+def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
+        delivery: Executor | None, check_clean_git: Callable[[Path], None]) -> int:
     task_file = root / "docs/TASKS.md"
     if not task_file.is_file():
         raise RuntimeError(f"docs/TASKS.md não encontrado em {root}")
@@ -64,11 +56,11 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, 
         task = eligible_task(tasks)
         print(f"Próxima tarefa elegível: {task.id}" if task else "Nenhuma tarefa elegível.")
         return 0
-    if agent is None:
-        raise HarnessError("A execução exige um agente resolvido.")
+    if delivery is None:
+        raise HarnessError("A execução exige agentes resolvidos.")
     if not shutil.which("git"):
         raise RuntimeError("Git não encontrado no PATH.")
-    agent.harness.check()
+    delivery.check()
 
     tasks = backlog()
     existing_wait = [task.id for task in tasks if task.awaits_person]
@@ -102,13 +94,9 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, 
                 print(f"{task.id}: aguardando dependências {', '.join(missing)}.", flush=True)
                 continue
         index += 1
-        print(f"\n[{index}/{maximum}] Nova sessão {agent.harness.label} para {task.id} · {agent.model}", flush=True)
+        print(f"\n[{index}/{maximum}] {task.id}", flush=True)
         before = git(root, "rev-parse", "HEAD")
-        try:
-            session = agent.harness.launch(make_prompt(task), root, agent.model, report)
-        except HarnessError as exc:
-            raise HarnessError(f"{exc} {task.id} interrompida; confira o estado Git.") from exc
-        print(f"{task.id}: sessão {session.id} · {describe(session.metrics)}", flush=True)
+        delivery(task)
         updated = backlog()
         current = next((item for item in updated if item.id == task.id), None)
         if current is None or current.state not in {"DONE", "BLOCKED"}:
@@ -118,6 +106,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *, 
         verify_delivery(root, task.id, before, after)
         check_clean_git(root)
         validate_acceptance(tasks, updated)
+        validate_trivial(tasks, updated)
         if current.state == "BLOCKED":
             waiting.append(task.id)
             print(f"{task.id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
