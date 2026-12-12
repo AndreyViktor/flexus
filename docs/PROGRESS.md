@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está implementada, com a correção pedida pela revisão em um teste instável, e aguarda nova revisão. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). A próxima tarefa é T014. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
 
 ## T013 · estado persistente da execução
 
@@ -17,7 +17,7 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 **Estado atual.** `runner/state.py` grava o estado, o ciclo e a entrega por papéis registram cada transição, e o controlador liga os dois. O [ADR 0011](adr/0011-estado-da-execucao.md) registra as decisões, e o [guia](DOGFOODING.md#estado-da-execução) explica a consulta e um estado recusado. As diferenças em relação ao plano e os limites estão nas [evidências](evidence/T013.md). Bloqueios: nenhum.
 
-**Correção feita.** R1, do [parecer](handoffs/T013/4-reviewer.json): `test_state_is_private_and_holds_no_text_of_agents_gates_or_errors` proibia `401`, que podia surgir por acaso em um hash. O teste agora usa o marcador `ERRO-DA-API`, que não ocorre em hash, PID ou caminho. A implementação não mudou. Falta a nova revisão.
+**Correção feita.** R1, do [parecer](handoffs/T013/4-reviewer.json): `test_state_is_private_and_holds_no_text_of_agents_gates_or_errors` proibia `401`, que podia surgir por acaso em um hash. O teste agora usa o marcador `ERRO-DA-API`, que não ocorre em hash, PID ou caminho. A implementação não mudou. Na nova revisão, os gates da etapa task passaram, o teste corrigido passou em oito repetições e falhou quando a mensagem do erro foi gravada no estado.
 
 **Observações da revisão, que não impedem o aceite.**
 
@@ -32,7 +32,7 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 **Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
 
-**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T013, T014, T015, T016, T018, T019, T020 e T021. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
+**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T014, T015, T016, T018, T019, T020 e T021. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
 
 ## Contexto de T008
 

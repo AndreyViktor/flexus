@@ -1,0 +1,19 @@
+{
+  "version": "0.1.0",
+  "task": "T013",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 está resolvido: o teste de privacidade procura ERRO-DA-API, que não ocorre em hash, PID ou caminho. Passou em oito repetições e falhou em uma cópia que grava a mensagem do erro no estado. A implementação não mudou desde a primeira revisão. Os critérios da especificação têm prova: sequência completa de estados nos cinco fluxos, falha injetada e SIGKILL real na gravação, tentativas arquivadas, modos e privacidade, e suítes anteriores sem mudança de asserção. Oito mutações em runner/state.py foram detectadas, os sete gates da etapa task passaram nesta sessão, e script e suíte da fase A continuam idênticos a v0.1.0. O harness foi simulado. As observações que não impedem o aceite estão em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "a fixture só repassa o estado e informa o ID da sessão; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "o marcador ERRO-DA-API substitui 401 sem depender dos hashes e ainda detecta o vazamento; os casos novos cobrem o aceite, e nenhuma asserção anterior à tarefa foi enfraquecida"
+    }
+  ]
+}
