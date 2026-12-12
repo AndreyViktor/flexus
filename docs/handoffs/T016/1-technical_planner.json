@@ -1,0 +1,55 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "A retomada preserva as alterações rastreadas e os arquivos novos não ignorados em refs/flexus/attempts/, verifica a ref e só então volta ao HEAD.",
+      "verification": "Em Git temporário, comparar a árvore esperada com a árvore lida da ref por caminho, conteúdo e modo, incluindo novo, removido, binário e executável. Conferir HEAD, índice e árvore limpos na abertura da sessão e o arquivo ignorado intacto. Injetar falha ao gravar a ref e divergência na conferência. Em ambos os casos comparar índice e arquivos com os originais e contar zero sessões novas."
+    },
+    {
+      "criterion": "Uma alteração posterior à interrupção ou a falta de horário conhecido exige confirmação explícita de uma pessoa.",
+      "verification": "Controlar os horários na fixture e editar um arquivo após a parada. Em outro caso, deixar o estado em running após queda forçada. Com alterações locais, os dois casos devem listar os caminhos afetados e recusar a limpeza sem confirmação. Repetir com confirmação explícita e verificar a ref. Uma alteração comprovadamente anterior à parada conhecida deve seguir diretamente."
+    },
+    {
+      "criterion": "Ao receber SIGINT ou SIGTERM, o Runner encerra e aguarda o harness antes de sair e registra a causa interrupted.",
+      "verification": "Para cada sinal, iniciar a CLI com harness simulado longo, aguardar sua abertura, sinalizar o PID do controlador e esperar sua saída com prazo. Conferir que o processo do harness já terminou, que nenhuma outra sessão abriu e que o estado registra interrupted como estado e causa."
+    },
+    {
+      "criterion": "O estado identifica o processo do harness. Uma sessão órfã ativa impede a retomada e nenhum processo de identidade incerta é encerrado.",
+      "verification": "Derrubar com SIGKILL os processos do Runner que detêm o lock, mantendo o harness simulado vivo. Após a liberação do lock, exigir recusa de --resume, com a árvore intacta e sem nova sessão. Encerrar o harness na fixture e repetir a retomada. Exercitar a reutilização de PID com outro processo vivo e identidade de início divergente e verificar que ele sobrevive."
+    },
+    {
+      "criterion": "Somente a sessão retomada do mesmo papel e da mesma tentativa recebe a ref para consulta, sem reaplicação automática.",
+      "verification": "Ler os prompts capturados pela fixture. Conferir o nome exato da ref no papel retomado e sua ausência no papel seguinte e em nova tentativa da mesma tarefa. Na entrada do papel retomado, ler o arquivo novo pela ref e verificar que ele está ausente da árvore de trabalho."
+    },
+    {
+      "criterion": "O Runner preserva as refs de tentativas, inclusive uma ref manual como a de T008. O guia ensina a consultá-las e removê-las.",
+      "verification": "Pré-criar uma ref no formato refs/flexus/attempts/T008-2 e exercitar uma colisão e nova retomada em fixture. Comparar os OIDs das refs anteriores antes e depois. Executar os exemplos do guia na fixture e conferir que a consulta mostra o arquivo esperado e que a remoção manual atinge apenas a ref indicada."
+    }
+  ],
+  "steps": [
+    "Partir da CLI e do agente simulado de tests/worktrees/test_worktree_runtime.py. RED mínimo no gate worktrees: deixar um arquivo novo antes de uma parada com horário conhecido e pedir --resume. Hoje resumed_target chama require_commit e recusa alterações locais antes de abrir a sessão ou disponibilizar a ref.",
+    "Reusar Execution, sua gravação atômica e o schema do estado. Associar a identidade do processo (PID e identidade de início verificável no sistema) à sessão aberta desde o lançamento, antes do primeiro evento do provedor. Distinguir o horário de parada conhecido de updated_at em estado running. Reusar Harness._run e stop para os dois adaptadores e propagar os sinais do controlador ao ciclo, aguardando o encerramento.",
+    "Sob o lock existente, conferir projeto, branch, runtime, identidade da sessão e elegibilidade de T015 contra o HEAD antes da limpeza. No dry-run apenas descrever. Apurar os caminhos afetados e pedir confirmação explícita na retomada se a data da alteração não puder ser situada antes da parada. A confirmação vale só para a preservação apresentada.",
+    "Usar objetos e refs Git locais, índice temporário e o formato de T008 com nome livre em caso de colisão. Verificar a árvore pela ref publicada e conferir de novo os caminhos antes da limpeza. Preservar também o que existir só no índice, ou recusar o caso sem perda. Reaproveitar a ref verificada ao repetir uma retomada interrompida, vinculada ao projeto, tarefa, tentativa e papel.",
+    "Acrescentar a ref às notas de Flow._reopen quando corresponder à sessão pendente. Reusar os testes de retomada e processos longos para as demais verificações, documentar o uso no guia de operação e vincular resultados e limites nas evidências de T016."
+  ],
+  "files": [
+    "scripts/flexus-worktree.py",
+    "providers/contract.py",
+    "runner/state.py",
+    "runner/cycle.py",
+    "runner/delivery.py",
+    "schemas/execution-0.1.0.schema.json",
+    "tests/worktrees/test_worktree_runtime.py",
+    "tests/runner/test_state.py",
+    "tests/runner/test_resume.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T016.md"
+  ],
+  "risks": [
+    "Um SIGKILL entre o lançamento e a identificação persistida pode deixar um processo ativo. Cobrir essa janela sem usar o PID isolado como prova de identidade.",
+    "Uma remoção não tem mtime próprio e um caminho pode mudar durante a preservação. Tratar horário incerto como dependente de confirmação e interromper a limpeza se o conteúdo mudar depois da conferência."
+  ]
+}

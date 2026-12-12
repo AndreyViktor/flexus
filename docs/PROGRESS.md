@@ -2,6 +2,17 @@
 
 T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
+## T016 · trabalho parcial e sessão órfã
+
+**Objetivo.** Retomar o papel interrompido a partir de HEAD, com o trabalho parcial disponível para consulta em uma ref Git e com uma única sessão ativa no projeto. T015 está concluída. Os critérios, as verificações e os arquivos previstos estão no [handoff do planner](handoffs/T016/1-technical_planner.json).
+
+1. O tester reproduz a recusa atual de `run --resume` em um worktree temporário. Um arquivo novo deixado pelo harness antes de uma parada conhecida deve ficar acessível pela ref à sessão retomada.
+2. O developer estende o estado de execução e o lançamento comum aos dois harnesses para identificar o processo, tratar os sinais e verificar se a sessão anterior continua ativa.
+3. Na retomada, o Runner confere a origem e o horário das alterações, pede confirmação quando necessário, grava e verifica a ref e só então limpa os caminhos preservados. O prompt recebe a ref quando o papel e a tentativa coincidem.
+4. Validar falhas de gravação, interrupções e prompts com Git e processos reais em fixtures. Documentar no guia de operação a confirmação e os comandos de consulta e remoção manual.
+
+**Gates da etapa task.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`. O próximo papel é o tester, com RED no gate `worktrees`. Nenhum bloqueio identificado no planejamento.
+
 ## T015 · retomada explícita por etapa
 
 O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t015).
