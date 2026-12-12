@@ -56,6 +56,7 @@
 | Decisão | Recomendação | Decide |
 | --- | --- | --- |
 | Local do arquivo de estado | Diretório Git comum do projeto, ao lado de `flexus-runs`, porque a retomada revalida tudo. A alternativa é um diretório do usuário fora do alcance da sandbox. | Decidido em T013: [ADR 0011](../adr/0011-estado-da-execucao.md) |
+| Declaração repetida de teste já justificado em etapa aceita | Aceitar com aviso, porque o conjunto exigido vem do Git e a repetição não esconde mudança. A alternativa é recusar e gastar uma recuperação. | T043 |
 | Commits de uma sessão sem resultado confirmado | Não aceitar por si, porque uma recusa de permissão pode ter passado sem registro. A nova sessão do papel parte deles. | T015 |
 | Retomada nativa da sessão | Manter sessão nova como padrão. Depois de uma janela de cota, o cache já expirou, e retomar pode reescrever todo o contexto. | T022 |
 
@@ -99,6 +100,39 @@
 - **Documentação.** Tabela de paradas no guia de operação.
 - **Fora do escopo.** Esperar, repetir ou agendar.
 
+## T043
+
+**Declaração de alterações em testes.** O Runner informa, pelo Git, quais testes mudaram e em qual intervalo. O agente só justifica, e a revisão avalia cada mudança.
+
+**Origem.** Na correção dirigida de T008, o developer declarou `tests/config/test_configuration.py`, alterado na primeira entrega (`619a408..f4c93db`) e intacto na correção (`7041be0..768f6a8`). O Runner compara com o início da etapa, mas o prompt só trazia o commit inicial da tarefa, e `agents/developer.md` não define o escopo. `Commit inicial do papel` só aparece no prompt de uma recuperação, que não estava autorizada naquele ciclo. O [handoff](../handoffs/T008/5-developer.json) não omitia nenhuma mudança.
+
+**Lacuna próxima.** O reviewer recebe só os caminhos e a instrução de comparar o commit inicial da tarefa com o atual. Um teste criado pelo tester e enfraquecido pelo developer aparece nesse diff apenas como arquivo novo. Se for removido, não aparece.
+
+| Escopo | Intervalo | Uso |
+| --- | --- | --- |
+| Sessão | Do commit em que a sessão abriu até o HEAD | Arquivos permitidos ao papel, como hoje. |
+| Etapa | Do commit inicial do papel até o HEAD, com as sessões recusadas | Justificativas exigidas do tester e do developer. |
+| Tarefa | União das etapas aceitas, e não o diff total | Testes que a revisão avalia. |
+
+"Teste existente" é o que já existia no commit inicial da etapa. O teste criado pelo tester é existente para o developer.
+
+| Aceite | Verificação |
+| --- | --- |
+| Toda sessão de tester e developer, desde a primeira, recebe o commit inicial do papel. A correção dirigida recebe também os testes já justificados em etapas anteriores, com o handoff de cada um. | Prompts da primeira entrega, da recuperação e da correção dirigida. |
+| Na primeira entrega e na recuperação, a etapa precisa justificar todos os testes existentes que alterou, inclusive em sessão recusada. | Declaração completa aceita. Recuperação que só regrava o handoff e omite o teste alterado pela sessão recusada é recusada. |
+| Na correção dirigida, só as mudanças da etapa exigem justificativa. As anteriores continuam válidas no handoff aceito, sem nova declaração. | Primeira entrega altera dois testes, e a correção altera e declara um. A revisão recebe os dois. |
+| Declarar de novo um teste já justificado em etapa aceita não para o ciclo nem consome recuperação. O Runner avisa no terminal e não usa essa declaração como justificativa de outra mudança. | Cenário de T008 com `--recoveries 0` chega à segunda revisão. O mesmo excedente somado a uma omissão é recusado pela omissão. |
+| Qualquer outra divergência é recusada como falha corrigível. O motivo separa testes sem justificativa de declarações excedentes e informa o papel e o commit inicial usado. | Teste omitido, caminho nunca alterado, arquivo novo na etapa e os casos combinados. |
+| Com recuperação autorizada, a divergência documental é resolvida por uma sessão do mesmo papel que grava somente o novo handoff. Plano, RED e código aceitos não são refeitos. | Lista de sessões e diff da recuperação, que contém só o handoff. |
+| O reviewer recebe, para cada teste, as etapas que o alteraram, com papel, intervalo de commits, alteração ou remoção e handoff da justificativa. O parecer continua exigindo avaliação de exatamente esses testes. | Teste do tester enfraquecido e teste do tester removido pelo developer. Teste alterado e depois devolvido à versão original, que some do diff total. Parecer que omite qualquer um deles é recusado. |
+| O histórico vem do Git e das etapas aceitas, sem outro registro. Os campos `roles` do estado de T013 bastam para reconstruí-lo. | A mesma função, com os `roles` gravados ao fim de um fluxo com recuperação e correção, devolve o que a revisão recebeu. |
+| Handoffs antigos e fluxos atuais continuam válidos. | Todos os arquivos de `docs/handoffs/` passam no validador. As suítes atuais de exceção ao RED, tarefa trivial, espera humana, recuperação e limite de correções passam sem mudança de asserção. |
+
+- **RED sugerido.** O cenário de T008 em `tests/runner/test_delivery.py`, que hoje para na segunda sessão do developer.
+- **Restrições.** Manter o schema 0.1.0: `test_changes` já é justificativa no tester e no developer e avaliação no reviewer. Ampliar `Flow`, em `runner/delivery.py`, sem outro registro, campo no estado ou chamada a modelo. O motivo da recusa não cita o HEAD, que muda a cada sessão e impediria reconhecer a falha repetida. Parecer inválido continua parando o ciclo, conforme a [decisão 0009](../adr/0009-recuperacao-e-observabilidade.md). O Runner não julga enfraquecimento: ele garante que a mudança chegue à revisão.
+- **Documentação.** `agents/codex-executor.md`, `agents/developer.md`, `agents/tester.md` e `agents/reviewer.md`, o item de testes existentes do workflow, a tabela de recuperação do guia de operação e um ADR curto sobre os três escopos e o excedente aceito.
+- **Fora do escopo.** Ler o estado para retomar ([T015](#t015)), bloco geral de fatos no prompt ([T034](fase-i-contexto.md#t034)), novos campos de handoff ([T027](fase-h-telemetria.md#t027) e [T033](fase-i-contexto.md#t033)), detecção automática de asserção mais fraca e conclusão de T008.
+
 ## T015
 
 **Retomada explícita por etapa.** `run --resume` continua o ciclo registrado em uma sessão nova do papel interrompido.
@@ -112,7 +146,7 @@
 | Recuperações, correções, seleção e fila continuam do valor registrado. A interrupção não consome recuperação. | Ciclo com duas tarefas interrompido na primeira termina as duas com o limite original. |
 | `run` sem a opção continua recusando `IN_PROGRESS` e informa que existe execução retomável. `--resume --dry-run` mostra a etapa e o motivo sem gravar. | Testes da CLI no worktree. |
 
-- **Restrições.** Exigir o mesmo runtime. Somente a tarefa do estado pode estar `IN_PROGRESS`. O prompt recebe a causa e os commits, sem histórico da conversa.
+- **Restrições.** Reconstruir os testes alterados nas etapas aceitas com a função de [T043](#t043). Exigir o mesmo runtime. Somente a tarefa do estado pode estar `IN_PROGRESS`. O prompt recebe a causa e os commits, sem histórico da conversa.
 - **Documentação.** Guia de operação e parágrafo de parada no workflow.
 - **Fora do escopo.** Árvore com alterações locais, troca de modelo, cota e retomada nativa.
 
