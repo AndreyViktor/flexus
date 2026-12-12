@@ -1,0 +1,38 @@
+{
+  "version": "0.1.0",
+  "task": "T015",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "O RED foi reproduzido em f643f38 pela causa declarada, os sete gates passaram de novo e o fluxo de retomada funciona nos cenários da especificação. Dois pontos impedem o aceite. Um estado alterado sozinho faz uma entrega recusada pelo Runner contar como aceita e chegar a DONE. A preservação das pendências do ciclo, prevista no plano, não tem teste. De 19 mutações em cópias, 17 foram detectadas, e as duas restantes são as de R2.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "runner/delivery.py",
+      "problem": "check_record confia no estado para dizer quais etapas foram aceitas. Reproduzido com --recoveries 0: o Runner recusou o developer por teste alterado sem justificativa, e a evidência citada nem existia. Com current.json alterado para dar commit e handoff a essa etapa e stage reviewer, a retomada abriu só o reviewer e terminou em DONE. Em outro caso, o commit do developer que enfraquece o teste criado pelo tester foi atribuído ao tester. O escopo aceita, o RED ainda falha, e a revisão recebe Testes existentes alterados: nenhum. Sem a alteração, ela recebe o teste. Isso contraria os critérios de que commits da sessão interrompida não contam como entrega e de que o estado só causa recusa ou repetição, além do limite escrito no ADR 0014.",
+      "correction": "O commit aceito de cada etapa é conferido com algo que o estado não escolhe, como as refs já usadas para as bases. Etapa sem essa confirmação é recusada ou reaberta, nunca tratada como aceita. Uma queda entre gravar a confirmação e o estado continua retomável. Testes cobrem os dois casos: entrega recusada marcada como aceita e commit só de testes do developer atribuído ao tester. ADR, guia e evidência descrevem a conferência."
+    },
+    {
+      "id": "R2",
+      "file": "tests/runner/test_resume.py",
+      "problem": "O plano exige provar que a espera humana registrada antes da interrupção mantém o código 2 no fim. Nenhum teste faz isso: test_wait_for_a_person_recorded_before_the_interruption_ends_without_sessions só cobre a espera da própria tarefa retomada. Trocar earlier_entries por lista vazia ou retirar a reconstrução de skipped, em runner/cycle.py, deixa as suítes runner e worktrees inteiras aprovadas. Com essa regressão, o ciclo terminaria com 0 e esconderia que uma pessoa precisa agir. A evidência não registra a lacuna. Uma sonda mostrou que o código atual está correto.",
+      "correction": "Um teste interrompe uma tarefa posterior depois que outra ficou em espera humana e uma dependente foi pulada, retoma até o fim e confere o código 2 e as duas listas de pendências, com e sem seleção. Cada uma das duas mutações acima derruba o teste. A evidência cita o caso."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "acrescenta um caso que confere a ordem e a unicidade do aviso de uso excedente e ignora valor não booleano; nenhuma asserção existente mudou"
+    },
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "só a fixture mudou, com valores padrão que mantêm o ciclo comum igual; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "o RED do tester está intacto, e os casos novos conferem sessões, arquivos e mensagens; nenhuma linha existente foi removida"
+    }
+  ]
+}

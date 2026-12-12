@@ -27,7 +27,14 @@ O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner
 
 **Atenção.** O runtime ativo ainda usa a regra antiga de `test_changes`: declare somente os testes existentes alterados na própria etapa.
 
-**Estado atual.** As cinco etapas estão feitas. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os sete achados da revisão prévia, as diferenças em relação ao plano e os limites. Próximo passo: revisão.
+**Estado atual.** As cinco etapas estão feitas. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os sete achados da revisão prévia, as diferenças em relação ao plano e os limites. A [revisão](handoffs/T015/4-reviewer.json) pediu correção. Próximo passo: developer responde a R1 e R2.
+
+**Achados da revisão.**
+
+- R1: um estado alterado sozinho faz uma entrega recusada contar como aceita, ou esconde da revisão um teste enfraquecido. O commit aceito de cada etapa precisa de uma confirmação que o estado não escolha.
+- R2: falta o teste das pendências anteriores à interrupção. O código está correto, mas retirá-lo não derruba nenhum teste.
+
+A revisão reproduziu o RED em `f643f38`, repetiu os sete gates e detectou 17 de 19 mutações em cópias. As duas restantes são as de R2.
 
 **Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
