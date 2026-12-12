@@ -251,7 +251,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
             self.assertIn("METODOLOGIA ESTÁVEL", record["prompt"])
             self.assertNotIn("METODOLOGIA CANDIDATA", record["prompt"])
             self.assertIn(self.first, record["prompt"])
-            self.assertIn("# Executor do Flexus", record["prompt"])
+            self.assertIn("# Flexus executor", record["prompt"])
             self.assertNotIn("PAPEL CANDIDATO", record["prompt"])
             self.assertNotIn("EXCLUSIVAMENTE na tarefa", record["prompt"])
             self.assertIn("## Condução da tarefa", record["prompt"])
@@ -1149,7 +1149,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertEqual(len(self.prompts()), 4)
         for record in self.prompts():
             prompt = record["prompt"]
-            for kept in ("REGRAS DO CONSUMIDOR", "PADROES DO CONSUMIDOR", "# Executor do Flexus", "METODOLOGIA ESTÁVEL"):
+            for kept in ("REGRAS DO CONSUMIDOR", "PADROES DO CONSUMIDOR", "# Flexus executor", "METODOLOGIA ESTÁVEL"):
                 self.assertIn(kept, prompt)
             for absent in ("REGRAS DO FLEXUS", "PADROES DO FLEXUS", "AUTORIZACAO DO FLEXUS", "REGRAS ALTERADAS",
                            "## Commits assinados"):
