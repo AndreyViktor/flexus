@@ -1,6 +1,8 @@
 # Estado e handoff
 
-T008 está em andamento. O plano completo está no [handoff do planner](handoffs/T008/1-technical_planner.json). Ele retoma o da primeira tentativa, que parou antes do tester por falta de autorização para assinar commits, hoje registrada no [workflow](WORKFLOW.md#commits-assinados).
+T008 voltou a `TODO` e recomeça pelo planner. A primeira tentativa parou depois do planner, porque o tester não tinha autorização registrada para assinar o commit fora da sandbox. Essa autorização agora está no [workflow](WORKFLOW.md#commits-assinados). Nenhum teste ou código da tentativa permaneceu no repositório.
+
+O plano aceito continua no Git e serve de ponto de partida, sem repetir a investigação: `git show 6132fbf:docs/handoffs/T008/1-technical_planner.json`. O planner confirma que ele ainda vale e grava o próprio handoff. Abaixo está o resumo dessa tentativa.
 
 **Objetivo.** Executar o ciclo por papéis no Meeting Copilot com runtime fixado e gates do produto, com rollback verificado, checklist de release e comparação com baseline equivalente.
 
@@ -8,21 +10,20 @@ T008 está em andamento. O plano completo está no [handoff do planner](handoffs
 
 - `run` só executa no próprio Flexus. O consumidor usa o wrapper da fase A, sem papéis, gates ou métricas.
 - O checkout do consumidor fica fora da área de escrita das sessões. O ensaio usa um clone temporário.
-- A autorização de assinatura vale para o Flexus, mas está no workflow, que o ciclo levaria ao prompt do consumidor.
 - T038 está `BLOCKED` sem espera humana no consumidor e impede qualquer seleção, nas duas entradas.
 - Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão.
 
 **Etapas.**
 
 1. RED em `tests/worktrees/` para `run --project-dir`.
-2. Versão do runtime fixada em `flexus.yaml` do consumidor e ciclo executado na raiz dele, com seu catálogo e suas regras locais. A autorização de assinatura passa para os padrões locais do Flexus, com o mesmo texto.
+2. Versão do runtime fixada em `flexus.yaml` do consumidor e ciclo executado na raiz dele, com seu catálogo e suas regras locais.
 3. Ensaio em clones temporários com agente simulado, gates reais, troca de versão e rollback.
 4. Proposta de configuração, checklist de release e protocolo de comparação em [PILOT.md](PILOT.md).
 5. Divisão da tarefa: T008 entrega a parte verificável, e a continuação T012 recebe o que depende de uma pessoa. T009 passa a depender de T012.
 
 **Arquivos e gates.** Controlador, configuração, testes e documentos listados no handoff. Gates obrigatórios do runtime na etapa task.
 
-**Dependem de uma pessoa, na continuação.** Autorizar a escrita e a assinatura de commits no consumidor, decidir T038, autorizar o custo das execuções com modelo real e executar a comparação. O aceite físico segue nas tarefas do consumidor.
+**Dependem de uma pessoa, na continuação.** Autorizar a escrita no consumidor, decidir T038, autorizar o custo das execuções com modelo real e executar a comparação. O aceite físico segue nas tarefas do consumidor.
 
 **Pontos em aberto de T007.**
 

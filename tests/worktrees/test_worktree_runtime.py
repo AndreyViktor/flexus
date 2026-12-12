@@ -449,38 +449,6 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertIn("T001: DONE", output)
         self.assertIn(self.first, self.cli(self.runtime, "status"))
 
-    def test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime(self):
-        self.init()
-        consumer = self.root / "consumer"
-        consumer.mkdir()
-        self.git(consumer, "init", "-b", "main")
-        self.git(consumer, "config", "user.name", "Consumer Test")
-        self.git(consumer, "config", "user.email", "consumer@example.invalid")
-        self.git(consumer, "config", "commit.gpgsign", "false")
-        self.git(consumer, "config", "maintenance.auto", "false")
-        (consumer / "docs").mkdir()
-        (consumer / BACKLOG).write_text("| T001 | TODO | — | consumer first | evidence |\n")
-        (consumer / "flexus.yaml").write_text(f"runtime: {self.first}\n")
-        (consumer / "quality-gates").mkdir()
-        (consumer / CATALOG.with_name("project.json")).write_text(
-            json.dumps([{"id": "stable", "python": ["-c", GATE]}]))
-        self.git(consumer, "add", ".")
-        self.git(consumer, "commit", "-qm", "base do consumidor")
-        dev_backlog = (self.dev / BACKLOG).read_text()
-
-        output = self.cli(self.runtime, "run", "--project-dir", str(consumer), "--harness", "codex", "--tasks", "T001")
-
-        self.assertIn("T001: DONE", output)
-        self.assertEqual([record["role"] for record in self.prompts()], ROLES)
-        for record in self.prompts():
-            self.assertEqual(record["cwd"], str(consumer))
-        self.assertIn("| T001 | DONE |", (consumer / BACKLOG).read_text())
-        self.assertEqual((self.dev / BACKLOG).read_text(), dev_backlog)
-        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), self.first)
-        self.assertEqual(self.git(self.dev, "status", "--porcelain"), "")
-        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
-        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
-
 
 if __name__ == "__main__":
     unittest.main()
