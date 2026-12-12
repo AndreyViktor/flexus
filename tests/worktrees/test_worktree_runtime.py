@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 from shlex import quote as shlex_quote
+import shutil
 import signal
 import subprocess
 import sys
@@ -84,6 +85,8 @@ if (fixture / "quota").exists():
     raise SystemExit(1)
 if (fixture / "overage").exists() and (fixture / "overage").read_text() == f"{task} {role}":
     print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": True}}), flush=True)
+if (fixture / "crash").exists() and (fixture / "crash").read_text() == f"{task} {role}":
+    raise SystemExit(1)
 if (fixture / "hold").exists():
     for attempt in range(300):
         if (fixture / "resume").exists():
@@ -407,6 +410,304 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
         self.assertTrue((self.dev / "docs/handoffs/T001/4-developer.json").exists())
         self.assertTrue((self.dev / "docs/handoffs/T001/5-reviewer.json").exists())
+
+    def execution(self, root=None):
+        return json.loads(((root or self.dev) / ".git/flexus-state/current.json").read_text(encoding="utf-8"))
+
+    def keep(self, document, root=None):
+        ((root or self.dev) / ".git/flexus-state/current.json").write_text(json.dumps(document), encoding="utf-8")
+
+    def footprint(self):
+        """Everything that a refused resumption or a dry run has to leave as it was."""
+        runs = self.dev / ".git/flexus-runs"
+        return (self.state_files(), {path.name: path.read_bytes() for path in runs.glob("*")},
+                self.git(self.dev, "rev-parse", "HEAD"), self.git(self.dev, "status", "--porcelain"), len(self.prompts()))
+
+    def fresh(self):
+        """Return to the validated commit without any record, so the next case starts over."""
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
+        self.git(self.dev, "clean", "-fdq")
+        shutil.rmtree(self.dev / ".git/flexus-state", ignore_errors=True)
+        (self.root / "prompts.jsonl").unlink(missing_ok=True)
+
+    def test_resume_refuses_each_divergence_without_writing(self):
+        self.init()
+        self.assertIn("não há execução registrada", self.cli(self.runtime, "run", "--resume", code=1))
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        self.stop_at_gate()
+        path = self.dev / ".git/flexus-state/current.json"
+        saved, head = path.read_bytes(), self.git(self.dev, "rev-parse", "HEAD")
+
+        def forge(**facts):
+            def change():
+                document = self.execution()
+                for name, value in facts.items():
+                    (document["cycle"] if name in document["cycle"] else document)[name] = value
+                self.keep(document)
+            return change
+
+        def other_model():
+            self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n")
+            self.commit("outro modelo")
+
+        for name, change, message, options in (
+            ("estado ilegível", lambda: path.write_text("{"), "JSON inválido", ()),
+            ("outra versão", forge(version="0.2.0"), "versão", ()),
+            ("concluída", forge(state="finished"), "está finished", ()),
+            ("cancelada", forge(state="cancelled"), "está cancelled", ()),
+            ("outro projeto", forge(project=str(self.root / "outro")), "usa projeto", ()),
+            ("outra branch", lambda: self.git(self.dev, "switch", "-qc", "outra"), "usa branch main", ()),
+            ("outro runtime", forge(runtime="0" * 40), "usa runtime", ()),
+            ("árvore suja", lambda: (self.dev / "loose.txt").write_text("x\n"), "alterações locais", ()),
+            ("outros agentes", other_model, "os agentes de developer diferem", ()),
+            *((f"opção {option[0]}", lambda: None, f"não aceita {option[0]}", option) for option in (
+                ("--tasks", "T001"), ("--max-tasks", "2"), ("--recoveries", "1"), ("--harness", "codex"))),
+        ):
+            with self.subTest(name):
+                self.git(self.dev, "switch", "-qf", "main")
+                self.git(self.dev, "reset", "-q", "--hard", head)
+                self.git(self.dev, "clean", "-fdq")
+                path.write_bytes(saved)
+                change()
+                before = self.footprint()
+                self.assertIn(message, self.cli(self.runtime, "run", "--resume", *options, code=1))
+                self.assertEqual(self.footprint(), before)
+
+    def test_resume_dry_run_writes_nothing_and_needs_no_harness(self):
+        self.init()
+        self.stop_at_gate()
+        # A dry run that looked for the harness would now fail.
+        (self.root / "codex").write_text("#!/bin/sh\nexit 77\n")
+        before = self.footprint()
+        output = self.cli(self.runtime, "run", "--resume", "--dry-run")
+        for expected in ("Ciclo registrado: T001 · limite 1 · recuperações 0",
+                         "T001: retomada da tentativa 1 · etapa developer · causa delivery",
+                         "1-technical_planner.json", "2-tester.json", "Próxima sessão: developer"):
+            self.assertIn(expected, output)
+        self.assertEqual(self.footprint(), before)
+
+    def test_refused_run_points_to_the_resumable_execution(self):
+        self.init()
+        hint = "Há execução retomável: T001, etapa developer, causa delivery. Continue com run --resume."
+        self.stop_at_gate()
+        for options in ((), ("--dry-run",)):
+            self.assertIn(hint, self.cli(self.runtime, "run", "--harness", "codex", *options, code=1))
+        root = self.consumer()
+        (self.root / "break-gate").touch()
+        self.run_consumer(root)
+        (self.root / "break-gate").unlink()
+        self.assertIn(hint, self.run_consumer(root))
+        # The refusal of another task stays as it was.
+        backlog = (self.dev / BACKLOG).read_text()
+        self.write(BACKLOG, backlog.replace("T001 | IN_PROGRESS", "T001 | TODO").replace("T002 | TODO", "T002 | IN_PROGRESS"))
+        self.commit("outra tarefa em andamento")
+        output = self.cli(self.runtime, "run", "--harness", "codex", code=1)
+        self.assertIn("T002", output)
+        self.assertNotIn("retomável", output)
+
+    def test_overage_stop_is_resumed_only_with_a_new_authorization(self):
+        self.init()
+        (self.root / "overage").write_text("T001 technical_planner")
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=1)
+        (self.root / "overage").unlink()
+        self.assertTrue(self.execution()["cycle"]["overage"])
+        before = self.footprint()
+        self.assertIn("--allow-overage", self.cli(self.runtime, "run", "--resume", code=1))
+        self.assertEqual(self.footprint(), before)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--allow-overage"))
+        # The planner was accepted before the stop.
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES)
+        self.assertTrue(self.execution()["cycle"]["authorizations"]["overage"])
+
+    def test_resume_takes_cost_and_capture_authorizations_only_from_the_command(self):
+        self.init()
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=1)
+        (self.root / "break-gate").unlink()
+        # A session can write the record, so it cannot be what authorizes paid usage or capture.
+        document = self.execution()
+        document["cycle"]["authorizations"].update(logs=True, overage=True)
+        self.keep(document)
+        (self.root / "overage").write_text("T001 developer")
+        self.assertIn("--allow-overage", self.cli(self.runtime, "run", "--resume", code=1))
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3] + ["developer"])
+        runs = self.dev / ".git/flexus-runs"
+        self.assertEqual(list(runs.glob("*.log")), [])
+        self.assertEqual(self.execution()["cycle"]["authorizations"], {"recoveries": 0, "logs": False, "overage": False})
+        (self.root / "overage").unlink()
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--allow-overage", "--logs"))
+        self.assertEqual(len(list(runs.glob("*.log"))), 1)
+        self.assertEqual(self.execution()["cycle"]["authorizations"], {"recoveries": 0, "logs": True, "overage": True})
+
+    def test_killed_cycle_keeps_paid_overage_received_before_session_result(self):
+        self.init()
+        # Send the usage notice before init. The persisted session ID proves both events were read in order.
+        started = "print(json.dumps(events[0]), flush=True)"
+        self.change_agent(started,
+                          'if (Path(os.environ["FLEXUS_WORKTREE_FIXTURE"]) / "early-overage").exists():\n'
+                          '    print(json.dumps({"type": "rate_limit_event", "rate_limit_info": '
+                          '{"status": "allowed", "isUsingOverage": True}}), flush=True)\n' + started)
+        (self.root / "early-overage").touch()
+        (self.root / "hold").touch()
+        command = self.command(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001")
+        with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, start_new_session=True) as running:
+            try:
+                path = self.dev / ".git/flexus-state/current.json"
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    if path.exists() and self.execution()["task"]["session"]:
+                        break
+                    time.sleep(0.02)
+                else:
+                    self.fail("a sessão simulada não chegou ao evento de inicialização")
+            finally:
+                os.killpg(running.pid, signal.SIGKILL)
+        (self.root / "hold").unlink()
+        (self.root / "early-overage").unlink()
+        document = self.execution()
+        self.assertEqual((document["state"], document["task"]["stage"]), ("running", "technical_planner"))
+        self.assertTrue(document["cycle"].get("overage"))
+        before = self.footprint()
+        self.assertIn("--allow-overage", self.cli(self.runtime, "run", "--resume", code=1))
+        self.assertEqual(self.footprint(), before)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--allow-overage"))
+        self.assertTrue(self.execution()["cycle"]["authorizations"]["overage"])
+
+    def test_resume_finishes_the_cycle_with_its_original_selection_and_limit(self):
+        self.init()
+        for options in (("--tasks", "T001", "T002"), ("--max-tasks", "2")):
+            with self.subTest(options=options):
+                self.fresh()
+                (self.root / "break-gate").touch()
+                self.cli(self.runtime, "run", "--harness", "codex", *options, code=1)
+                (self.root / "break-gate").unlink()
+                output = self.cli(self.runtime, "run", "--resume")
+                self.assertIn("T002: DONE", output)
+                self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3] + ROLES[2:] + ROLES)
+                document = self.execution()
+                self.assertEqual((document["state"], document["task"]["id"], document["cycle"]["limit"],
+                                  document["cycle"]["started"]), ("finished", "T002", 2, 2))
+
+    def test_resume_after_the_first_task_ended_opens_only_the_second(self):
+        self.init()
+        (self.root / "crash").write_text("T002 technical_planner")
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002", code=1)
+        (self.root / "crash").unlink()
+        head = self.git(self.dev, "rev-parse", "HEAD")
+        interrupted = self.state_files()
+        for name in ("sessão da segunda", "entre arquivar e gravar a segunda"):
+            with self.subTest(name):
+                self.git(self.dev, "reset", "-q", "--hard", head)
+                for file, content in interrupted.items():
+                    (self.dev / ".git/flexus-state" / file).write_bytes(content)
+                if name != "sessão da segunda":
+                    (self.dev / ".git/flexus-state/current.json").write_bytes(interrupted["T001-1.json"])
+                (self.root / "prompts.jsonl").unlink()
+                output = self.cli(self.runtime, "run", "--resume")
+                self.assertIn("T002: DONE", output)
+                self.assertEqual([record["role"] for record in self.prompts()], ROLES)
+                self.assertTrue(all("Tarefa: T002\n" in record["prompt"] for record in self.prompts()))
+                self.assertEqual(self.state_files()["T001-1.json"], interrupted["T001-1.json"])
+
+    def test_killed_cycle_is_resumed_and_tells_the_role(self):
+        self.init()
+        (self.root / "hold").touch()
+        with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"), cwd=self.root,
+                              env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              start_new_session=True) as running:
+            try:
+                deadline = time.monotonic() + 10
+                path = self.dev / ".git/flexus-state/current.json"
+                while time.monotonic() < deadline:
+                    if path.exists() and json.loads(path.read_text())["task"]["session"]:
+                        break
+                    time.sleep(0.02)
+            finally:
+                os.killpg(running.pid, signal.SIGKILL)
+        (self.root / "hold").unlink()
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:1] + ROLES)
+        self.assertIn("\nRetomada do ciclo: interrupted\n", self.prompts()[1]["prompt"])
+        self.assertTrue((self.dev / "docs/handoffs/T001/2-technical_planner.json").exists())
+
+    def interrupted_consumer(self, **options):
+        """Stop a consumer at the gate of its developer."""
+        root = self.consumer(**options)
+        (self.root / "break-gate").touch()
+        self.run_consumer(root)
+        (self.root / "break-gate").unlink()
+        return root
+
+    def resume_consumer(self, root, code=0):
+        return self.cli(self.runtime, "run", "--project-dir", str(root), "--resume", code=code)
+
+    def change_agent(self, old, new):
+        path = self.root / "agent.py"
+        self.assertIn(old, path.read_text())
+        path.write_text(path.read_text().replace(old, new))
+
+    def test_resumed_consumer_keeps_the_rules_and_gates_of_the_initial_commit(self):
+        self.init()
+        self.change_agent('        if (fixture / "break-gate").exists():',
+                          '        overwrite("AGENTS.md", "REGRAS ALTERADAS\\n")\n        if (fixture / "break-gate").exists():')
+        root = self.interrupted_consumer(files={"AGENTS.md": "REGRAS DO CONSUMIDOR\n"})
+        base = self.execution(root)["cycle"]["base"]
+        output = self.resume_consumer(root)
+        self.assertIn("T001: DONE", output)
+        # The initial commit passed before the first session of the cycle.
+        self.assertNotIn(f"Gates da etapa task em {base[:12]}", output)
+        for record in self.prompts()[3:]:
+            self.assertIn("REGRAS DO CONSUMIDOR", record["prompt"])
+            self.assertNotIn("REGRAS ALTERADAS", record["prompt"])
+            self.assertIn(f"Regras locais: AGENTS.md, docs/ENGINEERING-STANDARDS.md do projeto em {base}", record["prompt"])
+
+    def test_resumed_consumer_cannot_weaken_its_gates(self):
+        self.init()
+        root = self.interrupted_consumer()
+        weaker = json.dumps([{"id": "weak", "python": ["-c", "pass"]}])
+        self.change_agent('    Path("fail-gate").unlink(missing_ok=True)',
+                          f'    Path("quality-gates/project.json").write_text({weaker!r})\n    Path("fail-gate").touch()')
+        self.assertIn("Gate stable falhou", self.resume_consumer(root, code=1))
+        self.assertNotIn("| T001 | DONE", (root / BACKLOG).read_text())
+
+    def test_initial_commit_with_another_catalog_is_refused(self):
+        self.init()
+        root = self.consumer()
+        earlier = self.git(root, "rev-parse", "HEAD")
+        (root / "quality-gates/project.json").write_text(json.dumps([{"id": "stricter", "python": ["-c", GATE]}]))
+        self.git(root, "commit", "-qam", "outro catálogo")
+        (self.root / "break-gate").touch()
+        self.run_consumer(root)
+        (self.root / "break-gate").unlink()
+        document = self.execution(root)
+        document["cycle"]["base"] = earlier
+        self.keep(document, root)
+        saved, sessions = self.state_files(root), len(self.prompts())
+        self.assertIn("difere do que o Runner guardou", self.resume_consumer(root, code=1))
+        self.assertEqual((self.state_files(root), len(self.prompts())), (saved, sessions))
+
+    def test_resumed_consumer_keeps_the_catalog_of_the_cycle_after_an_earlier_task_changed_it(self):
+        self.init()
+        root = self.consumer()
+        candidate = json.dumps([{"id": "candidate", "python": ["-c", "raise SystemExit(17)"]}])
+        self.change_agent('    Path("fail-gate").unlink(missing_ok=True)',
+                          f'    if task == "T001":\n'
+                          f'        Path("quality-gates/project.json").write_text({candidate!r})\n'
+                          '    Path("fail-gate").unlink(missing_ok=True)')
+        (self.root / "crash").write_text("T002 technical_planner")
+        output = self.run_consumer(root, "T002")
+        (self.root / "crash").unlink()
+        self.assertIn("T001: DONE", output)
+        self.assertNotIn("Gate candidate", output)
+        record = self.execution(root)
+        self.assertEqual((record["task"]["id"], record["cycle"]["started"]), ("T002", 2))
+        self.assertNotEqual(record["task"]["base"], record["cycle"]["base"])
+        # The live cycle would have judged T002 with the catalog of its initial commit, so the resumed one does too.
+        output = self.resume_consumer(root)
+        self.assertIn("T002: DONE", output)
+        self.assertNotIn("Gate candidate", output)
+        self.assertEqual((root / "quality-gates/project.json").read_text(), candidate)
 
     def test_invalid_state_is_refused_before_any_session(self):
         self.init()

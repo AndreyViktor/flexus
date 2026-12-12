@@ -68,7 +68,7 @@ flowchart LR
   M --> R[Relatório]
 ```
 
-- **Estado da execução.** A gravação já existe, e a leitura para retomar é de T015. Fica separado do backlog, que mantém os estados atuais. Indica de onde continuar. O Git e os gates comprovam o que foi aceito, e a retomada confere tudo com o código do runtime antes de abrir uma sessão.
+- **Estado da execução.** Fica separado do backlog, que mantém os estados atuais, e indica de onde continuar. O Git e os gates comprovam o que foi aceito, e a retomada confere tudo com o código do runtime antes de abrir uma sessão.
 - **Agendamento.** O sistema operacional só chama um comando. A decisão usa estado e relógio, sem modelo, e passa pelo mesmo controlador, lock e validações de uma execução manual.
 - **Adaptadores.** Traduzem limites, erros, consumo e retomada de cada provedor para um contrato comum. O Runner não conhece mensagens nem preços por provedor.
 - **Registros.** `runner/telemetry.py` continua sendo a única escrita de métricas. Acompanhamento, avisos e relatórios somente leem.

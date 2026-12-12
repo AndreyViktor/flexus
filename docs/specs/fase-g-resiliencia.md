@@ -57,7 +57,7 @@
 | --- | --- | --- |
 | Local do arquivo de estado | Diretório Git comum do projeto, ao lado de `flexus-runs`, porque a retomada revalida tudo. A alternativa é um diretório do usuário fora do alcance da sandbox. | Decidido em T013: [ADR 0011](../adr/0011-estado-da-execucao.md) |
 | Declaração repetida de teste já justificado em etapa aceita | Aceitar com aviso, porque o conjunto exigido vem do Git e a repetição não esconde mudança. A alternativa é recusar e gastar uma recuperação. | Decidido em T043: [ADR 0013](../adr/0013-declaracao-de-testes-alterados.md) |
-| Commits de uma sessão sem resultado confirmado | Não aceitar por si, porque uma recusa de permissão pode ter passado sem registro. A nova sessão do papel parte deles. | T015 |
+| Commits de uma sessão sem resultado confirmado | Não aceitar por si, porque uma recusa de permissão pode ter passado sem registro. A nova sessão do papel parte deles. | Decidido em T015: [ADR 0014](../adr/0014-retomada-por-etapa.md) |
 | Retomada nativa da sessão | Manter sessão nova como padrão. Depois de uma janela de cota, o cache já expirou, e retomar pode reescrever todo o contexto. | T022 |
 
 ## Conclusão da fase

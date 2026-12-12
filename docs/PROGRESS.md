@@ -13,8 +13,9 @@ O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner
 - O fluxo é percorrido de novo sobre os handoffs aceitos, lidos do Git, e só abre sessão na etapa pendente. Não há um segundo fluxo para a retomada.
 - Todas as conferências vêm antes de gravar. Uma recusa deixa o estado intacto.
 - O estado não dispensa gates: eles são repetidos no HEAD. Uma revisão aprovada só vale no processo que a recebeu, então uma interrupção na verificação final reabre o reviewer.
-- Seleção, limites, harness e autorizações vêm do estado. Só `--allow-overage` pode acompanhar `--resume`.
+- Seleção, limites e harness vêm do estado. O estado não autoriza custo nem captura, então `--allow-overage` e `--logs` precisam ser repetidos com `--resume`.
 - No consumidor, gates e regras locais continuam vindo do commit inicial do ciclo, e não do HEAD.
+- Refs do Runner guardam o commit inicial do ciclo e de cada tarefa e a verificação final de cada uma. O estado não escolhe nenhum dos três.
 
 **Etapas.**
 
@@ -26,7 +27,9 @@ O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner
 
 **Atenção.** O runtime ativo ainda usa a regra antiga de `test_changes`: declare somente os testes existentes alterados na própria etapa.
 
-**Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum. Próximo passo: RED pelo tester.
+**Estado atual.** As cinco etapas estão feitas. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os sete achados da revisão prévia, as diferenças em relação ao plano e os limites. Próximo passo: revisão.
+
+**Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
 ## T043 · declaração de alterações em testes
 

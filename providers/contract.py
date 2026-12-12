@@ -12,7 +12,7 @@ import tempfile
 import time
 from typing import Callable
 
-# Receives the event kind ("started", "message", "warning" or "stderr") and its text.
+# Receives the event kind ("started", "message", "warning", "stderr" or "overage") and its text, if any.
 Report = Callable[[str, str], None]
 
 

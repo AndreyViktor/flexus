@@ -5,21 +5,24 @@ belongs to the roles.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 import itertools
 import json
 from pathlib import Path
 import re
+import subprocess
 from typing import Callable, Iterable, Sequence
 
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
 from providers import Agent, HarnessError
-from providers.contract import DELIVERY, HUMAN, NO_PROGRESS, PERMISSION, SECURITY, Metrics, Session, cause_of
+from providers.contract import (DELIVERY, HUMAN, INTERRUPTED, NO_PROGRESS, PERMISSION, SECURITY, Metrics, Session,
+                                cause_of)
 from runner import telemetry
 from runner.backlog import BASELINE, Task, parse_tasks
 from runner.gates import GateFailure, fingerprint, versionable
-from runner.state import VERIFICATION, Execution
+from runner.state import DONE, HUMAN_WAIT, VERIFICATION, Execution
 
 git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
@@ -27,6 +30,8 @@ SCHEMA = Path(__file__).resolve().parents[1] / "schemas/handoff-0.1.0.schema.jso
 HANDOFFS = "docs/handoffs"
 BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")
+# Ref with the initial commit of the current cycle, written when its first task opens.
+CYCLE_REF = "refs/flexus/cycle-base"
 MAX_CORRECTIONS = 2
 MAX_RECOVERIES = 3
 TEST_FILE = re.compile(r"(^|/)((?i:tests?|__tests__|__snapshots__|e2e)|[^/]*Tests)/|(^|/)(test_|conftest\.)[^/]*$"
@@ -73,6 +78,22 @@ class HumanWait(Exception):
     cause = HUMAN
 
 
+class ResumeRefused(DeliveryError):
+    """The record and Git disagree about an interrupted delivery. Nothing was written and no session opened."""
+
+
+def refused(task_id: str, problem: str) -> ResumeRefused:
+    return ResumeRefused(f"{task_id}: retomada recusada: {problem}.")
+
+
+class _Reached(Exception):
+    """A preview of a resumed flow arrived at the role that would open a session."""
+
+    def __init__(self, role: str):
+        super().__init__(role)
+        self.role = role
+
+
 def outcome(error: BaseException) -> str:
     """Name the result of a session that was not accepted."""
     if isinstance(error, PermissionDenied):
@@ -84,7 +105,8 @@ def outcome(error: BaseException) -> str:
 
 def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
                  log: Callable[[str, str], None] = lambda title, text: None,
-                 identify: Callable[[str], None] = lambda session: None) -> Session:
+                 identify: Callable[[str], None] = lambda session: None,
+                 charge: Callable[[], None] = lambda: None) -> Session:
     """Run one session. What the agent says goes to the log and never to the terminal."""
     def report(kind: str, text: str) -> None:
         if kind == "started":
@@ -92,6 +114,8 @@ def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
             identify(text)
         elif kind == "warning":
             print(f"Aviso: {text}", flush=True)
+        elif kind == "overage":
+            charge()
         else:
             log(f"{task_id} · {role} · {kind}", text)
 
@@ -157,6 +181,159 @@ def in_scope(role: str, path: str, own: str) -> bool:
     return role == DEVELOPER or (role == TESTER and bool(TEST_FILE.search(path)))
 
 
+def ancestor(root: Path, revision: str, descendant: str) -> bool:
+    """A commit that does not exist is not an ancestor."""
+    return subprocess.run(["git", "merge-base", "--is-ancestor", revision, descendant], cwd=root,
+                          capture_output=True).returncode == 0
+
+
+def task_base_ref(task_id: str) -> str:
+    """Name the ref with the initial commit of the current attempt of a task, written when it opens."""
+    return f"refs/flexus/task-base/{task_id}"
+
+
+def completed_ref(task_id: str) -> str:
+    """Name the ref that the Runner writes after the final verification of a task."""
+    return f"refs/flexus/completed/{task_id}"
+
+
+def ref_at(root: Path, ref: str, commit: str) -> bool:
+    """Tell whether a ref of the Runner points to exactly this commit. It backs what the record alone cannot."""
+    return git(root, "for-each-ref", "--format=%(objectname) %(refname)", ref) == f"{commit} {ref}"
+
+
+def handoff_number(task_id: str, role: str, path: str) -> int:
+    """Return the session number of a handoff of the role in the task, or 0 for any other path."""
+    match = re.fullmatch(rf"{HANDOFFS}/{task_id}/([1-9][0-9]*)-{role}\.json", path)
+    return int(match[1]) if match else 0
+
+
+def outside_role(task_id: str, role: str, changed: Iterable[str], after: int, until: int) -> list[str]:
+    """Return the paths that a stage may not change. Sessions after `after` and up to `until` wrote its handoffs."""
+    return [path for path in changed
+            if not (in_scope(role, path, "") or after < handoff_number(task_id, role, path) <= until)]
+
+
+@dataclass(frozen=True)
+class Resumption:
+    """What the record and Git agree about an interrupted delivery."""
+
+    document: dict
+    # Each accepted stage with its handoff, as committed.
+    accepted: tuple[tuple[dict, dict], ...]
+    # Commit of the last accepted stage, or the initial one of the task.
+    last: str
+    # Commits of the open role, made by sessions that the Runner did not accept.
+    commits: tuple[str, ...] = ()
+
+    @property
+    def cause(self) -> str:
+        """A killed Runner records no cause."""
+        return self.document["cause"] or INTERRUPTED
+
+    @property
+    def pending(self) -> dict | None:
+        roles = self.document["task"]["roles"]
+        return roles[-1] if roles and roles[-1]["commit"] is None else None
+
+    @property
+    def approved_review(self) -> bool:
+        return bool(self.accepted and self.accepted[-1][1].get("verdict") == "approved")
+
+
+def check_record(root: Path, task_id: str, document: dict) -> Resumption:
+    """Compare the recorded stages with Git. Nothing is written, and the record never replaces what Git shows."""
+    record = document["task"]
+    BASELINE["check_clean_git"](root)
+    head = git(root, "rev-parse", "HEAD")
+    if not ancestor(root, document["cycle"]["base"], record["base"]):
+        raise refused(task_id, "o commit inicial da tarefa não descende do commit inicial do ciclo")
+    if not ancestor(root, record["base"], head):
+        raise refused(task_id, "o HEAD não descende do commit inicial da tarefa")
+    # The record cannot choose these commits. A consumer takes its gates and local rules from the first one, and no
+    # role scope applies to what comes before the second one.
+    for name, ref, commit in (("do ciclo", CYCLE_REF, document["cycle"]["base"]),
+                              ("da tarefa", task_base_ref(task_id), record["base"])):
+        if not ref_at(root, ref, commit):
+            raise refused(task_id, f"o commit inicial {name} no estado difere do que o Runner guardou em {ref}")
+    stages = record["roles"]
+    pending = stages[-1] if stages and stages[-1]["commit"] is None else None
+    last, number, accepted = record["base"], 0, []
+    for stage in stages[:-1] if pending else stages:
+        role, commit, path = stage["role"], stage["commit"], stage["handoff"]
+        if commit is None or path is None:
+            raise refused(task_id, f"etapa de {role} sem commit ou handoff entre as aceitas")
+        if stage["base"] != last or not ancestor(root, last, commit):
+            raise refused(task_id, f"os intervalos das etapas não se encadeiam em {role}")
+        if not ancestor(root, commit, head):
+            raise refused(task_id, f"o HEAD não descende do commit aceito de {role}")
+        found = handoff_number(task_id, role, path)
+        if not number < found <= record["sessions"]:
+            raise refused(task_id, f"{path} não segue a numeração das sessões registradas")
+        entry = git(root, "ls-tree", commit, "--", path)
+        if not entry:
+            raise refused(task_id, f"{path} não está no commit aceito de {role}")
+        if git(root, "ls-tree", head, "--", path) != entry:
+            raise refused(task_id, f"{path} foi removido ou alterado depois do aceite")
+        try:
+            handoff = read_handoff(git(root, "show", f"{head}:{path}"), role, task_id, path)
+        except (ConfigError, UnicodeDecodeError) as exc:
+            raise refused(task_id, f"handoff aceito inválido: {str(exc).rstrip('.')}") from exc
+        if handoff.get("verdict") == "approved" and (stage is not stages[-1] or record["stage"] not in (VERIFICATION, DONE)):
+            raise refused(task_id, "parecer aprovado fora da etapa de verificação ou conclusão")
+        outside = outside_role(task_id, role, changes(root, last, commit), number, found)
+        if outside:
+            raise refused(task_id, f"a etapa aceita de {role} alterou arquivos fora do papel: {listed(outside)}")
+        accepted.append((stage, handoff))
+        last, number = commit, found
+    if pending and pending["base"] != last:
+        raise refused(task_id, f"os intervalos das etapas não se encadeiam em {pending['role']}")
+    if sum(handoff.get("verdict") == "changes_requested" for _, handoff in accepted) > MAX_CORRECTIONS:
+        raise refused(task_id, f"a revisão pediu correção mais de {MAX_CORRECTIONS} vezes, e as correções se esgotaram")
+    return Resumption(document, tuple(accepted), last)
+
+
+def open_commits(root: Path, task_id: str, resumption: Resumption) -> tuple[str, ...]:
+    """Return the commits that no session got accepted, when the open role can start from them."""
+    lines = git(root, "log", "--no-show-signature", "--reverse", "--format=%H %s",
+                f"{resumption.last}..HEAD").splitlines()
+    if not lines:
+        return ()
+    pending = resumption.pending
+    if not pending:
+        raise refused(task_id, f"há commits sem papel aberto desde {resumption.last[:12]}")
+    commits = tuple(line.partition(" ")[0] for line in lines)
+    untitled = [commit[:12] for commit, line in zip(commits, lines)
+                if not re.search(rf"\b{task_id}\b", line.partition(" ")[2])]
+    if untitled:
+        raise refused(task_id, f"commits sem {task_id} no título: {', '.join(untitled)}")
+    number = max((handoff_number(task_id, stage["role"], stage["handoff"]) for stage, _ in resumption.accepted), default=0)
+    # A change that a later commit undoes is not in the total diff, so each commit is checked on its own.
+    for commit in commits:
+        # A merge counts what it brings to its first parent. The commits that it brings are in the list too.
+        touched = git(root, "log", "-1", "--no-show-signature", "--diff-merges=first-parent", "--name-only",
+                      "--no-renames", "--format=", "-z", commit)
+        outside = outside_role(task_id, pending["role"], filter(None, touched.split("\0")), number,
+                               resumption.document["task"]["sessions"])
+        if outside:
+            raise refused(task_id, f"os commits não aceitos de {pending['role']} alteram arquivos fora do papel em "
+                                   f"{commit[:12]}: {listed(outside)}")
+    return commits
+
+
+# What runs again before the first session of a resumed delivery, as the preview shows it.
+RED_EVIDENCE, GATE_EVIDENCE = "o RED do tester", "os gates da etapa task"
+
+
+def repeated_evidence(role: str, resumption: Resumption) -> str | None:
+    """Choose what runs again before the session. The approved commit of the record never waives it."""
+    if resumption.commits and role in (TESTER, DEVELOPER):
+        return None  # RED or the gates still judge what these commits deliver.
+    if not resumption.commits and resumption.accepted and resumption.accepted[-1][0]["role"] == TESTER:
+        return RED_EVIDENCE
+    return GATE_EVIDENCE
+
+
 class Delivery:
     """check_gates validates HEAD in the task stage. confirm_red proves the failure that a tester declared.
 
@@ -175,9 +352,10 @@ class Delivery:
         self.confirm_red = confirm_red
         self.recoveries = recoveries
         self.allow_overage = allow_overage
-        self.overage = False
         self.records = records or telemetry.Telemetry()
         self.execution = execution or Execution()
+        # A resumed cycle starts from what was recorded before the interruption.
+        self.overage = self.execution.cycle.get("overage", False)
 
     def check(self) -> None:
         for harness in {agent.harness.name: agent.harness for agent in self.agents.values()}.values():
@@ -189,27 +367,107 @@ class Delivery:
             raise OverageNotAuthorized(f"{task_id}: o harness informou uso excedente pago. A sessão de {role} não foi "
                                        "aberta. Use --allow-overage para autorizar esse custo. Parado.")
 
+    def charge(self) -> None:
+        """Remember paid extra usage, in this run and in the record that a later one resumes."""
+        if not self.overage:
+            self.overage = True
+            self.execution.charge()
+
     def __call__(self, task: Task) -> None:
         try:
             Flow(self, task).run()
         except HumanWait:
-            self.execution.wait()
-            print(f"{task.id}: fluxo interrompido por espera humana.", flush=True)
+            self._wait(task)
+
+    def resume(self, task: Task, document: dict) -> None:
+        """Continue a recorded delivery, with new sessions only from the pending role on."""
+        try:
+            Flow(self, task, self._recorded(task, document)).run()
+        except HumanWait:
+            # Without a new session, the cycle must verify the wait before it adopts the document.
+            self._wait(task)
+
+    def preview(self, task: Task, document: dict) -> list[str]:
+        """Say where resume() would continue, after its checks, without evidence, sessions or writes."""
+        resumption = self._recorded(task, document)
+        record = document["task"]
+        flow = Flow(self, task, resumption, preview=True)
+        following = []
+        try:
+            flow.run()
+        except _Reached as point:
+            number = record["sessions"] + 1
+            following = [f"Antes da sessão repete {repeated_evidence(point.role, resumption) or 'nada'}.",
+                         f"Próxima sessão: {point.role} · {self.agents[point.role]} · "
+                         f"{HANDOFFS}/{task.id}/{number}-{point.role}.json"]
+            if self.overage and not self.allow_overage:
+                following.append("A sessão exige --allow-overage, porque o ciclo registrou uso excedente pago.")
+        except HumanWait:
+            following = ["Nenhuma sessão: a tarefa aguarda uma pessoa, e o ciclo só confere o registro."]
+        kept = ", ".join(stage["handoff"] for stage in flow.stages) or "nenhuma"
+        return [f"{task.id}: retomada da tentativa {record['attempt']} · etapa {record['stage']} · "
+                f"causa {resumption.cause}.",
+                f"Etapas aceitas mantidas: {kept}",
+                f"Commits não aceitos: {', '.join(commit[:12] for commit in resumption.commits) or 'nenhum'}",
+                *following]
+
+    def confirm(self, task: Task, document: dict) -> bool:
+        """Check the reported end of a task. An approval without final verification needs another review."""
+        resumption = check_record(self.root, task.id, document)
+        resumption = replace(resumption, commits=open_commits(self.root, task.id, resumption))
+        flow = Flow(self, task, resumption, preview=True)
+        stage = document["task"]["stage"]
+        if stage == HUMAN_WAIT:
+            try:
+                flow.run()
+            except HumanWait:
+                return True  # The cycle still verifies the gates and backlog.
+        backlog = parse_tasks((self.root / BACKLOG).read_text(encoding="utf-8"))
+        current = next((item for item in backlog if item.id == task.id), None)
+        if not (stage == DONE and current and current.state == "DONE" and resumption.approved_review):
+            raise refused(task.id, f"o registro traz a etapa {stage}, mas o backlog e os handoffs aceitos não a "
+                                   "confirmam")
+        if not ref_at(self.root, completed_ref(task.id), resumption.last):
+            return False
+        flow.run()
+        return True
+
+    def _recorded(self, task: Task, document: dict) -> Resumption:
+        resumption = check_record(self.root, task.id, document)
+        if resumption.approved_review:
+            # The recorded review ended the open role. Refuse later commits before making that reviewer pending again.
+            open_commits(self.root, task.id, resumption)
+            review, _ = resumption.accepted[-1]
+            record = document["task"]
+            roles = [*record["roles"][:-1], {**review, "commit": None, "handoff": None}]
+            record = {**record, "stage": VERIFICATION, "roles": roles, "approved_commit": review["base"]}
+            resumption = Resumption({**document, "task": record}, resumption.accepted[:-1], review["base"])
+        return replace(resumption, commits=open_commits(self.root, task.id, resumption))
+
+    def _wait(self, task: Task) -> None:
+        self.execution.wait()
+        print(f"{task.id}: fluxo interrompido por espera humana.", flush=True)
 
 
 class Flow:
-    """State of one delivery."""
+    """State of one delivery. A resumed one goes through the same order over the handoffs already accepted."""
 
-    def __init__(self, delivery: Delivery, task: Task):
+    def __init__(self, delivery: Delivery, task: Task, resumption: Resumption | None = None, preview: bool = False):
         self.delivery = delivery
         self.root = delivery.root
         self.task = task
-        self.base = git(self.root, "rev-parse", "HEAD")
+        record = resumption.document["task"] if resumption else None
+        self.base = record["base"] if record else git(self.root, "rev-parse", "HEAD")
         # Accepted stages, in the format of `task.roles` in the execution state.
         self.stages: list[dict] = []
-        self.sessions = 0
-        self.recoveries = 0
+        self.sessions = record["sessions"] if record else 0
+        # An interruption spends no recovery, so only the recorded ones count against the limit.
+        self.recoveries = max(delivery.recoveries - record["recoveries_left"], 0) if record else 0
         self.corrections_left = MAX_CORRECTIONS
+        # Until the first session that a resumed flow opens.
+        self.resumption = resumption
+        self.recorded = list(resumption.accepted) if resumption else []
+        self.preview = preview
 
     def run(self) -> None:
         origin, exempt = self._prepare()
@@ -240,28 +498,41 @@ class Flow:
         if "exception" in plan:
             return f"Exceção ao RED: {plan['exception']}", True
         red = self._stage(TESTER, accept=lambda handoff, _: self.delivery.confirm_red(handoff["red"]))["red"]
-        commit = git(self.root, "rev-parse", "HEAD")
+        commit = self.stages[-1]["commit"]
         return f"RED confirmado em {commit}: gate {red['gate']} · {red['test']} · {red['cause']}", False
 
     def _stage(self, role: str, details: Sequence[str] = (),
                accept: Callable[[dict, str], None] = lambda handoff, own: None) -> dict:
-        """Open sessions of one role until the Runner accepts a handoff, a failure repeats or the limit ends."""
-        start = git(self.root, "rev-parse", "HEAD")
+        """Open sessions of one role until the Runner accepts a handoff, a failure repeats or the limit ends.
+
+        A resumed flow first returns, without sessions, the handoffs that were already accepted.
+        """
+        if self.recorded:
+            stage, handoff = self.recorded.pop(0)
+            if stage["role"] != role:
+                raise refused(self.task.id, f"etapas fora de ordem: {stage['role']} registrado onde o fluxo exige {role}")
+            self.stages.append(stage)
+            return handoff
+        resumption, self.resumption = self.resumption, None
+        # What only the next session is told. A recovery replaces it.
+        notes: list[str] = []
+        if resumption:
+            start, notes = self._reopen(role, resumption)
+        else:
+            start = git(self.root, "rev-parse", "HEAD")
+            self.delivery.authorize(self.task.id, role)
         failures: set[tuple[str, str]] = set()
-        recovery: list[str] = []
-        scope = [] if role == REVIEWER else [f"Commit inicial do papel: {start}"]
+        scope = [f"Commit inicial do papel: {start}"] if role != REVIEWER or resumption else []
         justified = altered_tests(self.root, self.stages) if role == DEVELOPER else {}
         if role == DEVELOPER:
             scope.append("Testes já justificados em etapas aceitas: " + listed(
                 f"{path} ({', '.join(stage['handoff'] for stage in stages)})" for path, stages in justified.items()))
-        self.delivery.authorize(self.task.id, role)
         for attempt in itertools.count(1):
             self.sessions += 1
             own = f"{HANDOFFS}/{self.task.id}/{self.sessions}-{role}.json"
             self.delivery.execution.open(role, start, self.sessions, attempt)
             try:
-                handoff = self._session(role, attempt, own, start, set(justified),
-                                        [*details, *scope, *recovery], accept)
+                handoff = self._session(role, attempt, own, start, set(justified), [*details, *scope, *notes], accept)
             except (RecoverableError, GateFailure) as exc:
                 limit = self.delivery.recoveries
                 if role == REVIEWER or not limit:
@@ -277,16 +548,52 @@ class Flow:
                 self.recoveries += 1
                 self.delivery.execution.recover(limit - self.recoveries)
                 print(f"{self.task.id}: recuperação {self.recoveries} de {limit} · {role} · {exc}", flush=True)
-                refused = own if changes(self.root, start, "HEAD").get(own) in ("A", "M") else "nenhum"
+                rejected = own if changes(self.root, start, "HEAD").get(own) in ("A", "M") else "nenhum"
                 # One line per field, so a reason cannot introduce another field in the prompt.
-                recovery = [f"Recuperação do papel: {' '.join(telemetry.mask(str(exc)).split())}",
-                            f"Handoff recusado: {refused}",
-                            f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
+                notes = [f"Recuperação do papel: {' '.join(telemetry.mask(str(exc)).split())}",
+                         f"Handoff recusado: {rejected}",
+                         f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
                 continue
             head = git(self.root, "rev-parse", "HEAD")
             self.stages.append({"role": role, "base": start, "handoff": own, "commit": head})
             self._record(role, handoff, own, head)
             return handoff
+
+    def _reopen(self, role: str, resumption: Resumption) -> tuple[str, list[str]]:
+        """Check what the pending role finds, repeat the evidence and only then adopt the record.
+
+        Return the initial commit of the role and what its prompt says about the interruption.
+        """
+        stage, pending = resumption.document["task"]["stage"], resumption.pending
+        # An approved review and a wait for a person are recorded as already in the verification.
+        verifying = (stage == VERIFICATION and bool(pending or role == REVIEWER)) or (stage == HUMAN_WAIT and pending)
+        if (stage != role and not verifying) or (pending and pending["role"] != role):
+            raise refused(self.task.id, f"a etapa registrada {stage} não segue dos handoffs aceitos, que pedem {role}")
+        state = self._state()
+        if stage == HUMAN_WAIT:
+            raise refused(self.task.id, f"a etapa {stage} exige BLOCKED com [AGUARDA_HUMANO] no backlog")
+        expected = ["IN_PROGRESS", *(["DONE"] if role == REVIEWER else []),
+                    *([] if resumption.accepted else ["TODO"])]
+        if state not in expected:
+            raise refused(self.task.id, f"a tarefa está {state} no backlog, e a retomada exige {' ou '.join(expected)}")
+        if self.preview:
+            raise _Reached(role)
+        self.delivery.authorize(self.task.id, role)
+        evidence = repeated_evidence(role, resumption)
+        print(f"{self.task.id}: retomada em {role} · causa {resumption.cause} · antes da sessão repete "
+              f"{evidence or 'nada'}", flush=True)
+        if evidence == RED_EVIDENCE:
+            self.delivery.confirm_red(resumption.accepted[-1][1]["red"])
+        elif evidence == GATE_EVIDENCE:
+            self.delivery.check_gates(self.root)
+        self.delivery.execution.adopt(resumption.document)
+        start = pending["base"] if pending else git(self.root, "rev-parse", "HEAD")
+        notes = [f"Retomada do ciclo: {resumption.cause}",
+                 f"Commits não aceitos: {', '.join(resumption.commits) or 'nenhum'}",
+                 f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
+        if state == "DONE":
+            notes.append("Backlog em DONE por revisão não aceita: ao pedir correção, volte a tarefa para IN_PROGRESS")
+        return start, notes
 
     def _record(self, role: str, handoff: dict, own: str, head: str) -> None:
         """Save what was accepted as references. The text stays in the committed handoffs."""
@@ -310,6 +617,12 @@ class Flow:
         agent = self.delivery.agents[role]
         metrics, overage, reported = Metrics(), None, {}
         result = cause = None
+
+        def charge() -> None:
+            nonlocal overage
+            overage = True
+            self.delivery.charge()
+
         prompt = self.delivery.make_prompt(self.task, role, [
             f"Commit inicial da tarefa: {self.base}", f"Handoff a gravar: {own}",
             f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}", *details])
@@ -317,13 +630,17 @@ class Flow:
         try:
             try:
                 session = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log,
-                                       self.delivery.execution.identify)
-                metrics, overage = session.metrics, session.overage
+                                       self.delivery.execution.identify, charge)
+                metrics, overage = session.metrics, overage or session.overage
             except HarnessError as exc:
                 # A refused permission replaces the cause, not what the harness reported.
-                metrics, overage, reported = exc.metrics, exc.overage, {"renews_at": exc.renews_at, "limit": exc.limit}
+                metrics, overage = exc.metrics, overage or exc.overage
+                reported = {"renews_at": exc.renews_at, "limit": exc.limit}
                 self._check_denials(role, metrics, f" {exc}")
                 raise
+            finally:
+                if overage:
+                    self.delivery.charge()
             self._check_denials(role, metrics)
             handoff = self._read_result(role, own, before, start, justified)
             accept(handoff, own)
@@ -334,7 +651,6 @@ class Flow:
             result, cause = outcome(exc), cause_of(exc)
             raise
         finally:
-            self.delivery.overage = self.delivery.overage or overage is True
             self.delivery.records.record(telemetry.Record(
                 self.task.id, role, attempt, agent.harness.name, agent.model, agent.effort, metrics, result,
                 cause, overage=overage, **reported))

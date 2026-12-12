@@ -74,7 +74,10 @@ class ClaudeTranscript(Transcript):
         self.refused = info if info.get("status") == "rejected" else None
         usage = [info.get(name) for name in ("isUsingOverage", "overageInUse")]
         if True in usage:
-            self.overage = True
+            if not self.overage:
+                self.overage = True
+                # The Runner keeps this fact at once, since the session may never return.
+                self.report("overage", "")
         elif False in usage and self.overage is None:
             self.overage = False
 

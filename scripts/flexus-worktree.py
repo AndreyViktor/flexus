@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import fcntl
 import os
 from pathlib import Path
@@ -126,6 +126,22 @@ def locate_consumer(worktrees: Worktrees, root: Path) -> Target:
     if common.samefile(worktrees.common):
         raise RuntimeError("--project-dir aponta para o próprio Flexus. Execute o backlog dele sem a opção.")
     return Target(root, common, git(root, "rev-parse", "--verify", "HEAD^{commit}"), consumer=True)
+
+
+def resumed_target(target: Target, revision: str, document: dict) -> Target:
+    """Check that the record belongs here. A consumer keeps the gates and local rules of the initial commit of the cycle.
+
+    The Runner compares that commit with its own ref before any gate or session.
+    """
+    recorded = document["cycle"]
+    require_commit(target.root, git(target.root, "rev-parse", "HEAD"))
+    for name, then, current in (
+            ("projeto", recorded["project"], str(target.root)),
+            ("branch", recorded["branch"], git(target.root, "rev-parse", "--abbrev-ref", "HEAD")),
+            ("runtime", recorded["runtime"], revision)):
+        if then != current:
+            raise RuntimeError(f"Retomada recusada: o ciclo registrado usa {name} {then}, e o atual é {current}.")
+    return replace(target, base=recorded["base"]) if target.consumer else target
 
 
 def check_consumer(revision: str, settings: dict) -> None:
@@ -261,20 +277,30 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         raise RuntimeError("A execução requer o lock do controlador.")
     acquire(args.lease)
     worktrees.require_active(revision)
+    fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
+                                      ("--recoveries", args.recoveries), ("--harness", args.harness))
+             if value is not None]
+    if args.resume and fixed:
+        raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
 
     if args.project_dir:
         target = locate_consumer(worktrees, args.project_dir)
         check_consumer(revision, resolve_config(target.root))
-        if not args.dry_run:
+        if not args.dry_run and not args.resume:
             require_commit(target.root, target.base)
     else:
         target = Target(worktrees.development, worktrees.common, revision)
+    from runner import cycle, gates, state, telemetry
+
+    document = None
+    if args.resume:
+        document = cycle.recorded_execution(state.Execution(target.common / state.DIRECTORY))
+        target = resumed_target(target, revision, document)
     pinned = catalog(worktrees, revision, target if target.consumer else None)
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = read_instructions(worktrees, revision, target)
     from providers import resolve_agent
-    from runner import cycle, gates, state, telemetry
     from runner.delivery import MAX_RECOVERIES, Delivery
 
     verified_head = target.base
@@ -306,39 +332,63 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             worktrees.require_active(revision)
             verified_head = head
 
-    maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks) if args.tasks else 1)
+    if document:
+        # The record says what the operator chose. Sessions can write it, so it never authorizes cost or capture:
+        # --allow-overage and --logs count only when this command repeats them.
+        recorded = document["cycle"]
+        harness, selected, maximum = recorded["harness"], recorded["selection"], recorded["limit"]
+        authorizations = {"recoveries": recorded["authorizations"]["recoveries"], "logs": args.logs,
+                          "overage": args.allow_overage}
+    else:
+        harness, selected = args.harness, args.tasks
+        maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks) if args.tasks else 1)
+        authorizations = {"recoveries": args.recoveries or 0, "logs": args.logs, "overage": args.allow_overage}
     if not 1 <= maximum <= 35:
         raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
-    if not 0 <= args.recoveries <= MAX_RECOVERIES:
+    recoveries, logs, allow_overage = (authorizations[name] for name in ("recoveries", "logs", "overage"))
+    if not 0 <= recoveries <= MAX_RECOVERIES:
         raise RuntimeError(f"--recoveries deve estar entre 0 e {MAX_RECOVERIES}.")
     print(f"Runtime: {revision} · Desenvolvimento: {target.root}", flush=True)
+    if document:
+        # These limits do come from the record, so the person who resumes sees them.
+        print(f"Ciclo registrado: {', '.join(selected) if selected else 'ordem do backlog'} · limite {maximum} · "
+              f"recuperações {recoveries}", flush=True)
     delivery = None
     records = telemetry.Telemetry()
-    execution = state.Execution()
-    if args.harness or not args.dry_run:
+    execution = state.Execution(target.common / state.DIRECTORY)
+    if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
         settings = resolve_config(target.root)
-        agents = {role: resolve_agent(settings, role, args.harness) for role in ROLE_INSTRUCTIONS}
+        agents = {role: resolve_agent(settings, role, harness) for role in ROLE_INSTRUCTIONS}
         for role, agent in agents.items():
             print(f"Papel {role}: {agent}", flush=True)
-        if not args.dry_run:
-            records = telemetry.Telemetry(target.common / telemetry.DIRECTORY, args.logs)
-            execution = state.Execution(target.common / state.DIRECTORY, {
+        described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
+                     for role, agent in agents.items()}
+        if document:
+            changed = [role for role in described if described[role] != document["task"]["agents"][role]]
+            if changed:
+                raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed)} diferem dos registrados.")
+            facts = {**state.fixed_cycle(document), "authorizations": authorizations}
+        else:
+            facts = {
                 "project": str(target.root), "branch": git(target.root, "rev-parse", "--abbrev-ref", "HEAD"),
-                "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": args.harness,
-                "authorizations": {"recoveries": args.recoveries, "logs": args.logs, "overage": args.allow_overage},
-            }, {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
-                for role, agent in agents.items()})
+                "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": harness,
+                "authorizations": authorizations}
+        execution = state.Execution(target.common / state.DIRECTORY, facts, described)
+        if not args.dry_run:
+            records = telemetry.Telemetry(target.common / telemetry.DIRECTORY, logs)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=args.recoveries, allow_overage=args.allow_overage, records=records,
-                            execution=execution)
+                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution)
+
+    def check_base() -> None:
+        # A consumer commit is not validated by a promotion, so it must pass before any session starts.
+        run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
+                  capture=records.log)
+
     with records, execution:
-        if target.consumer and not args.dry_run:
-            # A consumer commit is not validated by a promotion, so it must pass before any session starts.
-            run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
-                      capture=records.log)
-        result = cycle.run(target.root, maximum, args.dry_run, args.tasks, delivery=delivery,
-                           check_clean_git=check_with_gates, execution=execution)
+        result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
+                           check_clean_git=check_with_gates, execution=execution, resume=document,
+                           check_base=check_base if target.consumer else None)
     worktrees.require_active(revision)
     return result
 
@@ -347,11 +397,14 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--project-dir", type=Path, metavar="CAMINHO",
                         help="raiz Git do consumidor cujo backlog será executado. Padrão: o próprio Flexus")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--resume", action="store_true",
+                        help="continua o ciclo interrompido, com a seleção, os limites e o harness dele. "
+                             "--allow-overage e --logs precisam ser repetidos")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
     parser.add_argument("--harness", metavar="NOME",
                         help="harness de origem, codex ou claude-code, herdado por provider: default")
-    parser.add_argument("--recoveries", type=int, default=0, metavar="N",
+    parser.add_argument("--recoveries", type=int, metavar="N",
                         help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. Padrão: 0")
     parser.add_argument("--allow-overage", action="store_true",
                         help="autoriza novas sessões depois que o harness informar uso excedente pago. Padrão: parar")

@@ -9,11 +9,12 @@ import shutil
 from typing import Callable, Protocol
 
 from providers import HarnessError
-from providers.contract import CONFIGURATION
+from providers.contract import CONFIGURATION, INTERRUPTED
 from runner.backlog import (BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_trivial)
-from runner.delivery import DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError
-from runner.state import DONE, HUMAN_WAIT, Execution
+from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
+                             ref_at, task_base_ref)
+from runner.state import DONE, ENDED, HUMAN_WAIT, Execution, StateError
 
 eligible_task = BASELINE["eligible_task"]
 check_pending_tasks = BASELINE["check_pending_tasks"]
@@ -29,6 +30,15 @@ class Executor(Protocol):
     def __call__(self, task: Task) -> None:
         """Work on the task and leave its state committed."""
 
+    def resume(self, task: Task, document: dict) -> None:
+        """Continue the recorded work on the task."""
+
+    def preview(self, task: Task, document: dict) -> list[str]:
+        """Describe what resume() would do, without doing it."""
+
+    def confirm(self, task: Task, document: dict) -> bool:
+        """Check whether a recorded conclusion can continue without another review."""
+
 
 def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
     if before == after:
@@ -38,23 +48,113 @@ def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
         raise DeliveryError(f"{task_id} não aparece no título de commit. Parado.")
 
 
+def recorded_execution(execution: Execution) -> dict:
+    """Read the execution that a resumption continues."""
+    document = execution.load()
+    if document is None:
+        raise RuntimeError("Retomada recusada: não há execução registrada neste projeto.")
+    if document["state"] in ENDED:
+        raise RuntimeError(f"Retomada recusada: a execução registrada está {document['state']}.")
+    return document
+
+
+def interrupted_execution(execution: Execution) -> dict | None:
+    """Return the record of a task that has not ended. The cycle refuses an unreadable state before writing over it."""
+    try:
+        document = execution.load()
+    except StateError:
+        return None
+    if document and document["state"] not in ENDED and document["task"]["stage"] != HUMAN_WAIT:
+        return document
+    return None
+
+
+def backlog_at(root: Path, revision: str) -> list[Task]:
+    try:
+        return parse_tasks(git(root, "show", f"{revision}:{BACKLOG}"))
+    except RuntimeError as exc:
+        raise RuntimeError(f"Retomada recusada: o backlog do commit {revision[:12]} não pode ser lido.") from exc
+
+
+def unmet(task: Task, by_id: dict[str, Task]) -> list[str]:
+    return [dep for dep in task.dependencies if dep not in by_id or by_id[dep].state != "DONE"]
+
+
+def pending_entries(task: Task) -> list[str]:
+    """What the cycle reports about a task that it ended."""
+    if task.state == "BLOCKED":
+        return [task.id]
+    found = [f"{task.id} → {task.continuation}"] if task.continuation else []
+    return found + ([f"{task.id} (aceite manual)"] if task.awaits_person else [])
+
+
+def earlier_entries(initial: list[Task], current: list[Task], resumed: str | None) -> list[str]:
+    """Rebuild what an interrupted cycle had to report, from the backlog of its initial commit."""
+    states = {task.id: task.state for task in initial}
+    return [entry for task in current
+            if task.id != resumed and task.state in ("DONE", "BLOCKED") and task.state != states.get(task.id)
+            for entry in pending_entries(task)]
+
+
 def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         delivery: Executor | None, check_clean_git: Callable[[Path], None],
-        execution: Execution | None = None) -> int:
-    """check_clean_git also applies the gates to a HEAD that has not passed them yet."""
+        execution: Execution | None = None, resume: dict | None = None,
+        check_base: Callable[[], None] | None = None) -> int:
+    """check_clean_git also applies the gates to a HEAD that has not passed them yet.
+
+    Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
+    Check_base judges the initial commit of a new cycle, after its backlog is accepted and before any session.
+    """
     execution = execution or Execution()
-    task_file = root / "docs/TASKS.md"
+    task_file = root / BACKLOG
     if not task_file.is_file():
         raise RuntimeError(f"docs/TASKS.md não encontrado em {root}")
 
-    def backlog() -> list[Task]:
+    def backlog(resumed: str | None = None) -> list[Task]:
+        """Only the task of a resumed cycle may be in progress."""
         tasks = parse_tasks(task_file.read_text(encoding="utf-8"))
         check_records(tasks, task_file.parent)
-        check_pending_tasks(tasks)
+        check_pending_tasks([task for task in tasks if task.id != resumed])
         return tasks
 
+    def opening_backlog() -> list[Task]:
+        """The first read of a new cycle also says when an interrupted execution explains what it finds."""
+        document = interrupted_execution(execution)
+        task_id = document["task"]["id"] if document else None
+        states = {task.id: task.state for task in parse_tasks(task_file.read_text(encoding="utf-8"))}
+        try:
+            tasks = backlog()
+        except RuntimeError as exc:
+            if states.get(task_id) != "IN_PROGRESS" or document["task"]["stage"] == DONE:
+                raise
+            raise RuntimeError(f"{exc} Há execução retomável: {task_id}, etapa {document['task']['stage']}, causa "
+                               f"{document['cause'] or INTERRUPTED}. Continue com run --resume.") from exc
+        if states.get(task_id) == "DONE":
+            recorded = document["task"]
+            if recorded["stage"] != DONE or not ref_at(root, completed_ref(task_id), recorded["approved_commit"]):
+                print(f"Aviso: {task_id} está DONE no backlog sem revisão aceita pelo Runner: o ciclo parou na etapa "
+                      f"{recorded['stage']}. run --resume abre outra revisão.", flush=True)
+        return tasks
+
+    record = resume["task"] if resume else None
+    if resume:
+        initial = backlog_at(root, record["base"])
+        resumed = next((task for task in initial if task.id == record["id"]), None)
+        if resumed is None:
+            raise RuntimeError(f"Retomada recusada: {record['id']} não existe no backlog do commit inicial da tarefa.")
+        concluded = record["stage"] in (DONE, HUMAN_WAIT) and delivery.confirm(resumed, resume)
+
     if dry_run:
-        tasks = effective(backlog())
+        if resume and concluded:
+            queue = resume["cycle"]["queue"]
+            print(f"{resumed.id}: encerrada antes da interrupção. A retomada segue a fila "
+                  f"({'pela ordem do backlog' if queue is None else ', '.join(queue) or 'vazia'}), com "
+                  f"{resume['cycle']['started']} de {maximum} tarefa(s) do limite já abertas.")
+            return 0
+        if resume:
+            print("\n".join(delivery.preview(resumed, resume)))
+            return 0
+        tasks = effective(opening_backlog())
         if selected is not None:
             validate_selection(tasks, selected)
             print(f"Sequência selecionada: {', '.join(selected[:maximum])}")
@@ -68,16 +168,71 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         raise RuntimeError("Git não encontrado no PATH.")
     delivery.check()
 
-    tasks = backlog()
+    tasks = backlog(record["id"]) if resume else opening_backlog()
     existing_wait = [task.id for task in tasks if task.awaits_person]
     if existing_wait:
         print(f"Aguardando intervenção humana: {', '.join(existing_wait)}.", flush=True)
-    if selected is not None:
-        validate_selection(effective(tasks), selected)
     queue = list(selected or ())
     waiting: list[str] = []
     skipped: list[str] = []
     index = 0
+
+    def verified_result(task_id: str, known: list[Task], before: str) -> tuple[Task, str]:
+        """Verify the delivery against the backlog of its initial commit."""
+        updated = backlog()
+        current = next((item for item in updated if item.id == task_id), None)
+        if current is None or current.state not in {"DONE", "BLOCKED"}:
+            state = current.state if current else None
+            raise DeliveryError(f"{task_id} terminou como {state!r}; corrigir ou tratar bloqueio. Parado.")
+        after = git(root, "rev-parse", "HEAD")
+        verify_delivery(root, task_id, before, after)
+        check_clean_git(root)
+        validate_acceptance(known, updated)
+        validate_trivial(known, updated)
+        if current.state == "DONE":
+            validate_split(known, updated, task_id)
+        return current, after
+
+    def finish(task_id: str, known: list[Task], before: str, document: dict | None = None) -> None:
+        current, after = verified_result(task_id, known, before)
+        waiting.extend(pending_entries(current))
+        if current.state == "BLOCKED":
+            if document and not execution.document:
+                execution.adopt(document)
+                execution.wait()
+            execution.conclude(HUMAN_WAIT, after)
+            print(f"{task_id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
+            return
+        if execution.document:
+            git(root, "update-ref", completed_ref(task_id), after)
+        execution.conclude(DONE, after)
+        print(f"{task_id}: DONE, commit local {after[:8]} verificado. Contexto encerrado.", flush=True)
+
+    concluded_head = None
+    if resume:
+        cycle = resume["cycle"]
+        index, queue = cycle["started"], list(cycle["queue"] or ())
+        waiting = earlier_entries(backlog_at(root, cycle["base"]), tasks, None if concluded else resumed.id)
+        by_id = {task.id: task for task in effective(tasks)}
+        # Selected tasks that left the queue without being done were skipped for their dependencies.
+        for task_id in (selected or [])[:len(selected or []) - len(queue)]:
+            item = by_id.get(task_id)
+            if task_id != resumed.id and item and item.state == "TODO":
+                skipped.append(f"{task_id} (depende de {', '.join(unmet(item, by_id))})")
+        if concluded:
+            if record["stage"] == HUMAN_WAIT:
+                _, concluded_head = verified_result(resumed.id, initial, record["base"])
+            else:
+                concluded_head = git(root, "rev-parse", "HEAD")
+            print(f"{resumed.id}: encerrada antes da interrupção.", flush=True)
+        else:
+            print(f"\n[{index}/{maximum}] {resumed.id} · retomada", flush=True)
+            delivery.resume(resumed, resume)
+            finish(resumed.id, initial, record["base"], resume)
+    elif selected is not None:
+        validate_selection(effective(tasks), selected)
+    if check_base and not resume:
+        check_base()
     while index < maximum:
         check_clean_git(root)
         tasks = backlog()
@@ -94,7 +249,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             task = by_id.get(task_id)
             if task is None or task.state != "TODO":
                 raise RuntimeError(f"{task_id}: estado alterado inesperadamente durante o ciclo.")
-            missing = [dep for dep in task.dependencies if dep not in by_id or by_id[dep].state != "DONE"]
+            missing = unmet(task, by_id)
             if missing:
                 skipped.append(f"{task.id} (depende de {', '.join(missing)})")
                 print(f"{task.id}: aguardando dependências {', '.join(missing)}.", flush=True)
@@ -103,32 +258,18 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         index += 1
         print(f"\n[{index}/{maximum}] {task.id}", flush=True)
         before = git(root, "rev-parse", "HEAD")
+        if execution.directory:
+            # Written before the state, so a record of this task finds here the commits that it cannot choose.
+            if index == 1:
+                git(root, "update-ref", CYCLE_REF, before)
+            git(root, "update-ref", task_base_ref(task.id), before)
         execution.begin(task.id, before, DEVELOPER if task.trivial else PLANNER, selection=selected,
                         queue=None if selected is None else list(queue),
                         limit=maximum, started=index, corrections=MAX_CORRECTIONS)
         delivery(task)
-        updated = backlog()
-        current = next((item for item in updated if item.id == task.id), None)
-        if current is None or current.state not in {"DONE", "BLOCKED"}:
-            state = current.state if current else None
-            raise DeliveryError(f"{task.id} terminou como {state!r}; corrigir ou tratar bloqueio. Parado.")
-        after = git(root, "rev-parse", "HEAD")
-        verify_delivery(root, task.id, before, after)
-        check_clean_git(root)
-        validate_acceptance(tasks, updated)
-        validate_trivial(tasks, updated)
-        if current.state == "BLOCKED":
-            execution.conclude(HUMAN_WAIT, after)
-            waiting.append(task.id)
-            print(f"{task.id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
-            continue
-        validate_split(tasks, updated, task.id)
-        execution.conclude(DONE, after)
-        if current.continuation:
-            waiting.append(f"{task.id} → {current.continuation}")
-        if current.awaits_person:
-            waiting.append(f"{task.id} (aceite manual)")
-        print(f"{task.id}: DONE, commit local {after[:8]} verificado. Contexto encerrado.", flush=True)
+        finish(task.id, tasks, before)
+    if concluded_head is not None:
+        execution.finish_concluded(resume, concluded_head)
     if waiting or skipped:
         print(f"Pendências: aguardam ação humana: {', '.join(waiting) or 'nenhuma'}; "
               f"dependências: {', '.join(skipped) or 'nenhuma'}.")

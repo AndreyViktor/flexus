@@ -5,6 +5,7 @@ closed lists, never text of a session.
 """
 from __future__ import annotations
 
+import copy
 import datetime
 import json
 import os
@@ -24,6 +25,10 @@ VERSION = "0.1.0"
 SCHEMA = Path(__file__).resolve().parents[1] / "schemas/execution-0.1.0.schema.json"
 # Stages that follow the roles.
 VERIFICATION, DONE, HUMAN_WAIT = "verification", "done", "human_wait"
+# States of a cycle that nothing continues.
+ENDED = ("finished", "cancelled")
+# Fields of `cycle` that each task moves forward. The others stay the same until the end.
+PROGRESS = ("selection", "queue", "limit", "started")
 SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
@@ -33,6 +38,11 @@ class StateError(RuntimeError):
 
 def now() -> str:
     return f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+
+
+def fixed_cycle(document: dict) -> dict:
+    """Return what a resumed cycle keeps from the record, apart from its progress."""
+    return {name: value for name, value in document["cycle"].items() if name not in PROGRESS}
 
 
 def sync_directory(path: Path) -> None:
@@ -47,7 +57,8 @@ class Execution:
     """State of one cycle. Without a directory, nothing is recorded.
 
     `cycle` holds the facts that stay the same until the end and `agents` describes each role. Nothing on disk changes
-    before begin(), so a run that opens no task preserves the state of an earlier interruption.
+    before begin(), adopt() or finish_concluded(), so a run that opens no task and resumes none preserves the state of
+    an earlier interruption.
     """
 
     def __init__(self, directory: Path | None = None, cycle: dict | None = None, agents: dict | None = None):
@@ -79,6 +90,35 @@ class Execution:
         self._write(document)
         self.document = document
 
+    def load(self) -> dict | None:
+        """Read the current state without creating or changing anything."""
+        if not self.directory:
+            return None
+        if self.directory.is_symlink():
+            raise StateError(f"{self.directory} não pode ser um link simbólico.")
+        current = self.directory / CURRENT
+        content = self._read(current)
+        return None if content is None else self._parse(current, content)
+
+    def adopt(self, document: dict) -> None:
+        """Continue a recorded attempt, which the caller has checked against Git. Only the first call writes."""
+        if not self.directory or self.document:
+            return
+        self._prepare()
+        adopted = copy.deepcopy(document)
+        adopted.update(state="running", cause=None)
+        # The authorizations of the resumed cycle include what the operator added to the recorded ones.
+        adopted["cycle"].update(self.cycle)
+        self._write(adopted)
+        self.document = adopted
+
+    def charge(self) -> None:
+        """Keep paid extra usage, after which later sessions of this and of resumed runs need authorization."""
+        self.cycle = {**self.cycle, "overage": True}
+        if self.document:
+            self.document["cycle"]["overage"] = True
+            self._write(self.document)
+
     def advance(self, queue: list[str]) -> None:
         """Record that a selected task left the queue without being opened."""
         if self.document:
@@ -86,10 +126,11 @@ class Execution:
             self._write(self.document)
 
     def open(self, role: str, base: str, sessions: int, attempt: int) -> None:
-        """Record a session about to start. Later attempts of a role keep its initial commit."""
+        """Record a session about to start. Later attempts and a resumed role keep its initial commit."""
         if self.document:
-            if attempt == 1:
-                self.document["task"]["roles"].append({"role": role, "base": base, "handoff": None, "commit": None})
+            roles = self.document["task"]["roles"]
+            if attempt == 1 and (not roles or roles[-1]["commit"] is not None):
+                roles.append({"role": role, "base": base, "handoff": None, "commit": None})
             self._update(stage=role, sessions=sessions, session=None)
 
     def identify(self, session: str) -> None:
@@ -114,6 +155,14 @@ class Execution:
 
     def conclude(self, outcome: str, commit: str) -> None:
         self._update(stage=outcome, approved_commit=commit)
+
+    def finish_concluded(self, document: dict, commit: str) -> None:
+        """Close the cycle when resumption verified the last task and the queue opened no other one."""
+        if self.directory and self.document is None:
+            finished = copy.deepcopy(document)
+            finished.update(state="finished", cause=HUMAN if finished["task"]["stage"] == HUMAN_WAIT else None)
+            finished["task"]["approved_commit"] = commit
+            self._write(finished)
 
     def __enter__(self) -> Execution:
         return self

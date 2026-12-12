@@ -63,6 +63,7 @@ class DeliveryCase(unittest.TestCase):
         self.overage = {}
         self.allow_overage = False
         self.extra_gates = []
+        self.before_action = lambda: None
         self.after_commit = lambda: None
 
     def git(self, *args):
@@ -129,8 +130,8 @@ class DeliveryCase(unittest.TestCase):
         self.review(verdict="changes_requested", findings=[
             {"id": name, "file": "product.py", "problem": "caso vazio", "correction": "tratar"} for name in names], **fields)
 
-    def run_task(self, **overrides):
-        """Run the cycle. Each override lists the actions of the successive sessions of a role."""
+    def run_task(self, *, resume=None, selected=None, limit=1, **overrides):
+        """Run the cycle, or continue the recorded one. Each override lists the actions of the sessions of a role."""
         defaults = {PLANNER: self.plan, TESTER: self.red, DEVELOPER: self.implement, REVIEWER: self.review}
         pending = {role: list(actions) for role, actions in overrides.items()}
         catalog = gates.read_catalog(
@@ -139,7 +140,8 @@ class DeliveryCase(unittest.TestCase):
             {"id": "unit", "python": ["-m", "unittest", "discover", "-s", "tests", "-v"]},
             {"id": "hint", "python": ["-c", "raise SystemExit(1)"], "mode": "diagnostic"},
             *self.extra_gates]}), "projeto", gates.PROJECT))
-        start = self.git("rev-parse", "HEAD")
+        # A resumed cycle keeps comparing with the commit where it began.
+        start = resume["cycle"]["base"] if resume else self.git("rev-parse", "HEAD")
         context = gates.Context(self.root, start, frozenset())
         verified = [start]
 
@@ -161,6 +163,7 @@ class DeliveryCase(unittest.TestCase):
             self.sessions.append({"role": role, "prompt": prompt, "model": model, "before": self.git("rev-parse", "HEAD"),
                                   "handoff": re.search(r"^Handoff a gravar: (\S+)$", prompt, re.M)[1]})
             report("started", f"session-{len(self.sessions)}")
+            self.before_action()
             actions = pending.get(role)
             (actions.pop(0) if actions else defaults[role])()
             self.commit(f"feat(T001): {role}")
@@ -172,7 +175,8 @@ class DeliveryCase(unittest.TestCase):
         agents = {role: Agent(harness, f"model-{role}") for role in ROLES}
         with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
                 contextlib.redirect_stdout(io.StringIO()) as output, self.records, self.execution:
-            result = cycle.run(self.root, 1, False, None, check_clean_git=check_gates, execution=self.execution,
+            result = cycle.run(self.root, limit, False, selected, check_clean_git=check_gates, execution=self.execution,
+                               resume=resume,
                                delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red,
                                                  recoveries=self.recoveries, allow_overage=self.allow_overage, records=self.records,
                                                  execution=self.execution))

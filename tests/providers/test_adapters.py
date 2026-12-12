@@ -316,6 +316,22 @@ class AdapterTests(unittest.TestCase):
         self.scenario("codex")
         self.assertIsNone(self.launch("codex").overage)
 
+    def test_paid_overage_notifies_on_the_first_signal_before_the_result(self):
+        notice = lambda **info: {"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", **info}}
+        message = CLAUDE_EVENTS[-2]
+        for signals, expected in (
+                ([notice(overageStatus="allowed"), notice(isUsingOverage="true"), notice(isUsingOverage=False)],
+                 (False, [])),
+                ([notice(isUsingOverage=True), notice(overageInUse=True), notice(isUsingOverage=False)],
+                 (True, [("overage", "")]))):
+            with self.subTest(signals=signals):
+                reported = []
+                self.scenario("claude-code", [claude_init(), *signals, message, claude_result(total_cost_usd=1.25)])
+                session = self.launch("claude-code", reported)
+                self.assertEqual(session.metrics.cost_usd, 1.25)
+                self.assertIs(session.overage, expected[0])
+                self.assertEqual(reported, [("started", session.id), *expected[1], ("message", "feito")])
+
     def test_declined_codex_items_are_counted_as_denials(self):
         declined = {"type": "item.completed", "item": {"type": "command_execution", "status": "declined"}}
         completed = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed"}}

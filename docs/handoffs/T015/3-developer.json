@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "task": "T015",
+  "role": "developer",
+  "summary": "run --resume continua o ciclo registrado só a partir do papel pendente, com conferência de Git, handoffs, runtime, agentes e refs do Runner e evidências repetidas. R1 a R7 da revisão prévia procedem e estão corrigidos, além da base da tarefa, que o estado podia avançar. Divergem do plano: --allow-overage e --logs precisam ser repetidos, e a ref do commit inicial do ciclo substitui a comparação de catálogos. Testado só com sessões simuladas.",
+  "evidence": [
+    "docs/evidence/T015.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "acrescenta o caso de R3: o primeiro sinal de uso excedente é informado uma vez, antes do resultado, e um valor não booleano é ignorado"
+    },
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "estende a fixture com interrupção antes da ação e com os parâmetros de retomada, seleção e limite, sem mudar asserções"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta casos da CLI: recusas sem gravação, dry-run, aviso de execução retomável, autorizações repetidas, fila, limites, consumidor e uso excedente. O RED do tester não mudou"
+    }
+  ]
+}

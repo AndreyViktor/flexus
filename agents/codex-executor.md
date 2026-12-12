@@ -7,3 +7,5 @@ Leia os handoffs anteriores informados e grave o seu, em JSON, no caminho de `Ha
 Tester e developer justificam em `test_changes` cada teste existente alterado ou removido desde `Commit inicial do papel`, inclusive por uma sessão recusada. Confira a lista com `git diff --name-status --no-renames <commit> HEAD`. Teste existente é o que já existia nesse commit. Arquivo novo e teste intacto ficam fora da declaração.
 
 Se uma permissão for recusada, registre o que falta e encerre. O Runner para o ciclo quando o harness informa a recusa. Ao devolver o controle ao Runner, informe o resultado, o commit e os bloqueios que precisarem de ação.
+
+Quando houver `Retomada do ciclo`, continue o papel a partir dos commits informados, mantendo o commit inicial do papel e o histórico de testes indicado. A entrega exige um handoff novo. As etapas anteriores aceitas permanecem como referência.

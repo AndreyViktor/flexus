@@ -63,7 +63,7 @@ Cada parada grava uma causa em `cause`, no [estado da execução](#estado-da-exe
 
 Permissão recusada prevalece sobre as outras causas da sessão. O ciclo ainda não espera nem tenta de novo sozinho. [Decisão](adr/0012-causa-das-interrupcoes.md).
 
-**Uso excedente pago.** Quando o harness informa que a sessão usou créditos além da assinatura, o ciclo aceita o resultado dela e para antes da seguinte, inclusive em outra tarefa. `--allow-overage` autoriza esse custo na execução inteira. Só o Claude Code informa esse uso.
+**Uso excedente pago.** Quando o harness informa que a sessão usou créditos além da assinatura, o ciclo aceita o resultado dela e para antes da seguinte, inclusive em outra tarefa. `--allow-overage` autoriza esse custo na execução inteira, e uma [retomada](#retomada) exige repetir a opção. Só o Claude Code informa esse uso.
 
 ## Métricas e logs
 
@@ -84,14 +84,31 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 
 O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo, a cada sessão aberta, handoff aceito, recuperação, correção e desfecho. O arquivo traz tarefa, tentativa, etapa pendente, commits, limites restantes e causa da parada. Não contém texto de agentes. Ao abrir a próxima tarefa ou tentativa, o ciclo arquiva o estado anterior ao lado, como `TNNN-tentativa.json`. Nada é removido automaticamente.
 
-| `state` | Significado |
-| --- | --- |
-| `running` | Ciclo em andamento. Se nenhum ciclo estiver ativo, o Runner foi encerrado à força. |
-| `finished` | O ciclo terminou. `cause` traz `human` se a última tarefa aguarda uma pessoa. |
-| `stopped` | Um erro parou o ciclo. `cause` traz a [causa](#causa-da-parada). |
-| `interrupted` | Interrupção pelo teclado. |
+| `state` | Significado | `run --resume` |
+| --- | --- | --- |
+| `running` | Ciclo em andamento. Se nenhum ciclo estiver ativo, o Runner foi encerrado à força. | Retoma. |
+| `finished` | O ciclo terminou. `cause` traz `human` se a última tarefa aguarda uma pessoa. | Recusa. |
+| `stopped` | Um erro parou o ciclo. `cause` traz a [causa](#causa-da-parada). | Retoma, depois que uma pessoa resolver a causa. |
+| `interrupted` | Interrupção pelo teclado. | Retoma. |
 
-Por enquanto o estado serve para consulta. O ciclo ainda não retoma a partir dele, e uma tarefa interrompida segue a regra de [parada](WORKFLOW.md#entrega-por-papéis).
+### Retomada
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py run --resume --dry-run
+python ../flexus-runtime/scripts/flexus-worktree.py run --resume
+```
+
+Antes, confira que o harness da execução anterior terminou e que a árvore do projeto está limpa. Por enquanto, uma pessoa trata as alterações locais deixadas pela sessão interrompida. Para um consumidor, acrescente `--project-dir` com a mesma raiz. `--dry-run` mostra o registro, as etapas mantidas, a próxima sessão e o que será repetido antes dela, sem gravar nem exigir a CLI do harness.
+
+| Na retomada | Itens |
+| --- | --- |
+| Vem do estado | Harness, seleção, fila, limite de tarefas e recuperações restantes. `--tasks`, `--max-tasks`, `--recoveries` e `--harness` são recusados. |
+| Precisa ser repetido no comando | `--allow-overage` e `--logs`. Uma sessão pode alterar o estado, então ele não autoriza custo nem captura. |
+| Precisa continuar igual | Projeto, branch, runtime, agentes e handoffs aceitos. |
+
+O Runner confere os commits e handoffs aceitos, repete o RED ou os gates quando preciso e só então grava o estado e abre a sessão do papel pendente. A recusa traz o motivo e não altera o estado. Os commits de uma sessão não aceita servem de ponto de partida se cada um respeita o escopo do papel e tem o ID da tarefa no título. A entrega exige um handoff novo, e a interrupção não consome recuperação. Um parecer aprovado cuja verificação final não terminou é refeito. No consumidor, gates e regras locais continuam os do commit inicial do ciclo, inclusive nas tarefas seguintes da fila.
+
+O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `refs/flexus/task-base/Txxx` e `refs/flexus/completed/Txxx`. Mantenha-as enquanto houver execução a retomar. Só o runtime que gravou o estado o retoma. [Decisão e limites](adr/0014-retomada-por-etapa.md).
 
 **Estado recusado.** Se `current.json` estiver corrompido, for um link ou tiver outra versão, o ciclo para antes da primeira sessão e informa o caminho. Confira o arquivo, mova-o para fora de `flexus-state` e execute de novo. A numeração continua a partir dos arquivados. Se a mensagem citar um arquivado com outro conteúdo, compare os dois e mova o que não deve valer.
 

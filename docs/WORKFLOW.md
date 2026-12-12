@@ -26,7 +26,7 @@ O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando
 - **Exceção ao RED.** O planner pode justificar que nenhum teste falharia pela ausência do comportamento. O Runner dispensa o tester, e a revisão aprova ou recusa o motivo.
 - **Tarefa trivial.** Uma pessoa escreve `[TRIVIAL] motivo` na linha do backlog. O fluxo fica com developer e reviewer, com os mesmos gates e a avaliação da dispensa do RED. Uma sessão não pode incluir esse marcador.
 - **Espera humana.** Qualquer papel pode registrar `BLOCKED` com `[AGUARDA_HUMANO]`. Deixe os gates aprovados e os testes existentes como estavam no commit inicial. Ao voltar para `TODO`, o fluxo recomeça pelo plano.
-- **Parada.** Um resultado recusado sem recuperação disponível, a mesma falha repetida no papel ou uma permissão recusada interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Antes de devolvê-la a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
+- **Parada.** Um resultado recusado sem recuperação disponível, a mesma falha repetida no papel ou uma permissão recusada interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Quando houver estado persistente compatível, a [retomada](DOGFOODING.md#retomada) reabre somente o papel pendente. Antes de devolver a tarefa a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
 
 ### Aceite manual e dependências
 

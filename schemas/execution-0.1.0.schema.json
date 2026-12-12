@@ -140,6 +140,9 @@
         "started": {
           "type": "integer",
           "minimum": 1
+        },
+        "overage": {
+          "type": "boolean"
         }
       }
     },
