@@ -1,6 +1,32 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). A próxima tarefa é T014. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está em andamento, com o plano pronto para o tester. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+
+## T014 · causa das interrupções
+
+O plano completo está no [handoff do planner](handoffs/T014/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t014).
+
+**Objetivo.** Dar a cada parada uma causa da lista da fase G, para que cota esgotada não pareça falha de implementação. Esperar, repetir e agendar ficam para T018 e T020.
+
+**Decisões do plano.**
+
+- Cada adaptador classifica os próprios erros. O Claude Code informa a categoria em campo estruturado. O Codex só informa texto, comparado pelo início da mensagem de erro.
+- Causa ausente ou fora da lista é `unknown` e para o ciclo. Recusa de permissão prevalece sobre as demais.
+- O registro da sessão ganha causa, renovação em UTC, limite e uso excedente. O estado guarda só a causa até T018.
+- Uso excedente pago impede a sessão seguinte, com causa `permission`. A opção proposta `run --allow-overage` é a autorização explícita.
+- O que volta ao papel com `--recoveries` não muda.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/`: cota simulada precisa deixar a causa `quota` no estado.
+2. Lista de causas no contrato e classificação nos dois adaptadores.
+3. Causa em cada parada do Runner, no registro e no estado.
+4. Barreira do uso excedente e opção de autorização.
+5. Testes por causa, ADR, guia de operação, especificação e evidência.
+
+**Limites conhecidos.** O evento de cota não foi observado em uma sessão real. Sem rede, o `codex exec` observado ficou tentando reconectar e não terminou em 45 s, o que T018 precisa tratar.
+
+**Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
 ## T013 · estado persistente da execução
 

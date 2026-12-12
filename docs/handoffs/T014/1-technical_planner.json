@@ -1,0 +1,91 @@
+{
+  "version": "0.1.0",
+  "task": "T014",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Cota esgotada deixa de parecer falha de implementação: o ciclo para com a causa `quota` no estado da execução e no registro da sessão.",
+      "verification": "RED sugerido, gate worktrees, em test_worktree_runtime.py: o agente simulado, com um marcador novo, emite os eventos de cota do Claude Code e sai com 1. `run --harness claude-code --tasks T001` termina com 1, e current.json traz stopped, etapa technical_planner e causa quota. Comparar a causa primeiro, para falhar com `AssertionError: 'unknown' != 'quota'`. Passa pela CLI pública e também prova que open_session não perde a causa ao recriar o erro."
+    },
+    {
+      "criterion": "Cada adaptador devolve uma causa da lista da fase e, quando informados, o horário de renovação em UTC e o limite atingido.",
+      "verification": "Tabela parametrizada em tests/providers, com CLI simulada em subprocesso, nos dois harnesses: cota com e sem horário, sobrecarga, rede, modelo inexistente, autenticação e erro desconhecido. Confere causa, horário e limite. No Codex, mensagens com hora do mesmo dia e com data completa, em fuso fixado pelo teste. Horário ilegível ou já passado e limite fora da lista viram null."
+    },
+    {
+      "criterion": "A classificação usa campos estruturados. Texto só é comparado dentro do adaptador, em mensagens de erro do harness.",
+      "verification": "Mensagem do agente, saída de comando, item de aviso e stderr com `You’ve hit your usage limit` não mudam a causa de uma sessão que falha por outro motivo. Um erro de API seguido de resposta normal e de outra falha não deixa a causa antiga. Erro que cita a frase no meio do texto fica unknown. Um teste confere que runner/ não contém essas mensagens nem nomes de campos dos provedores."
+    },
+    {
+      "criterion": "Recusa de permissão na mesma sessão prevalece sobre qualquer outra causa.",
+      "verification": "Nos dois harnesses, sessão com recusa e cota esgotada para como permission no estado e no registro, com result denied. O registro ainda guarda horário e limite, se informados. Vale também para recusa com uso excedente."
+    },
+    {
+      "criterion": "Uso excedente pago informado pelo harness é registrado, e o Runner não abre outra sessão sem autorização explícita.",
+      "verification": "Planner simulado aceito com uso excedente: handoff e etapa seguinte gravados, nenhuma sessão do tester, causa permission e mensagem com a opção que autoriza. Casos: entre papéis, antes de uma recuperação sem gastá-la, entre duas tarefas e na última sessão do ciclo, que termina normalmente. Com `--allow-overage`, o ciclo segue e o registro mantém overage true. Sem informação do harness, o valor é null e nada muda."
+    },
+    {
+      "criterion": "A causa aparece no registro da sessão, e todas as paradas atuais seguem a mesma lista.",
+      "verification": "Teste parametrizado percorre cada parada e confere estado e registro: recuperável, gate reprovado, falha repetida, limites de recuperação e de correção, escopo, estado indevido, parecer inválido, gate bloqueado, gate que altera o projeto, aceite alterado pela sessão, permissão, espera humana e teclado. Sessão aceita ou com correção pedida tem causa null. Em falha repetida, o registro traz delivery, e o estado, no_progress."
+    },
+    {
+      "criterion": "Uma causa desconhecida para o ciclo e nunca vira espera.",
+      "verification": "Exceção sem causa, causa fora da lista, evento fora do contrato e categoria nova do provedor resultam em stopped e unknown, sem sessão seguinte, mesmo com --recoveries 3. Um teste compara a lista do código com a do schema do estado. Nenhuma causa grava waiting_quota ou waiting_provider nesta tarefa."
+    },
+    {
+      "criterion": "Sem interrupção, sessões, saídas e códigos de retorno continuam iguais, e o registro não ganha texto livre.",
+      "verification": "Suítes atuais passam, e script e suíte da fase A seguem idênticos a v0.1.0. Mudam só três expectativas, por causa do aceite: chaves do registro em test_recovery.py, escopo violado como security em test_state.py e authorizations com a nova opção. Segredo fictício em erro de API, tipo de limite e horário não aparece no registro nem no estado."
+    }
+  ],
+  "steps": [
+    "Tester: escrever somente o RED do primeiro critério em tests/worktrees/test_worktree_runtime.py e declarar o arquivo em test_changes. Não antecipar nomes internos nem chaves do registro.",
+    "Em providers/contract.py, definir a lista fechada de causas e os dados da interrupção: causa, renovação em UTC e limite. HarnessError os carrega, com unknown como padrão, e Transcript os acumula. O uso excedente acompanha a sessão aceita e a que falhou. Classificar também as paradas próprias do contrato: CLI ou flag ausente, alias e falha ao iniciar são configuration, e evento fora do contrato é unknown.",
+    "Claude Code: usar `error` da última mensagem assistant da conversa principal com is_api_error_message, limpo por uma resposta normal posterior. rate_limit é quota. overloaded e server_error são provider. model_not_found, authentication_failed, oauth_org_not_allowed, cloud_credential_error, account_on_hold, verification_required e billing_error são configuration. O restante é unknown.",
+    "Claude Code: ler rate_limit_event para renovação, limite e uso excedente. Só status rejected explica uma falha, e o evento sozinho não derruba sessão concluída. Validar tipos e aceitar só os limites conhecidos: five_hour, seven_day e variantes, overage. Em _verify, modo de permissão e diretório divergentes são security, e modelo é configuration.",
+    "Codex: comparar somente o início da mensagem de turn.failed ou do evento error que encerrou a sessão. Uso esgotado é quota. Capacidade, alta demanda, conexão e tentativas esgotadas são provider. Variável ausente, 401, 403, modelo inexistente e `Quota exceeded`, que exige ajuste de plano, são configuration. Aceitar apóstrofo tipográfico e reto. O horário vem em texto local, então converter para UTC com relógio injetável e sem supor o dia seguinte.",
+    "Em runner/delivery.py e runner/gates.py, dar causa a cada parada sem mudar o que é recuperável: escopo e gate que altera o projeto são security, falha repetida e limites são no_progress, gate bloqueado ou inaplicável é configuration, e os demais erros de entrega são delivery. HumanWait é human. Em runner/backlog.py, aceite, dependência ou [TRIVIAL] alterado pela sessão é security. Erro do script congelado fica unknown.",
+    "Uma função única lê a causa de uma exceção e troca valor ausente ou fora da lista por unknown. Usá-la no estado e no registro. open_session precisa repassar causa, renovação, limite e uso excedente, hoje perdidos porque ele cria outro HarnessError e copia só as métricas.",
+    "Acrescentar cause, renews_at, limit e overage ao registro da sessão, com null quando não informado. O estado recebe só a causa, porque gravar a renovação é de T018.",
+    "Barrar a próxima sessão em um ponto único da entrega depois de uso excedente, antes de contar a recuperação. A parada usa permission, porque falta autorização para o custo. Criar `run --allow-overage`, desligada por padrão, e gravá-la em authorizations do estado e no schema.",
+    "Escrever os demais testes e comprovar, com alterações temporárias, que retirar a precedência da recusa, a barreira do uso excedente, o repasse em open_session e a comparação só pelo início derruba o teste correspondente.",
+    "Atualizar o guia de operação com a tabela de paradas por causa, os campos do registro e a nova opção. Corrigir na especificação os sinais verificados, registrar em ADR curto a origem da causa e a regra do uso excedente, ajustar a arquitetura e gravar a evidência com a origem de cada amostra."
+  ],
+  "files": [
+    "providers/contract.py",
+    "providers/claude_code.py",
+    "providers/codex.py",
+    "providers/__init__.py",
+    "runner/delivery.py",
+    "runner/cycle.py",
+    "runner/gates.py",
+    "runner/backlog.py",
+    "runner/state.py",
+    "runner/telemetry.py",
+    "schemas/execution-0.1.0.schema.json",
+    "scripts/flexus-worktree.py",
+    "tests/providers/test_adapters.py",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_recovery.py",
+    "tests/runner/test_state.py",
+    "tests/runner/test_gates.py",
+    "tests/runner/test_backlog.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/adr/0012-causa-das-interrupcoes.md",
+    "docs/DECISIONS.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DOGFOODING.md",
+    "docs/specs/fase-g-resiliencia.md",
+    "docs/evidence/T014.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "Amostras reais obtidas neste plano, com Claude Code 2.1.345, configuração isolada, chave fictícia e porta local fechada. Rede: assistant com error server_error e is_api_error_message true, depois result com is_error true e api_error_status null. Sem login: error authentication_failed. As duas saem com código 1 e subtype success.",
+    "Amostras reais com codex-cli 0.166.0 nas mesmas condições. Variável de chave ausente: error e turn.failed com `Missing environment variable: ...`. Rede: eventos error repetidos com `Reconnecting... waiting for network (Connection failed: ...)`, sem terminar em 45 s. O Codex pode esperar a rede sem limite, então essa causa talvez nunca chegue ao Runner. T018 precisa tratar isso. Registrar como limite.",
+    "O evento de cota não foi observado. Nomes, resetsAt em segundos e limites vêm dos textos do binário, que contém isUsingOverage e overageInUse. Não está confirmado qual deles sai no stream-json. Tratar como uso excedente qualquer um com valor true e registrar o limite. overageStatus allowed sozinho indica que o excedente está disponível, não que foi usado.",
+    "As mensagens do Codex vêm do binário: `You’ve hit your usage limit`, com apóstrofo tipográfico, e `try again at` com `%-I:%M %p` ou data completa, com sufixo ordinal no dia. A saída de modelo inexistente não foi reproduzida. Uma versão nova da CLI pode mudar os textos, e o efeito deve ser unknown, que para o ciclo.",
+    "A sandbox desta sessão recusa abrir porta local, então a API simulada de T003 não roda dentro dela. Uma permissão recusada encerra o ciclo. O developer não deve pedir escalada para isso: a verificação é opcional na especificação, e basta registrar a origem das amostras.",
+    "rate_limit com chave de API pode ser limite por minuto, e não cota da assinatura. Classificar como quota sem horário ainda leva a uma espera, com intervalo definido em T018 e T020.",
+    "Uma sessão Claude Code encerrada sem o evento result não informa recusas, então a precedência só vale para o que o harness informou.",
+    "O schema do estado pode mudar sem outra versão porque nenhum runtime promovido o grava, conforme o ADR 0011. O runtime ativo, 4fd0d6c, não terá nada disto até a promoção prevista após T016. Esperar, repetir e agendar ficam fora do escopo."
+  ]
+}
