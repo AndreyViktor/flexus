@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0",
+  "task": "T015",
+  "role": "developer",
+  "summary": "Correção dirigida de R1 e R2. Cada etapa aceita passa a ser confirmada por refs/flexus/accepted/Txxx/N-papel, gravada antes do estado. A retomada recusa aceite sem ref e ref que o estado não traz, e completa pela ref uma queda entre as duas gravações, sem repetir a sessão. As pendências anteriores à interrupção ganharam teste, sem mudança no código. Testado só com sessões simuladas.",
+  "evidence": [
+    "docs/evidence/T015.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "acrescenta os casos de R1 e R2. Dois testes que forjavam uma etapa aceita só no estado passam a gravar também a ref: o de approved_commit confere antes a recusa sem a ref, e o de ordem das etapas continua chegando à conferência de ordem. Nenhuma asserção anterior foi removida"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "o aceite de cada etapa é conferido com a ref que o Runner grava no commit aceito, antes do estado. Entrega recusada marcada como aceita e commit de testes do developer atribuído ao tester são recusados, com um teste para cada. A omissão de um aceite, que escondia o mesmo teste por outro caminho, também é recusada. Uma queda entre ref e estado é completada pela ref, e uma tentativa nova apaga as refs anteriores. ADR 0014, guia e evidência descrevem a conferência"
+    },
+    {
+      "finding": "R2",
+      "action": "test_pendencies_of_earlier_tasks_survive_an_interruption interrompe uma tarefa depois de outra ficar em espera humana e uma dependente ser pulada, retoma e confere o código 2 e as duas listas, com e sem seleção. As duas mutações citadas derrubam o teste, e a evidência cita o caso"
+    }
+  ]
+}

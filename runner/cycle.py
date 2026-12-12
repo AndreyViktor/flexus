@@ -13,7 +13,7 @@ from providers.contract import CONFIGURATION, INTERRUPTED
 from runner.backlog import (BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_trivial)
 from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
-                             ref_at, task_base_ref)
+                             discard_confirmations, ref_at, task_base_ref)
 from runner.state import DONE, ENDED, HUMAN_WAIT, Execution, StateError
 
 eligible_task = BASELINE["eligible_task"]
@@ -263,6 +263,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             if index == 1:
                 git(root, "update-ref", CYCLE_REF, before)
             git(root, "update-ref", task_base_ref(task.id), before)
+            discard_confirmations(root, task.id)
         execution.begin(task.id, before, DEVELOPER if task.trivial else PLANNER, selection=selected,
                         queue=None if selected is None else list(queue),
                         limit=maximum, started=index, corrections=MAX_CORRECTIONS)

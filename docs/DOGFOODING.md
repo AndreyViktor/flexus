@@ -108,7 +108,9 @@ Antes, confira que o harness da execução anterior terminou e que a árvore do 
 
 O Runner confere os commits e handoffs aceitos, repete o RED ou os gates quando preciso e só então grava o estado e abre a sessão do papel pendente. A recusa traz o motivo e não altera o estado. Os commits de uma sessão não aceita servem de ponto de partida se cada um respeita o escopo do papel e tem o ID da tarefa no título. A entrega exige um handoff novo, e a interrupção não consome recuperação. Um parecer aprovado cuja verificação final não terminou é refeito. No consumidor, gates e regras locais continuam os do commit inicial do ciclo, inclusive nas tarefas seguintes da fila.
 
-O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `refs/flexus/task-base/Txxx` e `refs/flexus/completed/Txxx`. Mantenha-as enquanto houver execução a retomar. Só o runtime que gravou o estado o retoma. [Decisão e limites](adr/0014-retomada-por-etapa.md).
+O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `refs/flexus/task-base/Txxx`, `refs/flexus/accepted/Txxx/N-papel` e `refs/flexus/completed/Txxx`. Mantenha-as enquanto houver execução a retomar. Só o runtime que gravou o estado o retoma. [Decisão e limites](adr/0014-retomada-por-etapa.md).
+
+**Etapa sem confirmação.** Uma etapa só conta como aceita com a ref do aceite no commit registrado, e o estado precisa trazer todas as refs da tarefa. Se o Runner caiu entre gravar a ref e o estado, a retomada completa o registro e abre o papel seguinte, sem repetir a sessão aceita. As recusas `o Runner não confirma o aceite` e `o Runner confirmou um aceite que o estado não traz` indicam estado ou ref alterados fora do Runner. Confira os commits antes de continuar.
 
 **Estado recusado.** Se `current.json` estiver corrompido, for um link ou tiver outra versão, o ciclo para antes da primeira sessão e informa o caminho. Confira o arquivo, mova-o para fora de `flexus-state` e execute de novo. A numeração continua a partir dos arquivados. Se a mensagem citar um arquivado com outro conteúdo, compare os dois e mova o que não deve valer.
 

@@ -243,6 +243,122 @@ class InterruptionTests(ResumeCase):
                 self.assertEqual((document["state"], document["cause"], document["task"]["stage"]),
                                  ("finished", "human", "human_wait"))
 
+    def test_pendencies_of_earlier_tasks_survive_an_interruption(self):
+        self.backlog("T002 | TODO | — | captura | autorizar microfone",
+                     "T003 | TODO | T002 | transcrição | aceite",
+                     "T001 | TODO | — | somar valores | total soma a lista")
+
+        def wait():
+            self.replace(BACKLOG, "| T002 | TODO |", "| T002 | BLOCKED |")
+            self.replace(BACKLOG, "autorizar microfone", "[AGUARDA_HUMANO] autorizar microfone")
+            self.commit("docs(T002): aguardar a autorização")
+            # The session commit of the fixture needs a change of its own.
+            self.write("docs/PROGRESS.md", "T002 aguarda uma pessoa\n")
+
+        start = self.git("rev-parse", "HEAD")
+        for name, selected, dependencies in (("com seleção", ["T002", "T003", "T001"], "T003 (depende de T002)"),
+                                             ("sem seleção", None, "nenhuma")):
+            with self.subTest(name):
+                self.rewind(start)
+                # T002 waits after its planner, so the fourth session is the developer of T001.
+                self.interrupted((4, "during"), selected=selected, limit=3, technical_planner=[wait])
+                result, output = self.resume()
+                self.assertEqual((result, self.roles()), (2, [DEVELOPER, REVIEWER]))
+                self.assertIn(f"Pendências: aguardam ação humana: T002; dependências: {dependencies}.", output)
+
+
+class ConfirmationTests(ResumeCase):
+    """A stage of the record counts as accepted only with the ref that the Runner wrote when it accepted it."""
+
+    def weaken(self):
+        """Change the test of the tester so that any total passes, while RED still fails for the declared cause."""
+        self.write(RED_TEST, case("Total", "self.assertEqual(product.total([1, 2]) and 3, 3)"))
+
+    def test_refused_delivery_marked_as_accepted_opens_no_review(self):
+        def undeclared():
+            self.implement(evidence=["docs/evidence/inexistente.md"])
+            self.weaken()
+
+        self.recoveries = 0
+        with self.assertRaisesRegex(RuntimeError, "Testes sem justificativa"):
+            self.execute(developer=[undeclared])
+        head = self.git("rev-parse", "HEAD")
+
+        def claim(task, _):
+            task["roles"][-1].update(commit=head, handoff="docs/handoffs/T001/3-developer.json")
+            task.update(stage=REVIEWER, approved_commit=head)
+
+        self.forge(claim)
+        self.assertRefused("o Runner não confirma o aceite de developer")
+
+    def test_test_only_commit_of_the_developer_is_not_the_tester_stage(self):
+        self.interrupted((3, "after"), developer=[self.weaken])
+        head = self.git("rev-parse", "HEAD")
+
+        def attribute(task, _):
+            task["roles"][1]["commit"] = task["roles"][2]["base"] = head
+
+        self.forge(attribute)
+        self.assertRefused("o Runner não confirma o aceite de tester")
+
+    def test_record_cannot_drop_an_accepted_stage(self):
+        self.interrupted((3, "after"), developer=[self.weaken])
+
+        def drop(task, _):
+            task["roles"].pop()
+            task["roles"][-1].update(handoff=None, commit=None)
+            # The session number of the dropped stage, as if the Runner had stopped before recording its acceptance.
+            task.update(stage=TESTER, sessions=2)
+
+        self.forge(drop)
+        self.assertRefused("o Runner confirmou um aceite que o estado não traz")
+
+    def test_runner_stopped_between_the_confirmation_and_the_state_is_resumed(self):
+        accept = Recorder.accept
+
+        def stopped(session, written):
+            def stop(execution, handoff, *args, **fields):
+                reached = handoff.startswith(f"docs/handoffs/T001/{session}-")
+                if written or not reached:
+                    accept(execution, handoff, *args, **fields)
+                if reached:
+                    interrupt()
+
+            return patch.object(Recorder, "accept", stop)
+
+        flow = lambda: {DEVELOPER: [self.build] * 3, REVIEWER: [self.correct_once] * 3}
+        start = self.git("rev-parse", "HEAD")
+        for session in range(1, len(CORRECTED) + 1):
+            for written in (False, True):
+                with self.subTest(session=session, written=written):
+                    self.rewind(start)
+                    with stopped(session, written):
+                        self.interrupted(None, **flow())
+                    # The accepted session does not repeat, except for an approval, which is always reviewed again.
+                    pending = CORRECTED[min(session, len(CORRECTED) - 1):]
+                    self.assertIn(f"Próxima sessão: {pending[0]} · ", self.preview())
+                    # A second interruption finds a record that agrees with the refs.
+                    with self.assertRaises(KeyboardInterrupt):
+                        self.resume(**{pending[0]: [interrupt]})
+                    self.sessions.clear()
+                    result, _ = self.resume(**flow())
+                    self.assertEqual((result, self.roles()), (0, pending))
+                    self.assertEqual(self.load()["task"]["stage"], "done")
+
+    def test_new_attempt_does_not_inherit_the_confirmations_of_the_previous_one(self):
+        start = self.git("rev-parse", "HEAD")
+        self.recoveries = 0
+        with self.assertRaisesRegex(RuntimeError, "Gate unit falhou"):
+            self.execute(developer=[self.ungreen])
+        # A person takes the delivery back without rewriting history, so its commits are still behind HEAD.
+        self.git("rm", "-rq", ".")
+        self.git("checkout", start, "--", ".")
+        self.commit("docs(T001): devolver a tarefa")
+        self.sessions.clear()
+        self.interrupted((2, "during"))
+        result, _ = self.resume()
+        self.assertEqual((result, self.roles()), (0, list(ROLES[1:])))
+
 
 class EvidenceTests(ResumeCase):
     def test_approved_commit_of_the_record_never_replaces_the_gates(self):
@@ -254,6 +370,9 @@ class EvidenceTests(ResumeCase):
             task.update(stage=REVIEWER, approved_commit=head)
 
         self.forge(claim)
+        self.assertRefused("o Runner não confirma o aceite de developer")
+        # With the ref forged too, the gates still judge HEAD.
+        self.git("update-ref", "refs/flexus/accepted/T001/3-developer", head)
         self.assertRefused("Gate unit falhou")
 
     def test_red_that_passes_opens_no_developer(self):
@@ -476,6 +595,8 @@ class DivergenceTests(ResumeCase):
         self.forge(lambda task, _: (task["roles"].append({
             "role": TESTER, "base": planner, "handoff": "docs/handoffs/T001/2-tester.json",
             "commit": self.git("rev-parse", "HEAD")}), task.update(stage=DEVELOPER, sessions=2)))
+        # The order is checked even when the ref of the forged stage is there.
+        self.git("update-ref", "refs/flexus/accepted/T001/2-tester", self.git("rev-parse", "HEAD"))
         self.assertRefused("etapas fora de ordem: tester registrado onde o fluxo exige developer")
 
     def test_exhausted_corrections_are_refused(self):

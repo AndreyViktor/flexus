@@ -15,7 +15,7 @@ O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner
 - O estado não dispensa gates: eles são repetidos no HEAD. Uma revisão aprovada só vale no processo que a recebeu, então uma interrupção na verificação final reabre o reviewer.
 - Seleção, limites e harness vêm do estado. O estado não autoriza custo nem captura, então `--allow-overage` e `--logs` precisam ser repetidos com `--resume`.
 - No consumidor, gates e regras locais continuam vindo do commit inicial do ciclo, e não do HEAD.
-- Refs do Runner guardam o commit inicial do ciclo e de cada tarefa e a verificação final de cada uma. O estado não escolhe nenhum dos três.
+- Refs do Runner guardam o commit inicial do ciclo e de cada tarefa, o aceite de cada etapa e a verificação final. O estado não escolhe nenhum deles.
 
 **Etapas.**
 
@@ -27,14 +27,12 @@ O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner
 
 **Atenção.** O runtime ativo ainda usa a regra antiga de `test_changes`: declare somente os testes existentes alterados na própria etapa.
 
-**Estado atual.** As cinco etapas estão feitas. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os sete achados da revisão prévia, as diferenças em relação ao plano e os limites. A [revisão](handoffs/T015/4-reviewer.json) pediu correção. Próximo passo: developer responde a R1 e R2.
+**Estado atual.** As cinco etapas estão feitas, e o developer respondeu à [revisão](handoffs/T015/4-reviewer.json), que pediu correção. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os achados das duas revisões, as diferenças em relação ao plano e os limites. Próximo passo: reviewer.
 
-**Achados da revisão.**
+**Correção feita.**
 
-- R1: um estado alterado sozinho faz uma entrega recusada contar como aceita, ou esconde da revisão um teste enfraquecido. O commit aceito de cada etapa precisa de uma confirmação que o estado não escolha.
-- R2: falta o teste das pendências anteriores à interrupção. O código está correto, mas retirá-lo não derruba nenhum teste.
-
-A revisão reproduziu o RED em `f643f38`, repetiu os sete gates e detectou 17 de 19 mutações em cópias. As duas restantes são as de R2.
+- R1: o Runner grava `refs/flexus/accepted/Txxx/N-papel` a cada aceite, antes do estado, e a retomada exige que refs e registro coincidam. Uma queda entre as duas gravações é completada pela ref, sem repetir a sessão.
+- R2: um teste interrompe uma tarefa posterior a uma espera humana e a uma dependente pulada e confere o código 2 e as pendências. O código não mudou.
 
 **Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 

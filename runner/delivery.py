@@ -202,6 +202,32 @@ def ref_at(root: Path, ref: str, commit: str) -> bool:
     return git(root, "for-each-ref", "--format=%(objectname) %(refname)", ref) == f"{commit} {ref}"
 
 
+def accepted_prefix(task_id: str) -> str:
+    """Name the refs of the handoffs that the Runner accepted in the current attempt of a task."""
+    return f"refs/flexus/accepted/{task_id}/"
+
+
+def accepted_ref(task_id: str, handoff: str) -> str:
+    """Name the ref that points to the commit where the Runner accepted this handoff."""
+    return accepted_prefix(task_id) + Path(handoff).stem
+
+
+def confirmations(root: Path, task_id: str) -> dict[str, str]:
+    """Map each acceptance ref of a task to its commit."""
+    lines = git(root, "for-each-ref", "--format=%(refname) %(objectname)", accepted_prefix(task_id)).splitlines()
+    return dict(line.split(" ") for line in lines)
+
+
+def discard_confirmations(root: Path, task_id: str) -> None:
+    """A new attempt starts with nothing accepted, and its session numbers start again."""
+    for ref in confirmations(root, task_id):
+        git(root, "update-ref", "-d", ref)
+
+
+def handoff_path(task_id: str, number: int, role: str) -> str:
+    return f"{HANDOFFS}/{task_id}/{number}-{role}.json"
+
+
 def handoff_number(task_id: str, role: str, path: str) -> int:
     """Return the session number of a handoff of the role in the task, or 0 for any other path."""
     match = re.fullmatch(rf"{HANDOFFS}/{task_id}/([1-9][0-9]*)-{role}\.json", path)
@@ -241,6 +267,22 @@ class Resumption:
         return bool(self.accepted and self.accepted[-1][1].get("verdict") == "approved")
 
 
+def transition(role: str, handoff: dict, own: str, head: str, corrections_left: int) -> tuple[str, dict]:
+    """Return the stage that an accepted handoff makes pending and what the state records with it."""
+    if role == PLANNER:
+        return (DEVELOPER if "exception" in handoff else TESTER), {}
+    if role == TESTER:
+        # The gate was found in the pinned catalog, so its ID is not free text.
+        return DEVELOPER, {"red": {"gate": handoff["red"]["gate"], "commit": head, "handoff": own}}
+    if role == DEVELOPER:
+        return REVIEWER, {"approved_commit": head}
+    if handoff["verdict"] == "approved":
+        return VERIFICATION, {}
+    # Without corrections left, the refused review stays as the last stage.
+    return (DEVELOPER if corrections_left else REVIEWER), {
+        "correction": own, "corrections_left": max(corrections_left - 1, 0)}
+
+
 def check_record(root: Path, task_id: str, document: dict) -> Resumption:
     """Compare the recorded stages with Git. Nothing is written, and the record never replaces what Git shows."""
     record = document["task"]
@@ -258,6 +300,15 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
             raise refused(task_id, f"o commit inicial {name} no estado difere do que o Runner guardou em {ref}")
     stages = record["roles"]
     pending = stages[-1] if stages and stages[-1]["commit"] is None else None
+    confirmed = confirmations(root, task_id)
+    # The ref of an acceptance is written before the state. A Runner stopped between both leaves the record one write
+    # behind, with the last session accepted at HEAD, and the ref completes it.
+    completed = None
+    if pending:
+        path = handoff_path(task_id, record["sessions"], pending["role"])
+        if confirmed.get(accepted_ref(task_id, path)) == head:
+            completed = {**pending, "handoff": path, "commit": head}
+            stages, pending = [*stages[:-1], completed], None
     last, number, accepted = record["base"], 0, []
     for stage in stages[:-1] if pending else stages:
         role, commit, path = stage["role"], stage["commit"], stage["handoff"]
@@ -284,12 +335,23 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
         outside = outside_role(task_id, role, changes(root, last, commit), number, found)
         if outside:
             raise refused(task_id, f"a etapa aceita de {role} alterou arquivos fora do papel: {listed(outside)}")
+        # The record alone accepts nothing. An approval needs no ref of its own, because it counts only with the one of
+        # the final verification and is otherwise reviewed again.
+        if handoff.get("verdict") != "approved" and confirmed.pop(accepted_ref(task_id, path), None) != commit:
+            raise refused(task_id, f"o Runner não confirma o aceite de {role} em {commit[:12]}")
         accepted.append((stage, handoff))
         last, number = commit, found
     if pending and pending["base"] != last:
         raise refused(task_id, f"os intervalos das etapas não se encadeiam em {pending['role']}")
     if sum(handoff.get("verdict") == "changes_requested" for _, handoff in accepted) > MAX_CORRECTIONS:
         raise refused(task_id, f"a revisão pediu correção mais de {MAX_CORRECTIONS} vezes, e as correções se esgotaram")
+    # Nor can the record drop an acceptance, which would hide what the stage changed.
+    if confirmed:
+        raise refused(task_id, f"o Runner confirmou um aceite que o estado não traz: {', '.join(confirmed)}")
+    if completed:
+        following, fields = transition(completed["role"], accepted[-1][1], completed["handoff"], head,
+                                       record["corrections_left"])
+        document = {**document, "task": {**record, **fields, "stage": following, "roles": stages}}
     return Resumption(document, tuple(accepted), last)
 
 
@@ -399,7 +461,7 @@ class Delivery:
             number = record["sessions"] + 1
             following = [f"Antes da sessão repete {repeated_evidence(point.role, resumption) or 'nada'}.",
                          f"Próxima sessão: {point.role} · {self.agents[point.role]} · "
-                         f"{HANDOFFS}/{task.id}/{number}-{point.role}.json"]
+                         f"{handoff_path(task.id, number, point.role)}"]
             if self.overage and not self.allow_overage:
                 following.append("A sessão exige --allow-overage, porque o ciclo registrou uso excedente pago.")
         except HumanWait:
@@ -529,7 +591,7 @@ class Flow:
                 f"{path} ({', '.join(stage['handoff'] for stage in stages)})" for path, stages in justified.items()))
         for attempt in itertools.count(1):
             self.sessions += 1
-            own = f"{HANDOFFS}/{self.task.id}/{self.sessions}-{role}.json"
+            own = handoff_path(self.task.id, self.sessions, role)
             self.delivery.execution.open(role, start, self.sessions, attempt)
             try:
                 handoff = self._session(role, attempt, own, start, set(justified), [*details, *scope, *notes], accept)
@@ -597,18 +659,11 @@ class Flow:
 
     def _record(self, role: str, handoff: dict, own: str, head: str) -> None:
         """Save what was accepted as references. The text stays in the committed handoffs."""
-        following, fields = VERIFICATION, {}
-        if role == PLANNER:
-            following = DEVELOPER if "exception" in handoff else TESTER
-        elif role == TESTER:
-            # The gate was found in the pinned catalog, so its ID is not free text.
-            following, fields = DEVELOPER, {"red": {"gate": handoff["red"]["gate"], "commit": head, "handoff": own}}
-        elif role == DEVELOPER:
-            following, fields = REVIEWER, {"approved_commit": head}
-        elif handoff["verdict"] != "approved":
-            # Without corrections left, the refused review stays as the last stage.
-            following = DEVELOPER if self.corrections_left else REVIEWER
-            fields = {"correction": own, "corrections_left": max(self.corrections_left - 1, 0)}
+        following, fields = transition(role, handoff, own, head, self.corrections_left)
+        # Written before the state, so no record names an acceptance without its ref. An approval counts only with the
+        # ref written after the final verification.
+        if self.delivery.execution.directory and handoff.get("verdict") != "approved":
+            git(self.root, "update-ref", accepted_ref(self.task.id, own), head)
         self.delivery.execution.accept(own, head, following, **fields)
 
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],
