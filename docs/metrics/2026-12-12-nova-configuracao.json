@@ -1,0 +1,726 @@
+{
+ "measured_until": "2026-12-12T15:14:00Z",
+ "note": "Observado, salvo campos *_estimated (preço de tabela x tokens observados) e severity, category e origin dos achados (julgamento da supervisora). Custos equivalem ao preço de API e não são cobrança do plano.",
+ "configuration": {
+  "technical_planner": "claude-opus-5-5 high",
+  "tester": "claude-haiku-5-5 medium",
+  "developer": "claude-opus-5-5 low",
+  "reviewer": "claude-opus-5-5 high"
+ },
+ "runs": [
+  {
+   "log": "run-multi-5.log",
+   "sessions": [
+    {
+     "task": "T013",
+     "role": "technical_planner",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "1fe8985b-57fd-4e12-9784-ba31ab8c6924",
+     "finished": true,
+     "duration_seconds": 167.0,
+     "cost_usd_cli": 1.8155,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 10,
+     "tokens": {
+      "input_uncached": 20,
+      "cache_write_5m": 0,
+      "cache_write_1h": 159574,
+      "cache_read": 916113,
+      "output": 17778,
+      "thinking": 8431
+     },
+     "first_context": 31947,
+     "peak_context": 159576,
+     "tool_calls": {
+      "Bash": 28
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.8155
+    },
+    {
+     "task": "T013",
+     "role": "tester",
+     "model_configured": "claude-haiku-5-5",
+     "effort_configured": "medium",
+     "session": "a79cf90d-39e9-42a3-b408-e9680a68bff2",
+     "finished": true,
+     "duration_seconds": 133.1,
+     "cost_usd_cli": 0.023,
+     "denials": 0.0,
+     "models_served": [
+      "claude-haiku-5-5"
+     ],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 10,
+     "tokens": {
+      "input_uncached": 20,
+      "cache_write_5m": 0,
+      "cache_write_1h": 67440,
+      "cache_read": 502537,
+      "output": 9005,
+      "thinking": 5185
+     },
+     "first_context": 32668,
+     "peak_context": 67442,
+     "tool_calls": {
+      "Bash": 8,
+      "Read": 2,
+      "Edit": 2,
+      "Write": 1
+     },
+     "tool_errors": 2,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.023
+    },
+    {
+     "task": "T013",
+     "role": "developer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "low",
+     "session": "d5551f92-e8f1-4d5d-a886-d3bcda57196f",
+     "finished": true,
+     "duration_seconds": 1032.6,
+     "cost_usd_cli": 2.5938,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "low"
+     ],
+     "model_calls": 16,
+     "tokens": {
+      "input_uncached": 32,
+      "cache_write_5m": 0,
+      "cache_write_1h": 169946,
+      "cache_read": 1935914,
+      "output": 42344,
+      "thinking": 10257
+     },
+     "first_context": 32149,
+     "peak_context": 179750,
+     "tool_calls": {
+      "Bash": 28
+     },
+     "tool_errors": 3,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 2.5938
+    },
+    {
+     "task": "T013",
+     "role": "reviewer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "188428e5-4e1a-4578-894f-4acce5cd3c6e",
+     "finished": true,
+     "duration_seconds": 785.2,
+     "cost_usd_cli": 1.4222,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 11,
+     "tokens": {
+      "input_uncached": 22,
+      "cache_write_5m": 0,
+      "cache_write_1h": 116827,
+      "cache_read": 1009765,
+      "output": 14276,
+      "thinking": 6616
+     },
+     "first_context": 32403,
+     "peak_context": 128814,
+     "tool_calls": {
+      "Bash": 20
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.4222
+    },
+    {
+     "task": "T013",
+     "role": "developer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "low",
+     "session": "90af3dae-6a8b-433d-b9d1-9626494a75cd",
+     "finished": true,
+     "duration_seconds": 304.0,
+     "cost_usd_cli": 0.6673,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "low"
+     ],
+     "model_calls": 11,
+     "tokens": {
+      "input_uncached": 22,
+      "cache_write_5m": 0,
+      "cache_write_1h": 54094,
+      "cache_read": 559066,
+      "output": 6131,
+      "thinking": 1359
+     },
+     "first_context": 32195,
+     "peak_context": 66041,
+     "tool_calls": {
+      "Bash": 12
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.6673
+    },
+    {
+     "task": "T013",
+     "role": "reviewer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "1e5b501b-c6a5-4524-b980-7d8ce3158bb8",
+     "finished": true,
+     "duration_seconds": 670.7,
+     "cost_usd_cli": 0.8814,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 9,
+     "tokens": {
+      "input_uncached": 18,
+      "cache_write_5m": 0,
+      "cache_write_1h": 78335,
+      "cache_read": 609149,
+      "output": 6642,
+      "thinking": 1339
+     },
+     "first_context": 32398,
+     "peak_context": 90282,
+     "tool_calls": {
+      "Bash": 13
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.8814
+    },
+    {
+     "task": "T014",
+     "role": "technical_planner",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "32756aa7-312d-46c0-b469-6cb109135583",
+     "finished": true,
+     "duration_seconds": 835.8,
+     "cost_usd_cli": 2.4229,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 18,
+     "tokens": {
+      "input_uncached": 38,
+      "cache_write_5m": 0,
+      "cache_write_1h": 184148,
+      "cache_read": 2401416,
+      "output": 23462,
+      "thinking": 8838
+     },
+     "first_context": 31928,
+     "peak_context": 196135,
+     "tool_calls": {
+      "Bash": 35,
+      "ToolSearch": 1,
+      "TaskStop": 2
+     },
+     "tool_errors": 2,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 2.4229
+    },
+    {
+     "task": "T014",
+     "role": "tester",
+     "model_configured": "claude-haiku-5-5",
+     "effort_configured": "medium",
+     "session": "94931957-277d-405c-ad6e-048274c90973",
+     "models_served": [],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 0,
+     "tokens": {},
+     "first_context": null,
+     "peak_context": null,
+     "tool_calls": {},
+     "tool_errors": 0,
+     "commands_outside_sandbox": 0,
+     "cost_usd_estimated": 0
+    }
+   ],
+   "gates": [
+    {
+     "stage": "task",
+     "commit": "4058bd19468b",
+     "after": null,
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       95.1
+      ],
+      "providers": [
+       "PASS",
+       4.3
+      ],
+      "config": [
+       "PASS",
+       0.6
+      ],
+      "worktrees": [
+       "PASS",
+       89.4
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    },
+    {
+     "stage": "task",
+     "commit": "a3cea0d52211",
+     "after": "T013/developer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       99.4
+      ],
+      "providers": [
+       "PASS",
+       4.4
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       107.9
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    },
+    {
+     "stage": "task",
+     "commit": "5d2cc048e5b0",
+     "after": "T013/developer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       99.4
+      ],
+      "providers": [
+       "PASS",
+       4.3
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       111.3
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    },
+    {
+     "stage": "task",
+     "commit": "6683fcc3e3cf",
+     "after": "T013/reviewer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       100.5
+      ],
+      "providers": [
+       "PASS",
+       4.2
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       108.6
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    }
+   ],
+   "stops": [
+    "ERRO: Claude Code terminou com erro (1). Último erro informado: You've hit your 5-hour limit · resets 5:10am (America/Sao_Paulo) T014 interrompida; confira o estado Git."
+   ],
+   "red": [
+    "RED confirmado · worktrees falhou com código 1 · test_interrupted_cycle_leaves_execution_state_on_disk · AssertionError: False is not true : estado da execução ausente"
+   ]
+  },
+  {
+   "log": "run-multi-6.log",
+   "sessions": [
+    {
+     "task": "T014",
+     "role": "technical_planner",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "5f12573a-22f4-46bf-b7fb-6214ce9b054d",
+     "finished": true,
+     "duration_seconds": 287.0,
+     "cost_usd_cli": 0.9029,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 9,
+     "tokens": {
+      "input_uncached": 18,
+      "cache_write_5m": 0,
+      "cache_write_1h": 83277,
+      "cache_read": 541256,
+      "output": 6419,
+      "thinking": 1292
+     },
+     "first_context": 31930,
+     "peak_context": 83279,
+     "tool_calls": {
+      "Bash": 12
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.9029
+    },
+    {
+     "task": "T014",
+     "role": "tester",
+     "model_configured": "claude-haiku-5-5",
+     "effort_configured": "medium",
+     "session": "aa089f5b-d266-464c-8b87-e1a77ac5e1ca",
+     "finished": true,
+     "duration_seconds": 203.7,
+     "cost_usd_cli": 0.0351,
+     "denials": 0.0,
+     "models_served": [
+      "claude-haiku-5-5"
+     ],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 20,
+     "tokens": {
+      "input_uncached": 40,
+      "cache_write_5m": 0,
+      "cache_write_1h": 70444,
+      "cache_read": 1294483,
+      "output": 16081,
+      "thinking": 9660
+     },
+     "first_context": 32615,
+     "peak_context": 80365,
+     "tool_calls": {
+      "Bash": 15,
+      "Read": 3,
+      "Edit": 3,
+      "Write": 1
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.0351
+    },
+    {
+     "task": "T014",
+     "role": "developer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "low",
+     "session": "9e0763c4-a877-4944-8710-2836a907ab6d",
+     "finished": true,
+     "duration_seconds": 1241.0,
+     "cost_usd_cli": 2.8226,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "low"
+     ],
+     "model_calls": 15,
+     "tokens": {
+      "input_uncached": 30,
+      "cache_write_5m": 0,
+      "cache_write_1h": 197655,
+      "cache_read": 2109043,
+      "output": 40970,
+      "thinking": 10893
+     },
+     "first_context": 32132,
+     "peak_context": 207459,
+     "tool_calls": {
+      "Bash": 31
+     },
+     "tool_errors": 1,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 2.8226
+    },
+    {
+     "task": "T014",
+     "role": "reviewer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "c6ae19e4-df47-437c-a5c5-c2b8112cb9b6",
+     "finished": true,
+     "duration_seconds": 765.2,
+     "cost_usd_cli": 1.3011,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 11,
+     "tokens": {
+      "input_uncached": 22,
+      "cache_write_5m": 0,
+      "cache_write_1h": 114446,
+      "cache_read": 1012199,
+      "output": 9148,
+      "thinking": 2490
+     },
+     "first_context": 32446,
+     "peak_context": 126433,
+     "tool_calls": {
+      "Bash": 20
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.3011
+    }
+   ],
+   "gates": [
+    {
+     "stage": "task",
+     "commit": "194cebca51fa",
+     "after": null,
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       108.7
+      ],
+      "providers": [
+       "PASS",
+       4.3
+      ],
+      "config": [
+       "PASS",
+       0.6
+      ],
+      "worktrees": [
+       "PASS",
+       115.6
+      ],
+      "dependencies": [
+       "PASS",
+       0.4
+      ]
+     }
+    },
+    {
+     "stage": "task",
+     "commit": "8c8ef0c26f40",
+     "after": "T014/developer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       110.2
+      ],
+      "providers": [
+       "PASS",
+       7.9
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       120.8
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    },
+    {
+     "stage": "task",
+     "commit": "75505de583fc",
+     "after": "T014/reviewer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       110.2
+      ],
+      "providers": [
+       "PASS",
+       8.1
+      ],
+      "config": [
+       "PASS",
+       0.6
+      ],
+      "worktrees": [
+       "PASS",
+       120.5
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    }
+   ],
+   "stops": [],
+   "red": [
+    "RED confirmado · worktrees falhou com código 1 · test_quota_exhaustion_stops_the_cycle_with_cause_quota · AssertionError: 'unknown' != 'quota'"
+   ],
+   "ended_by": "supervisora, com SIGINT, após T014 DONE e antes de T015, a pedido da pessoa"
+  }
+ ],
+ "findings": [
+  {
+   "task": "T013",
+   "id": "R1",
+   "severity": "média",
+   "category": "teste instável",
+   "origin": "developer",
+   "corrected_in": "5d2cc04"
+  }
+ ],
+ "diff_lines": {
+  "T007": {
+   "delivery_commit": "5148094",
+   "added": 1056,
+   "removed": 141
+  },
+  "T013": {
+   "delivery_commit": "a3cea0d",
+   "added": 1356,
+   "removed": 27
+  },
+  "T014": {
+   "delivery_commit": "8c8ef0c",
+   "added": 771,
+   "removed": 83
+  }
+ },
+ "supervision_cost_usd_estimated": {
+  "2026-12-12T04:53Z a 06:30Z": 1.12,
+  "2026-12-12T14:10Z a 15:14Z": 2.01
+ },
+ "quota_window": {
+  "limit": "five_hour",
+  "resets_at": 1797063000,
+  "first_rejected_at": "2026-12-12T06:29:15Z",
+  "cost_usd_estimated": {
+   "runner": 15.86,
+   "supervision": 5.67,
+   "other_session_same_project": 5.9,
+   "smoke_tests": 0.15,
+   "total": 27.58
+  }
+ }
+}
