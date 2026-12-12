@@ -23,7 +23,7 @@ O [backlog](TASKS.md) contém dependências e aceites verificáveis.
 | I | 3 · [Engenharia de contexto](specs/fase-i-contexto.md) | T032 a T037 | Linha de base, handoffs reutilizáveis, pacote por papel e decisão com dados. |
 | J | 4 · [Perfis de workflow](specs/fase-j-perfis.md) | T038 a T042 | Perfis declarativos, seleção auditável, verificação adicional e escalonamento. |
 
-A prioridade é a retomada automática após o fim da cota: T013, T014, T043, T015, T016, T018, T019, T020 e T021, nesta ordem. T043 entra antes da retomada porque T015 precisa reconstruir o histórico de testes alterados. Por decisão de uma pessoa em 2026-12-12, as fases G a J não esperam T008, que está adiada. Elas partem do código de T008 já presente em `main`, ainda sem a segunda revisão. A conclusão do piloto no Meeting Copilot e T009 dependem dessa revisão e de suas próprias autorizações. Cada especificação define quando a fase está concluída.
+A prioridade é a retomada automática após o fim da cota: T013, T014, T043, T015, T016, T018, T019, T020 e T021, nesta ordem. T043 entra antes da retomada porque T015 precisa reconstruir o histórico de testes alterados. Por decisão de uma pessoa em 2026-12-12, as fases G a J não esperam a conclusão de T008. Elas partem do código de T008 já presente em `main`. A conclusão do piloto no Meeting Copilot (T012) e T009 dependem dela e de suas próprias autorizações. Cada especificação define quando a fase está concluída.
 
 ```mermaid
 flowchart LR

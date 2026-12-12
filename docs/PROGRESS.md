@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). A próxima tarefa é T043, e T015 passa a depender dela. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). A próxima tarefa é T043, e T015 passa a depender dela. T008 foi adiada em 2026-12-12 e retomada no mesmo dia, por decisão de uma pessoa, a partir da segunda revisão.
 
 ## T014 · causa das interrupções
 
@@ -63,9 +63,11 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 ## Situação de T008
 
-**O que falta em T008.** O código da terceira tentativa está em `main`, no commit `768f6a8`, sem a segunda revisão e sem os gates do runtime. As quatro suítes de testes passaram nele, executadas fora do ciclo. O Runner parou porque `test_changes`, no [handoff do developer](handoffs/T008/5-developer.json), cita `tests/config/test_configuration.py`, que não mudou naquela sessão. O runtime ativo continua em `4fd0d6c`, sem esse código. Uma promoção a partir de `main` o incluiria.
+**Retomada.** O trabalho da terceira tentativa está preservado: plano, RED, implementação e correção dirigida, de `9d4f12f` a `768f6a8`. Falta somente a segunda revisão. Os commits posteriores a `768f6a8` são de outras tarefas, já revisadas, e de planejamento.
 
-**Para retomar T008.** Revise `768f6a8` contra os achados do parecer. Voltar a tarefa para `TODO` recomeça pelo planner, e o ciclo recusa `[CONTINUA:T012]` enquanto T012 já existir no backlog. T012 e T009 continuam à espera de T008.
+**Por que parou.** `test_changes`, no [handoff do developer](handoffs/T008/5-developer.json), cita `tests/config/test_configuration.py`, que não mudou na correção. A supervisão conferiu pelo Git que a declaração só sobra: o arquivo mudou na primeira entrega, foi avaliado na [primeira revisão](handoffs/T008/4-reviewer.json), e nenhum teste alterado na correção ficou sem justificativa. [T043](specs/fase-g-resiliencia.md#t043) corrige o contrato.
+
+**Depois de T008.** T012 depende de ações de uma pessoa, e T009 depende de T012. O runtime ativo continua em `4fd0d6c`, sem o código de T008 até a próxima promoção.
 
 **Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
 
