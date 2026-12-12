@@ -34,10 +34,11 @@ class Codex(Harness):
     label = "Codex"
     executable = "codex"
     help_command = ("exec", "--help")
-    capabilities = ("--approve-for-me", "--json", "--model")
-    models = {"reasoning": "gpt-6.2-astra", "coding": "gpt-6.2-sol", "efficient": "gpt-6-luna"}
+    capabilities = ("--approve-for-me", "--json", "--model", "--config")
+    models = {"frontier": "gpt-6.2-astra", "reasoning": "gpt-6.2-astra", "coding": "gpt-6.2-sol", "efficient": "gpt-6-luna"}
     transcript = CodexTranscript
 
-    def command(self, model: str) -> list[str]:
+    def command(self, model: str, effort: str | None = None) -> list[str]:
         # --approve-for-me selects workspace-write itself. The CLI rejects --sandbox alongside it.
-        return ["codex", "exec", "--approve-for-me", "--json", "--model", model, "-"]
+        return ["codex", "exec", "--approve-for-me", "--json", "--model", model,
+                *(("--config", f"model_reasoning_effort={effort}") if effort else ()), "-"]

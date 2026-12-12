@@ -20,6 +20,8 @@ SUPERVISOR_VARIABLES = frozenset({
     "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_EFFORT", "CLAUDE_PID",
 })
+# It would override --effort, so the recorded effort would not be the one in use.
+EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
 
 
 class ClaudeTranscript(Transcript):
@@ -60,14 +62,16 @@ class ClaudeCode(Harness):
     executable = "claude"
     help_command = ("--help",)
     capabilities = ("--print", "--output-format", '"stream-json"', "--verbose", "--model", "--permission-mode",
-                    '"auto"', "--permission-prompts", "--strict-mcp-config", "--settings")
-    models = {"reasoning": "claude-opus-5-5", "coding": "claude-opus-5-5", "efficient": "claude-haiku-5-5"}
+                    '"auto"', "--permission-prompts", "--strict-mcp-config", "--settings", "--effort")
+    models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-5", "coding": "claude-sonnet-5-5",
+              "efficient": "claude-haiku-5-5"}
     transcript = ClaudeTranscript
 
-    def command(self, model: str) -> list[str]:
+    def command(self, model: str, effort: str | None = None) -> list[str]:
         return ["claude", "--print", "--output-format", "stream-json", "--verbose", "--model", model,
                 "--permission-mode", PERMISSION_MODE, "--permission-prompts", "none", "--strict-mcp-config",
-                "--settings", json.dumps(SETTINGS)]
+                "--settings", json.dumps(SETTINGS), *(("--effort", effort) if effort else ())]
 
     def environment(self) -> dict[str, str]:
-        return {name: value for name, value in os.environ.items() if name not in SUPERVISOR_VARIABLES}
+        return {name: value for name, value in os.environ.items()
+                if name not in SUPERVISOR_VARIABLES and name != EFFORT_VARIABLE}

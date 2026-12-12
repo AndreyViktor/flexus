@@ -1,8 +1,8 @@
 # Estado e handoff
 
-T008 voltou a `TODO` e recomeça pelo planner. A primeira tentativa parou depois do planner, porque o tester não tinha autorização registrada para assinar o commit fora da sandbox. Essa autorização agora está no [workflow](WORKFLOW.md#commits-assinados). Nenhum teste ou código da tentativa permaneceu no repositório.
+T008 voltou a `TODO` e recomeça pelo planner. A primeira tentativa parou no tester, sem autorização registrada para assinar o commit. Ela agora está no [workflow](WORKFLOW.md#commits-assinados). A segunda foi encerrada durante o developer para trocar o modelo e o esforço dos papéis, definidos em [flexus.yaml](../flexus.yaml). Nenhum teste ou código das tentativas permaneceu no repositório.
 
-O plano aceito continua no Git e serve de ponto de partida, sem repetir a investigação: `git show 6132fbf:docs/handoffs/T008/1-technical_planner.json`. O planner confirma que ele ainda vale e grava o próprio handoff. Abaixo está o resumo dessa tentativa.
+O plano aceito na segunda tentativa continua no Git e serve de ponto de partida, sem repetir a investigação: `git show cc618d8:docs/handoffs/T008/1-technical_planner.json`. O planner confirma que ele ainda vale e grava o próprio handoff. Abaixo está o resumo da primeira tentativa.
 
 **Objetivo.** Executar o ciclo por papéis no Meeting Copilot com runtime fixado e gates do produto, com rollback verificado, checklist de release e comparação com baseline equivalente.
 

@@ -144,7 +144,7 @@ class DeliveryCase(unittest.TestCase):
         def make_prompt(task, role, details):
             return "\n".join([f"Papel: {role}", *details])
 
-        def launch(prompt, cwd, model, report):
+        def launch(prompt, cwd, model, report, effort):
             role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
             self.sessions.append({"role": role, "prompt": prompt, "model": model, "before": self.git("rev-parse", "HEAD"),
                                   "handoff": re.search(r"^Handoff a gravar: (\S+)$", prompt, re.M)[1]})

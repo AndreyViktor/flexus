@@ -59,9 +59,10 @@ def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
         else:
             log(f"{task_id} · {role} · {kind}", text)
 
-    print(f"Nova sessão {agent.harness.label} para {task_id} · {role} · {agent.model}", flush=True)
+    print(f"Nova sessão {agent.harness.label} para {task_id} · {role} · "
+          + " · ".join(filter(None, (agent.model, agent.effort))), flush=True)
     try:
-        session = agent.harness.launch(prompt, root, agent.model, report)
+        session = agent.harness.launch(prompt, root, agent.model, report, agent.effort)
     except HarnessError as exc:
         error = HarnessError(f"{exc} {task_id} interrompida; confira o estado Git.")
         error.metrics = exc.metrics
@@ -237,7 +238,7 @@ class Flow:
             raise
         finally:
             self.delivery.records.record(telemetry.Record(
-                self.task.id, role, attempt, agent.harness.name, agent.model, metrics, result))
+                self.task.id, role, attempt, agent.harness.name, agent.model, agent.effort, metrics, result))
 
     def _check_denials(self, role: str, metrics: Metrics, detail: str = "") -> None:
         if metrics.denials:

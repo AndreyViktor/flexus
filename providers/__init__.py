@@ -14,6 +14,10 @@ HARNESSES: dict[str, Harness] = {harness.name: harness for harness in (Codex(), 
 class Agent:
     harness: Harness
     model: str
+    effort: str | None = None
+
+    def __str__(self) -> str:
+        return " · ".join(filter(None, (self.harness.label, self.model, self.effort)))
 
 
 def resolve_agent(settings: dict, role: str, harness: str | None) -> Agent:
@@ -28,4 +32,4 @@ def resolve_agent(settings: dict, role: str, harness: str | None) -> Agent:
     model = HARNESSES[name].models.get(alias)
     if model is None:
         raise HarnessError(f"O alias {alias} do papel {role} não está disponível em {name}.")
-    return Agent(HARNESSES[name], model)
+    return Agent(HARNESSES[name], model, configured.get("effort"))

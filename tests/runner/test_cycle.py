@@ -44,8 +44,8 @@ class CycleTests(legacy_suite.RunnerTests):
                 return subprocess.CompletedProcess(args, self.help_code, self.help_output, "")
             return legacy_suite.REAL_RUN(args, **kwargs)
 
-        def launch(prompt, cwd, model, report):
-            self.launches.append((harness.command(model), {"input": prompt, "cwd": cwd}))
+        def launch(prompt, cwd, model, report, effort):
+            self.launches.append((harness.command(model, effort), {"input": prompt, "cwd": cwd}))
             code = action(len(self.launches)) if action else 0
             if code:
                 raise HarnessError(f"{harness.label} terminou com erro ({code}).")

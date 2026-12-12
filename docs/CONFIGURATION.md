@@ -19,20 +19,26 @@ paths:
 agents:
   developer:
     provider: claude-code
+    effort: medium
 ```
 
 - **Perfis.** Use `auto` ou uma lista de `typescript`, `react`, `electron` e `swift`. Uma lista explícita substitui a detecção e mantém a ordem fornecida. `[]` declara um projeto sem perfis na saída.
 - **Documentos.** `tasks`, `progress` e `architecture` são caminhos Markdown relativos, distintos e contidos na raiz. Um override troca somente o documento indicado. [Modelo de backlog](../templates/TASKS.md) · [Modelo de handoff](../templates/PROGRESS.md) · [Modelo de ADR](../templates/ADR.md).
-- **Papéis.** `technical_planner`, `tester`, `developer` e `reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`) e `model` (`reasoning`, `coding` ou `efficient`). Campos omitidos herdam o default do papel. `default` herda o harness informado em `--harness` na [execução](DOGFOODING.md). Um provider explícito vale somente para o papel indicado.
+- **Papéis.** `technical_planner`, `tester`, `developer` e `reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`), `model` (`frontier`, `reasoning`, `coding` ou `efficient`) e `effort` (`low`, `medium`, `high`, `xhigh` ou `max`). `provider` e `model` omitidos herdam o default do papel. Sem `effort`, vale o padrão da CLI do harness. `default` herda o harness informado em `--harness` na [execução](DOGFOODING.md). Um provider explícito vale somente para o papel indicado.
 - **Workflow.** `feature-delivery` é o único identificador reconhecido. Os gates têm [catálogo próprio](GATES.md). O ciclo de dogfooding executa esse fluxo com os papéis descritos no [workflow](WORKFLOW.md#entrega-por-papéis). A política de release entra na fase correspondente do [backlog](TASKS.md). A configuração atual aceita apenas os campos do schema e não concede permissões.
 
 ## Harness e aliases
 
 | Alias | Codex | Claude Code |
 | --- | --- | --- |
+| `frontier` | `gpt-6.2-astra` | `claude-fable-5-2` |
 | `reasoning` | `gpt-6.2-astra` | `claude-opus-5-5` |
-| `coding` | `gpt-6.2-sol` | `claude-opus-5-5` |
+| `coding` | `gpt-6.2-sol` | `claude-sonnet-5-5` |
 | `efficient` | `gpt-6-luna` | `claude-haiku-5-5` |
+
+`effort` vira `--effort` no Claude Code e `model_reasoning_effort` no Codex. A variável `CLAUDE_CODE_EFFORT_LEVEL` não chega às sessões, para que valha o esforço configurado.
+
+O Flexus declara modelo e esforço dos próprios papéis em [flexus.yaml](../flexus.yaml). Trocar o alias ou o esforço nesse arquivo exige apenas commit. Trocar o modelo de um alias exige commit e promoção. Um campo novo do schema só pode entrar nesse arquivo depois de promovido, porque o runtime ativo valida o arquivo com o próprio schema. Pelo mesmo motivo, um rollback para uma versão sem o campo recusa o arquivo.
 
 Os nomes ficam em [providers](../providers/). Harness não informado, harness ou alias desconhecido e CLI sem as flags exigidas encerram a execução antes da primeira sessão. Um modelo indisponível para a conta encerra a sessão com o erro do harness. Nenhum desses casos troca de modelo ou de harness. O ciclo de dogfooding resolve os quatro papéis antes da primeira sessão e abre uma sessão por [papel](WORKFLOW.md#entrega-por-papéis).
 

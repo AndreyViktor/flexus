@@ -73,6 +73,8 @@ class Record:
     attempt: int
     harness: str
     model: str
+    # None means that the default of the harness applied.
+    effort: str | None
     metrics: Metrics
     result: str
 

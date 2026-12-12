@@ -41,7 +41,7 @@ import time
 harness = sys.argv.pop(1)
 if "--help" in sys.argv:
     print("--approve-for-me --json --model --print --output-format \"stream-json\" --verbose --permission-mode"
-          " \"auto\" --permission-prompts --strict-mcp-config --settings")
+          " \"auto\" --permission-prompts --strict-mcp-config --settings --effort --config")
     raise SystemExit(0)
 model = sys.argv[sys.argv.index("--model") + 1]
 session = f"{harness}-{os.getpid()}"
@@ -60,7 +60,7 @@ task = re.search(r"^Tarefa: (T\d+)$", prompt, re.M)[1]
 role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
 with (fixture / "prompts.jsonl").open("a") as log:
     print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model,
-                      "role": role}), file=log)
+                      "role": role, "args": sys.argv[1:]}), file=log)
 if (fixture / "speak").exists():
     text = f"MENSAGEM-DO-AGENTE {os.environ['FLEXUS_FAKE_TOKEN']}"
     print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}}), flush=True)
@@ -228,7 +228,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
     def test_harness_switch_keeps_adapters_pinned_and_yaml_unchanged(self):
-        self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n  reviewer:\n    provider: codex\n")
+        self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n    effort: max\n  reviewer:\n    provider: codex\n")
         self.first = self.commit("configuração do projeto")
         self.git(self.dev, "tag", "-f", "stable-1")
         self.init()
@@ -241,6 +241,13 @@ class WorktreeRuntimeTests(unittest.TestCase):
                           if record["role"] == "developer"],
                          [("claude", "claude-haiku-5-5", str(self.dev)), ("codex", "gpt-6-luna", str(self.dev))])
         self.assertEqual([record["harness"] for record in self.prompts()], ["claude"] * 3 + ["codex"] * 5)
+        self.assertEqual([[item for item in record["args"] if item in ("max", "model_reasoning_effort=max")]
+                          for record in self.prompts()],
+                         [[], [], ["max"], [], [], [], ["model_reasoning_effort=max"], []])
+        records = [json.loads(line) for path in sorted((self.dev / ".git/flexus-runs").glob("*.jsonl"))
+                   for line in path.read_text().splitlines()]
+        self.assertEqual({(record["role"], record["effort"]) for record in records},
+                         {("technical_planner", None), ("tester", None), ("developer", "max"), ("reviewer", None)})
         self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 

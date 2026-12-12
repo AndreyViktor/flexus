@@ -10,7 +10,7 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN
 ```
 
-`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness e o modelo de cada papel, sem verificar a CLI. O alvo é sempre o checkout principal.
+`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness, o modelo e o esforço configurado de cada papel, sem verificar a CLI. O alvo é sempre o checkout principal.
 
 | | Codex | Claude Code |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ A mesma falha repetida na etapa do papel também para o ciclo, mesmo que reste a
 
 ## Métricas e logs
 
-Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, com tarefa, papel, tentativa, harness, modelo, duração, tokens, custo, recusas e resultado. Um valor que o harness não informou fica `null`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, com tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas e resultado. Um valor que o harness não informou fica `null`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
 | `result` | Significado |
 | --- | --- |

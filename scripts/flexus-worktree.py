@@ -241,7 +241,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         settings = resolve_config(worktrees.development)
         agents = {role: resolve_agent(settings, role, args.harness) for role in ROLE_INSTRUCTIONS}
         for role, agent in agents.items():
-            print(f"Papel {role}: {agent.harness.label} · {agent.model}", flush=True)
+            print(f"Papel {role}: {agent}", flush=True)
         if not args.dry_run:
             records = telemetry.Telemetry(worktrees.common / telemetry.DIRECTORY, args.logs)
         delivery = Delivery(worktrees.development, agents, pinned_prompt, check_with_gates, confirm_red,

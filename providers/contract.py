@@ -76,7 +76,8 @@ class Harness:
     models: dict[str, str]
     transcript: type[Transcript]
 
-    def command(self, model: str) -> list[str]:
+    def command(self, model: str, effort: str | None = None) -> list[str]:
+        """Build the launch command. Without an effort, the CLI applies its own default."""
         raise NotImplementedError
 
     def environment(self) -> dict[str, str]:
@@ -94,23 +95,23 @@ class Harness:
                 "Nenhuma tarefa foi iniciada; não há fallback sem sandbox."
             )
 
-    def launch(self, prompt: str, cwd: Path, model: str, report: Report) -> Session:
+    def launch(self, prompt: str, cwd: Path, model: str, report: Report, effort: str | None = None) -> Session:
         transcript = self.transcript(cwd, model, report)
         started = time.monotonic()
         try:
-            self._run(prompt, transcript)
+            self._run(prompt, transcript, effort)
         except HarnessError as exc:
             exc.metrics = transcript.measure(time.monotonic() - started)
             raise
         return Session(transcript.session_id, transcript.measure(time.monotonic() - started))
 
-    def _run(self, prompt: str, transcript: Transcript) -> None:
+    def _run(self, prompt: str, transcript: Transcript, effort: str | None) -> None:
         # Anonymous files avoid a pipe deadlock while the harness already emits events.
         with tempfile.TemporaryFile("w+", encoding="utf-8") as stdin, tempfile.TemporaryFile() as stderr:
             stdin.write(prompt)
             stdin.seek(0)
             try:
-                process = subprocess.Popen(self.command(transcript.model), cwd=transcript.cwd, env=self.environment(),
+                process = subprocess.Popen(self.command(transcript.model, effort), cwd=transcript.cwd, env=self.environment(),
                                            stdin=stdin, stdout=subprocess.PIPE, stderr=stderr, text=True,
                                            encoding="utf-8", errors="replace")
             except OSError as exc:

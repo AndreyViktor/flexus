@@ -45,7 +45,8 @@
       "additionalProperties": false,
       "properties": {
         "provider": { "enum": ["default", "codex", "claude-code"] },
-        "model": { "enum": ["reasoning", "coding", "efficient"] }
+        "model": { "enum": ["frontier", "reasoning", "coding", "efficient"] },
+        "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] }
       }
     }
   }

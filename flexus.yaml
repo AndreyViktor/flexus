@@ -1,0 +1,8 @@
+# Modelo de cada papel nas execuções do próprio Flexus.
+# O ciclo lê este arquivo ao iniciar. Uma mudança aqui exige commit, sem promover o runtime.
+project: flexus
+agents:
+  technical_planner: { model: reasoning }
+  tester: { model: efficient }
+  developer: { model: coding }
+  reviewer: { model: reasoning }

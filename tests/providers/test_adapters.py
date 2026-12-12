@@ -246,6 +246,25 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(agents["reviewer"].model, HARNESSES["codex"].models["reasoning"])
         self.assertEqual(config.read_bytes(), before)
 
+    def test_effort_comes_from_the_role_and_is_omitted_by_default(self):
+        (self.project / "flexus.yaml").write_text("agents:\n  developer: {effort: high}\n  reviewer: {model: frontier}\n")
+        settings = resolve_config(self.project)
+        for name, expected in (("codex", ["--config", "model_reasoning_effort=high"]), ("claude-code", ["--effort", "high"])):
+            with self.subTest(harness=name), patch.dict(os.environ, CLAUDE_CODE_EFFORT_LEVEL="low"):
+                (self.home / "launches.jsonl").unlink(missing_ok=True)
+                harness = HARNESSES[name]
+                developer, reviewer = (resolve_agent(settings, role, name) for role in ("developer", "reviewer"))
+                self.assertEqual((developer.effort, reviewer.effort), ("high", None))
+                self.assertEqual(reviewer.model, harness.models["frontier"])
+                for agent in (developer, reviewer):
+                    self.scenario(name, [claude_init(model=agent.model), claude_result()] if name == "claude-code" else None)
+                    harness.launch("prompt", self.project, agent.model, lambda *_: None, agent.effort)
+                configured, default = self.launches()
+                self.assertEqual([item for item in configured["args"] if item not in default["args"]],
+                                 [developer.model, *expected])
+        # The last launches belong to Claude Code, whose variable would replace the configured effort.
+        self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", configured["env"])
+
     def test_unresolved_harness_or_alias_is_refused_without_fallback(self):
         settings = resolve_config(self.project)
         with self.assertRaisesRegex(HarnessError, "--harness"):

@@ -116,6 +116,7 @@ agents:
             ("workflow: unsupported", "workflow"),
             ("profiles: [swift, swift]", "profiles"),
             ("agents: {developer: {model: arbitrary}}", "agents.developer.model"),
+            ("agents: {developer: {effort: ultra}}", "agents.developer.effort"),
             ("agents: {developer: {provider: other}}", "agents.developer.provider"),
             ("agents: {developer: {token: private}}", "agents.developer"),
             ("gates: {required: false}", "campo desconhecido"),
