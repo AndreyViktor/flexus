@@ -13,9 +13,11 @@ T008 está em andamento, na terceira tentativa. O plano completo está no [hando
 - T038 está `BLOCKED` sem espera humana no consumidor e impede qualquer seleção, nas duas entradas.
 - Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão, então o ensaio declara os perfis sem `swift` e o registra como não executado. Esses resultados são da primeira tentativa.
 
+**Estado atual.** O RED da primeira etapa está escrito no commit do tester. `test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime` falha no gate `worktrees` com `AssertionError: 2 != 0`, porque `run --project-dir` não é reconhecido. O agente simulado agora cria `docs/evidence` e só sobrescreve arquivos que o checkout já tem, sem mudar as asserções dos casos atuais. Próximo passo: o developer implementa a etapa 2 em diante, sem alterar esse caso. Bloqueios novos: nenhum.
+
 **Etapas.**
 
-1. RED em `tests/worktrees/` para `run --project-dir`.
+1. RED em `tests/worktrees/` para `run --project-dir`. Feito pelo tester, com o caso descrito acima.
 2. Versão do runtime fixada em `flexus.yaml` do consumidor e ciclo executado na raiz dele, com seu catálogo e suas regras locais. A autorização de assinatura passa para os padrões locais do Flexus, com o mesmo texto.
 3. Ensaio em clones temporários com agente simulado, gates reais, troca de versão e rollback.
 4. Proposta de configuração, checklist de release e protocolo de comparação em [PILOT.md](PILOT.md).

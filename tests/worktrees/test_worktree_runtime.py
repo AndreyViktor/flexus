@@ -78,6 +78,14 @@ if (fixture / "hold").exists():
 handoff = {"version": "0.1.0", "task": task, "role": role}
 backlog = Path("docs/TASKS.md")
 content = backlog.read_text()
+
+
+def overwrite(path, text):
+    # A consumer lacks the runtime files, so only the files that the checkout already has are replaced.
+    if Path(path).exists():
+        Path(path).write_text(text)
+
+
 if role == "technical_planner":
     content = content.replace(f"| {task} | TODO |", f"| {task} | IN_PROGRESS |")
     handoff.update(criteria=[{"criterion": "simulated", "verification": "stable"}], steps=["x"], files=["x"])
@@ -92,6 +100,7 @@ else:
     Path("done").mkdir(exist_ok=True)
     Path("done", task).write_text("simulated\n")
     record = Path(f"docs/evidence/{task}-run.md")
+    record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text("simulated\n")
     handoff.update(summary="simulated", evidence=[str(record)])
     if not (fixture / "omit-evidence").exists():
@@ -101,15 +110,14 @@ else:
         (fixture / "flaky-gate").unlink()
         Path("fail-gate").touch()
     if task == "T001":
-        Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
+        overwrite("methodology/ENGINEERING-STANDARDS.md", "METODOLOGIA CANDIDATA\n")
         for path in ("codex-executor", "tester", "reviewer"):
-            Path(f"agents/{path}.md").write_text("PAPEL CANDIDATO\n")
+            overwrite(f"agents/{path}.md", "PAPEL CANDIDATO\n")
         for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "runner/gates.py", "runner/delivery.py",
                      "runner/telemetry.py", "providers/claude_code.py", "providers/codex.py", "schemas/handoff-0.1.0.schema.json"):
-            Path(path).write_text("raise SystemExit(99)\n")
-        Path("quality-gates/dogfood.json").write_text(
-            '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
-        )
+            overwrite(path, "raise SystemExit(99)\n")
+        overwrite("quality-gates/dogfood.json",
+                  '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n')
         if (fixture / "break-gate").exists():
             Path("fail-gate").touch()
 backlog.write_text(content)
@@ -455,6 +463,48 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertEqual(cycle.returncode, 0, output)
         self.assertIn("T001: DONE", output)
         self.assertIn(self.first, self.cli(self.runtime, "status"))
+
+    def test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime(self):
+        self.init()
+        consumer = self.root / "consumer"
+        consumer.mkdir()
+        self.git(consumer, "init", "-b", "main")
+        self.git(consumer, "config", "user.name", "Consumer Test")
+        self.git(consumer, "config", "user.email", "consumer@example.invalid")
+        self.git(consumer, "config", "commit.gpgsign", "false")
+        self.git(consumer, "config", "maintenance.auto", "false")
+        (consumer / "docs").mkdir()
+        (consumer / BACKLOG).write_text("| T001 | TODO | — | consumer first | evidence |\n", encoding="utf-8")
+        (consumer / "flexus.yaml").write_text(f'runtime: "{self.first}"\n', encoding="utf-8")
+        (consumer / "quality-gates").mkdir()
+        (consumer / "quality-gates/project.json").write_text(
+            json.dumps([{"id": "stable", "python": ["-c", GATE]}]), encoding="utf-8")
+        self.git(consumer, "add", ".")
+        self.git(consumer, "commit", "-qm", "base do consumidor")
+        base = self.git(consumer, "rev-parse", "HEAD")
+        dev_backlog = (self.dev / BACKLOG).read_text()
+
+        output = self.cli(self.runtime, "run", "--project-dir", str(consumer), "--harness", "codex", "--tasks", "T001")
+
+        self.assertIn("T001: DONE", output)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES)
+        for record in self.prompts():
+            self.assertEqual(record["cwd"], str(consumer))
+        for number, role in enumerate(ROLES, 1):
+            self.assertTrue((consumer / f"docs/handoffs/T001/{number}-{role}.json").is_file())
+        titles = self.git(consumer, "log", "--format=%s", f"{base}..HEAD").splitlines()
+        self.assertEqual(len(titles), len(ROLES))
+        self.assertTrue(all("T001" in title for title in titles))
+        metrics = [json.loads(line) for path in (consumer / ".git/flexus-runs").glob("*.jsonl")
+                   for line in path.read_text().splitlines()]
+        self.assertEqual([record["role"] for record in metrics], ROLES)
+        self.assertIn("| T001 | DONE |", (consumer / BACKLOG).read_text())
+        self.assertEqual(self.git(consumer, "status", "--porcelain"), "")
+        self.assertEqual((self.dev / BACKLOG).read_text(), dev_backlog)
+        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), self.first)
+        self.assertEqual(self.git(self.dev, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
 
 if __name__ == "__main__":
