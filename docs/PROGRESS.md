@@ -1,6 +1,30 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). A próxima tarefa é T043, e T015 passa a depender dela. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está em andamento, com o plano pronto, e T015 depende dela. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+
+## T043 · declaração de alterações em testes
+
+O plano completo está no [handoff do planner](handoffs/T043/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t043).
+
+**Objetivo.** O Runner informa pelo Git quais testes mudaram em cada etapa. O agente só justifica, e a revisão avalia todo o histórico da tarefa.
+
+**Decisões do plano.**
+
+- O histórico é a união das etapas aceitas, calculada por uma função que recebe o formato de `roles` do estado. T015 usa a mesma função.
+- Repetir um teste já justificado em etapa aceita gera aviso. Teste sem justificativa e outros excedentes continuam recusados, com motivo separado.
+- Os schemas do handoff e do estado não mudam.
+
+**Etapas.**
+
+1. RED em `tests/runner/test_delivery.py`: o cenário de T008 precisa chegar à segunda revisão sem recuperação. Em uma cópia temporária, ele para hoje na segunda sessão do developer.
+2. Função do histórico e lista única de etapas aceitas em `runner/delivery.py`.
+3. Commit inicial do papel e testes já justificados nos prompts, e nova conferência da declaração.
+4. Histórico por teste no prompt do reviewer.
+5. Demais testes, instruções dos papéis, workflow, guia de operação, ADR 0013 e evidência.
+
+**Atenção nesta tarefa.** O runtime ativo ainda usa a regra antiga. Cada papel declara somente os testes existentes alterados na própria etapa.
+
+**Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
 ## T014 · causa das interrupções
 

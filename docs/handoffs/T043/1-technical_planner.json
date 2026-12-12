@@ -1,0 +1,83 @@
+{
+  "version": "0.1.0",
+  "task": "T043",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Declarar de novo um teste já justificado em etapa aceita não para o ciclo nem consome recuperação. O Runner avisa no terminal e não usa essa declaração como justificativa de outra mudança.",
+      "verification": "RED sugerido, gate runner, em tests/runner/test_delivery.py, com recoveries 0: a primeira entrega altera e declara OLD_TEST, a revisão pede R1, e a correção altera só RED_TEST e declara os dois. Resultado 0, sessões FULL + developer + reviewer e aviso com OLD_TEST na saída. Hoje para na sessão 5. Outro caso altera RED_TEST e declara só OLD_TEST: recusado pela omissão de RED_TEST, sem citar OLD_TEST como excedente."
+    },
+    {
+      "criterion": "Toda sessão de tester e developer, desde a primeira, recebe o commit inicial do papel. A correção dirigida recebe também os testes já justificados em etapas anteriores, com o handoff de cada um.",
+      "verification": "Conferir os prompts da primeira entrega, da recuperação e da correção dirigida. `Commit inicial do papel` aparece uma única vez em cada um, com o HEAD da abertura da etapa. Na recuperação, continua sendo o da primeira sessão da etapa. A correção lista cada teste anterior com o handoff que o justificou, e a primeira entrega sem alterações anteriores informa nenhum."
+    },
+    {
+      "criterion": "Na primeira entrega e na recuperação, a etapa justifica todos os testes existentes que alterou, inclusive em sessão recusada.",
+      "verification": "Declaração completa é aceita. A sessão 1 do developer altera RED_TEST sem declarar, e a recuperação só regrava o handoff, ainda sem declarar: para por falha repetida que cita RED_TEST. Manter o caso atual test_recovery_keeps_undeclared_test_changes_visible sem mudar asserções."
+    },
+    {
+      "criterion": "Na correção dirigida, só as mudanças da etapa exigem justificativa. As anteriores continuam válidas no handoff aceito, sem nova declaração.",
+      "verification": "A primeira entrega altera e declara dois testes, e a correção altera e declara um. O ciclo termina em DONE, e o prompt da segunda revisão traz os dois. Um parecer da segunda revisão que avalie só o teste da correção é recusado."
+    },
+    {
+      "criterion": "Qualquer outra divergência é recusada como falha corrigível. O motivo separa testes sem justificativa de declarações excedentes e informa o papel e o commit inicial usado.",
+      "verification": "Casos parametrizados com recoveries 0: teste omitido, caminho nunca alterado, arquivo novo na etapa, omissão com caminho nunca alterado e omissão com teste já justificado. Conferir RecoverableError, grupos corretos, papel e commit inicial da etapa na mensagem. Com recoveries 2, a mesma divergência em duas sessões seguidas, com HEAD diferente, para por falta de progresso, o que prova que o motivo não cita o HEAD."
+    },
+    {
+      "criterion": "Com recuperação autorizada, a divergência documental é resolvida por uma sessão do mesmo papel que grava somente o novo handoff. Plano, RED e código aceitos não são refeitos.",
+      "verification": "Para tester e para developer, com recoveries 1: a segunda sessão do papel chama só hand() com a declaração correta. A lista completa de sessões tem um papel repetido e nenhum outro, e o diff do commit da recuperação contém só o handoff novo. O handoff recusado continua no Git."
+    },
+    {
+      "criterion": "O reviewer recebe, para cada teste, as etapas que o alteraram, com papel, intervalo de commits, alteração ou remoção e handoff da justificativa. O parecer continua exigindo avaliação de exatamente esses testes.",
+      "verification": "Três cenários, com a linha do prompt conferida por inteiro: teste do tester enfraquecido pelo developer, teste do tester removido pelo developer, e OLD_TEST alterado na primeira entrega e restaurado na correção, com `git diff` total vazio para ele. Em cada um, o parecer que omite o teste para o ciclo, e o que o avalia conclui. Manter a linha `Testes existentes alterados: ...`, que as suítes atuais conferem."
+    },
+    {
+      "criterion": "O histórico vem do Git e das etapas aceitas, sem outro registro. Os campos `roles` do estado de T013 bastam para reconstruí-lo.",
+      "verification": "Em tests/runner/test_state.py, um fluxo com recuperação do developer e correção dirigida, com estado em disco. Ler task.roles de current.json, chamar a mesma função e comparar o resultado com as linhas do prompt da última revisão. Outro caso confere que uma etapa pendente, com handoff e commit null, é ignorada. O schema do estado não muda no diff da tarefa."
+    },
+    {
+      "criterion": "Handoffs antigos e fluxos atuais continuam válidos.",
+      "verification": "Um teste passa os 20 arquivos de T007, T008, T013 e T014 por read_handoff. Lista fixa de tarefas, porque um handoff recusado e preservado por uma recuperação futura pode ser inválido por definição. schemas/handoff-0.1.0.schema.json fica sem diff. As suítes de exceção ao RED, tarefa trivial, espera humana, recuperação e limite de correções passam sem mudança de asserção."
+    },
+    {
+      "criterion": "As instruções dos papéis e os guias descrevem os três escopos e o excedente aceito.",
+      "verification": "test_role_instructions_show_valid_handoffs continua aprovando os exemplos. A revisão confere que executor, tester, developer, reviewer, workflow, guia de operação e ADR usam os mesmos nomes de campo do prompt e não repetem a regra antiga de declarar exatamente os alterados."
+    }
+  ],
+  "steps": [
+    "Tester: escrever somente o cenário de T008 em tests/runner/test_delivery.py e declarar o arquivo em test_changes. Gate `runner`. Causa observada em uma cópia: `test_changes precisa declarar exatamente os testes existentes alterados (tests/test_total.py)`. Na primeira revisão do cenário, request_changes também precisa avaliar OLD_TEST. Não antecipar nomes internos nem o formato das linhas novas do prompt.",
+    "Em runner/delivery.py, criar uma função pura de módulo que recebe a raiz e a lista de etapas no formato de task.roles (role, base, handoff, commit) e devolve, por teste, as etapas que o alteraram: papel, commits inicial e final, alteração ou remoção e handoff. Usar changes() e existing_tests() em cada intervalo e ignorar etapas sem commit. T015 reutiliza essa função.",
+    "Em Flow, trocar handoffs e altered_tests por uma única lista de etapas aceitas, no mesmo formato de roles. Dela saem os handoffs anteriores, os testes já justificados e o conjunto que a revisão avalia. Assim o fluxo funciona igual com ou sem estado em disco.",
+    "Em _stage, enviar `Commit inicial do papel` a toda sessão de tester e developer e tirar a linha repetida do bloco de recuperação. Na correção dirigida, acrescentar os testes já justificados, cada um com o handoff. Na recuperação, manter `Testes existentes alterados pelo papel`.",
+    "Em _read_result, comparar a declaração com o diff da etapa. Faltantes são recusados. Excedentes que estão no histórico aceito geram só um aviso no terminal, com caminhos vindos do Git. Os demais excedentes são recusados. Montar um motivo único com papel, commit inicial da etapa, testes sem justificativa e declarações excedentes, sem citar o HEAD.",
+    "Para o reviewer, manter a linha com os caminhos e acrescentar uma linha por teste e etapa, com papel, intervalo, alteração ou remoção e handoff. _check_review compara com os testes do histórico. Parecer inválido continua parando o ciclo.",
+    "Escrever os demais testes nas fixtures atuais. Em uma cópia, comprovar que cada mutação derruba um teste: usar o diff total no lugar da união, aceitar omissão quando houver excedente, recusar o excedente já justificado, citar o HEAD no motivo e usar como base o início da sessão em vez do início da etapa.",
+    "Atualizar agents/ (executor, tester, developer e reviewer). O reviewer compara cada intervalo informado, porque o diff total esconde teste do tester enfraquecido, removido ou restaurado. Ajustar o item de testes existentes do workflow e a tabela de recuperação do guia de operação.",
+    "Escrever o ADR 0013 com os três escopos, o excedente aceito e as alternativas, incluí-lo em DECISIONS e marcar a decisão como resolvida na especificação. Gravar docs/evidence/T043.md, vincular no backlog e atualizar docs/PROGRESS.md."
+  ],
+  "files": [
+    "runner/delivery.py",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_recovery.py",
+    "tests/runner/test_state.py",
+    "agents/codex-executor.md",
+    "agents/tester.md",
+    "agents/developer.md",
+    "agents/reviewer.md",
+    "docs/WORKFLOW.md",
+    "docs/DOGFOODING.md",
+    "docs/adr/0013-declaracao-de-testes-alterados.md",
+    "docs/DECISIONS.md",
+    "docs/specs/fase-g-resiliencia.md",
+    "docs/evidence/T043.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "O runtime ativo, 4fd0d6c, mantém a regra antiga durante esta tarefa. Cada papel declara exatamente os testes existentes alterados desde que a própria etapa começou. Na correção dirigida, não repita os da entrega anterior. O reviewer avalia todos os da tarefa, e os testes do tester são existentes para o developer.",
+    "O caminho excedente recusado é texto do agente e vai para o motivo. O schema já impede caracteres de controle, e o prompt de recuperação já mascara segredos e usa uma linha. Manter esse caminho e não gravar o motivo no estado nem no registro.",
+    "Uma sessão recusada pode alterar um teste e a seguinte restaurá-lo. O diff da etapa fica vazio, e nada é exigido. Isso segue a definição de etapa da especificação e deve constar como limite na evidência.",
+    "A espera humana continua comparando o commit inicial da tarefa com o HEAD. Mudar essa regra está fora do aceite.",
+    "Nenhum módulo novo é previsto. Se o developer criar um, precisa incluí-lo em EXECUTION e na fixture de tests/worktrees/, conforme a regra 4 das especificações."
+  ]
+}
