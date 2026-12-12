@@ -1,0 +1,93 @@
+{
+  "version": "0.1.0",
+  "task": "T015",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Interrompido em cada papel e na correção dirigida, o ciclo reabre somente o papel pendente. Plano e RED aceitos não são repetidos, e a numeração dos handoffs continua.",
+      "verification": "RED, gate worktrees, em test_worktree_runtime.py: após stop_at_gate, `run --resume` termina com 0, as sessões são ROLES[:3] + ROLES[2:], T001 fica DONE e os handoffs novos são 4-developer e 5-reviewer. Hoje falha com `unrecognized arguments: --resume`. Em tests/runner, interromper antes de abrir, durante a sessão e depois do commit dela em planner, tester, developer, reviewer, developer da correção e segunda revisão. Incluir exceção ao RED, tarefa trivial e recuperação em andamento. Cada caso confere a lista completa de sessões, os números e o estado final."
+    },
+    {
+      "criterion": "Antes de qualquer sessão, o Runner confere versão do estado, projeto, branch, árvore limpa, runtime ativo, presença e conteúdo dos handoffs aceitos e descendência do HEAD. Cada divergência recusa com a causa.",
+      "verification": "Tabela parametrizada, sem sessão aberta e com current.json idêntico byte a byte: estado ausente, ilegível, de outra versão, finished ou cancelled; outro projeto, branch ou runtime; árvore suja; handoff aceito removido, alterado ou inválido; HEAD que não descende do último commit aceito; etapas fora de ordem ou com intervalos que não se encadeiam; agentes resolvidos diferentes dos registrados; outra tarefa IN_PROGRESS; tarefa devolvida a TODO; correções esgotadas. Cada caso confere o motivo."
+    },
+    {
+      "criterion": "Evidência aceita é conferida sem LLM: o RED quando o HEAD ainda é o commit do tester, e os gates da etapa task quando o HEAD não é o último aprovado.",
+      "verification": "Contar execuções de RED e gates por ponto de retomada. Estado adulterado com approved_commit igual a um HEAD reprovado não abre o reviewer. RED que passou a ser verde não abre o developer. Nos dois casos o arquivo de estado não muda. Mutação que confia em approved_commit precisa derrubar o teste."
+    },
+    {
+      "criterion": "Um estado adulterado pode causar recusa ou repetição, nunca uma aprovação.",
+      "verification": "Reviewer interrompido depois de commitar DONE e o parecer aprovado: a retomada abre outra revisão. O mesmo estado alterado à mão para `verification` também abre outra revisão. Commit do developer atribuído ao tester é recusado pelo escopo. No consumidor, cycle.base trocado por um commit com outro catálogo de gates é recusado."
+    },
+    {
+      "criterion": "Commits da sessão interrompida são ponto de partida somente se respeitam o escopo do papel e têm o ID no título. Não contam como entrega.",
+      "verification": "Commit válido: a nova sessão recebe os commits, e o aceite exige handoff novo. Commit fora do escopo, commit sem o ID, commit de outra tarefa e commit feito quando nenhum papel estava aberto são recusados sem sessão. Teste existente alterado pela sessão interrompida e não declarado pela nova é recusado."
+    },
+    {
+      "criterion": "Recuperações, correções, seleção e fila continuam do valor registrado. A interrupção não consome recuperação.",
+      "verification": "Ciclo com duas tarefas interrompido na primeira termina as duas com o limite original, com --tasks e com --max-tasks. Interrompido depois de DONE da primeira, inclusive entre arquivar e gravar o estado da segunda, abre só a segunda. Uma recuperação restante continua uma após a retomada, e a segunda falha para. Espera humana registrada antes da interrupção mantém o código 2 no fim. `--resume` com --tasks, --max-tasks, --recoveries ou --harness é recusado."
+    },
+    {
+      "criterion": "`run` sem a opção continua recusando IN_PROGRESS e informa que existe execução retomável. `--resume --dry-run` mostra a etapa e o motivo sem gravar.",
+      "verification": "Testes da CLI no worktree, no Flexus e com --project-dir: a recusa traz tarefa, etapa, causa e `run --resume`. Estado ilegível ou de outra tarefa não esconde a recusa original. Com a tarefa DONE sem revisão aceita, `run` mostra um aviso. O dry-run mostra o que será aberto e o que será repetido, não exige a CLI do harness e deixa flexus-state, flexus-runs, HEAD e árvore iguais."
+    },
+    {
+      "criterion": "O prompt da sessão retomada recebe a causa e os commits, sem histórico da conversa. O histórico de testes alterados vem da função de T043.",
+      "verification": "Conferir os campos do prompt em developer e reviewer: causa, commits não aceitos, mesmo `Commit inicial do papel` e testes alterados pelo papel. As linhas `Mudança em teste existente` são iguais às de um ciclo sem interrupção. SIGKILL, que deixa causa nula, aparece como interrupted."
+    },
+    {
+      "criterion": "Uso excedente pago registrado antes da interrupção continua exigindo autorização.",
+      "verification": "Parada por uso excedente seguida de `--resume` não abre sessão e cita --allow-overage. `--resume --allow-overage` continua e grava a autorização. Estado sem essa informação continua válido."
+    },
+    {
+      "criterion": "Sem --resume, o comportamento atual continua.",
+      "verification": "Suítes runner, providers, config e worktrees passam sem mudança de asserção. Script e suíte da fase A continuam idênticos a v0.1.0."
+    }
+  ],
+  "steps": [
+    "Tester: escrever somente o RED do primeiro critério em tests/worktrees/test_worktree_runtime.py, com stop_at_gate e `run --resume` sem outras opções, e declarar o arquivo em test_changes. Uma cópia confirmou a falha com `unrecognized arguments: --resume`. Não antecipar nomes internos.",
+    "runner/state.py: leitura sem efeito colateral (sem criar diretório nem mudar modo) que reutiliza _read e _parse, e adoção do documento pela Execution. Adotar grava running e causa nula só depois de todas as conferências. Se a tarefa registrada já terminou, não regravar: o próximo begin arquiva o arquivo como está. open só acrescenta um papel quando não há outro pendente.",
+    "runner/delivery.py, conferência: por etapa registrada, base igual ao commit anterior, diff dentro do escopo do papel e handoff válido com o mesmo conteúdo no commit e no HEAD. Depois, descendência, títulos e escopo dos commits não aceitos. O escopo inclui os handoffs recusados do próprio papel, entre o último aceito e o contador de sessões. Reutilizar changes, in_scope e read_handoff.",
+    "runner/delivery.py, fluxo: Flow recebe a posição registrada e percorre run() como hoje. _stage devolve o handoff de uma etapa aceita sem abrir sessão e, na pendente, usa a base registrada. A ordem, a origem do RED, os achados e as correções restantes saem dos handoffs, sem outra máquina de estados. Base da tarefa, contador de sessões e recuperações vêm do registro.",
+    "Uma revisão aprovada só vale no processo que a recebeu. Retomada em `verification` reabre o reviewer, porque nenhuma outra verificação independente vem depois dele. BLOCKED com espera humana segue para a conferência do ciclo, sem sessão.",
+    "Repetir evidência antes da primeira sessão: RED se o HEAD é o commit do tester. Nenhuma repetição se há commits não aceitos de tester ou developer, porque a entrega deles ainda passará pelo RED ou pelos gates. Nos demais casos, gates no HEAD. O approved_commit do estado nunca dispensa a execução.",
+    "runner/cycle.py: extrair o que vem depois da entrega para um ponto usado pela tarefa retomada e pelas seguintes. Na retomada, ler a tarefa, inclusive [TRIVIAL], e o backlog anterior no commit inicial dela, para validate_acceptance, validate_trivial e validate_split. Contar a partir de started. Reconstruir as pendências pela diferença entre o backlog de cycle.base e o atual.",
+    "scripts/flexus-worktree.py: opção --resume, conferência de projeto, branch, runtime e agentes, harness e autorizações lidos do estado, e recusa das opções que mudariam o registro, menos --allow-overage. No consumidor, Target.base volta a ser cycle.base, e não o HEAD, e o gate inicial da base não é repetido. Recusar se o catálogo em cycle.base difere do catálogo no commit inicial da tarefa.",
+    "Uso excedente: campo opcional no schema do estado, gravado assim que o harness informar e só quando ocorrer. Delivery parte desse valor.",
+    "Mensagens: recusa de `run` com a execução retomável, aviso para DONE sem revisão aceita e saída do dry-run. No prompt, uma linha por campo, com causa, commits não aceitos e testes alterados pelo papel.",
+    "Demais testes nas fixtures atuais. Em uma cópia, provar que cada mutação derruba um teste: confiar em approved_commit, usar o HEAD como base do consumidor, aceitar revisão sem confirmação, contar a interrupção como recuperação, gravar antes das conferências, ignorar título ou escopo e regravar estado de tarefa concluída.",
+    "ADR 0014, DECISIONS, decisão resolvida na especificação, guia de operação com retomada e tabela de estados, item de parada do workflow, agents/codex-executor.md com o campo de retomada, arquitetura, evidência, backlog e handoff do projeto."
+  ],
+  "files": [
+    "runner/state.py",
+    "runner/delivery.py",
+    "runner/cycle.py",
+    "scripts/flexus-worktree.py",
+    "schemas/execution-0.1.0.schema.json",
+    "tests/worktrees/test_worktree_runtime.py",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_state.py",
+    "tests/runner/test_cycle.py",
+    "tests/runner/test_recovery.py",
+    "agents/codex-executor.md",
+    "docs/WORKFLOW.md",
+    "docs/DOGFOODING.md",
+    "docs/ARCHITECTURE.md",
+    "docs/adr/0014-retomada-por-etapa.md",
+    "docs/DECISIONS.md",
+    "docs/specs/fase-g-resiliencia.md",
+    "docs/evidence/T015.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "O runtime ativo, 4fd0d6c, mantém a regra antiga de test_changes. Cada papel declara só os testes existentes alterados na própria etapa, inclusive na correção dirigida. O reviewer avalia todos os da tarefa.",
+    "Uma sessão pode sobreviver ao Runner encerrado à força e fazer commit durante a retomada. Detectar isso é de T016. O guia deve pedir que a pessoa confira se o harness terminou.",
+    "Se begin cair entre arquivar e gravar, current.json e o arquivado são iguais. Regravar o atual na retomada faria o begin seguinte recusar por conteúdo diferente.",
+    "As falhas já vistas pelo papel não estão no estado. Após a retomada, uma falha igual conta como nova, dentro das recuperações restantes. Registrar a decisão no ADR.",
+    "Sessões escrevem em .git. Quem forjar commits e estado juntos ainda pode apresentar uma tarefa como concluída, como já ocorre com DONE no backlog. O ADR deve registrar esse limite.",
+    "Estado só existe em ciclos de um runtime que contenha T013. O ciclo atual de T015 não é retomável.",
+    "O schema do estado ainda não foi promovido, então o campo opcional não exige outra versão, conforme o ADR 0011.",
+    "Cabe em uma entrega se o fluxo for percorrido de novo sobre os handoffs aceitos. Um segundo fluxo para a retomada dobraria o tamanho. Nenhum módulo novo é previsto. Se houver, incluir em EXECUTION e na fixture."
+  ]
+}

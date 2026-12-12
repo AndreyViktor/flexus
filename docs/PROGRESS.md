@@ -1,6 +1,32 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json), o que libera T015. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json), e T015 está em andamento. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+
+## T015 · retomada explícita por etapa
+
+O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t015).
+
+**Objetivo.** `run --resume` continua o ciclo registrado em uma sessão nova do papel interrompido, sem repetir plano, RED ou implementação já aceitos.
+
+**Decisões do plano.**
+
+- O fluxo é percorrido de novo sobre os handoffs aceitos, lidos do Git, e só abre sessão na etapa pendente. Não há um segundo fluxo para a retomada.
+- Todas as conferências vêm antes de gravar. Uma recusa deixa o estado intacto.
+- O estado não dispensa gates: eles são repetidos no HEAD. Uma revisão aprovada só vale no processo que a recebeu, então uma interrupção na verificação final reabre o reviewer.
+- Seleção, limites, harness e autorizações vêm do estado. Só `--allow-overage` pode acompanhar `--resume`.
+- No consumidor, gates e regras locais continuam vindo do commit inicial do ciclo, e não do HEAD.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/`: parar no gate do developer e retomar precisa abrir só developer e reviewer. Em uma cópia temporária, falha hoje com `unrecognized arguments: --resume`.
+2. Leitura e adoção do estado, conferência das etapas e dos commits não aceitos.
+3. Fluxo e ciclo a partir da posição registrada, com fila, limites e pendências.
+4. CLI: `--resume`, dry-run, recusas e aviso de execução retomável.
+5. Demais testes, ADR 0014, guia de operação, workflow, instrução do executor e evidência.
+
+**Atenção.** O runtime ativo ainda usa a regra antiga de `test_changes`: declare somente os testes existentes alterados na própria etapa.
+
+**Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum. Próximo passo: RED pelo tester.
 
 ## T043 · declaração de alterações em testes
 
