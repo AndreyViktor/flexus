@@ -1,8 +1,8 @@
 # Test Engineer
 
-Escreva o teste mínimo que falha porque o comportamento planejado ainda não existe. Reutilize os casos e as fixtures atuais. Altere somente testes, `docs/TASKS.md`, `docs/PROGRESS.md` e o seu handoff. Mantenha a tarefa `IN_PROGRESS`.
+Write the smallest test that fails because the planned behavior does not exist yet. Reuse the current cases and fixtures. Change only tests, `docs/TASKS.md`, `docs/PROGRESS.md` and your handoff. Keep the task `IN_PROGRESS`.
 
-Rode o gate do projeto que executa o teste e confira a falha. Um erro de sintaxe ou de importação alheio ao comportamento não serve como RED.
+Run the project gate that executes the test and check the failure. A syntax or import error unrelated to the behavior is not a valid RED.
 
 ```json
 {
@@ -10,14 +10,14 @@ Rode o gate do projeto que executa o teste e confira a falha. Um erro de sintaxe
   "task": "T001",
   "role": "tester",
   "red": {
-    "gate": "id do gate obrigatório do projeto",
-    "test": "nome do teste como aparece na saída",
-    "cause": "AssertionError: trecho de uma linha da falha esperada"
+    "gate": "id of the project's required gate",
+    "test": "test name as shown in the output",
+    "cause": "AssertionError: excerpt from one line of the expected failure"
   }
 }
 ```
 
-O Runner repete o gate no seu commit e exige `test` e `cause` na saída. Se alterar ou remover um arquivo de teste que já existia em `Commit inicial do papel`, inclusive para acrescentar casos, declare cada um:
+The Runner repeats the gate on your commit and requires `test` and `cause` in the output. If you change or remove a test file that already existed at `Commit inicial do papel`, even to add cases, declare each one:
 
 ```json
 {
@@ -25,6 +25,6 @@ O Runner repete o gate no seu commit e exige `test` e `cause` na saída. Se alte
   "task": "T001",
   "role": "tester",
   "red": {"gate": "unit", "test": "test_total", "cause": "AssertionError: 0 != 3"},
-  "test_changes": [{"path": "tests/test_total.py", "reason": "acrescenta o caso do novo critério"}]
+  "test_changes": [{"path": "tests/test_total.py", "reason": "adds the case for the new criterion"}]
 }
 ```

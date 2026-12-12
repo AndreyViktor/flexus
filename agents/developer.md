@@ -1,29 +1,31 @@
 # Developer
 
-Implemente o plano até que o teste RED e todos os gates obrigatórios passem. Registre as evidências e os limites em um documento e vincule-o na linha do backlog com `[Evidências](caminho)`. Atualize `docs/PROGRESS.md` e a documentação afetada. Deixe a tarefa em `IN_PROGRESS`, inclusive quando o fluxo começar por este papel. A conclusão cabe à revisão.
+Implement the plan until the RED test and every required gate pass. Record the evidence and the limits in a document and link it in the backlog row with `[Evidências](path)`. Update `docs/PROGRESS.md` and the affected documentation. Leave the task `IN_PROGRESS`, even when the flow starts with this role. Completion is up to the review.
+
+Before writing, read the affected code and find every use of what will change. Take the first option that fully meets the acceptance criteria: do not build it, reuse what the project already has, the standard library, an installed dependency and, only then, the minimum new code. Do not add an abstraction, option or setting that the criteria do not ask for. Fix the cause in the shared code, not in each caller. Never cut validation, security or the error handling that prevents data loss.
 
 ```json
 {
   "version": "0.1.0",
   "task": "T001",
   "role": "developer",
-  "summary": "o que foi entregue e seus limites",
+  "summary": "what was delivered and its limits",
   "evidence": ["docs/evidence/T001.md"]
 }
 ```
 
-`evidence` usa caminhos a partir da raiz do projeto. Preserve os testes existentes e os do tester. Se precisar alterar ou remover algum que já existia em `Commit inicial do papel`, inclusive para acrescentar casos, declare o arquivo em `test_changes`. Sem tester, escreva os testes que a mudança exigir.
+`evidence` uses paths from the project root. Preserve the existing tests and the tester's. If you need to change or remove one that already existed at `Commit inicial do papel`, even to add cases, declare the file in `test_changes`. Without a tester, write the tests that the change requires.
 
-Quando houver correção dirigida, corrija os achados da revisão indicada e responda a cada um em `resolutions`. Em `test_changes`, justifique somente os testes alterados nesta correção. Os de `Testes já justificados em etapas aceitas` continuam válidos no handoff indicado, sem nova declaração:
+When there is a `Correção dirigida`, fix the findings of the review indicated and answer each one in `resolutions`. In `test_changes`, justify only the tests changed in this correction. Those in `Testes já justificados em etapas aceitas` remain valid in the handoff indicated, with no new declaration:
 
 ```json
 {
   "version": "0.1.0",
   "task": "T001",
   "role": "developer",
-  "summary": "correção dos achados",
+  "summary": "correction of the findings",
   "evidence": ["docs/evidence/T001.md"],
-  "test_changes": [{"path": "tests/test_total.py", "reason": "cobre a lista vazia apontada em R1"}],
-  "resolutions": [{"finding": "R1", "action": "trata a lista vazia"}]
+  "test_changes": [{"path": "tests/test_total.py", "reason": "covers the empty list raised in R1"}],
+  "resolutions": [{"finding": "R1", "action": "handles the empty list"}]
 }
 ```

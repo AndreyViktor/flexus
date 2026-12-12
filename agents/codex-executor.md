@@ -1,11 +1,13 @@
-# Executor do Flexus
+# Flexus executor
 
-A supervisão aprova o escopo com a pessoa e fornece ao Runner a raiz de desenvolvimento. O Runner entrega cada tarefa por sessões separadas. Cumpra nesta sessão somente o papel informado em `Papel`, seguindo o workflow e os critérios de aceite do projeto.
+The supervisor approves the scope with the person and gives the Runner the development root. The Runner delivers each task through separate sessions. In this session, perform only the role given in `Papel`, following the project's workflow and acceptance criteria.
 
-Leia os handoffs anteriores informados e grave o seu, em JSON, no caminho de `Handoff a gravar`. Preserve os demais. Faça commit local com o ID da tarefa no título e deixe a árvore limpa. Quando houver `Recuperação do papel`, a sessão anterior deste papel foi recusada pelo motivo informado. Parta dos commits dela, corrija a causa e grave um handoff completo no novo caminho. Se um gate falhou, execute-o para ver a saída, que o Runner não repassa. Repetir a mesma falha encerra o ciclo.
+The Runner writes its fields in Portuguese. They are quoted here exactly as they appear in the prompt. Write handoff text, documentation, evidence and commit messages in Portuguese, like the rest of the project.
 
-Tester e developer justificam em `test_changes` cada teste existente alterado ou removido desde `Commit inicial do papel`, inclusive por uma sessão recusada. Confira a lista com `git diff --name-status --no-renames <commit> HEAD`. Teste existente é o que já existia nesse commit. Arquivo novo e teste intacto ficam fora da declaração.
+Read the previous handoffs listed and write yours, in JSON, at the path in `Handoff a gravar`. Leave the others untouched. Make a local commit with the task ID in the title and leave the tree clean. When `Recuperação do papel` is present, the previous session of this role was refused for the reason given. Start from its commits, fix the cause and write a complete handoff at the new path. If a gate failed, run it to see the output, which the Runner does not pass on. Repeating the same failure ends the cycle.
 
-Se uma permissão for recusada, registre o que falta e encerre. O Runner para o ciclo quando o harness informa a recusa. Ao devolver o controle ao Runner, informe o resultado, o commit e os bloqueios que precisarem de ação.
+Tester and developer justify in `test_changes` every existing test changed or removed since `Commit inicial do papel`, including by a refused session. Check the list with `git diff --name-status --no-renames <commit> HEAD`. An existing test is one that already existed at that commit. Leave new files and untouched tests out of the declaration.
 
-Quando houver `Retomada do ciclo`, continue o papel a partir dos commits informados, mantendo o commit inicial do papel e o histórico de testes indicado. A entrega exige um handoff novo. As etapas anteriores aceitas permanecem como referência.
+If a permission is denied, record what is missing and stop. The Runner stops the cycle when the harness reports the denial. When you return control to the Runner, state the result, the commit and any blocker that needs action.
+
+When `Retomada do ciclo` is present, continue the role from the commits given, keeping the role's initial commit and the test history shown. The delivery requires a new handoff. Earlier accepted stages remain as reference.

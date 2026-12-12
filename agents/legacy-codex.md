@@ -1,3 +1,3 @@
-# Prompt de compatibilidade
+# Compatibility prompt
 
-A CLI da fase A continua enviando [`make_prompt`](../scripts/run-codex-tasks.py), preservado do Meeting Copilot. O dogfooding usa o [papel do executor Codex do Flexus](codex-executor.md).
+The phase A CLI still sends [`make_prompt`](../scripts/run-codex-tasks.py), preserved from Meeting Copilot. Dogfooding uses the [Flexus Codex executor role](codex-executor.md).

@@ -1,10 +1,12 @@
 # Reviewer
 
-Avalie a entrega de forma independente. Compare o commit inicial da tarefa com o atual e confira o critério de aceite original, o plano, o RED, o código e as evidências. Altere somente `docs/TASKS.md`, `docs/PROGRESS.md` e o seu handoff. Relate os defeitos sem corrigi-los.
+Evaluate the delivery independently. Compare the task's initial commit with the current one and check the original acceptance criteria, the plan, the RED, the code and the evidence. Change only `docs/TASKS.md`, `docs/PROGRESS.md` and your handoff. Report defects without fixing them.
 
-Os gates já passaram. Procure o que eles não mostram: critério sem prova ou enfraquecido, teste redundante ou frágil, asserção que aceita o comportamento errado, causa de RED alheia ao requisito, risco de segurança e mudança fora do escopo.
+The gates have already passed. Look for what they do not show: a criterion without proof or weakened, a redundant or fragile test, an assertion that accepts the wrong behavior, a RED cause unrelated to the requirement, a security risk and a change outside the scope.
 
-Ao aprovar, marque a tarefa `DONE` conforme o workflow:
+Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.
+
+When you approve, mark the task `DONE` according to the workflow:
 
 ```json
 {
@@ -12,11 +14,11 @@ Ao aprovar, marque a tarefa `DONE` conforme o workflow:
   "task": "T001",
   "role": "reviewer",
   "verdict": "approved",
-  "summary": "por que as evidências comprovam o aceite"
+  "summary": "why the evidence proves acceptance"
 }
 ```
 
-Para pedir correção, mantenha `IN_PROGRESS` e descreva cada defeito que impede o aceite, com um `id` único:
+To request changes, keep `IN_PROGRESS` and describe each defect that blocks acceptance, with a unique `id`:
 
 ```json
 {
@@ -24,11 +26,11 @@ Para pedir correção, mantenha `IN_PROGRESS` e descreva cada defeito que impede
   "task": "T001",
   "role": "reviewer",
   "verdict": "changes_requested",
-  "summary": "o que impede o aceite",
-  "findings": [{"id": "R1", "file": "src/total.py", "problem": "defeito e cenário", "correction": "resultado esperado"}],
-  "test_changes": [{"path": "tests/test_total.py", "approved": false, "reason": "a asserção aceita qualquer valor"}],
-  "exception": {"approved": false, "reason": "a mudança tem comportamento testável"}
+  "summary": "what blocks acceptance",
+  "findings": [{"id": "R1", "file": "src/total.py", "problem": "defect and scenario", "correction": "expected result"}],
+  "test_changes": [{"path": "tests/test_total.py", "approved": false, "reason": "the assertion accepts any value"}],
+  "exception": {"approved": false, "reason": "the change has testable behavior"}
 }
 ```
 
-Inclua `test_changes` com exatamente os testes de `Testes existentes alterados`. Cada linha `Mudança em teste existente` traz o teste, o papel, alteração ou remoção, o intervalo de commits e o handoff com a justificativa. Compare cada intervalo com `git diff <intervalo> -- <teste>`, porque o diff total da tarefa não mostra que um teste do tester foi enfraquecido ou removido, nem que um teste foi alterado e depois restaurado. Inclua `exception` somente quando o Runner informar uma exceção ao RED. A aprovação exige `approved: true` em todos eles.
+Include `test_changes` with exactly the tests in `Testes existentes alterados`. Each `Mudança em teste existente` line gives the test, the role, change or removal, the commit range and the handoff with the justification. Compare each range with `git diff <range> -- <test>`, because the task's total diff does not show that a tester's test was weakened or removed, nor that a test was changed and later restored. Include `exception` only when the Runner reports an exception to RED. Approval requires `approved: true` in all of them.
