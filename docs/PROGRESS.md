@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 voltou para `TODO` porque a cota de 5 horas acabou antes do tester, sem nenhum teste ou código gravado. O plano continua válido. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está em andamento, com o plano pronto para o tester. A tentativa anterior parou por cota esgotada antes do tester, sem teste ou código gravado. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
 
 ## T014 · causa das interrupções
 
@@ -24,11 +24,11 @@ O plano completo está no [handoff do planner](handoffs/T014/1-technical_planner
 4. Barreira do uso excedente e opção de autorização.
 5. Testes por causa, ADR, guia de operação, especificação e evidência.
 
-**Retomada do plano.** O planner confere o [plano existente](handoffs/T014/1-technical_planner.json), incorpora a amostra abaixo e regrava o mesmo arquivo. Não é preciso refazer a investigação.
+**Plano conferido.** O plano da tentativa anterior foi mantido, porque `providers/` e `runner/` não mudaram desde então. Ele agora usa a amostra abaixo no RED e nos testes do adaptador. O horário dela já passou, então o teste que confere a renovação precisa fixar o relógio.
 
 **Amostra real de cota.** Sessão do tester em 2026-12-12 06:29 UTC, Claude Code 2.1.345. A CLI saiu com 1 em 2 s, sem tokens. O histórico da sessão registrou `error: rate_limit`, `apiErrorStatus: 429`, `apiError: usage_limit_reached` e `rate_limit_info` com `status: rejected`, `resetsAt: 1797063000` (segundos UTC), `rateLimitType: five_hour`, `overageStatus: rejected`, `overageDisabledReason: org_level_disabled` e `isUsingOverage: false`. O texto foi `You've hit your 5-hour limit · resets 5:10am (America/Sao_Paulo)`. O Runner confirmou o texto do erro e o código de saída. A forma exata do evento em `stream-json` não foi gravada.
 
-**Limites conhecidos.** A amostra acima vem do histórico da sessão, não do fluxo de eventos. Sem rede, o `codex exec` observado ficou tentando reconectar e não terminou em 45 s, o que T018 precisa tratar.
+**Limites conhecidos.** A amostra acima vem do histórico da sessão, não do fluxo de eventos. Sem o evento, `error: rate_limit` ainda resulta em `quota`, sem horário nem limite. Sem rede, o `codex exec` observado ficou tentando reconectar e não terminou em 45 s, o que T018 precisa tratar.
 
 **Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
