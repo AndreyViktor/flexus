@@ -31,6 +31,8 @@ class CycleTests(legacy_suite.RunnerTests):
 
     def setUp(self):
         super().setUp()
+        # Detached maintenance can write to .git while the temporary directory is removed.
+        self.git("config", "maintenance.auto", "false")
         self.harness = HARNESSES["codex"]
         self.help_output = " ".join(self.harness.capabilities)
 

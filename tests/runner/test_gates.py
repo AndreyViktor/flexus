@@ -34,8 +34,9 @@ class GateTests(unittest.TestCase):
         self.root = base / "project"
         self.root.mkdir()
         self.git("init", "-qb", "main")
+        # Detached maintenance can write to .git while the temporary directory is removed.
         for key, value in (("user.name", "Flexus Test"), ("user.email", "flexus@example.invalid"),
-                           ("commit.gpgsign", "false")):
+                           ("commit.gpgsign", "false"), ("maintenance.auto", "false")):
             self.git("config", key, value)
         self.write(".gitignore", "out/\n")
         self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n")

@@ -37,8 +37,9 @@ class DeliveryCase(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         self.git("init", "-qb", "main")
+        # Detached maintenance can write to .git while the temporary directory is removed.
         for key, value in (("user.name", "Flexus Test"), ("user.email", "flexus@example.invalid"),
-                           ("commit.gpgsign", "false")):
+                           ("commit.gpgsign", "false"), ("maintenance.auto", "false")):
             self.git("config", key, value)
         self.write("product.py", "NAME = 'flexus'\n\n\ndef total(values):\n    return 0\n")
         self.write(OLD_TEST, case("Name", "self.assertEqual(product.NAME, 'flexus')"))

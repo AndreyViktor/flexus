@@ -135,6 +135,8 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.git(self.dev, "config", "user.email", "flexus@example.invalid")
         self.git(self.dev, "config", "commit.gpgsign", "false")
         self.git(self.dev, "config", "tag.gpgSign", "false")
+        # Detached maintenance can write to .git while the temporary directory is removed.
+        self.git(self.dev, "config", "maintenance.auto", "false")
         for path in (ENTRY, LEGACY, "AGENTS.md", "docs/WORKFLOW.md",
                      "docs/ENGINEERING-STANDARDS.md", ROLE, *RUNTIME_CODE):
             self.write(path, (ROOT / path).read_text(encoding="utf-8"))
