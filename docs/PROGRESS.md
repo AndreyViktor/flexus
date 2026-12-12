@@ -8,7 +8,7 @@ T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, par
 
 **Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
 
-**Próximo passo.** Integrar as tarefas T013 a T042, hoje na branch `docs/proximos-marcos`. T013, T014 e T027 dependem de T008 e só ficam elegíveis se uma pessoa concluir T008 ou mudar essas dependências.
+**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T013, T014, T015, T016, T018, T019, T020 e T021. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
 
 ## Contexto de T008
 

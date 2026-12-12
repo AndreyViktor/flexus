@@ -25,8 +25,8 @@ As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j). Cada lin
 
 | ID | Estado | Depende de | Entrega | Critério verificável |
 | --- | --- | --- | --- | --- |
-| T013 | TODO | T008 | G · estado persistente da execução | O estado do ciclo e da tarefa é gravado de forma atômica a cada transição e sobrevive ao encerramento forçado do Runner. [Especificação](specs/fase-g-resiliencia.md#t013). |
-| T014 | TODO | T008 | G · causa das interrupções | Cota, provedor, entrega, configuração, permissão, segurança e espera humana viram causas distintas nos dois harnesses. Causa desconhecida para o ciclo. [Especificação](specs/fase-g-resiliencia.md#t014). |
+| T013 | TODO | T007 | G · estado persistente da execução | O estado do ciclo e da tarefa é gravado de forma atômica a cada transição e sobrevive ao encerramento forçado do Runner. [Especificação](specs/fase-g-resiliencia.md#t013). |
+| T014 | TODO | T007 | G · causa das interrupções | Cota, provedor, entrega, configuração, permissão, segurança e espera humana viram causas distintas nos dois harnesses. Causa desconhecida para o ciclo. [Especificação](specs/fase-g-resiliencia.md#t014). |
 | T015 | TODO | T013 | G · retomada explícita por etapa | `run --resume` revalida estado, Git, runtime e evidências e reabre somente o papel interrompido. [Especificação](specs/fase-g-resiliencia.md#t015). |
 | T016 | TODO | T015 | G · trabalho parcial e sessão órfã | Alterações não commitadas são preservadas em ref antes da retomada, e um harness ainda ativo a impede. [Especificação](specs/fase-g-resiliencia.md#t016). |
 | T017 | TODO | T015 | G · troca autorizada de modelo ou esforço | Uma mudança autorizada só em `agents` permite retomar com plano, RED e limites preservados. [Especificação](specs/fase-g-resiliencia.md#t017). |
@@ -39,7 +39,7 @@ As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j). Cada lin
 | T024 | TODO | T023 | H · métricas incrementais e contexto | Uma sessão interrompida mantém o consumo já medido, marcado como parcial. Chamadas, contexto inicial e maior contexto são registrados. [Especificação](specs/fase-h-telemetria.md#t024). |
 | T025 | TODO | T020,T023 | H · eventos do ciclo | Gates, recuperações, correções, esperas, intervenções e resultado final permitem reconstruir o ciclo pelos registros. [Especificação](specs/fase-h-telemetria.md#t025). |
 | T026 | TODO | T024 | H · preços versionados e custo estimado | O custo equivalente de API é calculado com tabela versionada, separado do custo informado pelo harness. [Especificação](specs/fase-h-telemetria.md#t026). |
-| T027 | TODO | T008 | H · achados estruturados e avaliação por critério | O parecer classifica cada achado e avalia cada critério. Critério não comprovado impede a aprovação. [Especificação](specs/fase-h-telemetria.md#t027). |
+| T027 | TODO | T007 | H · achados estruturados e avaliação por critério | O parecer classifica cada achado e avalia cada critério. Critério não comprovado impede a aprovação. [Especificação](specs/fase-h-telemetria.md#t027). |
 | T028 | TODO | T024,T025 | H · acompanhamento pela CLI | `status` mostra andamento, consumo e retomada prevista durante o ciclo, sem modelo, gravação ou disputa do lock. [Especificação](specs/fase-h-telemetria.md#t028). |
 | T029 | TODO | T025 | H · notificações configuráveis | Somente eventos escolhidos geram aviso, com dados mascarados e comando fora do alcance de uma entrega. [Especificação](specs/fase-h-telemetria.md#t029). |
 | T030 | TODO | T019,T023 | H · finalidade e reinícios | Implementação, preparação, experimento e supervisão têm custos separados. Reinício deliberado não conta como falha. [Especificação](specs/fase-h-telemetria.md#t030). |
