@@ -1,6 +1,31 @@
 # Estado e handoff
 
-T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog. O ciclo não está ativo.
+T013 está em andamento, com o plano pronto para o tester. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+
+## T013 · estado persistente da execução
+
+O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t013).
+
+**Objetivo.** Gravar a cada transição o que é necessário para retomar e validar um ciclo, sem mudar o comportamento de uma execução sem interrupção. Ler o estado para retomar fica para T015.
+
+**Decisões do plano.**
+
+- O estado fica em `.git/flexus-state/current.json`, no diretório Git comum do projeto alvo. As tentativas anteriores ficam arquivadas ao lado. `flexus-runs` continua só com métricas e logs.
+- O arquivo guarda commits, caminhos e valores de listas fechadas. O texto do RED e dos achados continua somente nos handoffs commitados.
+- O estado começa quando a tarefa vai abrir. Uma execução recusada antes disso preserva o estado da interrupção anterior.
+- T013 registra apenas as causas que os erros atuais já distinguem. As demais ficam `unknown` até T014.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/`: ciclo interrompido por gate precisa deixar o estado em disco.
+2. Schema, `runner/state.py` e gravação atômica.
+3. Ligação com o ciclo, a entrega por papéis e o controlador.
+4. Testes de transições, encerramento forçado, tentativas, privacidade e promoção.
+5. ADR 0011, arquitetura, guia de operação e evidência.
+
+**Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
+
+## Situação de T008
 
 **O que falta em T008.** O código da terceira tentativa está em `main`, no commit `768f6a8`, sem a segunda revisão e sem os gates do runtime. As quatro suítes de testes passaram nele, executadas fora do ciclo. O Runner parou porque `test_changes`, no [handoff do developer](handoffs/T008/5-developer.json), cita `tests/config/test_configuration.py`, que não mudou naquela sessão. O runtime ativo continua em `4fd0d6c`, sem esse código. Uma promoção a partir de `main` o incluiria.
 

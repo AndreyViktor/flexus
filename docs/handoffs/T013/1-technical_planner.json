@@ -1,0 +1,79 @@
+{
+  "version": "0.1.0",
+  "task": "T013",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Depois de uma parada, a posição do ciclo fica em disco: `.git/flexus-state/current.json`, no diretório Git comum do projeto alvo, identifica tarefa, tentativa, etapa pendente, commits e causa.",
+      "verification": "RED sugerido, gate worktrees: em test_worktree_runtime.py, ciclo com break-gate termina com código 1 e o teste lê current.json, conferindo T001, etapa developer, estado stopped, causa delivery e plano e RED aceitos com seus commits. Hoje o arquivo não existe: afirmar a existência primeiro, com a mensagem `estado da execução ausente`, para falhar com AssertionError: False is not true."
+    },
+    {
+      "criterion": "Um schema versionado descreve o ciclo (projeto, branch, commit inicial, runtime, seleção, fila restante, limite, harness e autorizações) e a tarefa (tentativa, etapa, commit inicial de cada papel, handoffs aceitos com commit, RED, último commit com gates aprovados, recuperações e correções restantes, agente por papel, sessão do harness e causa). Todo documento é validado antes da gravação.",
+      "verification": "Novo tests/runner/test_state.py compara a lista completa de estados gravados com a esperada, transição a transição, em cinco fluxos: completo, correção dirigida, recuperação, tarefa trivial e espera humana. Um ciclo de duas tarefas confere fila e limite. Campo extra, versão desconhecida e valor fora das listas são recusados."
+    },
+    {
+      "criterion": "A gravação é atômica. Um encerramento forçado deixa o estado anterior ou o novo, sempre válido.",
+      "verification": "Falha injetada entre a escrita e a troca mantém o documento anterior byte a byte, e a gravação seguinte funciona com o temporário abandonado. Um subprocesso real grava estados numerados em sequência e recebe SIGKILL em momentos variados: o arquivo lido é sempre válido e nunca anterior ao último confirmado. Em tests/worktrees, SIGKILL no grupo de processos do ciclo com `hold` deixa o estado running, na etapa technical_planner, com a sessão do harness."
+    },
+    {
+      "criterion": "Uma nova tentativa da mesma tarefa recebe o número seguinte, e o estado anterior fica arquivado sem alteração.",
+      "verification": "Teste interrompe, devolve T001 a TODO por commit e executa de novo: tentativa 2 em current.json e tentativa 1 arquivada com o mesmo conteúdo. Repetir após falha entre arquivar e gravar não pula número nem perde estado. Outra tarefa começa em 1."
+    },
+    {
+      "criterion": "Uma execução que não inicia tarefa não toca o estado existente. Vale para dry-run, recusa por IN_PROGRESS, opção inválida e ausência de tarefa elegível.",
+      "verification": "Depois de uma parada, cada caso roda pela CLI, e os bytes de current.json e a lista do diretório continuam iguais. É o que T015 precisará para retomar."
+    },
+    {
+      "criterion": "O arquivo tem modo 0600 em diretório 0700, fica fora das árvores de trabalho e não contém texto de agente nem segredo.",
+      "verification": "Segredo fictício em mensagem do agente, stderr, saída de gate, erro de API e campos do handoff (test e cause do RED, exception, findings e summary) não aparece em current.json nem nos arquivados. O teste confere modos e git status vazio no desenvolvimento, no runtime e no consumidor, cujo estado fica no próprio .git."
+    },
+    {
+      "criterion": "Falha ao gravar para o ciclo com a causa, e não esconde o erro original quando ocorre durante o encerramento. Um current.json inválido ou de outra versão é recusado antes da primeira sessão, com o caminho na mensagem, e fica preservado.",
+      "verification": "OSError injetado na gravação não abre a sessão seguinte. Erro de gate seguido de falha de gravação ainda informa o gate. JSON truncado, versão desconhecida e link simbólico param sem registrar prompt e sem mudar o arquivo."
+    },
+    {
+      "criterion": "Sem interrupção, sessões, saídas e códigos de retorno continuam iguais, e o runtime exige os arquivos novos.",
+      "verification": "Suítes atuais passam sem mudança de asserção, e script e suíte da fase A continuam idênticos a v0.1.0. Candidato sem runner/state.py ou sem o schema é recusado na promoção. T001 sobrescreve runner/state.py no desenvolvimento, e T002 termina com o módulo fixado."
+    }
+  ],
+  "steps": [
+    "Tester: escrever somente o RED do primeiro critério em tests/worktrees/test_worktree_runtime.py, pela CLI pública, e declarar o arquivo em test_changes. Não incluir em RUNTIME_CODE arquivos que ainda não existem: o setUp falharia por FileNotFoundError, causa alheia ao requisito.",
+    "Criar schemas/execution-0.1.0.schema.json, estrito, com as listas fechadas de estados e causas da fase G. A etapa é o papel pendente, a verificação final ou o desfecho da tarefa (done ou human_wait). Horários em UTC. Valor desconhecido é null.",
+    "Criar runner/state.py: monta, valida e grava o documento. Seguir o desenho de Telemetry: sem diretório, nada vai a disco, e o encerramento do contexto registra finished, stopped ou interrupted. Gravar em temporário do mesmo diretório, criado com modo 0600 e sem seguir link, com fsync do arquivo, os.replace e fsync do diretório.",
+    "Guardar referências no lugar de texto. O RED leva gate, commit e caminho do handoff, e test e cause ficam no handoff commitado. Correção dirigida aponta para o handoff da revisão, sem os IDs dos achados. Testes alterados se recalculam pelos commits inicial e final de cada papel. O ID da sessão do harness só entra se seguir um formato restrito.",
+    "Iniciar o estado em runner/cycle.py quando a tarefa selecionada vai abrir, depois de todas as validações. Nesse ponto, arquivar o anterior como TNNN-tentativa.json por link físico, calcular a tentativa pelos arquivados e pelo atual e então trocar current.json. Atualizar fila, limite e desfecho ali.",
+    "Em runner/delivery.py, gravar nos pontos únicos de transição: abertura da sessão, ID informado pelo harness, handoff aceito, RED confirmado, gates aprovados, recuperação autorizada, correção pedida e espera humana.",
+    "Mapear só as causas que os tipos atuais distinguem: PermissionDenied é permission, RecoverableError e GateFailure são delivery, HumanWait é human, KeyboardInterrupt é interrupted e o restante é unknown. T014 refina essa tabela.",
+    "Ligar ao ciclo em scripts/flexus-worktree.py, com o diretório comum do alvo, e incluir módulo e schema em EXECUTION e em RUNTIME_CODE da fixture. Passar o estado por parâmetro opcional a Delivery e a cycle.run. Na fixture DeliveryCase, usar outro nome, porque `state` já é um método.",
+    "Acrescentar os demais testes e comprovar, com alterações temporárias, que retirar a troca atômica, o arquivamento, a validação e o adiamento do início derruba o teste correspondente.",
+    "Registrar o ADR 0011 sobre local, confiança e versão do estado, com link na tabela de decisões em aberto da fase G. Atualizar arquitetura e guia de operação, inclusive como agir diante de um estado inválido, e gravar a evidência com os limites."
+  ],
+  "files": [
+    "runner/state.py",
+    "schemas/execution-0.1.0.schema.json",
+    "runner/cycle.py",
+    "runner/delivery.py",
+    "scripts/flexus-worktree.py",
+    "tests/runner/test_state.py",
+    "tests/runner/test_delivery.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/adr/0011-estado-da-execucao.md",
+    "docs/DECISIONS.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DOGFOODING.md",
+    "docs/specs/fase-g-resiliencia.md",
+    "docs/evidence/T013.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "O estado não pode ficar dentro de flexus-runs: test_raw_output_needs_a_request_and_secrets_are_always_masked exige um único arquivo nesse diretório. Por isso a proposta usa flexus-state, ao lado.",
+    "As sessões escrevem em .git e podem alterar o estado. Durante o ciclo, o Runner usa a cópia em memória e regrava o arquivo. Entre ciclos, o estado só orienta, e T015 confere tudo no Git. Registrar no ADR.",
+    "SIGTERM e SIGKILL não passam pelo encerramento e deixam o estado running. Com o lock livre, isso significa interrupção, e a interpretação fica para T015. O tratamento de sinais e a identificação do processo do harness são de T016.",
+    "O SIGKILL precisa atingir o grupo de processos: o controlador inicia o ciclo em outro processo, e matar só o primeiro deixaria o ciclo e o agente simulado ativos, gravando no diretório temporário do teste.",
+    "fsync no macOS não garante a escrita física após queda de energia. O aceite trata de encerramento de processo. Registrar como limite.",
+    "As impressões digitais das falhas já vistas não constam do aceite e não são gravadas. Depois de uma retomada, uma falha repetida pode gastar uma recuperação a mais, dentro do limite. T015 decide se as inclui.",
+    "A numeração parte de 1 no primeiro estado gravado e ignora tentativas anteriores, como a ref manual refs/flexus/attempts/T008-2. T016 não deve sobrescrever uma ref existente.",
+    "O runtime ativo, 4fd0d6c, não grava estado. O recurso só vale após a promoção prevista depois de T016, então T014 a T016 ainda podem ajustar o schema sem migração. Ler o estado para retomar está fora do escopo."
+  ]
+}
