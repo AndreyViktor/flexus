@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json), e T015 está em andamento. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T015 · retomada explícita por etapa
 
@@ -27,7 +27,7 @@ O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner
 
 **Atenção.** O runtime ativo ainda usa a regra antiga de `test_changes`: declare somente os testes existentes alterados na própria etapa.
 
-**Estado atual.** As cinco etapas estão feitas, e o developer respondeu à [revisão](handoffs/T015/4-reviewer.json), que pediu correção. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os achados das duas revisões, as diferenças em relação ao plano e os limites. Próximo passo: reviewer.
+**Estado atual.** As cinco etapas estão feitas. A [primeira revisão](handoffs/T015/4-reviewer.json) pediu correção, e a [segunda](handoffs/T015/6-reviewer.json) aprovou. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os achados das duas revisões, as diferenças em relação ao plano e os limites. A segunda revisão reproduziu o RED em `f643f38`, repetiu os sete gates e aplicou 11 mutações em cópias. Dez foram detectadas. A restante omite `red`, `approved_commit`, `correction` e `corrections_left` ao completar o registro pela ref. O código grava esses campos corretamente, e a retomada não decide por eles, mas falta uma asserção, que pode entrar em T016. Próximo passo: T016.
 
 **Correção feita.**
 
@@ -139,7 +139,7 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 **Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
 
-**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T015, T016, T018, T019, T020 e T021. [T043](specs/fase-g-resiliencia.md#t043) já corrigiu o contrato de `test_changes` que parou T008. Até a promoção após T016, o runtime ativo mantém a regra antiga: na correção dirigida, declare somente os testes alterados nessa etapa. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
+**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T016, T018, T019, T020 e T021. [T043](specs/fase-g-resiliencia.md#t043) já corrigiu o contrato de `test_changes` que parou T008. Até a promoção após T016, o runtime ativo mantém a regra antiga: na correção dirigida, declare somente os testes alterados nessa etapa. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
 
 ## Contexto de T008
 

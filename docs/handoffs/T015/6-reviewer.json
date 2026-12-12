@@ -1,0 +1,29 @@
+{
+  "version": "0.1.0",
+  "task": "T015",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 e R2 estão resolvidos. O aceite de cada etapa depende de uma ref gravada antes do estado, e a retomada recusa etapa sem ref e ref omitida. Uma queda entre as duas gravações é completada sem repetir a sessão. O RED foi reproduzido em f643f38 pela causa declarada, e os sete gates passaram de novo. De 11 mutações em cópias, 10 foram detectadas, inclusive as duas de R2. A restante omite red, approved_commit, correction e corrections_left ao completar o registro pela ref. Uma sonda mostrou que o código grava esses campos corretamente, e a posição e as correções vêm dos handoffs, então a falta dessa asserção não impede o aceite. Sondas com estado rebobinado além de uma revisão recusada, ref removida e refs empacotadas tiveram o resultado esperado. O script e a suíte da fase A não têm diff contra v0.1.0. As sessões são simuladas, como a evidência registra.",
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "só acrescenta um caso, que confere a ordem e a unicidade do aviso de uso excedente e ignora valor não booleano"
+    },
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "só a fixture mudou, com valores padrão que mantêm o ciclo comum igual; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "a correção só acrescenta linhas. Os dois testes que forjam uma etapa gravam também a ref para chegar à proteção que verificam, e o de approved_commit confere antes a recusa sem ela. Os casos de R1 e R2 falham com as mutações correspondentes"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "o RED do tester está intacto, e os casos novos conferem sessões, arquivos e mensagens; nenhuma linha existente foi removida"
+    }
+  ]
+}
