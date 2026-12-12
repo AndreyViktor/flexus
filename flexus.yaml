@@ -4,5 +4,5 @@ project: flexus
 agents:
   technical_planner: { model: reasoning, effort: high }
   tester: { model: efficient, effort: medium }
-  developer: { model: coding, effort: medium }
+  developer: { model: coding, effort: low }
   reviewer: { model: reasoning, effort: high }
