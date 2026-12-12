@@ -3,6 +3,6 @@
 project: flexus
 agents:
   technical_planner: { model: reasoning, effort: high }
-  tester: { model: efficient, effort: max }
-  developer: { model: coding, effort: medium }
+  tester: { model: efficient, effort: medium }
+  developer: { model: reasoning, effort: low }
   reviewer: { model: reasoning, effort: high }

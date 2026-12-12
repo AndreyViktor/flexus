@@ -1,6 +1,18 @@
 # Estado e handoff
 
-T008 está em andamento, na terceira tentativa. O plano completo está no [handoff do planner](handoffs/T008/1-technical_planner.json). Ele retoma o da segunda tentativa, encerrada durante o developer para trocar o modelo e o esforço dos papéis, definidos em [flexus.yaml](../flexus.yaml). O código parcial dela está em `refs/flexus/attempts/T008-2`, sem revisão, apenas para consulta.
+T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog. O ciclo não está ativo.
+
+**O que falta em T008.** O código da terceira tentativa está em `main`, no commit `768f6a8`, sem a segunda revisão e sem os gates do runtime. As quatro suítes de testes passaram nele, executadas fora do ciclo. O Runner parou porque `test_changes`, no [handoff do developer](handoffs/T008/5-developer.json), cita `tests/config/test_configuration.py`, que não mudou naquela sessão. O runtime ativo continua em `4fd0d6c`, sem esse código. Uma promoção a partir de `main` o incluiria.
+
+**Para retomar T008.** Revise `768f6a8` contra os achados do parecer. Voltar a tarefa para `TODO` recomeça pelo planner, e o ciclo recusa `[CONTINUA:T012]` enquanto T012 já existir no backlog. T012 e T009 continuam à espera de T008.
+
+**Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
+
+**Próximo passo.** Integrar as tarefas T013 a T042, hoje na branch `docs/proximos-marcos`. T013, T014 e T027 dependem de T008 e só ficam elegíveis se uma pessoa concluir T008 ou mudar essas dependências.
+
+## Contexto de T008
+
+O plano completo está no [handoff do planner](handoffs/T008/1-technical_planner.json). Ele retoma o da segunda tentativa, encerrada durante o developer para trocar o modelo e o esforço dos papéis.
 
 **Objetivo.** Executar o ciclo por papéis no Meeting Copilot com runtime fixado e gates do produto, com rollback verificado, checklist de release e comparação com baseline equivalente.
 
@@ -13,9 +25,9 @@ T008 está em andamento, na terceira tentativa. O plano completo está no [hando
 - T038 está `BLOCKED` sem espera humana no consumidor e impede qualquer seleção, nas duas entradas.
 - Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão, então o ensaio declara os perfis sem `swift` e o registra como não executado. Esses resultados são da primeira tentativa.
 
-**Estado atual.** O developer respondeu aos oito achados do [parecer](handoffs/T008/4-reviewer.json) no [handoff](handoffs/T008/5-developer.json). Novos testes cobrem perfis, `paths.progress` e a seção de commits assinados. O ensaio em clones do Flexus e do Meeting Copilot em `0843302`, com Node 26 e agente simulado, executou os gates npm reais, recusou o consumidor após a promoção, aceitou-o após o rollback e parou em uma falha introduzida. [PILOT](PILOT.md) traz a configuração, o checklist e o protocolo de comparação. O [ADR 0010](adr/0010-execucao-em-consumidor.md) registra a decisão. T012 recebe o que depende de uma pessoa, e T008 tem `[CONTINUA:T012]`. A tarefa segue `IN_PROGRESS` até a revisão. Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
+**Estado atual.** O developer respondeu aos oito achados do [parecer](handoffs/T008/4-reviewer.json) no [handoff](handoffs/T008/5-developer.json). Novos testes cobrem perfis, `paths.progress` e a seção de commits assinados. O ensaio em clones do Flexus e do Meeting Copilot em `0843302`, com Node 26 e agente simulado, executou os gates npm reais, recusou o consumidor após a promoção, aceitou-o após o rollback e parou em uma falha introduzida. [PILOT](PILOT.md) traz a configuração, o checklist e o protocolo de comparação. O [ADR 0010](adr/0010-execucao-em-consumidor.md) registra a decisão. T012 recebe o que depende de uma pessoa, e T008 tem `[CONTINUA:T012]`. Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
 
-**Próximo passo.** O reviewer confere a divisão critério a critério, o checklist com o `DEVELOPMENT.md` do consumidor e os testes novos, e decide `DONE`. Depois, uma pessoa trata T012.
+**Revisão pendente.** Conferir a divisão critério a critério, o checklist com o `DEVELOPMENT.md` do consumidor e os testes novos, e decidir `DONE`. Depois, uma pessoa trata T012.
 
 **Etapas.**
 
