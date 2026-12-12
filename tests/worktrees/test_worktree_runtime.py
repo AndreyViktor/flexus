@@ -506,6 +506,130 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
+    def consumer(self, runtime=None, files=None, catalog=None):
+        self.consumers = getattr(self, "consumers", 0) + 1
+        root = self.root / f"other-{self.consumers}"
+        root.mkdir()
+        for args in (("init", "-b", "main"), ("config", "user.name", "Consumer Test"),
+                     ("config", "user.email", "consumer@example.invalid"), ("config", "commit.gpgsign", "false"),
+                     ("config", "maintenance.auto", "false")):
+            self.git(root, *args)
+        (root / "docs").mkdir()
+        (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T002 | TODO | T001 | two | evidence |\n",
+                                    encoding="utf-8")
+        (root / "quality-gates").mkdir()
+        (root / "quality-gates/project.json").write_text(
+            catalog or json.dumps([{"id": "stable", "python": ["-c", GATE]}]), encoding="utf-8")
+        files = {"flexus.yaml": f'runtime: "{runtime or self.first}"\n', **(files or {})}
+        for name, text in files.items():
+            if text is None:
+                continue
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        self.git(root, "add", ".")
+        self.git(root, "commit", "-qm", "base do consumidor")
+        return root
+
+    def run_consumer(self, root, *extra, code=1):
+        return self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001",
+                        *extra, code=code)
+
+    def test_consumer_must_pin_the_active_runtime(self):
+        self.init()
+        for text, shown in ((None, "ausente"), (f'runtime: "{"0" * 40}"\n', "0" * 40)):
+            with self.subTest(shown=shown):
+                root = self.consumer(files={"flexus.yaml": text})
+                for extra in ((), ("--dry-run",)):
+                    output = self.run_consumer(root, *extra)
+                    self.assertIn(shown, output)
+                    self.assertIn(self.first, output)
+                    self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_invalid_targets_are_refused_before_any_session(self):
+        self.init()
+        clean = self.consumer()
+        dirty = self.root / "dirty"
+        clean.rename(dirty)  # the helper numbers its checkouts, so the name is free
+        (dirty / "loose.txt").write_text("x\n")
+        detached = self.consumer()
+        self.git(detached, "checkout", "-q", "--detach")
+        nested = self.consumer()
+        (nested / "sub").mkdir()
+        custom = self.consumer(files={"flexus.yaml": f'runtime: "{self.first}"\npaths:\n  tasks: docs/BACKLOG.md\n'})
+        for root, cause in ((self.dev, "próprio Flexus"), (self.runtime, "próprio Flexus"), (dirty, "alterações locais"),
+                            (detached, "branch"), (nested / "sub", "raiz do repositório"), (self.root / "missing", "diretório"),
+                            (custom, "paths.tasks")):
+            with self.subTest(root=root.name):
+                self.assertIn(cause, self.run_consumer(root))
+                self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_consumer_gate_failing_at_the_base_stops_without_a_prompt(self):
+        self.init()
+        root = self.consumer(files={"fail-gate": "x\n"})
+        self.assertIn("Gate stable", self.run_consumer(root))
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_consumer_catalog_is_pinned_at_the_base_commit(self):
+        self.init()
+        root = self.consumer()
+        weaker = json.dumps([{"id": "weak", "python": ["-c", "pass"]}])
+        agent = (self.root / "agent.py").read_text().replace(
+            'if task == "T001":', f'if task == "T001" and role == "developer":\n'
+            f'        Path("quality-gates/project.json").write_text({weaker!r})\n        Path("fail-gate").touch()\n'
+            f'    if False:')
+        (self.root / "agent.py").write_text(agent)
+        output = self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001",
+                          "T002", code=1)
+        self.assertIn("Gate stable", output)
+        self.assertEqual([record["task"] if "task" in record else record["role"] for record in self.prompts()][-1],
+                         "developer")
+        self.assertNotIn("| T002 | DONE", (root / BACKLOG).read_text())
+
+    def test_catalog_without_a_required_task_gate_is_refused(self):
+        self.init()
+        for catalog in (None, "[]", json.dumps([{"id": "late", "python": ["-c", "pass"], "stages": ["release"]}])):
+            with self.subTest(catalog=catalog):
+                root = self.consumer(catalog=catalog or "[]")
+                if catalog is None:
+                    (root / "quality-gates/project.json").unlink()
+                    self.git(root, "add", "-A")
+                    self.git(root, "commit", "-qm", "sem catálogo")
+                self.assertIn("project.json", self.run_consumer(root))
+                self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_consumer_prompt_uses_its_own_local_rules_and_not_the_flexus_ones(self):
+        self.write("AGENTS.md", "REGRAS DO FLEXUS\n")
+        self.write("docs/ENGINEERING-STANDARDS.md", "PADROES DO FLEXUS\n## Commits assinados\nAUTORIZACAO DO FLEXUS\n")
+        self.first = self.commit("regras do flexus")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        root = self.consumer(files={"AGENTS.md": "REGRAS DO CONSUMIDOR\n",
+                                    "docs/ENGINEERING-STANDARDS.md": "PADROES DO CONSUMIDOR\n"})
+        agent = (self.root / "agent.py").read_text().replace(
+            'if task == "T001":', 'if task == "T001":\n        overwrite("AGENTS.md", "REGRAS ALTERADAS\\n")\n    if False:')
+        (self.root / "agent.py").write_text(agent)
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001", code=0)
+        self.assertEqual(len(self.prompts()), 4)
+        for record in self.prompts():
+            prompt = record["prompt"]
+            for kept in ("REGRAS DO CONSUMIDOR", "PADROES DO CONSUMIDOR", "# Executor do Flexus", "METODOLOGIA ESTÁVEL"):
+                self.assertIn(kept, prompt)
+            for absent in ("REGRAS DO FLEXUS", "PADROES DO FLEXUS", "AUTORIZACAO DO FLEXUS", "REGRAS ALTERADAS",
+                           "## Commits assinados"):
+                self.assertNotIn(absent, prompt)
+
+    def test_rollback_makes_a_consumer_pinned_to_the_previous_runtime_run_again(self):
+        self.init()
+        root = self.consumer()
+        self.write("docs/note.md", "next\n")
+        second = self.commit("segunda versão")
+        self.cli(self.runtime, "promote")
+        self.assertIn(second, self.cli(self.runtime, "status"))
+        self.assertIn(second, self.run_consumer(root))
+        self.cli(self.runtime, "rollback", self.first)
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001", code=0)
+        self.assertIn("| T001 | DONE |", (root / BACKLOG).read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

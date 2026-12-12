@@ -136,6 +136,17 @@ agents:
         with self.assertRaisesRegex(ConfigError, "override.*profiles"):
             resolve_config(self.root, profile_override=["swift", "swift"])
 
+    def test_runtime_is_an_optional_full_commit_hash(self):
+        self.assertNotIn("runtime", resolve_config(self.root))
+        commit = "0123456789abcdef" * 2 + "01234567"
+        self.write("flexus.yaml", f'runtime: "{commit}"')
+        self.assertEqual(resolve_config(self.root)["runtime"], commit)
+        for value in (commit[:12], commit.upper(), f"{commit}0", "v0.1.0", "HEAD", "7", "[x]", "null", f'"{commit}\\n"'):
+            with self.subTest(value=value):
+                self.write("flexus.yaml", f"runtime: {value}")
+                with self.assertRaisesRegex(ConfigError, "flexus.yaml.runtime"):
+                    resolve_config(self.root)
+
     def test_conflicting_or_invalid_yaml_is_rejected(self):
         for value in (
             "profiles: auto\nprofiles: [swift]\n",

@@ -13,6 +13,7 @@
       ]
     },
     "workflow": { "const": "feature-delivery" },
+    "runtime": { "type": "string", "pattern": "^[0-9a-f]{40}(?![\\s\\S])" },
     "paths": {
       "type": "object",
       "additionalProperties": false,

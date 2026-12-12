@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "task": "T008",
+  "role": "developer",
+  "summary": "Entrega parcial: run --project-dir com campo runtime fixado, gates do commit inicial do consumidor, regras locais no prompt, recusa de entradas inválidas e rollback, mais a seção de commits assinados em docs/ENGINEERING-STANDARDS.md. Ficam abertos o ensaio em clones, PILOT.md, ADR 0010, os demais guias e a divisão com T012.",
+  "evidence": ["docs/evidence/T008.md"],
+  "test_changes": [
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "acrescenta casos de runtime fixado, entradas inválidas, gates e catálogo do commit inicial, regras locais e rollback, sem alterar as asserções existentes"},
+    {"path": "tests/config/test_configuration.py", "reason": "acrescenta o caso do campo opcional runtime com hash completo"}
+  ]
+}

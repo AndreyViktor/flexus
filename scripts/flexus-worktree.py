@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gerencie o worktree estável que executa o backlog do Flexus."""
+"""Gerencie o worktree estável que executa o backlog do Flexus ou de um consumidor."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +14,7 @@ import sys
 ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
 CATALOG = "quality-gates/dogfood.json"
+CONSUMER_CATALOG = "quality-gates/project.json"
 METHODOLOGY = "quality-gates/methodology.json"
 EXECUTION = (
     METHODOLOGY,
@@ -39,6 +40,8 @@ INSTRUCTIONS = (
     "docs/ENGINEERING-STANDARDS.md",
     "methodology/ENGINEERING-STANDARDS.md",
 )
+# Rules owned by the project whose backlog runs. The other instructions always come from the runtime.
+LOCAL_INSTRUCTIONS = ("AGENTS.md", "docs/ENGINEERING-STANDARDS.md")
 ROLE_INSTRUCTIONS = {role: f"agents/{role}.md" for role in ("technical_planner", "tester", "developer", "reviewer")}
 VALIDATED = "refs/flexus/validated"
 
@@ -92,15 +95,47 @@ class Worktrees:
         if self.active() != expected:
             raise RuntimeError("O commit do runtime mudou durante a operação.")
 
-    def candidate(self, revision: str) -> None:
-        branch = git(self.development, "rev-parse", "--abbrev-ref", "HEAD")
-        if branch == "HEAD" or git(self.development, "rev-parse", "HEAD") != revision:
-            raise RuntimeError("Valide o HEAD da branch no worktree de desenvolvimento.")
-        if git(self.development, "status", "--porcelain", "--untracked-files=all"):
-            raise RuntimeError("O desenvolvimento contém alterações locais. Confira git status.")
-
     def resolve(self, reference: str) -> str:
         return git(self.development, "rev-parse", "--verify", "--end-of-options", f"{reference}^{{commit}}")
+
+
+@dataclass(frozen=True)
+class Target:
+    """Project whose backlog the cycle runs. Base is the commit whose gates, profiles and local rules stay valid."""
+    root: Path
+    common: Path
+    base: str
+    consumer: bool = False
+
+
+def require_commit(root: Path, revision: str) -> None:
+    if git(root, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD" or git(root, "rev-parse", "HEAD") != revision:
+        raise RuntimeError(f"Valide o HEAD de uma branch em {root}.")
+    if git(root, "status", "--porcelain", "--untracked-files=all"):
+        raise RuntimeError(f"{root} contém alterações locais. Confira git status.")
+
+
+def locate_consumer(worktrees: Worktrees, root: Path) -> Target:
+    if not root.is_dir():
+        raise RuntimeError(f"--project-dir não é um diretório: {root}")
+    if not root.samefile(git(root, "rev-parse", "--show-toplevel")):
+        raise RuntimeError(f"Informe a raiz do repositório Git em --project-dir: {root}")
+    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    if common.samefile(worktrees.common):
+        raise RuntimeError("--project-dir aponta para o próprio Flexus. Execute o backlog dele sem a opção.")
+    return Target(root, common, git(root, "rev-parse", "--verify", "HEAD^{commit}"), consumer=True)
+
+
+def check_consumer(revision: str, settings: dict) -> None:
+    from runner.delivery import TRACKING
+
+    declared = settings.get("runtime")
+    if declared != revision:
+        raise RuntimeError(f"O projeto declara o runtime {declared or 'ausente'} em flexus.yaml, e o ativo é {revision}. "
+                           "Atualize o campo runtime ou reative a versão declarada.")
+    for document, expected in zip(("tasks", "progress"), TRACKING):
+        if settings["paths"][document] != expected:
+            raise RuntimeError(f"O ciclo ainda exige paths.{document} igual a {expected}.")
 
 
 def acquire(lease: int) -> None:
@@ -117,7 +152,31 @@ def exclusive(worktrees: Worktrees):
         yield lock.fileno()
 
 
-def catalog(worktrees: Worktrees, revision: str) -> gates.Catalog:
+def tracked(root: Path, revision: str, path: str) -> str | None:
+    """Return a regular file of a commit, or None when it is absent there."""
+    entry = git(root, "ls-tree", revision, "--", path)
+    if not entry:
+        return None
+    if not entry.startswith("100"):
+        raise RuntimeError(f"{revision[:12]}:{path} precisa ser um arquivo regular.")
+    return git(root, "show", f"{revision}:{path}")
+
+
+def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...]) -> gates.Catalog:
+    from runner import gates
+
+    text = tracked(root, revision, path)
+    if text is None:
+        raise RuntimeError(f"{revision[:12]} não contém o catálogo de gates {path}.")
+    project = gates.read_catalog(text, f"{revision[:12]}:{path}", gates.PROJECT)
+    for stage in stages:
+        if not any(gate.required and stage in gate.stages for gate in project.gates):
+            raise RuntimeError(f"{revision[:12]}:{path} não tem gate obrigatório na etapa {stage}.")
+    return project
+
+
+def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None) -> gates.Catalog:
+    """Join the methodology of a Flexus commit with its own project gates or with those of a consumer."""
     from runner import gates
 
     # Verify that the runtime entry points and instruction sources are tracked regular files.
@@ -125,34 +184,42 @@ def catalog(worktrees: Worktrees, revision: str) -> gates.Catalog:
     entries = git(worktrees.development, "ls-tree", revision, "--", *map(str, assets)).splitlines()
     if len(entries) != len(assets) or any(not entry.startswith("100") for entry in entries):
         raise RuntimeError(f"{revision[:12]} não contém os arquivos do runtime de dogfooding.")
-    methodology, project = (
-        gates.read_catalog(git(worktrees.development, "show", f"{revision}:{path}"), f"{revision[:12]}:{path}", scope)
-        for path, scope in ((METHODOLOGY, gates.METHODOLOGY), (CATALOG, gates.PROJECT)))
-    for stage in ("task", "release"):
-        if not any(gate.required and stage in gate.stages for gate in project.gates):
-            raise RuntimeError(f"{revision[:12]}:{CATALOG} não tem gate obrigatório na etapa {stage}.")
-    return methodology.joined(project)
+    methodology = gates.read_catalog(git(worktrees.development, "show", f"{revision}:{METHODOLOGY}"),
+                                     f"{revision[:12]}:{METHODOLOGY}", gates.METHODOLOGY)
+    if consumer:
+        return methodology.joined(project_catalog(consumer.root, consumer.base, CONSUMER_CATALOG, ("task",)))
+    return methodology.joined(project_catalog(worktrees.development, revision, CATALOG, ("task", "release")))
 
 
-def gate_context(worktrees: Worktrees, trusted: str | None, previous: str | None) -> gates.Context:
-    """Compare development with the previous commit. Trusted is the runtime whose profiles remain applicable."""
+def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> dict[str, str]:
+    """Return the text of each instruction. A consumer brings its own local rules, which are optional."""
+    texts = {}
+    for path in (*INSTRUCTIONS, *ROLE_INSTRUCTIONS.values()):
+        local = target.consumer and path in LOCAL_INSTRUCTIONS
+        text = tracked(target.root, target.base, path) if local else git(worktrees.runtime, "show", f"{revision}:{path}")
+        if text is not None:
+            texts[path] = f"## {path}\n{text}"
+    return texts
+
+
+def gate_context(root: Path, trusted: str | None, previous: str | None) -> gates.Context:
+    """Compare the project with the previous commit. Trusted is the commit whose profiles remain applicable."""
     from runner import gates
 
-    project = worktrees.development
-    empty = git(project, "hash-object", "-t", "tree", "/dev/null")
-    return gates.Context(project, previous or empty, gates.profiles_since(project, trusted or empty))
+    empty = git(root, "hash-object", "-t", "tree", "/dev/null")
+    return gates.Context(root, previous or empty, gates.profiles_since(root, trusted or empty))
 
 
-def run_gates(worktrees: Worktrees, revision: str, stage: str, selected: gates.Catalog,
+def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
               *, trusted: str | None = None, previous: str | None = None,
               capture: gates.Capture | None = None) -> None:
     from runner import gates
 
-    worktrees.candidate(revision)
-    context = gate_context(worktrees, trusted, previous)
+    require_commit(root, revision)
+    context = gate_context(root, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
     gates.conclude(gates.execute(context, stage, selected, capture), stage)
-    worktrees.candidate(revision)
+    require_commit(root, revision)
 
 
 def activate(worktrees: Worktrees, revision: str, *, initialize: bool) -> None:
@@ -167,7 +234,7 @@ def activate(worktrees: Worktrees, revision: str, *, initialize: bool) -> None:
 
 def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: bool) -> None:
     revision = worktrees.resolve(reference)
-    worktrees.candidate(revision)
+    require_commit(worktrees.development, revision)
     if initialize:
         if worktrees.runtime.exists() or worktrees.runtime.is_symlink():
             raise RuntimeError(f"O destino do runtime já existe: {worktrees.runtime}")
@@ -178,7 +245,7 @@ def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: b
             raise RuntimeError("O candidato já é a versão ativa.")
     candidate = catalog(worktrees, revision)
     selected = catalog(worktrees, active).revised(candidate) if active else candidate
-    run_gates(worktrees, revision, "release", selected, trusted=active, previous=active)
+    run_gates(worktrees.development, revision, "release", selected, trusted=active, previous=active)
     if active:
         worktrees.require_active(active)
     activate(worktrees, revision, initialize=initialize)
@@ -192,27 +259,36 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         raise RuntimeError("A execução requer o lock do controlador.")
     acquire(args.lease)
     worktrees.require_active(revision)
-    pinned = catalog(worktrees, revision)
-    required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
-    instructions = {path: f"## {path}\n{git(worktrees.runtime, 'show', f'{revision}:{path}')}"
-                    for path in (*INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())}
     from flexus_config.configuration import resolve_config
+
+    if args.project_dir:
+        target = locate_consumer(worktrees, args.project_dir)
+        check_consumer(revision, resolve_config(target.root))
+        if not args.dry_run:
+            require_commit(target.root, target.base)
+    else:
+        target = Target(worktrees.development, worktrees.common, revision)
+    pinned = catalog(worktrees, revision, target if target.consumer else None)
+    required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
+    instructions = read_instructions(worktrees, revision, target)
     from providers import resolve_agent
     from runner import cycle, gates, telemetry
     from runner.delivery import MAX_RECOVERIES, Delivery
 
-    verified_head = revision
+    verified_head = target.base
+    sources = ([f"Regras locais: {', '.join(LOCAL_INSTRUCTIONS)} do projeto em {target.base}",
+                f"Demais instruções: Flexus em {revision}"] if target.consumer else [])
 
     def pinned_prompt(task, role: str, details: list[str]) -> str:
         worktrees.require_active(revision)
-        header = (f"Tarefa: {task.id}", f"Papel: {role}", f"Desenvolvimento: {worktrees.development}",
-                  f"Runtime: {revision}", f"Gates obrigatórios do runtime: {required}", *details)
+        header = (f"Tarefa: {task.id}", f"Papel: {role}", f"Desenvolvimento: {target.root}",
+                  f"Runtime: {revision}", f"Gates obrigatórios do runtime: {required}", *sources, *details)
         selected = (INSTRUCTIONS[0], ROLE_INSTRUCTIONS[role], *INSTRUCTIONS[1:])
-        return "\n\n".join(("\n".join(header), *(instructions[path] for path in selected)))
+        return "\n\n".join(("\n".join(header), *(instructions[path] for path in selected if path in instructions)))
 
     def confirm_red(red: dict) -> None:
         worktrees.require_active(revision)
-        gates.confirm_failure(gate_context(worktrees, revision, verified_head), "task", pinned,
+        gates.confirm_failure(gate_context(target.root, target.base, verified_head), "task", pinned,
                               red["gate"], (red["test"], red["cause"]), records.log)
         worktrees.require_active(revision)
 
@@ -221,9 +297,9 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         cycle.BASELINE["check_clean_git"](root)
         worktrees.require_active(revision)
         head = git(root, "rev-parse", "HEAD")
-        worktrees.candidate(head)
+        require_commit(root, head)
         if head != verified_head:
-            run_gates(worktrees, head, "task", pinned, trusted=revision, previous=verified_head,
+            run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
                       capture=records.log)
             worktrees.require_active(revision)
             verified_head = head
@@ -233,27 +309,33 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
     if not 0 <= args.recoveries <= MAX_RECOVERIES:
         raise RuntimeError(f"--recoveries deve estar entre 0 e {MAX_RECOVERIES}.")
-    print(f"Runtime: {revision} · Desenvolvimento: {worktrees.development}", flush=True)
+    print(f"Runtime: {revision} · Desenvolvimento: {target.root}", flush=True)
     delivery = None
     records = telemetry.Telemetry()
     if args.harness or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
-        settings = resolve_config(worktrees.development)
+        settings = resolve_config(target.root)
         agents = {role: resolve_agent(settings, role, args.harness) for role in ROLE_INSTRUCTIONS}
         for role, agent in agents.items():
             print(f"Papel {role}: {agent}", flush=True)
         if not args.dry_run:
-            records = telemetry.Telemetry(worktrees.common / telemetry.DIRECTORY, args.logs)
-        delivery = Delivery(worktrees.development, agents, pinned_prompt, check_with_gates, confirm_red,
+            records = telemetry.Telemetry(target.common / telemetry.DIRECTORY, args.logs)
+        delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=args.recoveries, records=records)
     with records:
-        result = cycle.run(worktrees.development, maximum, args.dry_run, args.tasks, delivery=delivery,
+        if target.consumer and not args.dry_run:
+            # A consumer commit is not validated by a promotion, so it must pass before any session starts.
+            run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
+                      capture=records.log)
+        result = cycle.run(target.root, maximum, args.dry_run, args.tasks, delivery=delivery,
                            check_clean_git=check_with_gates)
     worktrees.require_active(revision)
     return result
 
 
 def add_cycle_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--project-dir", type=Path, metavar="CAMINHO",
+                        help="raiz Git do consumidor cujo backlog será executado. Padrão: o próprio Flexus")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
@@ -272,7 +354,7 @@ def main() -> int:
     commands.add_parser("init", help="valida e instala o primeiro runtime").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("promote", help="valida e ativa o HEAD de desenvolvimento").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("rollback", help="reativa um commit validado").add_argument("ref")
-    add_cycle_options(commands.add_parser("run", help="executa o backlog no worktree de desenvolvimento"))
+    add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"))
     # Private entry for the child process launched with the controller's lease.
     if sys.argv[1:2] == ["_cycle"]:
         worker = argparse.ArgumentParser()
@@ -316,9 +398,11 @@ def main() -> int:
                     raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
                 active = worktrees.active()
                 if args.command == "run":
+                    # The child starts in the runtime, so a relative path is resolved here and repeated last.
+                    project = ["--project-dir", str(args.project_dir.resolve())] if args.project_dir else []
                     result = subprocess.run(
                         [sys.executable, "-I", "-B", str(worktrees.runtime / ENTRY),
-                         "_cycle", active, str(lease), *sys.argv[2:]],
+                         "_cycle", active, str(lease), *sys.argv[2:], *project],
                         cwd=worktrees.runtime, pass_fds=(lease,),
                     )
                     return result.returncode

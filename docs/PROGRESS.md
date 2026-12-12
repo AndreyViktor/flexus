@@ -13,7 +13,7 @@ T008 está em andamento, na terceira tentativa. O plano completo está no [hando
 - T038 está `BLOCKED` sem espera humana no consumidor e impede qualquer seleção, nas duas entradas.
 - Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão, então o ensaio declara os perfis sem `swift` e o registra como não executado. Esses resultados são da primeira tentativa.
 
-**Estado atual.** O RED da primeira etapa está escrito no commit do tester. `test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime` falha no gate `worktrees` com `AssertionError: 2 != 0`, porque `run --project-dir` não é reconhecido. O agente simulado agora cria `docs/evidence` e só sobrescreve arquivos que o checkout já tem, sem mudar as asserções dos casos atuais. Próximo passo: o developer implementa a etapa 2 em diante, sem alterar esse caso. Bloqueios novos: nenhum.
+**Estado atual.** O developer entregou `run --project-dir`, o campo `runtime`, os gates do commit inicial do consumidor, as regras locais no prompt e a mudança da seção de commits assinados para `docs/ENGINEERING-STANDARDS.md`. O RED e os gates obrigatórios passam. Faltam, na ordem: ensaio em clones do Flexus e do Meeting Copilot, `docs/PILOT.md` com configuração, checklist e protocolo de comparação, ADR 0010, ajustes em GATES, ARCHITECTURE e README, e a divisão com T012. Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
 
 **Etapas.**
 

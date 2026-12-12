@@ -6,11 +6,7 @@ Esta seção vale para uma sessão única, manual ou da CLI da fase A. No ciclo 
 
 1. Abra uma sessão por tarefa. Confira Git, dependências e critérios de aceite. Antes de editar código ou testes, marque `IN_PROGRESS` no [backlog](TASKS.md) e registre no [handoff](PROGRESS.md) o objetivo, etapas, arquivos previstos, gates e possíveis bloqueios. Mantenha o plano atualizado conforme o escopo e prossiga com o trabalho já autorizado.
 2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog com `[Evidências](caminho)`, relativo a `docs/`. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local com o ID da tarefa no título e encerre a sessão.
-3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Se a aprovação for recusada ou estiver indisponível, registre o bloqueio e encerre.
-
-### Commits assinados
-
-A pessoa responsável autorizou as sessões a executar `git commit` fora da sandbox do harness quando a assinatura exigir a chave SSH configurada no Git, que a sandbox oculta. Prepare os arquivos com `git add` dentro da sandbox e repita fora dela somente o `git commit`, sem encadear outro comando. A autorização cobre apenas o uso da chave pelo Git para assinar o commit local da tarefa. Não leia nem copie a chave e não desative a assinatura. Push e qualquer outra ação continuam sujeitos às regras acima.
+3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Se a aprovação for recusada ou estiver indisponível, registre o bloqueio e encerre. A autorização para assinar commits fora da sandbox, quando existir, fica nos padrões locais do projeto, em `docs/ENGINEERING-STANDARDS.md`.
 
 ### Entrega por papéis
 

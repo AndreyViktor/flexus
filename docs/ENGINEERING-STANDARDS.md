@@ -9,3 +9,7 @@ O [catálogo de dogfooding](../quality-gates/dogfood.json) define os comandos do
 O [guia de gates](GATES.md) descreve etapas, resultados e exceções. Inclua os gates do consumidor, a CLI e seus códigos de saída quando a integração fizer parte do aceite.
 
 Em mudanças na configuração, valide a CLI de inspeção com um checkout consumidor e compare o Runner e a suíte legada com o baseline `v0.1.0`. Use o [workflow](WORKFLOW.md#condução-da-tarefa) para registrar a execução e a [metodologia](../methodology/ENGINEERING-STANDARDS.md) para avaliar a evidência.
+
+## Commits assinados
+
+A pessoa responsável autorizou as sessões a executar `git commit` fora da sandbox do harness quando a assinatura exigir a chave SSH configurada no Git, que a sandbox oculta. Prepare os arquivos com `git add` dentro da sandbox e repita fora dela somente o `git commit`, sem encadear outro comando. A autorização cobre apenas o uso da chave pelo Git para assinar o commit local da tarefa. Não leia nem copie a chave e não desative a assinatura. Push e qualquer outra ação continuam sujeitos às regras acima.
