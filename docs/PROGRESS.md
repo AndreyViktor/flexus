@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está em andamento, com o plano pronto para o tester. A tentativa anterior parou por cota esgotada antes do tester, sem teste ou código gravado. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está em andamento, com o plano aprovado e o RED do tester escrito: `test_quota_exhaustion_stops_the_cycle_with_cause_quota` falha com `'unknown' != 'quota'`, no [handoff do tester](handoffs/T014/2-tester.json). A tentativa anterior parou por cota esgotada antes do tester, sem teste ou código gravado. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
 
 ## T014 · causa das interrupções
 

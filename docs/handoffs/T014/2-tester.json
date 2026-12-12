@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T014",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_quota_exhaustion_stops_the_cycle_with_cause_quota",
+    "cause": "AssertionError: 'unknown' != 'quota'"
+  },
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta ao agente simulado o marcador quota, com os eventos de cota da amostra real, e o caso que exige a causa quota no estado"
+    }
+  ]
+}

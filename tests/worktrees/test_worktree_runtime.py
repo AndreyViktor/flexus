@@ -70,6 +70,18 @@ if (fixture / "speak").exists():
 if (fixture / "api-error").exists():
     print(json.dumps({"type": "turn.failed", "error": {"message": f"401 {os.environ['FLEXUS_FAKE_TOKEN']} ERRO-DA-API"}}), flush=True)
     raise SystemExit(1)
+if (fixture / "quota").exists():
+    # Events of the Claude Code usage limit, with the values of the real sample from 2026-12-12.
+    print(json.dumps({"type": "assistant", "parent_tool_use_id": None, "is_api_error_message": True,
+                      "error": "rate_limit", "apiErrorStatus": 429,
+                      "message": {"content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}}), flush=True)
+    print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+        "status": "rejected", "resetsAt": 1797063000, "rateLimitType": "five_hour",
+        "overageStatus": "rejected", "isUsingOverage": False}}), flush=True)
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429,
+                      "result": "You've hit your 5-hour limit", "modelUsage": {}, "total_cost_usd": 0,
+                      "permission_denials": []}), flush=True)
+    raise SystemExit(1)
 if (fixture / "hold").exists():
     for attempt in range(300):
         if (fixture / "resume").exists():
@@ -392,6 +404,14 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertIn(str(path), output)
         self.assertEqual(self.state_files(), {"current.json": b"{"})
         self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_quota_exhaustion_stops_the_cycle_with_cause_quota(self):
+        self.init()
+        (self.root / "quota").touch()
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=1)
+        document = json.loads((self.dev / ".git/flexus-state/current.json").read_text(encoding="utf-8"))
+        self.assertEqual(document["cause"], "quota")
+        self.assertEqual((document["state"], document["task"]["stage"]), ("stopped", "technical_planner"))
 
     def test_state_is_private_and_holds_no_text_of_agents_gates_or_errors(self):
         secret = self.env["FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"
