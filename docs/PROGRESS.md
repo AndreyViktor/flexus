@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está implementada e aguarda a [revisão](handoffs/T014/3-developer.json). O RED do tester passou. A tentativa anterior parou por cota esgotada antes do tester, sem teste ou código gravado. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). A próxima tarefa é T015. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
 
 ## T014 · causa das interrupções
 
@@ -24,7 +24,12 @@ O plano completo está no [handoff do planner](handoffs/T014/1-technical_planner
 4. Barreira do uso excedente e opção de autorização.
 5. Testes por causa, ADR, guia de operação, especificação e evidência.
 
-**Estado atual.** As cinco etapas estão feitas. O [ADR 0012](adr/0012-causa-das-interrupcoes.md) registra as decisões, o [guia](DOGFOODING.md#causa-da-parada) traz a tabela de causas e `--allow-overage`, e as [evidências](evidence/T014.md) trazem a origem das amostras, os testes alterados e os limites. Próximo passo: revisão independente.
+**Estado atual.** As cinco etapas estão feitas. O [ADR 0012](adr/0012-causa-das-interrupcoes.md) registra as decisões, o [guia](DOGFOODING.md#causa-da-parada) traz a tabela de causas e `--allow-overage`, e as [evidências](evidence/T014.md) trazem a origem das amostras, os testes alterados e os limites. A revisão repetiu as suítes `providers`, `runner` e `worktrees` e detectou 17 mutações em uma cópia.
+
+**Observações da revisão, que não impedem o aceite.**
+
+- O uso excedente é lembrado só durante a execução. Um novo `run` sem `--allow-overage` abre a primeira sessão mesmo que o anterior tenha parado por esse motivo. T015 e T020 precisam considerar a causa gravada antes de continuar.
+- No Claude Code, um aviso de limite com outro `status` depois do `rejected` apaga horário e limite. A causa continua `quota` se houver `error: rate_limit`. T018 precisa aceitar cota sem horário.
 
 **Plano conferido.** O plano da tentativa anterior foi mantido, porque `providers/` e `runner/` não mudaram desde então. Ele agora usa a amostra abaixo no RED e nos testes do adaptador. O horário dela já passou, então o teste que confere a renovação precisa fixar o relógio.
 
@@ -64,7 +69,7 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 **Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
 
-**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T014, T015, T016, T018, T019, T020 e T021. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
+**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T015, T016, T018, T019, T020 e T021. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
 
 ## Contexto de T008
 

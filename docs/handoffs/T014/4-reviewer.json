@@ -1,0 +1,34 @@
+{
+  "version": "0.1.0",
+  "task": "T014",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os cinco critérios da especificação têm prova, e nenhum foi enfraquecido. O RED falhou pela ausência da causa quota, e o mesmo caso passa pela CLI pública. Os adaptadores classificam cota com e sem horário, sobrecarga, rede, modelo, autenticação e erro desconhecido, com renovação em UTC e limite de lista fechada. Texto do agente, de comando, de aviso ou de stderr não muda a causa. Recusa prevalece, uso excedente impede a sessão seguinte sem --allow-overage, e cada parada grava uma causa da lista no estado e no registro. Nesta sessão, as suítes providers, runner e worktrees passaram, 17 mutações em uma cópia foram detectadas, e script e suíte da fase A continuam idênticos a v0.1.0. O harness foi simulado: a forma do evento de cota em stream-json e os textos de modelo inexistente do Codex seguem sem confirmação real, como registra a evidência. As observações que não impedem o aceite estão em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "só acrescenta casos; eles comparam causa, renovação e limite exatos, com relógio e fuso fixos, e detectaram as mutações nos dois adaptadores"
+    },
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "a fixture só repassa uso excedente e a opção que o autoriza; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "a comparação continua exata e inclui os quatro campos do registro exigidos pelo aceite"
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "approved": true,
+      "reason": "escopo violado passa de unknown para security, como a especificação define, e as autorizações incluem overage; as demais expectativas continuam iguais"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "o caso de cota mantém o RED e também confere o registro, o caso de uso excedente prova a barreira pela CLI, e a única expectativa alterada inclui a nova autorização"
+    }
+  ]
+}
