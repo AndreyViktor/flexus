@@ -397,6 +397,17 @@ class WorktreeRuntimeTests(unittest.TestCase):
         refused("Ciclo concluído", "--harness", "codex", code=0)
         self.assertEqual(len(self.prompts()), sessions)
 
+    def test_resume_reopens_only_the_interrupted_developer_and_reviewer(self):
+        self.init()
+        self.stop_at_gate()
+        output = self.cli(self.runtime, "run", "--resume")
+        self.assertIn("T001: DONE", output)
+        # The planner and the tester keep their accepted sessions, and the handoffs continue the numbering.
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3] + ROLES[2:])
+        self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
+        self.assertTrue((self.dev / "docs/handoffs/T001/4-developer.json").exists())
+        self.assertTrue((self.dev / "docs/handoffs/T001/5-reviewer.json").exists())
+
     def test_invalid_state_is_refused_before_any_session(self):
         self.init()
         path = self.dev / ".git/flexus-state/current.json"

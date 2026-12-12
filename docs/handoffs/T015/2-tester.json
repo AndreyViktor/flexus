@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T015",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_resume_reopens_only_the_interrupted_developer_and_reviewer",
+    "cause": "AssertionError: 2 != 0 : usage: flexus-worktree.py [-h] {status,init,promote,rollback,run} ..."
+  },
+  "test_changes": [
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "acrescenta o caso do primeiro critério: após o gate do developer interrompido, `run --resume` termina com 0, reabre somente developer e reviewer, marca T001 DONE e grava os handoffs 4-developer e 5-reviewer"}
+  ]
+}
