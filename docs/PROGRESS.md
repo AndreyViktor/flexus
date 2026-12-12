@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). A próxima tarefa é T043, e T015 passa a depender dela. T008 foi adiada em 2026-12-12 e retomada no mesmo dia, por decisão de uma pessoa, a partir da segunda revisão.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). A próxima tarefa é T043, e T015 passa a depender dela. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T014 · causa das interrupções
 
@@ -63,9 +63,15 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 ## Situação de T008
 
-**Retomada.** O trabalho da terceira tentativa está preservado: plano, RED, implementação e correção dirigida, de `9d4f12f` a `768f6a8`. Falta somente a segunda revisão. Os commits posteriores a `768f6a8` são de outras tarefas, já revisadas, e de planejamento.
+**Conclusão.** A entrega vai de `9d4f12f` a `768f6a8` e continua válida em `24b7a4d`. Os commits entre os dois são de outras tarefas, já revisadas, e de planejamento. A segunda revisão repetiu as suítes `config`, `runner` e `worktrees` nos dois commits e o ensaio completo em `24b7a4d`, com o mesmo resultado da [evidência](evidence/T008.md). Mutações em uma cópia confirmaram os testes das proteções, com a exceção abaixo.
 
-**Por que parou.** `test_changes`, no [handoff do developer](handoffs/T008/5-developer.json), cita `tests/config/test_configuration.py`, que não mudou na correção. A supervisão conferiu pelo Git que a declaração só sobra: o arquivo mudou na primeira entrega, foi avaliado na [primeira revisão](handoffs/T008/4-reviewer.json), e nenhum teste alterado na correção ficou sem justificativa. [T043](specs/fase-g-resiliencia.md#t043) corrige o contrato.
+**Observações da revisão, que não impedem o aceite.**
+
+- Em `test_catalog_without_a_required_task_gate_is_refused`, o catálogo só com gate de release é recusado pelo formato de lista, não pela falta de gate na etapa task. A regra funciona com um catálogo no formato de objeto, conferido à mão. Sem ela, o executor de gates ainda para o ciclo antes da primeira sessão, e só o dry-run deixaria passar. Corrija o caso quando o arquivo mudar.
+- O texto de [PILOT](PILOT.md#duas-entradas) para o `AGENTS.md` do consumidor cita uma regra local de não assinar commits, que não existe lá. A pessoa decide isso em T012. Os esforços propostos também são anteriores à mudança em [flexus.yaml](../flexus.yaml).
+- `validate_split` exige que a continuação não exista no backlog inicial. A divisão é válida desde `9d4f12f`, mas seria recusada em um ciclo iniciado agora, porque T012 já existe. T015 precisa comparar com o commit inicial da tarefa ao retomar.
+
+**Por que parou antes da revisão.** `test_changes`, no [handoff do developer](handoffs/T008/5-developer.json), cita `tests/config/test_configuration.py`, que não mudou na correção. A supervisão conferiu pelo Git que a declaração só sobra: o arquivo mudou na primeira entrega, foi avaliado na [primeira revisão](handoffs/T008/4-reviewer.json), e nenhum teste alterado na correção ficou sem justificativa. [T043](specs/fase-g-resiliencia.md#t043) corrige o contrato.
 
 **Depois de T008.** T012 depende de ações de uma pessoa, e T009 depende de T012. O runtime ativo continua em `4fd0d6c`, sem o código de T008 até a próxima promoção.
 
@@ -89,8 +95,6 @@ O plano completo está no [handoff do planner](handoffs/T008/1-technical_planner
 - Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão, então o ensaio declara os perfis sem `swift` e o registra como não executado. Esses resultados são da primeira tentativa.
 
 **Estado atual.** O developer respondeu aos oito achados do [parecer](handoffs/T008/4-reviewer.json) no [handoff](handoffs/T008/5-developer.json). Novos testes cobrem perfis, `paths.progress` e a seção de commits assinados. O ensaio em clones do Flexus e do Meeting Copilot em `0843302`, com Node 26 e agente simulado, executou os gates npm reais, recusou o consumidor após a promoção, aceitou-o após o rollback e parou em uma falha introduzida. [PILOT](PILOT.md) traz a configuração, o checklist e o protocolo de comparação. O [ADR 0010](adr/0010-execucao-em-consumidor.md) registra a decisão. T012 recebe o que depende de uma pessoa, e T008 tem `[CONTINUA:T012]`. Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
-
-**Revisão pendente.** Conferir a divisão critério a critério, o checklist com o `DEVELOPMENT.md` do consumidor e os testes novos, e decidir `DONE`. Depois, uma pessoa trata T012.
 
 **Etapas.**
 

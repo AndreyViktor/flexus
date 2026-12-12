@@ -1,0 +1,19 @@
+{
+  "version": "0.1.0",
+  "task": "T008",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os oito achados foram resolvidos, e a entrega continua válida em 24b7a4d. O RED falhou pela opção ausente, e o mesmo caso passa. Repeti o ensaio em clones no HEAD, com agente simulado: os seis gates npm reais passaram, o consumidor foi recusado após a promoção e aceito após o rollback, e um teste quebrado parou o ciclo. As suítes config, runner e worktrees passaram em 768f6a8 e no HEAD. Dez de onze mutações derrubaram testes, e a restante tem segunda barreira no executor de gates. O checklist confere com os documentos do consumidor. T012 recebe a configuração real, Swift, modelo real e a comparação medida, da qual T008 entrega só o protocolo. Observações em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/config/test_configuration.py",
+      "approved": true,
+      "reason": "só acrescenta o caso do campo opcional runtime, com hash completo aceito e formas inválidas recusadas; nenhuma asserção existente mudou, e a correção dirigida não alterou o arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "nenhuma asserção existente foi removida ou enfraquecida; os casos novos de perfis, paths.progress e seção de commits assinados falham quando a proteção é retirada. O subcaso de catálogo só com release é recusado pelo formato, lacuna sem efeito no aceite porque o executor de gates cobre a regra"
+    }
+  ]
+}
