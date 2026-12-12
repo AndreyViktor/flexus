@@ -1,0 +1,21 @@
+{
+  "version": "0.1.0",
+  "task": "T013",
+  "role": "developer",
+  "summary": "Correção de R1: o teste de privacidade do estado procura um marcador próprio do erro de API em vez de 401, que podia surgir em um hash. A implementação não mudou. Os limites registrados nas evidências continuam valendo.",
+  "evidence": [
+    "docs/evidence/T013.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "o erro de API simulado inclui o marcador ERRO-DA-API, e test_state_is_private_and_holds_no_text_of_agents_gates_or_errors exige o marcador na saída e o proíbe no estado, no lugar de 401 (R1); as demais verificações foram mantidas"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "troca 401 pelo marcador ERRO-DA-API, que não pode ocorrer em hash, PID ou caminho temporário. Em uma cópia que grava no estado a mensagem do erro sem o segredo, o teste falha pelo marcador. Segredo, agente, gate e modos continuam verificados"
+    }
+  ]
+}

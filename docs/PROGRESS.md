@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está implementada, e a revisão pediu uma correção em um teste instável. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está implementada, com a correção pedida pela revisão em um teste instável, e aguarda nova revisão. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
 
 ## T013 · estado persistente da execução
 
@@ -17,7 +17,7 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 **Estado atual.** `runner/state.py` grava o estado, o ciclo e a entrega por papéis registram cada transição, e o controlador liga os dois. O [ADR 0011](adr/0011-estado-da-execucao.md) registra as decisões, e o [guia](DOGFOODING.md#estado-da-execução) explica a consulta e um estado recusado. As diferenças em relação ao plano e os limites estão nas [evidências](evidence/T013.md). Bloqueios: nenhum.
 
-**Correção pendente.** O [parecer](handoffs/T013/4-reviewer.json) traz um achado, R1. `test_state_is_private_and_holds_no_text_of_agents_gates_or_errors` proíbe o texto `401` no arquivo de estado inteiro, que contém hashes de commit. O trecho pode surgir por acaso em um hash e reprovar o gate `worktrees` sem defeito no código, como ocorreu na revisão. Nenhum defeito que impeça o aceite foi encontrado na implementação.
+**Correção feita.** R1, do [parecer](handoffs/T013/4-reviewer.json): `test_state_is_private_and_holds_no_text_of_agents_gates_or_errors` proibia `401`, que podia surgir por acaso em um hash. O teste agora usa o marcador `ERRO-DA-API`, que não ocorre em hash, PID ou caminho. A implementação não mudou. Falta a nova revisão.
 
 **Observações da revisão, que não impedem o aceite.**
 

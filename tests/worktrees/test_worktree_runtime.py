@@ -68,7 +68,7 @@ if (fixture / "speak").exists():
     print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}}), flush=True)
     print(text.replace("MENSAGEM", "STDERR"), file=sys.stderr, flush=True)
 if (fixture / "api-error").exists():
-    print(json.dumps({"type": "turn.failed", "error": {"message": f"401 {os.environ['FLEXUS_FAKE_TOKEN']}"}}), flush=True)
+    print(json.dumps({"type": "turn.failed", "error": {"message": f"401 {os.environ['FLEXUS_FAKE_TOKEN']} ERRO-DA-API"}}), flush=True)
     raise SystemExit(1)
 if (fixture / "hold").exists():
     for attempt in range(300):
@@ -405,12 +405,13 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.run_consumer(root, "--recoveries", "1", code=0)
         (self.root / "api-error").touch()
         output = self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T002", code=1)
-        self.assertIn("401 [MASCARADO]", output)
+        self.assertIn("401 [MASCARADO] ERRO-DA-API", output)
         directory = root / ".git/flexus-state"
         self.assertEqual(sorted(self.state_files(root)), ["T001-1.json", "current.json"])
         for path in directory.iterdir():
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            for absent in (secret, "MASCARADO", "DO-AGENTE", "SAIDA-DO-GATE", "401", "AssertionError"):
+            # Commits, PIDs and temporary paths vary, so each text must be one that none of them can contain.
+            for absent in (secret, "MASCARADO", "DO-AGENTE", "SAIDA-DO-GATE", "ERRO-DA-API", "AssertionError"):
                 self.assertNotIn(absent, path.read_text())
         self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
         self.assertFalse((self.dev / ".git/flexus-state").exists())
