@@ -18,8 +18,10 @@ from unittest.mock import patch
 from providers import HarnessError
 from providers.contract import Metrics
 from runner import cycle, state
+from runner.delivery import altered_tests
 from runner.state import Execution, StateError
-from test_delivery import BACKLOG, CAUSE, DEVELOPER, FULL, PLANNER, REVIEWER, ROLES, TESTER, DeliveryCase
+from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
+                           DeliveryCase, case, declare, judge)
 
 COMMIT = "a" * 40
 AGENTS = {role: {"harness": "claude-code", "model": f"model-{role}", "effort": None} for role in ROLES}
@@ -150,6 +152,28 @@ class TransitionTests(DeliveryCase):
             *self.session(DEVELOPER, 4), {"accepted": 4, "stage": REVIEWER, "approved_commit": 4},
             *self.session(REVIEWER, 5, 4), {"accepted": 5, "stage": "verification"},
             {"stage": "done", "approved_commit": 5}, {"state": "finished"})
+
+    def test_recorded_roles_rebuild_the_history_that_the_review_received(self):
+        def develop():
+            self.implement()
+            self.write(RED_TEST, case("Total", "self.assertIsNotNone(product.total([1, 2]))"))
+
+        def correct():
+            self.correct(test_changes=declare(OLD_TEST, RED_TEST))
+            self.write(OLD_TEST, case("Name", "self.assertTrue(product.NAME)"))
+            (self.root / RED_TEST).unlink()
+
+        self.run_task(developer=[develop, lambda: self.hand(DEVELOPER, test_changes=declare(RED_TEST)), correct], reviewer=[
+            lambda: self.request_changes("R1", test_changes=judge(RED_TEST)),
+            lambda: self.review(test_changes=judge(OLD_TEST, RED_TEST))])
+        roles = json.loads((self.directory / state.CURRENT).read_text())["task"]["roles"]
+        pending = {"role": DEVELOPER, "base": roles[0]["base"], "handoff": None, "commit": None}
+        history = altered_tests(self.root, [*roles, pending])
+        self.assertEqual(self.fields("Mudança em teste existente"), [
+            f"{path} · {stage['role']} · {'remoção' if stage['removed'] else 'alteração'} · "
+            f"{stage['base']}..{stage['commit']} · {stage['handoff']}" for path in sorted(history) for stage in history[path]])
+        self.assertEqual({path: [(stage["handoff"], stage["removed"]) for stage in stages] for path, stages in history.items()},
+                         {OLD_TEST: [(self.path(6), False)], RED_TEST: [(self.path(4), False), (self.path(6), True)]})
 
     def test_trivial_task(self):
         self.backlog("T001 | TODO | — | corrigir texto | [TRIVIAL] só texto. total soma a lista")

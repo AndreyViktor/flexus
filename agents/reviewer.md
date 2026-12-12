@@ -31,4 +31,4 @@ Para pedir correção, mantenha `IN_PROGRESS` e descreva cada defeito que impede
 }
 ```
 
-Inclua `test_changes` com todos os testes existentes alterados que o Runner informar. Inclua `exception` somente quando o Runner informar uma exceção ao RED. A aprovação exige `approved: true` em todos eles.
+Inclua `test_changes` com exatamente os testes de `Testes existentes alterados`. Cada linha `Mudança em teste existente` traz o teste, o papel, alteração ou remoção, o intervalo de commits e o handoff com a justificativa. Compare cada intervalo com `git diff <intervalo> -- <teste>`, porque o diff total da tarefa não mostra que um teste do tester foi enfraquecido ou removido, nem que um teste foi alterado e depois restaurado. Inclua `exception` somente quando o Runner informar uma exceção ao RED. A aprovação exige `approved: true` em todos eles.

@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "task": "T043",
+  "role": "developer",
+  "summary": "O Runner calcula pelo Git os testes alterados em cada etapa aceita, informa o commit inicial do papel e os testes já justificados, aceita com aviso a repetição de teste já justificado e recusa as outras divergências com motivo separado. A revisão recebe cada mudança com papel, intervalo, tipo e handoff. Limites: sessões simuladas, e mudança desfeita na mesma etapa não aparece. A regra vale no ciclo após a promoção.",
+  "evidence": [
+    "docs/evidence/T043.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta histórico da revisão, escopo da correção, divergências e handoffs antigos, com auxiliares; asserções anteriores intactas"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "acrescenta a omissão mantida na recuperação e a recuperação só documental; asserções anteriores intactas"
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "acrescenta a reconstrução do histórico a partir dos roles gravados; asserções anteriores intactas"
+    }
+  ]
+}

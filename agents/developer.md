@@ -12,9 +12,9 @@ Implemente o plano até que o teste RED e todos os gates obrigatórios passem. R
 }
 ```
 
-`evidence` usa caminhos a partir da raiz do projeto. Preserve os testes existentes e os do tester. Se precisar alterar ou remover algum, inclusive para acrescentar casos, declare o arquivo em `test_changes`. Sem tester, escreva os testes que a mudança exigir.
+`evidence` usa caminhos a partir da raiz do projeto. Preserve os testes existentes e os do tester. Se precisar alterar ou remover algum que já existia em `Commit inicial do papel`, inclusive para acrescentar casos, declare o arquivo em `test_changes`. Sem tester, escreva os testes que a mudança exigir.
 
-Quando houver correção dirigida, corrija os achados da revisão indicada e responda a cada um em `resolutions`:
+Quando houver correção dirigida, corrija os achados da revisão indicada e responda a cada um em `resolutions`. Em `test_changes`, justifique somente os testes alterados nesta correção. Os de `Testes já justificados em etapas aceitas` continuam válidos no handoff indicado, sem nova declaração:
 
 ```json
 {

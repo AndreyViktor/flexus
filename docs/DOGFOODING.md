@@ -36,11 +36,13 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 | Handoff ausente ou inválido | Permissão recusada, mesmo com resultado válido |
 | RED não confirmado | Erro do harness |
 | Evidência inexistente ou achado sem resposta | Arquivo fora do papel, estado indevido ou árvore suja |
-| Teste existente alterado sem declaração | Parecer inválido do reviewer |
+| Teste existente alterado sem justificativa, ou declaração de teste que nenhuma etapa aceita alterou | Parecer inválido do reviewer |
 | Gate obrigatório com `FAIL` após o developer | Gate `BLOCKED` ou que altera o projeto |
 | | Uso excedente pago sem `--allow-overage` |
 
 A mesma falha repetida na etapa do papel também para o ciclo, mesmo que reste autorização. A comparação usa o motivo e a saída do gate, sem durações, endereços e diretórios temporários.
+
+Quando `test_changes` diverge, o motivo separa os testes sem justificativa das declarações excedentes e informa o commit inicial do papel. Para corrigir só a declaração, basta um novo handoff. Declarar de novo um teste já justificado em etapa aceita gera um aviso no terminal e não consome recuperação.
 
 ## Causa da parada
 

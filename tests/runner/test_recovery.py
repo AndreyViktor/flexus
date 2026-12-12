@@ -15,7 +15,7 @@ from providers.contract import Metrics
 from runner import gates
 from runner.telemetry import MASK, Telemetry, mask
 from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, TESTER, DeliveryCase,
-                           case)
+                           case, declare, judge)
 
 TWICE = {role: FULL[:index + 1] + FULL[index:] for index, role in enumerate(FULL)}
 WEAK = case("Total", "self.assertIsNotNone(product.total([1, 2]))")
@@ -144,6 +144,35 @@ class RecoveryTests(DeliveryCase):
         self.assertEqual((result, self.roles()), (0, TWICE[DEVELOPER]))
         self.assertIn(f"Testes existentes alterados pelo papel: {RED_TEST}", self.sessions[3]["prompt"])
         self.assertIn(f"Testes existentes alterados: {RED_TEST}", self.sessions[-1]["prompt"])
+
+    def test_rewriting_the_handoff_does_not_hide_a_test_changed_by_the_refused_session(self):
+        self.assertStops(f"sem progresso.*Testes sem justificativa: {RED_TEST}", FULL[:3] + [DEVELOPER],
+                         developer=[self.weaken, lambda: self.hand(DEVELOPER)])
+
+    def test_divergent_declaration_is_recovered_with_only_a_new_handoff(self):
+        def tester():
+            self.red()
+            self.replace(OLD_TEST, "'flexus'", "product.NAME")
+
+        self.recoveries = 1
+        for role, action, path in ((TESTER, tester, OLD_TEST), (DEVELOPER, self.weaken, RED_TEST)):
+            with self.subTest(role=role):
+                self.sessions.clear()
+                start = self.git("rev-parse", "HEAD")
+                result, _ = self.run_task(**{role: [action, lambda: self.hand(role, test_changes=declare(path))],
+                                             REVIEWER: [lambda: self.review(test_changes=judge(path))]})
+                self.assertEqual((result, self.roles()), (0, TWICE[role]))
+                index = FULL.index(role)
+                refused, recovered, following = self.sessions[index:index + 3]
+                self.assertEqual(self.git("diff", "--name-status", recovered["before"], following["before"]),
+                                 f"A\t{recovered['handoff']}")
+                self.assertEqual(self.git("cat-file", "-t", f"HEAD:{refused['handoff']}"), "blob")
+                # The recovery keeps the initial commit of the stage, and the prompt has it once.
+                for session in (index, index + 1):
+                    self.assertEqual(self.fields("Commit inicial do papel", session), [refused["before"]])
+                self.assertEqual(self.fields("Mudança em teste existente"), [
+                    f"{path} · {role} · alteração · {refused['before']}..{following['before']} · {recovered['handoff']}"])
+                self.git("reset", "-q", "--hard", start)
 
     def test_denied_permission_stops_after_the_session(self):
         denied = Metrics(1.0, denials=1)

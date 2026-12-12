@@ -12,7 +12,7 @@ from unittest.mock import patch
 from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
 from runner import cycle, gates
-from runner.delivery import MAX_CORRECTIONS, ROLES, TEST_FILE, Delivery, read_handoff
+from runner.delivery import MAX_CORRECTIONS, ROLES, TEST_FILE, Delivery, RecoverableError, read_handoff
 from runner.state import Execution
 from runner.telemetry import Telemetry
 
@@ -28,6 +28,14 @@ FULL = [PLANNER, TESTER, DEVELOPER, REVIEWER]
 def case(name, body):
     return (f"import unittest\nimport product\n\n\nclass {name}(unittest.TestCase):\n"
             f"    def test_{name.lower()}(self):\n        {body}\n")
+
+
+def declare(*paths):
+    return [{"path": path, "reason": "contrato revisto"} for path in paths]
+
+
+def judge(*paths):
+    return [{"path": path, "approved": True, "reason": "avaliado"} for path in paths]
 
 
 class DeliveryCase(unittest.TestCase):
@@ -173,6 +181,20 @@ class DeliveryCase(unittest.TestCase):
     def roles(self):
         return [session["role"] for session in self.sessions]
 
+    def fields(self, name, session=-1):
+        """Values of every line of a prompt that starts with the given field."""
+        return re.findall(rf"^{name}: (.*)$", self.sessions[session]["prompt"], re.M)
+
+    def change(self, path, session, kind="alteração"):
+        """The line that the review receives for a test changed by the session of the given index."""
+        stage, following = self.sessions[session:session + 2]
+        return f"{path} · {stage['role']} · {kind} · {stage['before']}..{following['before']} · {stage['handoff']}"
+
+    def correct(self, **fields):
+        """Answer R1 with a change of the product."""
+        self.replace("product.py", "sum(values)", "sum(values or ())")
+        self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "trata vazio"}], **fields)
+
     def assertStops(self, message, roles, **overrides):
         """The cycle stops after the given sessions and never reports the task as delivered."""
         self.sessions.clear()
@@ -315,6 +337,113 @@ class DeliveryTests(DeliveryCase):
             self.fail(f"o ciclo parou: {error}")
         self.assertEqual((result, self.roles()), (0, FULL + [DEVELOPER, REVIEWER]))
         self.assertIn(OLD_TEST, output)
+
+    def test_review_receives_the_history_that_the_total_diff_hides(self):
+        original = self.read(OLD_TEST)
+
+        def weaken():
+            self.implement(test_changes=declare(RED_TEST))
+            self.write(RED_TEST, case("Total", "self.assertIsNotNone(product.total([1, 2]))"))
+
+        def remove():
+            self.implement(test_changes=declare(RED_TEST))
+            (self.root / RED_TEST).unlink()
+
+        def alter_old():
+            self.implement(test_changes=declare(OLD_TEST))
+            self.write(OLD_TEST, case("Name", "self.assertTrue(product.NAME)"))
+
+        def restore_old():
+            self.correct(test_changes=declare(OLD_TEST))
+            self.write(OLD_TEST, original)
+
+        for name, path, developer, kinds, status in (
+            ("enfraquecido", RED_TEST, [weaken], {2: "alteração"}, "A"),
+            ("removido", RED_TEST, [remove], {2: "remoção"}, ""),
+            ("restaurado", OLD_TEST, [alter_old, restore_old], {2: "alteração", 4: "alteração"}, ""),
+        ):
+            with self.subTest(name):
+                requests = [lambda: self.request_changes("R1", test_changes=judge(path))] * (len(developer) - 1)
+                roles = FULL + [DEVELOPER, REVIEWER] * len(requests)
+                self.assertStops(f"avaliar exatamente.*{path}", roles, developer=developer, reviewer=[*requests, self.review])
+                start = self.git("rev-parse", "HEAD")
+                self.sessions.clear()
+                result, _ = self.run_task(developer=developer,
+                                          reviewer=[*requests, lambda: self.review(test_changes=judge(path))])
+                self.assertEqual((result, self.roles()), (0, roles))
+                self.assertEqual(self.fields("Mudança em teste existente"),
+                                 [self.change(path, session, kind) for session, kind in kinds.items()])
+                self.assertEqual(self.git("diff", "--name-status", start, "HEAD", "--", path)[:1], status)
+                self.git("reset", "-q", "--hard", start)
+
+    def test_correction_justifies_only_its_own_changes(self):
+        def both():
+            self.implement(test_changes=declare(OLD_TEST, RED_TEST))
+            self.write(OLD_TEST, case("Name", "self.assertTrue(product.NAME)"))
+            self.write(RED_TEST, case("Total", "self.assertEqual(product.total([3]), 3)"))
+
+        def only_old():
+            self.correct(test_changes=declare(OLD_TEST))
+            self.write(OLD_TEST, case("Name", "self.assertIn('flexus', product.NAME)"))
+
+        first = lambda: self.request_changes("R1", test_changes=judge(OLD_TEST, RED_TEST))
+        self.assertStops("avaliar exatamente", FULL + [DEVELOPER, REVIEWER], developer=[both, only_old],
+                         reviewer=[first, lambda: self.review(test_changes=judge(OLD_TEST))])
+        self.sessions.clear()
+        result, output = self.run_task(developer=[both, only_old], reviewer=[
+            first, lambda: self.review(test_changes=judge(OLD_TEST, RED_TEST))])
+        self.assertEqual((result, self.roles()), (0, FULL + [DEVELOPER, REVIEWER]))
+        self.assertNotIn("Aviso", output)
+        self.assertEqual(self.fields("Testes existentes alterados"), [f"{OLD_TEST}, {RED_TEST}"])
+        self.assertEqual(self.fields("Mudança em teste existente"),
+                         [self.change(OLD_TEST, 2), self.change(OLD_TEST, 4), self.change(RED_TEST, 2)])
+        for session in (1, 2, 4):
+            self.assertEqual(self.fields("Commit inicial do papel", session), [self.sessions[session]["before"]])
+        handoff = self.sessions[2]["handoff"]
+        self.assertEqual([self.fields("Testes já justificados em etapas aceitas", session) for session in (1, 2, 4)],
+                         [[], ["nenhum"], [f"{OLD_TEST} ({handoff}), {RED_TEST} ({handoff})"]])
+
+    def test_divergent_declaration_is_correctable_and_names_each_group(self):
+        new, never = "tests/test_new.py", "tests/test_never.py"
+
+        def develop(action, altered, declared):
+            action(test_changes=declare(*declared))
+            for path in altered:
+                self.write(path, case("Other", "self.assertTrue(product.NAME)"))
+
+        for name, altered, declared, missing, surplus in (
+            ("omitido", [OLD_TEST], [], OLD_TEST, "nenhum"),
+            ("nunca alterado", [], [never], "nenhum", never),
+            ("arquivo novo", [new], [new], "nenhum", new),
+            ("omitido e nunca alterado", [OLD_TEST], [never], OLD_TEST, never),
+        ):
+            with self.subTest(name):
+                self.assertDiverges(missing, surplus, 2, developer=[lambda: develop(self.implement, altered, declared)])
+        with self.subTest("omitido e já justificado"):
+            self.assertDiverges(RED_TEST, "nenhum", 4, developer=[
+                lambda: develop(self.implement, [OLD_TEST], [OLD_TEST]),
+                lambda: develop(self.correct, [RED_TEST], [OLD_TEST])],
+                reviewer=[lambda: self.request_changes("R1", test_changes=judge(OLD_TEST))])
+
+    def assertDiverges(self, missing, surplus, session, **overrides):
+        self.sessions.clear()
+        start = self.git("rev-parse", "HEAD")
+        with self.assertRaises(RecoverableError) as stopped:
+            self.run_task(**overrides)
+        opened = self.sessions[session]
+        self.assertEqual(self.sessions[-1], opened)
+        self.assertEqual(str(stopped.exception), (
+            f"{opened['handoff']}: test_changes de {DEVELOPER} difere dos testes existentes alterados desde "
+            f"{opened['before']}. Testes sem justificativa: {missing}. Declarações excedentes: {surplus}."))
+        self.git("reset", "-q", "--hard", start)
+
+    def test_handoffs_of_earlier_tasks_remain_valid(self):
+        # The list is fixed because a refused handoff that a later recovery preserves may be invalid.
+        paths = [path for task in ("T007", "T008", "T013", "T014") for path in (ROOT / "docs/handoffs" / task).iterdir()]
+        self.assertEqual(len(paths), 20)
+        for path in paths:
+            role = path.stem.split("-", 1)[1]
+            self.assertEqual(read_handoff(path.read_text(encoding="utf-8"), role, path.parent.name, str(path))["role"], role)
 
     def test_justified_exception_skips_red_and_needs_a_verdict(self):
         planner = [lambda: self.plan(exception="mudança sem comportamento testável")]

@@ -14,3 +14,4 @@
 | [0010](adr/0010-execucao-em-consumidor.md) | Aceito | Ciclo por papéis em um consumidor com o mesmo runtime e lock, versão fixada em `flexus.yaml`, gates da base do ciclo e regras locais separadas. |
 | [0011](adr/0011-estado-da-execucao.md) | Aceito | Estado da execução no diretório Git comum, gravado por troca atômica, sem texto de sessões e sem valor de prova. |
 | [0012](adr/0012-causa-das-interrupcoes.md) | Aceito | Lista fechada de causas, classificação no adaptador e uso excedente pago só com autorização. |
+| [0013](adr/0013-declaracao-de-testes-alterados.md) | Aceito | Testes alterados calculados pelo Git em cada etapa aceita, justificados pelo autor e avaliados pela revisão. |

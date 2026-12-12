@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está em andamento, com o plano pronto, e T015 depende dela. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está implementada e aguarda a revisão, e T015 depende dela. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T043 · declaração de alterações em testes
 
@@ -21,6 +21,8 @@ O plano completo está no [handoff do planner](handoffs/T043/1-technical_planner
 3. Commit inicial do papel e testes já justificados nos prompts, e nova conferência da declaração.
 4. Histórico por teste no prompt do reviewer.
 5. Demais testes, instruções dos papéis, workflow, guia de operação, ADR 0013 e evidência.
+
+**Estado atual.** As cinco etapas estão feitas. O [ADR 0013](adr/0013-declaracao-de-testes-alterados.md) registra as decisões, e as [evidências](evidence/T043.md) trazem os testes por critério e os limites. T015 reconstrói o histórico com `altered_tests`, em `runner/delivery.py`. Próximo passo: revisão.
 
 **Atenção nesta tarefa.** O runtime ativo ainda usa a regra antiga. Cada papel declara somente os testes existentes alterados na própria etapa.
 

@@ -17,7 +17,7 @@ Rode o gate do projeto que executa o teste e confira a falha. Um erro de sintaxe
 }
 ```
 
-O Runner repete o gate no seu commit e exige `test` e `cause` na saída. Se alterar ou remover um arquivo de teste existente, inclusive para acrescentar casos, declare cada um:
+O Runner repete o gate no seu commit e exige `test` e `cause` na saída. Se alterar ou remover um arquivo de teste que já existia em `Commit inicial do papel`, inclusive para acrescentar casos, declare cada um:
 
 ```json
 {

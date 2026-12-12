@@ -9,7 +9,7 @@ import itertools
 import json
 from pathlib import Path
 import re
-from typing import Callable, Sequence
+from typing import Callable, Iterable, Sequence
 
 from jsonschema import Draft202012Validator
 
@@ -129,6 +129,26 @@ def existing_tests(changed: dict[str, str]) -> set[str]:
     return {path for path, status in changed.items() if status != "A" and TEST_FILE.search(path)}
 
 
+def altered_tests(root: Path, stages: Sequence[dict]) -> dict[str, list[dict]]:
+    """Map each existing test to the accepted stages that changed it, in order.
+
+    The stages have the format of `task.roles` in the execution state, and one without a commit is still pending. The
+    total diff would hide a test that one stage created or changed and a later one weakened, removed or restored.
+    """
+    history: dict[str, list[dict]] = {}
+    for stage in stages:
+        if stage["commit"] is None:
+            continue
+        changed = changes(root, stage["base"], stage["commit"])
+        for path in sorted(existing_tests(changed)):
+            history.setdefault(path, []).append({**stage, "removed": changed[path] == "D"})
+    return history
+
+
+def listed(paths: Iterable[str]) -> str:
+    return ", ".join(sorted(paths)) or "nenhum"
+
+
 def in_scope(role: str, path: str, own: str) -> bool:
     if path in (own, *TRACKING):
         return True
@@ -185,8 +205,8 @@ class Flow:
         self.root = delivery.root
         self.task = task
         self.base = git(self.root, "rev-parse", "HEAD")
-        self.handoffs: list[str] = []
-        self.altered_tests: set[str] = set()
+        # Accepted stages, in the format of `task.roles` in the execution state.
+        self.stages: list[dict] = []
         self.sessions = 0
         self.recoveries = 0
         self.corrections_left = MAX_CORRECTIONS
@@ -198,14 +218,18 @@ class Flow:
         for self.corrections_left in range(MAX_CORRECTIONS, -1, -1):
             self._stage(DEVELOPER, [origin, *correction],
                         lambda handoff, own: self._check_development(handoff, own, findings))
+            history = altered_tests(self.root, self.stages)
             review = self._stage(REVIEWER, [
                 origin, f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}",
-                f"Testes existentes alterados: {', '.join(sorted(self.altered_tests)) or 'nenhum'}"],
-                lambda handoff, own: self._check_review(handoff, own, exempt))
+                f"Testes existentes alterados: {listed(history)}",
+                *(f"Mudança em teste existente: {path} · {stage['role']} · "
+                  f"{'remoção' if stage['removed'] else 'alteração'} · {stage['base']}..{stage['commit']} · "
+                  f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages)],
+                lambda handoff, own: self._check_review(handoff, own, exempt, set(history)))
             if review["verdict"] == "approved":
                 return
             findings = [item["id"] for item in review["findings"]]
-            correction = [f"Correção dirigida: {self.handoffs[-1]}"]
+            correction = [f"Correção dirigida: {self.stages[-1]['handoff']}"]
         raise NoProgress(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
 
     def _prepare(self) -> tuple[str, bool]:
@@ -225,13 +249,19 @@ class Flow:
         start = git(self.root, "rev-parse", "HEAD")
         failures: set[tuple[str, str]] = set()
         recovery: list[str] = []
+        scope = [] if role == REVIEWER else [f"Commit inicial do papel: {start}"]
+        justified = altered_tests(self.root, self.stages) if role == DEVELOPER else {}
+        if role == DEVELOPER:
+            scope.append("Testes já justificados em etapas aceitas: " + listed(
+                f"{path} ({', '.join(stage['handoff'] for stage in stages)})" for path, stages in justified.items()))
         self.delivery.authorize(self.task.id, role)
         for attempt in itertools.count(1):
             self.sessions += 1
             own = f"{HANDOFFS}/{self.task.id}/{self.sessions}-{role}.json"
             self.delivery.execution.open(role, start, self.sessions, attempt)
             try:
-                handoff = self._session(role, attempt, own, start, [*details, *recovery], accept)
+                handoff = self._session(role, attempt, own, start, set(justified),
+                                        [*details, *scope, *recovery], accept)
             except (RecoverableError, GateFailure) as exc:
                 limit = self.delivery.recoveries
                 if role == REVIEWER or not limit:
@@ -248,20 +278,18 @@ class Flow:
                 self.delivery.execution.recover(limit - self.recoveries)
                 print(f"{self.task.id}: recuperação {self.recoveries} de {limit} · {role} · {exc}", flush=True)
                 refused = own if changes(self.root, start, "HEAD").get(own) in ("A", "M") else "nenhum"
-                altered = ", ".join(sorted(self._altered(start))) or "nenhum"
                 # One line per field, so a reason cannot introduce another field in the prompt.
                 recovery = [f"Recuperação do papel: {' '.join(telemetry.mask(str(exc)).split())}",
-                            f"Handoff recusado: {refused}", f"Commit inicial do papel: {start}",
-                            f"Testes existentes alterados pelo papel: {altered}"]
+                            f"Handoff recusado: {refused}",
+                            f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
                 continue
-            self.altered_tests |= self._altered(start)
-            self.handoffs.append(own)
-            self._record(role, handoff, own)
+            head = git(self.root, "rev-parse", "HEAD")
+            self.stages.append({"role": role, "base": start, "handoff": own, "commit": head})
+            self._record(role, handoff, own, head)
             return handoff
 
-    def _record(self, role: str, handoff: dict, own: str) -> None:
+    def _record(self, role: str, handoff: dict, own: str, head: str) -> None:
         """Save what was accepted as references. The text stays in the committed handoffs."""
-        head = git(self.root, "rev-parse", "HEAD")
         following, fields = VERIFICATION, {}
         if role == PLANNER:
             following = DEVELOPER if "exception" in handoff else TESTER
@@ -276,15 +304,15 @@ class Flow:
             fields = {"correction": own, "corrections_left": max(self.corrections_left - 1, 0)}
         self.delivery.execution.accept(own, head, following, **fields)
 
-    def _session(self, role: str, attempt: int, own: str, start: str, details: Sequence[str],
-                 accept: Callable[[dict, str], None]) -> dict:
+    def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],
+                 details: Sequence[str], accept: Callable[[dict, str], None]) -> dict:
         """Run one session and record its numbers, whatever the outcome."""
         agent = self.delivery.agents[role]
         metrics, overage, reported = Metrics(), None, {}
         result = cause = None
         prompt = self.delivery.make_prompt(self.task, role, [
             f"Commit inicial da tarefa: {self.base}", f"Handoff a gravar: {own}",
-            f"Handoffs anteriores: {', '.join(self.handoffs) or 'nenhum'}", *details])
+            f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}", *details])
         before = git(self.root, "rev-parse", "HEAD")
         try:
             try:
@@ -297,7 +325,7 @@ class Flow:
                 self._check_denials(role, metrics, f" {exc}")
                 raise
             self._check_denials(role, metrics)
-            handoff = self._read_result(role, own, before, start)
+            handoff = self._read_result(role, own, before, start, justified)
             accept(handoff, own)
             result = (telemetry.CHANGES_REQUESTED if handoff.get("verdict") == "changes_requested"
                       else telemetry.ACCEPTED)
@@ -316,7 +344,7 @@ class Flow:
             raise PermissionDenied(f"{self.task.id}: {role} teve {metrics.denials} permissão(ões) recusada(s). "
                                    f"Revise a recusa antes de continuar. Parado.{detail}")
 
-    def _read_result(self, role: str, own: str, before: str, start: str) -> dict:
+    def _read_result(self, role: str, own: str, before: str, start: str, justified: set[str]) -> dict:
         """Validate what the session committed. Only an incomplete handoff can be recovered."""
         BASELINE["check_clean_git"](self.root)
         changed = changes(self.root, before, git(self.root, "rev-parse", "HEAD"))
@@ -337,11 +365,24 @@ class Flow:
             raise RecoverableError(f"{own}: o handoff precisa estar em UTF-8.") from None
         if role == REVIEWER:
             self._check_state(role, state, "DONE" if handoff["verdict"] == "approved" else "IN_PROGRESS")
-        altered = self._altered(start)
-        if role != REVIEWER and altered != {item["path"] for item in handoff.get("test_changes", ())}:
-            raise RecoverableError(f"{own}: test_changes precisa declarar exatamente os testes existentes alterados "
-                                   f"({', '.join(sorted(altered)) or 'nenhum'}).")
+        if role != REVIEWER:
+            self._check_declaration(role, handoff, own, start, justified)
         return handoff
+
+    def _check_declaration(self, role: str, handoff: dict, own: str, start: str, justified: set[str]) -> None:
+        """Git says which tests changed. The handoff only justifies them."""
+        altered = self._altered(start)
+        declared = {item["path"] for item in handoff.get("test_changes", ())}
+        missing, surplus = altered - declared, declared - altered - justified
+        if missing or surplus:
+            # HEAD stays out of the reason, because it would hide a repeated failure.
+            raise RecoverableError(f"{own}: test_changes de {role} difere dos testes existentes alterados desde "
+                                   f"{start}. Testes sem justificativa: {listed(missing)}. "
+                                   f"Declarações excedentes: {listed(surplus)}.")
+        repeated = (declared & justified) - altered
+        if repeated:
+            print(f"Aviso: {own} declara de novo testes já justificados em etapa aceita e não alterados nesta: "
+                  f"{listed(repeated)}", flush=True)
 
     def _altered(self, start: str) -> set[str]:
         """Compare with the start of the role, so a later attempt still declares what an earlier one changed."""
@@ -374,9 +415,9 @@ class Flow:
             raise RecoverableError(f"{own}: evidência não encontrada: {', '.join(missing)}.")
         self.delivery.check_gates(self.root)
 
-    def _check_review(self, review: dict, own: str, exempt: bool) -> None:
-        if {item["path"] for item in review.get("test_changes", ())} != self.altered_tests:
+    def _check_review(self, review: dict, own: str, exempt: bool, altered: set[str]) -> None:
+        if {item["path"] for item in review.get("test_changes", ())} != altered:
             raise DeliveryError(f"{own}: test_changes precisa avaliar exatamente os testes existentes alterados "
-                                f"({', '.join(sorted(self.altered_tests)) or 'nenhum'}).")
+                                f"({listed(altered)}).")
         if ("exception" in review) != exempt:
             raise DeliveryError(f"{own}: avalie a exceção ao RED em exception somente quando ela existir.")
