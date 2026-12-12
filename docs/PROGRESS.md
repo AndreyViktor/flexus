@@ -13,7 +13,15 @@ T008 está em andamento, na terceira tentativa. O plano completo está no [hando
 - T038 está `BLOCKED` sem espera humana no consumidor e impede qualquer seleção, nas duas entradas.
 - Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão, então o ensaio declara os perfis sem `swift` e o registra como não executado. Esses resultados são da primeira tentativa.
 
-**Estado atual.** O developer entregou `run --project-dir`, o campo `runtime`, os gates do commit inicial do consumidor, as regras locais no prompt e a mudança da seção de commits assinados para `docs/ENGINEERING-STANDARDS.md`. O RED e os gates obrigatórios passam. Faltam, na ordem: ensaio em clones do Flexus e do Meeting Copilot, `docs/PILOT.md` com configuração, checklist e protocolo de comparação, ADR 0010, ajustes em GATES, ARCHITECTURE e README, e a divisão com T012. Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
+**Estado atual.** A revisão pediu correção. `run --project-dir`, o campo `runtime`, os gates do commit inicial, as regras locais e o rollback funcionam em repositórios temporários, e os gates passam. O aceite segue aberto, com oito achados no [parecer](handoffs/T008/4-reviewer.json). Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
+
+**Próximo passo.** O developer responde a todos os achados, nesta ordem sugerida:
+
+1. Testes que faltam para perfis, `paths.progress` e seção de commits assinados (R6 e R7) e lugar do lock no guia (R5).
+2. Ensaio em clones do Flexus e do Meeting Copilot, com gates reais (R1).
+3. Configuração, checklist e protocolo de comparação em [PILOT.md](PILOT.md) (R2 e R3).
+4. ADR 0010 e documentos de arquitetura, gates e README (R8).
+5. Divisão com T012 e dependência de T009 (R4).
 
 **Etapas.**
 

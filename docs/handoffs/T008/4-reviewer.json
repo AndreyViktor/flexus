@@ -1,0 +1,69 @@
+{
+  "version": "0.1.0",
+  "task": "T008",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "A base técnica está correta: RED pela opção ausente, runtime fixado, gates e regras do commit inicial do consumidor, recusa de alvos inválidos e rollback. Repeti as suítes worktrees e config em um clone, com 43 testes aprovados, e removi proteções para avaliar os testes. O aceite, porém, não foi cumprido. A entrega se declara parcial: nenhum gate real do produto rodou, e faltam a configuração do consumidor, o checklist de release, o protocolo de comparação, o ADR e a divisão com T012. Duas proteções não têm teste que as defenda, e o guia informa o lugar errado do lock.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "docs/evidence/T008.md",
+      "problem": "O aceite pede gates reais do produto e rollback verificado no piloto. A evidência registra que nada foi executado no Meeting Copilot. Só há repositórios fictícios com um gate Python, então não está provado que o ciclo funciona com os comandos npm, os perfis e o formato do consumidor.",
+      "correction": "Fazer o ensaio do plano em clones temporários do Flexus e do Meeting Copilot em 0843302, com Node 26 e agente simulado: ciclo aprovado com lint, formato, tipos, testes, testes Python e build, falha introduzida que para o ciclo, recusa após promoção e nova execução após rollback. Registrar comandos, códigos, commits, duração e resultado de cada gate, versão do Node, árvore limpa e a mudança de T038 no clone. Registrar verify:swift, helper e smoke como não executados, com o motivo. Não gravar no checkout real e apagar os clones."
+    },
+    {
+      "id": "R2",
+      "file": "docs/PILOT.md",
+      "problem": "O documento ainda descreve só a fase A. Faltam a configuração proposta do consumidor (flexus.yaml com runtime, quality-gates/project.json e ajustes como ignorar docs/handoffs no Prettier) e o checklist de release, que o aceite pede de forma expressa.",
+      "correction": "Publicar a configuração aplicada no ensaio, com a diferença de profiles sem swift, validada por flexus_config e pela leitura do catálogo. Indicar qual workflow vale em cada entrada e propor a atualização do AGENTS.md do consumidor. Incluir o checklist com gates npm, Swift e Electron e ensaios físicos, cada item com comando ou ação, etapa, autorização e evidência exigida, sem item físico como cumprido."
+    },
+    {
+      "id": "R3",
+      "file": "docs/PILOT.md",
+      "problem": "O aceite pede comparar duração, tokens, repetição e intervenção com baseline equivalente. O plano reduz T008 ao protocolo e deixa a medição para T012, mas o protocolo não existe. O texto atual só lista o que registrar.",
+      "correction": "Definir o protocolo: mesma tarefa, commit inicial, harness, modelo, esforço e gates nas duas entradas, fonte de cada número, exclusões e tratamento de valor ausente. Preencher as colunas do lado Flexus com um registro gerado no ensaio, inclusive effort, rotulado como simulado. Não afirmar ganho e deixar a medição real em T012."
+    },
+    {
+      "id": "R4",
+      "file": "docs/TASKS.md",
+      "problem": "T012 não existe, T008 não tem [CONTINUA:T012] e T009 ainda depende de T008. Marcar DONE assim daria por cumpridos critérios que dependem de uma pessoa e liberaria T009 antes do piloto.",
+      "correction": "Criar T012 como TODO, dependente de T008, com [AGUARDA_HUMANO] e as ações concretas: promover a versão, autorizar escrita e assinatura no consumidor, decidir T038, autorizar o custo e executar a comparação, além de verify:swift e do aceite físico. Incluir [CONTINUA:T012] em T008 e trocar a dependência de T009 para T012. Atualizar o roadmap. Nenhum critério do aceite original pode ficar fora das duas linhas."
+    },
+    {
+      "id": "R5",
+      "file": "docs/DOGFOODING.md",
+      "problem": "O guia afirma que o lock fica no repositório do consumidor. O código usa o lock do Git do Flexus. Durante um ciclo no consumidor, flexus-runtime.lock existia só no Flexus, e promote, rollback e outro run foram recusados. Quem seguir o guia não entende por que o dogfooding fica ocupado durante o piloto.",
+      "correction": "Informar que o lock continua no repositório do Flexus e serializa ciclos de qualquer projeto, promoção e rollback. Manter métricas e commits no consumidor."
+    },
+    {
+      "id": "R6",
+      "file": "tests/worktrees/test_worktree_runtime.py",
+      "problem": "Duas proteções podem ser removidas com a suíte aprovada. Com trusted=head em check_with_gates, uma entrega que troca os perfis em flexus.yaml e quebra um gate de perfil passa, e T002 também conclui. Sem progress em check_consumer, nada falha. O código entregue se comporta certo nos perfis, mas o plano pedia casos de gate de perfil ausente como NOT_APPLICABLE e de paths.progress.",
+      "correction": "Acrescentar um caso em que T001 remove o perfil e quebra o gate dele, com parada antes de T002 e outro gate de perfil ausente como NOT_APPLICABLE, e um caso de paths.progress diferente do padrão. Comprovar que cada remoção citada derruba o teste correspondente."
+    },
+    {
+      "id": "R7",
+      "file": "tests/worktrees/test_worktree_runtime.py",
+      "problem": "O plano exige que a seção de commits assinados apareça no prompt do dogfooding e não no do consumidor. Só a ausência é testada. Com a seção apagada de docs/ENGINEERING-STANDARDS.md, a suíte worktrees passa, e as sessões do Flexus perderiam a autorização sem aviso.",
+      "correction": "Exigir no teste do prompt de dogfooding o título da seção, com o arquivo real de padrões locais que a fixture já copia. Comprovar que apagar a seção derruba o teste."
+    },
+    {
+      "id": "R8",
+      "file": "docs/DECISIONS.md",
+      "problem": "Executar em outro repositório, fixar o runtime por consumidor e separar regras locais mudam a arquitetura e um contrato, mas não há ADR. README, ARCHITECTURE e GATES ainda dizem que o ciclo por papéis atende só ao dogfooding.",
+      "correction": "Registrar o ADR 0010 com a decisão e os limites do plano: um runtime para dogfooding e piloto, parada do consumidor após promoção, runtimes anteriores que recusam o campo, base dos gates no commit inicial de cada ciclo e autorização de assinatura como regra local. Atualizar o índice e os três documentos."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_configuration.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso do campo runtime: ausente continua válido, hash completo é aceito e abreviação, maiúsculas, tag, outros tipos e quebra de linha final são recusados. Nenhuma asserção existente mudou."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Nenhuma asserção existente mudou. O agente simulado só passou a criar docs/evidence e a sobrescrever arquivos existentes, o que mantém os casos do Flexus. Os casos novos verificam comportamento pela CLI pública. As lacunas estão em R6 e R7."
+    }
+  ]
+}
