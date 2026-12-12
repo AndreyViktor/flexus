@@ -30,7 +30,7 @@ O [guia de gates](docs/GATES.md) mostra como declarar o catálogo de um projeto 
 ## Documentação de trabalho
 
 - [PRD](docs/PRD.md) e [arquitetura](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md), [backlog](docs/TASKS.md) e [handoff](docs/PROGRESS.md)
+- [Roadmap](docs/ROADMAP.md), [backlog](docs/TASKS.md), [especificações](docs/specs/README.md) e [handoff](docs/PROGRESS.md)
 - [Workflow](docs/WORKFLOW.md), [metodologia](methodology/ENGINEERING-STANDARDS.md) e [playbook do piloto](docs/PILOT.md)
 
 ## Referência e histórico

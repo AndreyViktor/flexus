@@ -47,3 +47,30 @@ flowchart TD
 - **Recuperação** compara falhas e conta tentativas para limitar repetição. O Runner preserva estado em erros reais de permissão/segurança, separa métricas sem texto livre de logs sob demanda e mede por tarefa e papel. [Operação](DOGFOODING.md#recuperação-autorizada).
 
 Diretórios alvo conforme a necessidade: `runner/` para a máquina de estados, `providers/` para harnesses, `profiles/` para detecção e regras de stack, `quality-gates/` para a execução, `agents/` e `methodology/` para instruções, `templates/` e `schemas/` para contratos. A [sequência](ROADMAP.md) define quando cada limite passa a ser executável.
+
+## Evolução planejada · fases G a J
+
+Esta seção descreve limites para tarefas ainda não entregues. O comportamento atual é o das seções anteriores. Contratos, decisões em aberto e aceites estão nas [especificações](specs/README.md).
+
+```mermaid
+flowchart LR
+  O[Agendador do sistema] -->|chama| K[tick]
+  P[Pessoa] -->|run, resume, pause, cancel, status| C[Controlador e lock]
+  K --> C
+  C --> F[Ciclo e entrega por papéis]
+  F -->|grava a cada transição| E[(Estado da execução)]
+  F -->|eventos e métricas| M[(flexus-runs)]
+  F --> X[Context Builder] --> A[Adaptador do harness]
+  A -->|causa, horário de renovação e consumo| F
+  E --> K
+  E --> S[status e avisos]
+  M --> S
+  M --> R[Relatório]
+```
+
+- **Estado da execução.** Separado do backlog, que mantém os estados atuais. Indica de onde continuar. O Git e os gates comprovam o que foi aceito, e a retomada confere tudo com o código do runtime antes de abrir uma sessão.
+- **Agendamento.** O sistema operacional só chama um comando. A decisão usa estado e relógio, sem modelo, e passa pelo mesmo controlador, lock e validações de uma execução manual.
+- **Adaptadores.** Traduzem limites, erros, consumo e retomada de cada provedor para um contrato comum. O Runner não conhece mensagens nem preços por provedor.
+- **Registros.** `runner/telemetry.py` continua sendo a única escrita de métricas. Acompanhamento, avisos e relatórios somente leem.
+- **Contexto.** O pacote de cada papel separa regras, requisito original, fatos verificados pelo Runner e alegações de papéis anteriores.
+- **Perfis.** Dados validados escolhem papéis, agentes e verificação adicional. O piso de proteção fica no código do runtime.
