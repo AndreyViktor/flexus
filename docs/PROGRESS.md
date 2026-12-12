@@ -25,7 +25,7 @@ O plano completo está no [handoff do planner](handoffs/T015/1-technical_planner
 4. CLI: `--resume`, dry-run, recusas e aviso de execução retomável.
 5. Demais testes, ADR 0014, guia de operação, workflow, instrução do executor e evidência.
 
-**Atenção.** O runtime ativo ainda usa a regra antiga de `test_changes`: declare somente os testes existentes alterados na própria etapa.
+**Runtime.** Promovido depois de T015, com T008, T013, T014, T043 e os papéis em inglês. O ciclo já grava o estado usado por `--resume`. As [métricas](metrics/2026-12-12-t043-e-t015.md) de T043 e T015 trazem a comparação de custo e qualidade.
 
 **Estado atual.** As cinco etapas estão feitas. A [primeira revisão](handoffs/T015/4-reviewer.json) pediu correção, e a [segunda](handoffs/T015/6-reviewer.json) aprovou. O [ADR 0014](adr/0014-retomada-por-etapa.md) registra as decisões, o [guia](DOGFOODING.md#retomada) explica a retomada, e as [evidências](evidence/T015.md) trazem os testes por critério, os achados das duas revisões, as diferenças em relação ao plano e os limites. A segunda revisão reproduziu o RED em `f643f38`, repetiu os sete gates e aplicou 11 mutações em cópias. Dez foram detectadas. A restante omite `red`, `approved_commit`, `correction` e `corrections_left` ao completar o registro pela ref. O código grava esses campos corretamente, e a retomada não decide por eles, mas falta uma asserção, que pode entrar em T016. Próximo passo: T016.
 
@@ -59,8 +59,6 @@ O plano completo está no [handoff do planner](handoffs/T043/1-technical_planner
 **Estado atual.** As cinco etapas estão feitas. O [ADR 0013](adr/0013-declaracao-de-testes-alterados.md) registra as decisões, e as [evidências](evidence/T043.md) trazem os testes por critério e os limites. T015 reconstrói o histórico com `altered_tests`, em `runner/delivery.py`. A revisão reproduziu o RED em `2deb1f0`, repetiu as suítes `runner`, `providers`, `config` e `worktrees` e detectou 16 mutações em cópias. Próximo passo: T015.
 
 **Observação da revisão, que não impede o aceite.** Um teste removido em uma etapa aceita e recriado em outra chega à revisão só como remoção, limite já registrado nas evidências. Como a linha não traz o intervalo da recriação, o reviewer precisa ler também o arquivo atual. Se o autor declarar o teste recriado, o aviso diz que ele não foi alterado na etapa.
-
-**Atenção até a promoção.** O runtime ativo ainda usa a regra antiga. Cada papel declara somente os testes existentes alterados na própria etapa.
 
 **Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
@@ -135,7 +133,7 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 **Por que parou antes da revisão.** `test_changes`, no [handoff do developer](handoffs/T008/5-developer.json), cita `tests/config/test_configuration.py`, que não mudou na correção. A supervisão conferiu pelo Git que a declaração só sobra: o arquivo mudou na primeira entrega, foi avaliado na [primeira revisão](handoffs/T008/4-reviewer.json), e nenhum teste alterado na correção ficou sem justificativa. [T043](specs/fase-g-resiliencia.md#t043) corrige o contrato.
 
-**Depois de T008.** T012 depende de ações de uma pessoa, e T009 depende de T012. O runtime ativo continua em `4fd0d6c`, sem o código de T008 até a próxima promoção.
+**Depois de T008.** T012 depende de ações de uma pessoa, e T009 depende de T012. O runtime promovido depois de T015 já inclui o código de T008.
 
 **Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
 
