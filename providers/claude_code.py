@@ -39,13 +39,11 @@ class ClaudeTranscript(Transcript):
             self.error = None if self.completed else ": ".join(filter(None, causes))
             usage = event["modelUsage"].values()
             cached = sum(item["cacheReadInputTokens"] for item in usage)
-            self.metrics = {
-                "input_tokens": cached + sum(item["inputTokens"] + item["cacheCreationInputTokens"] for item in usage),
-                "cached_input_tokens": cached,
-                "output_tokens": sum(item["outputTokens"] for item in usage),
-                "cost_usd": event["total_cost_usd"],
-                "denials": len(event["permission_denials"]),
-            }
+            self.metrics = {"cost_usd": event["total_cost_usd"], "denials": len(event["permission_denials"])}
+            if usage:
+                self.metrics.update(
+                    input_tokens=cached + sum(item["inputTokens"] + item["cacheCreationInputTokens"] for item in usage),
+                    cached_input_tokens=cached, output_tokens=sum(item["outputTokens"] for item in usage))
 
     def _verify(self, event: dict) -> None:
         # The CLI falls back to Manual mode, without failing, when auto mode is unavailable.

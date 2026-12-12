@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0",
+  "task": "T007",
+  "role": "developer",
+  "summary": "run --recoveries N (0 a 3, padrão 0) repete planner, tester ou developer em falha corrigível e para em falha repetida, permissão recusada ou causa fora da autorização. Métricas por sessão e por papel em .git/flexus-runs, saída bruta somente com --logs e segredos conhecidos mascarados. Limites: nenhum modelo real, declined do Codex sem evento real observado e mascaramento restrito a variáveis sensíveis e formatos conhecidos.",
+  "evidence": ["docs/evidence/T007.md"],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "separa a fixture em DeliveryCase para test_recovery.py e aceita recuperações, métricas e gates extras; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "acrescenta o caso que distingue falha corrigível de bloqueio e confere a saída capturada"
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "acrescenta casos de recusa do Codex, métricas de sessão com erro, valores ausentes e stderr; a CLI simulada passa a escrever em stderr"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta casos de loop, limite inválido, logs e segredos e candidato incompleto; o agente simulado emite mensagens e erro de API, e runner/telemetry.py entra nos arquivos do runtime"
+    }
+  ]
+}

@@ -22,6 +22,7 @@ EXECUTION = (
     "runner/backlog.py",
     "runner/cycle.py",
     "runner/delivery.py",
+    "runner/telemetry.py",
     "schemas/handoff-0.1.0.schema.json",
     "providers/__init__.py",
     "providers/contract.py",
@@ -143,13 +144,14 @@ def gate_context(worktrees: Worktrees, trusted: str | None, previous: str | None
 
 
 def run_gates(worktrees: Worktrees, revision: str, stage: str, selected: gates.Catalog,
-              *, trusted: str | None = None, previous: str | None = None) -> None:
+              *, trusted: str | None = None, previous: str | None = None,
+              capture: gates.Capture | None = None) -> None:
     from runner import gates
 
     worktrees.candidate(revision)
     context = gate_context(worktrees, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
-    gates.conclude(gates.execute(context, stage, selected), stage)
+    gates.conclude(gates.execute(context, stage, selected, capture), stage)
     worktrees.candidate(revision)
 
 
@@ -196,8 +198,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
                     for path in (*INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())}
     from flexus_config.configuration import resolve_config
     from providers import resolve_agent
-    from runner import cycle, gates
-    from runner.delivery import Delivery
+    from runner import cycle, gates, telemetry
+    from runner.delivery import MAX_RECOVERIES, Delivery
 
     verified_head = revision
 
@@ -211,7 +213,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     def confirm_red(red: dict) -> None:
         worktrees.require_active(revision)
         gates.confirm_failure(gate_context(worktrees, revision, verified_head), "task", pinned,
-                              red["gate"], (red["test"], red["cause"]))
+                              red["gate"], (red["test"], red["cause"]), records.log)
         worktrees.require_active(revision)
 
     def check_with_gates(root: Path) -> None:
@@ -221,24 +223,32 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         head = git(root, "rev-parse", "HEAD")
         worktrees.candidate(head)
         if head != verified_head:
-            run_gates(worktrees, head, "task", pinned, trusted=revision, previous=verified_head)
+            run_gates(worktrees, head, "task", pinned, trusted=revision, previous=verified_head,
+                      capture=records.log)
             worktrees.require_active(revision)
             verified_head = head
 
     maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks) if args.tasks else 1)
     if not 1 <= maximum <= 35:
         raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
+    if not 0 <= args.recoveries <= MAX_RECOVERIES:
+        raise RuntimeError(f"--recoveries deve estar entre 0 e {MAX_RECOVERIES}.")
     print(f"Runtime: {revision} · Desenvolvimento: {worktrees.development}", flush=True)
     delivery = None
+    records = telemetry.Telemetry()
     if args.harness or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
         settings = resolve_config(worktrees.development)
         agents = {role: resolve_agent(settings, role, args.harness) for role in ROLE_INSTRUCTIONS}
         for role, agent in agents.items():
             print(f"Papel {role}: {agent.harness.label} · {agent.model}", flush=True)
-        delivery = Delivery(worktrees.development, agents, pinned_prompt, check_with_gates, confirm_red)
-    result = cycle.run(worktrees.development, maximum, args.dry_run, args.tasks, delivery=delivery,
-                       check_clean_git=check_with_gates)
+        if not args.dry_run:
+            records = telemetry.Telemetry(worktrees.common / telemetry.DIRECTORY, args.logs)
+        delivery = Delivery(worktrees.development, agents, pinned_prompt, check_with_gates, confirm_red,
+                            recoveries=args.recoveries, records=records)
+    with records:
+        result = cycle.run(worktrees.development, maximum, args.dry_run, args.tasks, delivery=delivery,
+                           check_clean_git=check_with_gates)
     worktrees.require_active(revision)
     return result
 
@@ -249,6 +259,10 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-tasks", type=int)
     parser.add_argument("--harness", metavar="NOME",
                         help="harness de origem, codex ou claude-code, herdado por provider: default")
+    parser.add_argument("--recoveries", type=int, default=0, metavar="N",
+                        help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. Padrão: 0")
+    parser.add_argument("--logs", action="store_true",
+                        help="grava mensagens dos agentes e saídas de gates em arquivo privado, com segredos mascarados")
 
 
 def main() -> int:
@@ -279,6 +293,10 @@ def main() -> int:
         if args.command == "_cycle":
             if source != worktrees.runtime:
                 raise RuntimeError("A execução interna deve partir do worktree estável.")
+            from runner.telemetry import MaskedStream
+
+            # Errors, warnings and reasons may carry text of a session. The handler below also writes here.
+            sys.stdout, sys.stderr = MaskedStream(sys.stdout), MaskedStream(sys.stderr)
             return run_cycle(worktrees, args.revision, args)
         with exclusive(worktrees) as lease:
             if args.command == "init":

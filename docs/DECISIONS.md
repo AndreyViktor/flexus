@@ -10,3 +10,4 @@
 | [0006](adr/0006-aceite-e-dependencias.md) | Aceito | Aceite manual em eixo próprio, dependências técnicas ou de aceite e migração por linha. |
 | [0007](adr/0007-catalogo-e-executor-de-gates.md) | Aceito | Executor único de gates, base aprovada que a entrega não enfraquece e deduplicação de execuções idênticas. |
 | [0008](adr/0008-papeis-tdd-e-revisao.md) | Aceito | Uma sessão por papel com handoff no Git, RED por gate fixado e conclusão pela revisão. |
+| [0009](adr/0009-recuperacao-e-observabilidade.md) | Aceito | Recuperação autorizada por tarefa, parada por falha repetida ou permissão recusada e saída bruta somente a pedido. |

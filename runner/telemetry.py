@@ -1,0 +1,155 @@
+"""Record numbers of each session, keep raw output on request only and mask known secrets.
+
+Records live in the shared Git directory, outside every working tree.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+from typing import IO, Sequence
+
+from providers.contract import Metrics
+
+DIRECTORY = "flexus-runs"
+# Every value that `result` can have in a record.
+ACCEPTED = "accepted"
+CHANGES_REQUESTED = "changes_requested"
+HUMAN_WAIT = "human_wait"
+REJECTED = "rejected"
+DENIED = "denied"
+FAILED = "failed"
+
+MASK = "[MASCARADO]"
+MINIMUM_SECRET = 8
+SENSITIVE_NAME = re.compile(r"TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY"
+                            r"|(^|_)(AUTH|AUTHORIZATION)$", re.I)
+CREDENTIALS = (
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), MASK),
+    (re.compile(r"\b(?:sk-|gh[pousr]_|github_pat_|glpat-|npm_|xox[abeprs]-)[\w-]{10,}"), MASK),
+    (re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}"), MASK),
+    (re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]+)?"), MASK),
+    (re.compile(r"(\bauthorization[\"']?\s*[:=]\s*[\"']?(?:basic|bearer|token)\s+|\bbearer\s+)[\w.~+/=-]{8,}", re.I),
+     rf"\1{MASK}"),
+    (re.compile(r"(://)[^/\s:@]*:[^/\s@]+(?=@)"), rf"\1{MASK}"),
+    (re.compile(r"((?:api[_-]?key|token|secret|password)[\"']?\s*[:=]\s*[\"']?)[^\s\"',;]{8,}", re.I), rf"\1{MASK}"),
+)
+
+
+def mask(text: str) -> str:
+    """Replace values of sensitive environment variables and known credential formats."""
+    values = {line.strip() for name, value in os.environ.items() if SENSITIVE_NAME.search(name)
+              for line in (value, *value.splitlines())}
+    # A longer value may contain a shorter one.
+    for value in sorted(values, key=len, reverse=True):
+        if len(value) >= MINIMUM_SECRET:
+            text = text.replace(value, MASK)
+    for pattern, replacement in CREDENTIALS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+class MaskedStream:
+    """A terminal stream of the cycle."""
+
+    def __init__(self, stream: IO[str]):
+        self.stream = stream
+
+    def write(self, text: str) -> int:
+        self.stream.write(mask(text))
+        return len(text)
+
+    def __getattr__(self, name: str):
+        return getattr(self.stream, name)
+
+
+@dataclass(frozen=True)
+class Record:
+    task: str
+    role: str
+    attempt: int
+    harness: str
+    model: str
+    metrics: Metrics
+    result: str
+
+
+def describe(sessions: Sequence[Metrics]) -> str:
+    """Sum what was reported. A value that no session reported is left out, and a partial sum says so."""
+    parts = []
+    for name, form in (("duration_seconds", "{:.1f}s"), ("input_tokens", "tokens de entrada {}"),
+                       ("cached_input_tokens", "em cache {}"), ("output_tokens", "de saída {}"),
+                       ("denials", "recusas {}"), ("cost_usd", "custo estimado US$ {:.4f}")):
+        values = [value for value in (getattr(metrics, name) for metrics in sessions) if value is not None]
+        if values:
+            partial = f" ({len(values)} de {len(sessions)} sessões)" if len(values) < len(sessions) else ""
+            parts.append(form.format(sum(values)) + partial)
+    return " · ".join(parts) or "métricas não informadas"
+
+
+class Telemetry:
+    """Sessions of one cycle. Without a directory, nothing is written to disk."""
+
+    def __init__(self, directory: Path | None = None, logs: bool = False):
+        self.directory = directory
+        self.name = f"{datetime.datetime.now():%Y%m%dT%H%M%S}-{os.getpid()}"
+        self.records: list[Record] = []
+        self._metrics: IO[str] | None = None
+        self._log: IO[str] | None = None
+        if logs and directory:
+            self._log = self._open("log")
+            print(f"Logs: {self._log.name}", flush=True)
+
+    def _open(self, suffix: str) -> IO[str]:
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.directory.chmod(0o700)
+        # A new file each time, so neither an existing file nor a link is followed.
+        return open(self.directory / f"{self.name}.{suffix}", "x", encoding="utf-8", errors="replace",
+                    opener=lambda path, flags: os.open(path, flags, 0o600))
+
+    def log(self, title: str, text: str) -> None:
+        if self._log:
+            self._log.write(mask(f"### {title}\n{text.rstrip()}\n\n"))
+            self._log.flush()
+
+    def record(self, record: Record) -> None:
+        self.records.append(record)
+        if self.directory:
+            self._metrics = self._metrics or self._open("jsonl")
+            fields = asdict(record)
+            result = fields.pop("result")
+            json.dump({**fields.pop("metrics"), **fields, "result": result}, self._metrics)
+            self._metrics.write("\n")
+            self._metrics.flush()
+
+    def __enter__(self) -> Telemetry:
+        return self
+
+    def __exit__(self, kind, *_) -> None:
+        if self.records:
+            self._summarize(stopped=kind is not None)
+        for file in (self._metrics, self._log):
+            if file:
+                file.close()
+
+    def _summarize(self, stopped: bool) -> None:
+        print("Métricas por tarefa e papel:")
+        groups: dict[str, dict[str, list[Record]]] = {}
+        for record in self.records:
+            groups.setdefault(record.task, {}).setdefault(record.role, []).append(record)
+        for task, roles in groups.items():
+            for role, records in (*roles.items(), ("total", [item for items in roles.values() for item in items])):
+                print(f"{task} · {role} · sessões {len(records)} · recuperações {recoveries(records)} · "
+                      f"{describe([record.metrics for record in records])}")
+        waits = sum(record.result == HUMAN_WAIT for record in self.records) + stopped
+        print(f"Recuperações: {recoveries(self.records)} · Paradas que exigem uma pessoa: {waits}")
+        for file in (self._metrics, self._log):
+            if file:
+                print(f"Registro: {file.name}")
+
+
+def recoveries(records: Sequence[Record]) -> int:
+    return sum(record.attempt > 1 for record in records)

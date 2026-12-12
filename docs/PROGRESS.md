@@ -1,20 +1,16 @@
 # Estado e handoff
 
-T007 em andamento, executada pelo runtime `cc5c4ee`, que já contém T004, T005 e T006. É a primeira tarefa entregue por papéis.
+T007 está implementada e aguarda a revisão independente, executada pelo runtime `cc5c4ee`. É a primeira tarefa entregue por papéis.
 
-**Objetivo.** O ciclo recupera uma falha corrigível quando o operador autorizou sessões extras, para quando a falha se repete sem progresso ou quando uma permissão foi recusada, e registra métricas por papel sem expor dados.
+**Entregue.** `run --recoveries N` autoriza sessões extras para falhas corrigíveis. O ciclo para quando a mesma falha se repete ou quando uma permissão é recusada. Métricas por sessão ficam em `.git/flexus-runs`, e a saída bruta só é gravada com `--logs`, com segredos conhecidos mascarados. [Evidências e limites](evidence/T007.md) · [Decisão](adr/0009-recuperacao-e-observabilidade.md) · [Operação](DOGFOODING.md#recuperação-autorizada).
 
-**Plano resumido.** [Critérios e verificações completos](handoffs/T007/1-technical_planner.json).
+**Pontos para a revisão.**
 
-1. `run --recoveries N` autoriza até N sessões extras por tarefa. O padrão é 0 e mantém a parada atual.
-2. Falha corrigível de planner, tester ou developer volta ao mesmo papel em sessão nova. Parecer inválido, arquivo fora do papel, árvore suja, erro do harness, gate bloqueado e recusa de permissão param o ciclo.
-3. A mesma falha repetida no papel para o ciclo, mesmo com autorização restante. Commits e estado `IN_PROGRESS` ficam preservados.
-4. Métricas por sessão e por papel ficam fora da árvore, no diretório Git comum, sem texto livre. A saída bruta de agentes e gates sai do terminal do ciclo e só é gravada com `--logs`, em arquivo privado e com segredos conhecidos mascarados.
+- Parar em toda recusa, mesmo com resultado válido, segue o workflow ao pé da letra e pode interromper uma entrega em que o agente contornou a recusa por um caminho permitido.
+- Quatro arquivos de teste existentes foram alterados. Os motivos estão no handoff do developer.
 
-**Arquivos previstos.** `runner/delivery.py`, `runner/gates.py`, `runner/telemetry.py`, `providers/`, `scripts/flexus-worktree.py`, testes correspondentes, instruções do executor, ADR 0009, guias e evidência.
+**Bloqueios.** Nenhum.
 
-**Gates.** Os obrigatórios do runtime. Todos passaram no commit inicial.
+**Próximo passo.** Após a revisão, uma pessoa promove o commit ao runtime pelo [guia de operação](DOGFOODING.md#promover-e-reativar). Até lá, o ciclo continua sem recuperação. T008 depende de T007.
 
-**Possíveis bloqueios.** Nenhum impede o início. O ensaio usa sessões simuladas. Uma recuperação com modelo real tem custo e depende de autorização.
-
-Mantenha `scripts/run-codex-tasks.py` e sua suíte idênticos a `v0.1.0`, porque o piloto fixa o hash. A promoção desta entrega ao runtime cabe a uma pessoa, conforme o [guia de operação](DOGFOODING.md).
+Mantenha `scripts/run-codex-tasks.py` e sua suíte idênticos a `v0.1.0`, porque o piloto fixa o hash.

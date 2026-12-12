@@ -13,6 +13,7 @@ from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
 from runner import cycle, gates
 from runner.delivery import MAX_CORRECTIONS, ROLES, TEST_FILE, Delivery, read_handoff
+from runner.telemetry import Telemetry
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKLOG = "docs/TASKS.md"
@@ -28,7 +29,9 @@ def case(name, body):
             f"    def test_{name.lower()}(self):\n        {body}\n")
 
 
-class DeliveryTests(unittest.TestCase):
+class DeliveryCase(unittest.TestCase):
+    """Fixture shared with the recovery tests. It has no test of its own."""
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="flexus-delivery-")
         self.addCleanup(temporary.cleanup)
@@ -43,6 +46,11 @@ class DeliveryTests(unittest.TestCase):
         self.backlog("T001 | TODO | — | somar valores | total soma a lista")
         self.sessions = []
         self.overrides = {}
+        self.recoveries = 0
+        self.records = Telemetry()
+        self.metrics = {}
+        self.extra_gates = []
+        self.after_commit = lambda: None
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
@@ -116,7 +124,8 @@ class DeliveryTests(unittest.TestCase):
             (ROOT / gates.METHODOLOGY_CATALOG).read_text(encoding="utf-8"), "metodologia", gates.METHODOLOGY
         ).joined(gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [
             {"id": "unit", "python": ["-m", "unittest", "discover", "-s", "tests", "-v"]},
-            {"id": "hint", "python": ["-c", "raise SystemExit(1)"], "mode": "diagnostic"}]}), "projeto", gates.PROJECT))
+            {"id": "hint", "python": ["-c", "raise SystemExit(1)"], "mode": "diagnostic"},
+            *self.extra_gates]}), "projeto", gates.PROJECT))
         start = self.git("rev-parse", "HEAD")
         context = gates.Context(self.root, start, frozenset())
         verified = [start]
@@ -125,11 +134,11 @@ class DeliveryTests(unittest.TestCase):
             cycle.BASELINE["check_clean_git"](root)
             head = self.git("rev-parse", "HEAD")
             if head != verified[-1]:
-                gates.conclude(gates.execute(context, "task", catalog), "task")
+                gates.conclude(gates.execute(context, "task", catalog, self.records.log), "task")
                 verified.append(head)
 
         def confirm_red(red):
-            gates.confirm_failure(context, "task", catalog, red["gate"], (red["test"], red["cause"]))
+            gates.confirm_failure(context, "task", catalog, red["gate"], (red["test"], red["cause"]), self.records.log)
 
         def make_prompt(task, role, details):
             return "\n".join([f"Papel: {role}", *details])
@@ -141,14 +150,17 @@ class DeliveryTests(unittest.TestCase):
             actions = pending.get(role)
             (actions.pop(0) if actions else defaults[role])()
             self.commit(f"feat(T001): {role}")
-            return Session(f"session-{len(self.sessions)}", Metrics(1.0))
+            self.after_commit()
+            number = len(self.sessions)
+            return Session(f"session-{number}", self.metrics.get(number, Metrics(1.0)))
 
         harness = HARNESSES["claude-code"]
         agents = {role: Agent(harness, f"model-{role}") for role in ROLES}
         with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
-                contextlib.redirect_stdout(io.StringIO()) as output:
+                contextlib.redirect_stdout(io.StringIO()) as output, self.records:
             result = cycle.run(self.root, 1, False, None, check_clean_git=check_gates,
-                               delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red))
+                               delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red,
+                                                 recoveries=self.recoveries, records=self.records))
         return result, output.getvalue()
 
     def roles(self):
@@ -163,6 +175,8 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.roles(), roles)
         self.git("reset", "-q", "--hard", start)
 
+
+class DeliveryTests(DeliveryCase):
     def test_plan_red_green_and_review_run_in_separate_sessions(self):
         result, output = self.run_task()
         self.assertEqual((result, self.roles()), (0, FULL))

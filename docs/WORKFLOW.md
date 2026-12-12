@@ -21,11 +21,12 @@ O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando
 
 - **Handoffs.** Cada sessão grava `docs/handoffs/Txxx/N-papel.json` conforme o [schema](../schemas/handoff-0.1.0.schema.json). As instruções de cada papel trazem exemplos. Handoffs de sessões anteriores ficam preservados.
 - **Correção dirigida.** Uma revisão com pedido de correção devolve a tarefa ao developer, que responde a cada achado. Seguem novos gates e nova revisão. Após duas correções sem aprovação, o ciclo para.
+- **Recuperação.** Com `run --recoveries N`, uma entrega corrigível de planner, tester ou developer volta ao mesmo papel em sessão nova. N vai de 0, padrão, a 3 e vale para a tarefa inteira. A [tabela](DOGFOODING.md#recuperação-autorizada) lista o que é corrigível.
 - **Testes existentes.** Quem altera ou remove um arquivo de teste existente, inclusive para acrescentar casos, declara o arquivo e o motivo. A conclusão exige aprovação da revisão para cada um.
 - **Exceção ao RED.** O planner pode justificar que nenhum teste falharia pela ausência do comportamento. O Runner dispensa o tester, e a revisão aprova ou recusa o motivo.
 - **Tarefa trivial.** Uma pessoa escreve `[TRIVIAL] motivo` na linha do backlog. O fluxo fica com developer e reviewer, com os mesmos gates e a avaliação da dispensa do RED. Uma sessão não pode incluir esse marcador.
 - **Espera humana.** Qualquer papel pode registrar `BLOCKED` com `[AGUARDA_HUMANO]`. Deixe os gates aprovados e os testes existentes como estavam no commit inicial. Ao voltar para `TODO`, o fluxo recomeça pelo plano.
-- **Parada.** Um resultado recusado interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Antes de devolvê-la a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
+- **Parada.** Um resultado recusado sem recuperação disponível, a mesma falha repetida no papel ou uma permissão recusada interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Antes de devolvê-la a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
 
 ### Aceite manual e dependências
 

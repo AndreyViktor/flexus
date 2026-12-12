@@ -21,6 +21,41 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 
 A sessão Claude Code é encerrada se o modo de permissão, o modelo ou o diretório efetivos diferirem do solicitado. Ao fim de cada sessão, o ciclo mostra ID, duração e os tokens, recusas e custo que o harness informar.
 
+## Recuperação autorizada
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN --recoveries 1
+```
+
+`--recoveries N` autoriza até N sessões extras por tarefa, de 0 a 3, somando todos os papéis. Cada uma tem o custo de uma sessão comum. O padrão é 0.
+
+| Volta ao mesmo papel | Para o ciclo |
+| --- | --- |
+| Handoff ausente ou inválido | Permissão recusada, mesmo com resultado válido |
+| RED não confirmado | Erro do harness |
+| Evidência inexistente ou achado sem resposta | Arquivo fora do papel, estado indevido ou árvore suja |
+| Teste existente alterado sem declaração | Parecer inválido do reviewer |
+| Gate obrigatório com `FAIL` após o developer | Gate `BLOCKED` ou que altera o projeto |
+
+A mesma falha repetida na etapa do papel também para o ciclo, mesmo que reste autorização. A comparação usa o motivo e a saída do gate, sem durações, endereços e diretórios temporários.
+
+## Métricas e logs
+
+Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, com tarefa, papel, tentativa, harness, modelo, duração, tokens, custo, recusas e resultado. Um valor que o harness não informou fica `null`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+
+| `result` | Significado |
+| --- | --- |
+| `accepted` | Resultado aceito pelo Runner. |
+| `changes_requested` | Revisão válida com pedido de correção. |
+| `rejected` | Falha corrigível, recuperada ou não. |
+| `denied` | Permissão recusada. |
+| `human_wait` | Espera humana registrada pelo papel. |
+| `failed` | Outra falha. |
+
+O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Para investigar, execute o gate no desenvolvimento ou acrescente `--logs`, que grava as duas em `.git/flexus-runs/*.log` e informa o caminho. Valores de variáveis de ambiente sensíveis e formatos conhecidos de credencial são mascarados no terminal e no log. Outros dados privados podem aparecer no log, então revise-o antes de compartilhar e apague-o quando terminar. Os arquivos são legíveis somente pelo usuário e não são removidos automaticamente.
+
+## Promover e reativar
+
 Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.
 
 ```sh
@@ -30,4 +65,4 @@ python ../flexus-runtime/scripts/flexus-worktree.py rollback COMMIT_VALIDADO
 
 Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato na etapa release, com os [gates](GATES.md) ativos e com as definições novas ou alteradas. Rollback troca apenas o runtime. Os comandos concorrem pelo mesmo lock e falham imediatamente se houver ciclo ativo. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
 
-Cada tarefa passa pelas sessões descritas na [entrega por papéis](WORKFLOW.md#entrega-por-papéis). O ciclo aplica os gates fixados na etapa task após cada sessão do developer e no commit final. Um gate obrigatório reprovado ou bloqueado interrompe o ciclo e preserva os commits e o estado. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.
+Cada tarefa passa pelas sessões descritas na [entrega por papéis](WORKFLOW.md#entrega-por-papéis). O ciclo aplica os gates fixados na etapa task após cada sessão do developer e no commit final. Um gate obrigatório reprovado sem recuperação disponível, ou bloqueado, interrompe o ciclo e preserva os commits e o estado. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.

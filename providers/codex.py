@@ -11,6 +11,8 @@ class CodexTranscript(Transcript):
             self.start(event["thread_id"])
         elif kind == "item.completed":
             item = event["item"]
+            if item.get("status") == "declined":
+                self.metrics["denials"] = self.metrics.get("denials", 0) + 1
             if item["type"] == "agent_message":
                 self.report("message", item["text"])
             elif item["type"] == "error":
@@ -18,7 +20,7 @@ class CodexTranscript(Transcript):
         elif kind == "turn.completed":
             usage = event.get("usage") or {}
             self.completed = True
-            self.metrics = {key: usage.get(key) for key in ("input_tokens", "cached_input_tokens", "output_tokens")}
+            self.metrics.update({key: usage.get(key) for key in ("input_tokens", "cached_input_tokens", "output_tokens")})
         elif kind == "turn.failed":
             self.completed = False
             self.error = event["error"]["message"]

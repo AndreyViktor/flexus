@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field, replace
 import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import IO
+from typing import IO, Callable
 
 from jsonschema import Draft202012Validator
 
@@ -33,8 +34,31 @@ PASS, FAIL, NOT_APPLICABLE, BLOCKED = "PASS", "FAIL", "NOT_APPLICABLE", "BLOCKED
 EVIDENCE = re.compile(r"\[Evidências?\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 
 
+# Receives the title and the raw output of one execution, instead of the terminal.
+Capture = Callable[[str, str], None]
+# What varies between two runs of the same failure. Only the first directory below a temporary root is random.
+TEMPORARY = "|".join([*(re.escape(root) for root in sorted({tempfile.gettempdir(), os.path.realpath(tempfile.gettempdir())},
+                                                           key=len, reverse=True)),
+                      r"(?:/private)?/var/folders/[^/\s]+/[^/\s]+/T", r"(?:/private)?(?:/var)?/tmp"])
+VOLATILE = (
+    (re.compile(rf"(?:{TEMPORARY})/[^/\s'\":,)]+"), "<tmp>"),
+    (re.compile(r"\b0x[0-9a-fA-F]+\b"), "<address>"),
+    (re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\]):\d+"), "<address>"),
+    (re.compile(r"\b\d{2}:\d{2}:\d{2}(?:[.,]\d+)?"), "<time>"),
+    (re.compile(r"\b\d+(?:[.,]\d+)?\s?(?:ms|s|seconds?|segundos?)\b"), "<time>"),
+)
+
+
 class GateError(RuntimeError):
     """The gates cannot support the conclusion of the stage."""
+
+
+class GateFailure(GateError):
+    """A delivery can correct this failure. The fingerprint identifies its output, without exposing it."""
+
+    def __init__(self, message: str, fingerprint: str = ""):
+        super().__init__(message)
+        self.fingerprint = fingerprint
 
 
 @dataclass(frozen=True)
@@ -93,6 +117,7 @@ class Result:
     status: str
     reason: str
     excused: bool = False
+    fingerprint: str = ""
 
     @property
     def impedes(self) -> bool:
@@ -163,8 +188,15 @@ def snapshot(root: Path) -> list[str]:
     return [line for line in lines if not line.startswith("# branch.ab ")]
 
 
-def check_whitespace(context: Context) -> str | None:
-    result = subprocess.run(["git", "--no-pager", "diff", "--check", context.base, "--"], cwd=context.root)
+def fingerprint(text: str) -> str:
+    for pattern, replacement in VOLATILE:
+        text = pattern.sub(replacement, text)
+    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+
+
+def check_whitespace(context: Context, output: IO[bytes] | None = None) -> str | None:
+    result = subprocess.run(["git", "--no-pager", "diff", "--check", context.base, "--"], cwd=context.root,
+                            stdout=output, stderr=None if output is None else subprocess.STDOUT)
     return "encontrou erros de espaço ou marcadores de conflito" if result.returncode else None
 
 
@@ -172,7 +204,7 @@ def finished_tasks(markdown: str) -> dict[str, str]:
     return {match[1]: match[5] for match in TASK_ROW.finditer(markdown) if match[2] == "DONE"}
 
 
-def check_evidence(context: Context) -> str | None:
+def check_evidence(context: Context, output: IO[bytes] | None = None) -> str | None:
     """Require a versionable evidence file for every task finished since the base."""
     backlog = context.root / context.backlog
     if not backlog.is_file():
@@ -251,8 +283,22 @@ def excuse(result: Result, waiver: Waiver | None) -> Result:
     return replace(result, reason=f"{result.reason}; {note}", excused=valid)
 
 
-def execute(context: Context, stage: str, catalog: Catalog) -> list[Result]:
+def captured(run: Callable[[IO[bytes]], tuple[str, str]]) -> tuple[str, str, str]:
+    """Return the status, the reason and the output of a run. The file has no name and ends with the run."""
+    with tempfile.TemporaryFile() as output:
+        status, reason = run(output)
+        output.seek(0)
+        return status, reason, output.read().decode("utf-8", errors="replace")
+
+
+def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None) -> list[Result]:
     """Run every applicable gate, sharing a run only between identical executions."""
+    def run(gate: Gate, output: IO[bytes] | None = None) -> tuple[str, str]:
+        if gate.verifier:
+            problem = VERIFIERS[gate.verifier](context, output)
+            return (FAIL, problem) if problem else (PASS, "")
+        return run_command(gate, context.root, output)
+
     results: list[Result] = []
     finished: dict[tuple, Result] = {}
     before = snapshot(context.root)
@@ -263,46 +309,53 @@ def execute(context: Context, stage: str, catalog: Catalog) -> list[Result]:
             result = Result(gate, NOT_APPLICABLE, reason)
         elif previous:
             note = f"mesma execução de {previous.gate.id}"
-            result = Result(gate, previous.status, f"{previous.reason}; {note}")
+            result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}")
         else:
             print(f"Gate {gate.id} · {stage}", flush=True)
             started = time.monotonic()
-            if gate.verifier:
-                problem = VERIFIERS[gate.verifier](context)
-                status, reason = (FAIL, problem) if problem else (PASS, "")
+            mark = ""
+            if capture is None:
+                status, reason = run(gate)
             else:
-                status, reason = run_command(gate, context.root)
+                status, reason, text = captured(lambda output: run(gate, output))
+                capture(f"Gate {gate.id} · {stage}", text)
+                mark = fingerprint(text)
             if snapshot(context.root) != before:
                 raise GateError(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
-            result = Result(gate, status, reason or f"{time.monotonic() - started:.1f}s")
+            result = Result(gate, status, reason or f"{time.monotonic() - started:.1f}s", fingerprint=mark)
             finished[gate.execution] = result
         results.append(excuse(result, catalog.waivers.get(gate.id)))
     return results
 
 
-def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...]) -> None:
+def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],
+                    capture: Capture | None = None) -> None:
     """Prove that a mandatory project gate fails with every expected text in its output."""
     gate = next((gate for gate in catalog.gates if gate.id == gate_id and gate.scope == PROJECT and gate.required
                  and gate.command and gate.id not in catalog.waivers
                  and not applicability(gate, stage, context.profiles)), None)
     if gate is None:
-        raise GateError(f"RED exige um gate obrigatório do projeto, sem exceção, na etapa {stage}. {gate_id} não atende.")
+        raise GateFailure(f"RED exige um gate obrigatório do projeto, sem exceção, na etapa {stage}. "
+                          f"{gate_id} não atende.")
     print(f"RED · gate {gate.id}", flush=True)
     before = snapshot(context.root)
-    with tempfile.TemporaryFile() as output:
-        status, reason = run_command(gate, context.root, output)
-        output.seek(0)
-        text = output.read().decode("utf-8", errors="replace")
+    status, reason, text = captured(lambda output: run_command(gate, context.root, output))
+    if capture:
+        capture(f"RED · gate {gate.id}", text)
     if snapshot(context.root) != before:
         raise GateError(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
     missing = [item for item in expected if item not in text]
     if status == FAIL and not missing:
         print(f"RED confirmado · {gate.id} {reason} · {' · '.join(expected)}", flush=True)
         return
-    print(text, flush=True)
+    if capture is None:
+        print(text, flush=True)
     if status == PASS:
-        raise GateError(f"RED não confirmado: o gate {gate.id} passou sem a implementação.")
-    raise GateError(f"RED não confirmado: o gate {gate.id} {reason}, sem a causa esperada: {' · '.join(missing)}.")
+        raise GateFailure(f"RED não confirmado: o gate {gate.id} passou sem a implementação.", fingerprint(text))
+    if status == BLOCKED:
+        raise GateError(f"RED não confirmado: o gate {gate.id} {reason}.")
+    raise GateFailure(f"RED não confirmado: o gate {gate.id} {reason}, sem a causa esperada: {' · '.join(missing)}.",
+                      fingerprint(text))
 
 
 def conclude(results: list[Result], stage: str) -> None:
@@ -316,10 +369,15 @@ def conclude(results: list[Result], stage: str) -> None:
             mode += " · definição proposta"
         seen.add(result.gate.id)
         print(f"{result.status:<14} {result.gate.id} · {result.gate.scope} · {mode} · {result.reason}", flush=True)
-    problems = [f"Gate {result.gate.id} {result.reason}." for result in results if result.impedes]
+    impeding = [result for result in results if result.impedes]
+    problems = [f"Gate {result.gate.id} {result.reason}." for result in impeding]
+    correctable = all(result.status == FAIL for result in impeding)
     if not any(result.gate.scope == PROJECT and result.gate.required and result.status != NOT_APPLICABLE
                for result in results):
         problems.append(f"Nenhuma evidência: nenhum gate obrigatório do projeto se aplica à etapa {stage}.")
+        correctable = False
+    if problems and correctable:
+        raise GateFailure(" ".join(problems), " ".join(result.fingerprint for result in impeding))
     if problems:
         raise GateError(" ".join(problems))
 

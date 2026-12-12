@@ -31,6 +31,7 @@ for event in scenario["events"]:
 if scenario.get("hang"):
     import time
     time.sleep(60)
+print(scenario.get("stderr", ""), file=sys.stderr)
 raise SystemExit(scenario.get("code", 0))
 """
 CODEX_EVENTS = [
@@ -157,6 +158,43 @@ class AdapterTests(unittest.TestCase):
                 self.scenario(name, events, code=code)
                 with self.assertRaisesRegex(HarnessError, message):
                     self.launch(name)
+
+    def test_declined_codex_items_are_counted_as_denials(self):
+        declined = {"type": "item.completed", "item": {"type": "command_execution", "status": "declined"}}
+        completed = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed"}}
+        self.scenario("codex", CODEX_EVENTS[:-1] + [declined, completed, declined] + CODEX_EVENTS[-1:])
+        metrics = self.launch("codex").metrics
+        self.assertEqual((metrics.denials, metrics.input_tokens), (2, 17))
+        self.scenario("codex", CODEX_EVENTS[:1] + [declined, {"type": "turn.failed", "error": {"message": "recusa"}}], code=1)
+        with self.assertRaises(HarnessError) as raised:
+            self.launch("codex")
+        self.assertEqual(raised.exception.metrics.denials, 1)
+
+    def test_failed_session_keeps_the_metrics_that_it_reported(self):
+        for name, events in (("codex", CODEX_EVENTS), ("claude-code", [claude_init(), claude_result(is_error=True)])):
+            with self.subTest(harness=name):
+                self.scenario(name, events, code=1)
+                with self.assertRaises(HarnessError) as raised:
+                    self.launch(name)
+                metrics = raised.exception.metrics
+                self.assertGreater(metrics.duration_seconds, 0)
+                self.assertEqual((metrics.input_tokens, metrics.output_tokens), (17, 2))
+
+    def test_metrics_accept_only_reported_numbers(self):
+        self.scenario("claude-code", [claude_init(), claude_result(modelUsage={}, total_cost_usd="texto")])
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual((metrics.input_tokens, metrics.output_tokens, metrics.cost_usd, metrics.denials), (None, None, None, 1))
+        self.scenario("codex", CODEX_EVENTS[:-1] + [{"type": "turn.completed", "usage": {"input_tokens": "texto"}}])
+        self.assertIsNone(self.launch("codex").metrics.input_tokens)
+
+    def test_stderr_is_reported_and_explains_a_failure_without_events(self):
+        reported = []
+        self.scenario("codex", stderr="aviso\ndiagnóstico")
+        self.launch("codex", reported)
+        self.assertIn(("stderr", "aviso\ndiagnóstico"), reported)
+        self.scenario("codex", [], stderr="aviso\nsem autenticação", code=1)
+        with self.assertRaisesRegex(HarnessError, "informado: sem autenticação$"):
+            self.launch("codex")
 
     def test_claude_session_stops_when_effective_mode_model_or_cwd_differs(self):
         # Claude Code starts in Manual mode, without failing, when auto mode is unavailable.

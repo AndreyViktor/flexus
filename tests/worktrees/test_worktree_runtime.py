@@ -18,7 +18,7 @@ BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
-                "runner/delivery.py", "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
+                "runner/delivery.py", "runner/telemetry.py", "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
                 "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/codex.py",
                 "providers/claude_code.py", "flexus_config/__init__.py", "flexus_config/configuration.py",
@@ -61,6 +61,13 @@ role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
 with (fixture / "prompts.jsonl").open("a") as log:
     print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model,
                       "role": role}), file=log)
+if (fixture / "speak").exists():
+    text = f"MENSAGEM-DO-AGENTE {os.environ['FLEXUS_FAKE_TOKEN']}"
+    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}}), flush=True)
+    print(text.replace("MENSAGEM", "STDERR"), file=sys.stderr, flush=True)
+if (fixture / "api-error").exists():
+    print(json.dumps({"type": "turn.failed", "error": {"message": f"401 {os.environ['FLEXUS_FAKE_TOKEN']}"}}), flush=True)
+    raise SystemExit(1)
 if (fixture / "hold").exists():
     for attempt in range(300):
         if (fixture / "resume").exists():
@@ -98,7 +105,7 @@ else:
         for path in ("codex-executor", "tester", "reviewer"):
             Path(f"agents/{path}.md").write_text("PAPEL CANDIDATO\n")
         for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "runner/gates.py", "runner/delivery.py",
-                     "providers/claude_code.py", "providers/codex.py", "schemas/handoff-0.1.0.schema.json"):
+                     "runner/telemetry.py", "providers/claude_code.py", "providers/codex.py", "schemas/handoff-0.1.0.schema.json"):
             Path(path).write_text("raise SystemExit(99)\n")
         Path("quality-gates/dogfood.json").write_text(
             '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n'
@@ -264,6 +271,64 @@ class WorktreeRuntimeTests(unittest.TestCase):
                          ["technical_planner", "tester", "developer", "developer", "reviewer"])
         self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
 
+    def test_repeated_gate_failure_stops_with_recoveries_left(self):
+        self.init()
+        (self.root / "break-gate").touch()
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--max-tasks", "2", "--recoveries", "3", code=1)
+        self.assertIn("sem progresso", output)
+        self.assertIn("T001 · developer · sessões 2 · recuperações 1", output)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3] + ["developer"])
+        self.assertIn("T001 | IN_PROGRESS", (self.dev / BACKLOG).read_text())
+        self.assertIn("T002 | TODO", (self.dev / BACKLOG).read_text())
+        self.assertEqual(self.git(self.dev, "status", "--porcelain"), "")
+
+    def test_recoveries_outside_the_limit_are_refused_before_any_session(self):
+        self.init()
+        for value in ("-1", "4"):
+            output = self.cli(self.runtime, "run", "--harness", "codex", "--recoveries", value, code=1)
+            self.assertIn("--recoveries deve estar entre 0 e 3", output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_raw_output_needs_a_request_and_secrets_are_always_masked(self):
+        secret = self.env["FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"
+        speaking = "import os; print('SAIDA-DO-GATE', os.environ.get('FLEXUS_FAKE_TOKEN')); "
+        self.gates("stable", speaking + GATE)
+        self.first = self.commit("gate com saída")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        (self.root / "speak").touch()
+        (self.root / "flaky-gate").touch()
+        records = self.dev / ".git/flexus-runs"
+        markers = ("MENSAGEM-DO-AGENTE", "STDERR-DO-AGENTE", "SAIDA-DO-GATE")
+
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "1")
+        metrics, = records.iterdir()
+        for marker in (*markers, secret):
+            self.assertNotIn(marker, output + metrics.read_text())
+        self.assertEqual(len(metrics.read_text().splitlines()), 5)
+
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002", "--logs")
+        log, = records.glob("*.log")
+        self.assertIn(str(log), output)
+        for marker in markers:
+            self.assertNotIn(marker, output)
+            self.assertIn(f"{marker} [MASCARADO]", log.read_text())
+        self.assertNotIn(secret, output + log.read_text())
+
+        self.write(BACKLOG, (self.dev / BACKLOG).read_text() + "| T003 | TODO | — | third | evidence |\n")
+        self.commit("nova tarefa")
+        (self.root / "api-error").touch()
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T003", "--logs", code=1)
+        self.assertIn("401 [MASCARADO]", output)
+        self.assertIn("T003 · technical_planner · sessões 1", output)
+        for path in records.iterdir():
+            self.assertNotIn(secret, path.read_text())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(records.stat().st_mode & 0o777, 0o700)
+        self.assertNotIn(secret, (self.root / "prompts.jsonl").read_text())
+        for checkout in (self.dev, self.runtime):
+            self.assertEqual(self.git(checkout, "status", "--porcelain", "--ignored"), "")
+
     def test_missing_evidence_stops_before_next_session(self):
         self.init()
         (self.root / "omit-evidence").touch()
@@ -298,6 +363,13 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.commit("sem gate obrigatório no candidato")
         output = self.cli(self.runtime, "promote", code=1)
         self.assertIn("não tem gate obrigatório", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_without_the_session_records_module_is_refused(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "runner/telemetry.py")
+        self.commit("candidato incompleto")
+        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
     def test_operations_leave_runtime_without_bytecode(self):

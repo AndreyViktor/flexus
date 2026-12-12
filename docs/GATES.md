@@ -47,6 +47,8 @@ O [schema](../schemas/gates-0.1.0.schema.json) recusa campos desconhecidos. Uma 
 
 Todos os gates são relatados com o motivo, mesmo após uma falha. A etapa também fica impedida quando nenhum gate obrigatório do projeto se aplica. Um gate que altera arquivos do projeto invalida a rodada.
 
+Esta CLI e a promoção mostram a saída dos comandos no terminal. O ciclo de dogfooding mostra só os resultados e grava a saída [a pedido](DOGFOODING.md#métricas-e-logs). Nele, quando todos os impedimentos são `FAIL`, a entrega pode voltar ao developer por uma [recuperação autorizada](DOGFOODING.md#recuperação-autorizada). Um `BLOCKED` sempre para o ciclo.
+
 **Deduplicação.** Gates com o mesmo comando, evidência e limite compartilham uma execução, e cada um mantém seu resultado e sua obrigatoriedade. O executor não deduz que um comando agregado cobre outro. Para evitar repetição entre `npm run verify` e seus componentes, separe-os por etapa, como no exemplo. Mantenha o `verify` ao menos em `feature` e `release` enquanto ele for a referência de compatibilidade.
 
 **Exceções.** Um gate com `"exceptions": "allowed"` pode ser dispensado até uma data, inclusive:

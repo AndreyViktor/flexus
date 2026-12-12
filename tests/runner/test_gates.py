@@ -334,6 +334,38 @@ with open({str(self.log)!r}, "a") as log:
             with self.subTest(gate=name), self.assertRaisesRegex(gates.GateError, message):
                 confirm(name)
 
+    def test_only_correctable_failures_carry_the_fingerprint_of_the_output(self):
+        self.write("old.txt", "x\n")
+        self.commit()
+        context = gates.Context(self.root, "HEAD", frozenset())
+        failing = self.gate("unit", "print('detalhe'); raise SystemExit(3)")
+        absent = {"id": "absent", "command": ["flexus-missing-tool"]}
+
+        def conclude(*entries):
+            catalog = gates.read_catalog(json.dumps({"version": "0.1.0", "gates": entries}), CATALOG, gates.PROJECT)
+            received = []
+            with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(gates.GateError) as raised:
+                gates.conclude(gates.execute(context, "task", catalog, lambda *item: received.append(item)), "task")
+            self.assertNotIn("detalhe", output.getvalue() + str(raised.exception))
+            return raised.exception, received
+
+        error, received = conclude(failing)
+        self.assertIsInstance(error, gates.GateFailure)
+        self.assertEqual(error.fingerprint, gates.fingerprint("detalhe\n"))
+        self.assertEqual(received, [("Gate unit · task", "detalhe\n")])
+        self.assertNotIsInstance(conclude(failing, absent)[0], gates.GateFailure)
+        self.assertNotIsInstance(conclude({**failing, "stages": ["release"]})[0], gates.GateFailure)
+        catalog = gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [failing, absent]}), CATALOG, gates.PROJECT)
+        for name, correctable in (("unit", True), ("absent", False), ("unknown", True)):
+            with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(gates.GateError) as raised:
+                gates.confirm_failure(context, "task", catalog, name, ("outra causa",), lambda *_: None)
+            self.assertEqual(isinstance(raised.exception, gates.GateFailure), correctable, name)
+            self.assertNotIn("detalhe", output.getvalue())
+        self.write("old.txt", "segredo  \n")
+        error, received = conclude({"id": "whitespace", "verifier": "diff-check"})
+        self.assertIsInstance(error, gates.GateFailure)
+        self.assertIn("old.txt:1", received[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()
