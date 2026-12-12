@@ -9,9 +9,10 @@ import shutil
 from typing import Callable, Protocol
 
 from providers import HarnessError
+from providers.contract import CONFIGURATION
 from runner.backlog import (BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_trivial)
-from runner.delivery import DEVELOPER, MAX_CORRECTIONS, PLANNER
+from runner.delivery import DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError
 from runner.state import DONE, HUMAN_WAIT, Execution
 
 eligible_task = BASELINE["eligible_task"]
@@ -31,10 +32,10 @@ class Executor(Protocol):
 
 def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
     if before == after:
-        raise RuntimeError(f"{task_id} marcada DONE sem commit. Parado.")
+        raise DeliveryError(f"{task_id} marcada DONE sem commit. Parado.")
     messages = git(root, "log", "--format=%s", f"{before}..{after}").splitlines()
     if not any(task_id in message for message in messages):
-        raise RuntimeError(f"{task_id} não aparece no título de commit. Parado.")
+        raise DeliveryError(f"{task_id} não aparece no título de commit. Parado.")
 
 
 def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
@@ -62,7 +63,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         print(f"Próxima tarefa elegível: {task.id}" if task else "Nenhuma tarefa elegível.")
         return 0
     if delivery is None:
-        raise HarnessError("A execução exige agentes resolvidos.")
+        raise HarnessError("A execução exige agentes resolvidos.", CONFIGURATION)
     if not shutil.which("git"):
         raise RuntimeError("Git não encontrado no PATH.")
     delivery.check()
@@ -110,7 +111,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         current = next((item for item in updated if item.id == task.id), None)
         if current is None or current.state not in {"DONE", "BLOCKED"}:
             state = current.state if current else None
-            raise RuntimeError(f"{task.id} terminou como {state!r}; corrigir ou tratar bloqueio. Parado.")
+            raise DeliveryError(f"{task.id} terminou como {state!r}; corrigir ou tratar bloqueio. Parado.")
         after = git(root, "rev-parse", "HEAD")
         verify_delivery(root, task.id, before, after)
         check_clean_git(root)

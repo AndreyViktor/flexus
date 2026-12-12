@@ -38,12 +38,34 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 | Evidência inexistente ou achado sem resposta | Arquivo fora do papel, estado indevido ou árvore suja |
 | Teste existente alterado sem declaração | Parecer inválido do reviewer |
 | Gate obrigatório com `FAIL` após o developer | Gate `BLOCKED` ou que altera o projeto |
+| | Uso excedente pago sem `--allow-overage` |
 
 A mesma falha repetida na etapa do papel também para o ciclo, mesmo que reste autorização. A comparação usa o motivo e a saída do gate, sem durações, endereços e diretórios temporários.
 
+## Causa da parada
+
+Cada parada grava uma causa em `cause`, no [estado da execução](#estado-da-execução). O registro da sessão traz a causa da própria sessão.
+
+| `cause` | Quando ocorre | O que fazer |
+| --- | --- | --- |
+| `quota` | Cota da assinatura esgotada. | Esperar a renovação. O horário fica em `renews_at`, no registro, quando informado. |
+| `provider` | Sobrecarga, erro do servidor ou conexão. | Tentar mais tarde. |
+| `delivery` | Entrega recusada, estado indevido, parecer inválido ou gate reprovado. | Revisar a entrega. |
+| `configuration` | CLI, flag, modelo, autenticação ou plano, e gate que não inicia ou não se aplica. | Corrigir o ambiente. |
+| `permission` | Permissão recusada ou uso excedente sem autorização. | Avaliar a recusa ou o custo. |
+| `security` | Arquivo fora do papel, gate que altera o projeto, aceite ou `[TRIVIAL]` alterado pela sessão, modo de permissão ou diretório divergente. | Revisar os commits antes de continuar. |
+| `human` | Espera registrada pelo papel. | Executar a ação indicada no backlog. |
+| `no_progress` | Falha repetida ou limite de recuperações ou de correções atingido. | Investigar a falha. |
+| `interrupted` | Interrupção pelo teclado. | Decidir quando continuar. |
+| `unknown` | O que nenhuma regra reconhece, inclusive árvore suja. | Ler a mensagem de erro. |
+
+Permissão recusada prevalece sobre as outras causas da sessão. O ciclo ainda não espera nem tenta de novo sozinho. [Decisão](adr/0012-causa-das-interrupcoes.md).
+
+**Uso excedente pago.** Quando o harness informa que a sessão usou créditos além da assinatura, o ciclo aceita o resultado dela e para antes da seguinte, inclusive em outra tarefa. `--allow-overage` autoriza esse custo na execução inteira. Só o Claude Code informa esse uso.
+
 ## Métricas e logs
 
-Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, com tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas e resultado. Um valor que o harness não informou fica `null`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, com tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas, resultado, [causa](#causa-da-parada), horário de renovação em UTC (`renews_at`), limite atingido (`limit`) e uso excedente (`overage`). `cause` fica `null` em sessão aceita ou com correção pedida, e um valor que o harness não informou também fica `null`. Se a mesma falha se repete, o registro traz `delivery`, e o estado, `no_progress`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
 | `result` | Significado |
 | --- | --- |
@@ -64,7 +86,7 @@ O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo
 | --- | --- |
 | `running` | Ciclo em andamento. Se nenhum ciclo estiver ativo, o Runner foi encerrado à força. |
 | `finished` | O ciclo terminou. `cause` traz `human` se a última tarefa aguarda uma pessoa. |
-| `stopped` | Um erro parou o ciclo. `cause` é `permission`, `delivery` ou `unknown`. |
+| `stopped` | Um erro parou o ciclo. `cause` traz a [causa](#causa-da-parada). |
 | `interrupted` | Interrupção pelo teclado. |
 
 Por enquanto o estado serve para consulta. O ciclo ainda não retoma a partir dele, e uma tarefa interrompida segue a regra de [parada](WORKFLOW.md#entrega-por-papéis).

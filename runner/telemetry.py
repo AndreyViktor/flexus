@@ -77,6 +77,12 @@ class Record:
     effort: str | None
     metrics: Metrics
     result: str
+    # Why the session was not accepted, from the closed list of causes.
+    cause: str | None = None
+    # Reported by the harness. None means that it was not.
+    renews_at: str | None = None
+    limit: str | None = None
+    overage: bool | None = None
 
 
 def describe(sessions: Sequence[Metrics]) -> str:

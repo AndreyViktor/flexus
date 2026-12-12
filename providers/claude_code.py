@@ -1,11 +1,13 @@
 """Claude Code sessions through `claude --print` with JSON events."""
 from __future__ import annotations
 
+import datetime
 import json
 import os
 from pathlib import Path
 
-from .contract import Harness, HarnessError, Transcript
+from .contract import (CONFIGURATION, PROVIDER, QUOTA, SECURITY, UNKNOWN, Harness, HarnessError, Interruption, Transcript,
+                       renewal)
 
 PERMISSION_MODE = "auto"
 # Auto mode would otherwise accept a push to the working repository.
@@ -22,21 +24,39 @@ SUPERVISOR_VARIABLES = frozenset({
 })
 # It would override --effort, so the recorded effort would not be the one in use.
 EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
+# Category of an API error, as the CLI reports it. Any other one is unknown.
+CATEGORIES = {
+    "rate_limit": QUOTA, "overloaded": PROVIDER, "server_error": PROVIDER,
+    **dict.fromkeys(("model_not_found", "authentication_failed", "oauth_org_not_allowed", "cloud_credential_error",
+                     "account_on_hold", "verification_required", "billing_error"), CONFIGURATION)}
+LIMITS = ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage")
 
 
 class ClaudeTranscript(Transcript):
+    # Category of the last API error and details of the last refused limit, until the session answers again.
+    category: object = None
+    refused: dict | None = None
+
     def read(self, event: dict) -> None:
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
             self._verify(event)
             self.start(event["session_id"])
         elif kind == "assistant" and event.get("parent_tool_use_id") is None:
+            if event.get("is_api_error_message") is True:
+                self.category = event.get("error") or UNKNOWN
+            else:
+                self.category = self.refused = None
             for block in event["message"]["content"]:
                 if block["type"] == "text":
                     self.report("message", block["text"])
+        elif kind == "rate_limit_event":
+            self._limit(event.get("rate_limit_info"))
         elif kind == "result":
             # API failures arrive as subtype "success" with is_error set.
             self.completed = event["subtype"] == "success" and not event["is_error"]
+            if self.completed or event["subtype"] != "success":
+                self.category = self.refused = None
             causes = (event["subtype"] if event["subtype"] != "success" else None, event.get("result"))
             self.error = None if self.completed else ": ".join(filter(None, causes))
             usage = event["modelUsage"].values()
@@ -47,13 +67,45 @@ class ClaudeTranscript(Transcript):
                     input_tokens=cached + sum(item["inputTokens"] + item["cacheCreationInputTokens"] for item in usage),
                     cached_input_tokens=cached, output_tokens=sum(item["outputTokens"] for item in usage))
 
+    def _limit(self, info: object) -> None:
+        """Read a limit notice. It also arrives in sessions that work, so an unexpected form is ignored."""
+        if not isinstance(info, dict):
+            return
+        self.refused = info if info.get("status") == "rejected" else None
+        usage = [info.get(name) for name in ("isUsingOverage", "overageInUse")]
+        if True in usage:
+            self.overage = True
+        elif False in usage and self.overage is None:
+            self.overage = False
+
+    def interruption(self) -> Interruption:
+        if self.category is None:
+            cause = QUOTA if self.refused else UNKNOWN
+        else:
+            cause = CATEGORIES.get(self.category, UNKNOWN) if isinstance(self.category, str) else UNKNOWN
+        if cause != QUOTA or not self.refused:
+            return Interruption(cause)
+        limit = self.refused.get("rateLimitType")
+        return Interruption(cause, self._renews_at(self.refused.get("resetsAt")), limit if limit in LIMITS else None)
+
+    @staticmethod
+    def _renews_at(seconds: object) -> str | None:
+        if type(seconds) not in (int, float):
+            return None
+        try:
+            return renewal(datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc))
+        except (OverflowError, ValueError, OSError):
+            return None
+
     def _verify(self, event: dict) -> None:
         # The CLI falls back to Manual mode, without failing, when auto mode is unavailable.
-        for label, actual, expected in (("modo de permissão", event["permissionMode"], PERMISSION_MODE),
-                                        ("modelo", event["model"], self.model),
-                                        ("diretório", Path(event["cwd"]).resolve(), self.cwd.resolve())):
+        for label, actual, expected, cause in (
+                ("modo de permissão", event["permissionMode"], PERMISSION_MODE, SECURITY),
+                ("diretório", Path(event["cwd"]).resolve(), self.cwd.resolve(), SECURITY),
+                ("modelo", event["model"], self.model, CONFIGURATION)):
             if actual != expected:
-                raise HarnessError(f"Claude Code iniciou com {label} {actual} em vez de {expected}. Sessão encerrada.")
+                raise HarnessError(f"Claude Code iniciou com {label} {actual} em vez de {expected}. Sessão encerrada.",
+                                   cause)
 
 
 class ClaudeCode(Harness):

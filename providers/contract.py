@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+import datetime
 import json
 import os
 from pathlib import Path
@@ -26,17 +27,58 @@ class Metrics:
     denials: int | None = None
 
 
+# Why a cycle stopped. The list is closed, and the schema of the execution state repeats it.
+CAUSES = (QUOTA, PROVIDER, DELIVERY, CONFIGURATION, PERMISSION, SECURITY, HUMAN, NO_PROGRESS, INTERRUPTED, UNKNOWN) = (
+    "quota", "provider", "delivery", "configuration", "permission", "security", "human", "no_progress", "interrupted",
+    "unknown")
+
+
+def cause_of(error: BaseException) -> str:
+    """Read the cause that an exception declares. Anything absent or outside the list is unknown."""
+    if isinstance(error, KeyboardInterrupt):
+        return INTERRUPTED
+    cause = getattr(error, "cause", None)
+    return cause if cause in CAUSES else UNKNOWN
+
+
+@dataclass(frozen=True)
+class Interruption:
+    """Why a session failed. The renewal is in UTC, and the limit comes from a list of the adapter."""
+    cause: str = UNKNOWN
+    renews_at: str | None = None
+    limit: str | None = None
+
+
 class HarnessError(RuntimeError):
     """The harness is unavailable or its session did not finish successfully."""
 
     # What is known about a session that started and failed.
     metrics = Metrics()
+    overage: bool | None = None
+
+    def __init__(self, message: str, cause: str = UNKNOWN, *, renews_at: str | None = None, limit: str | None = None):
+        super().__init__(message)
+        self.cause = cause
+        self.renews_at = renews_at
+        self.limit = limit
 
 
 @dataclass(frozen=True)
 class Session:
+    """Overage tells whether the session used paid extra usage. None means that the harness did not report it."""
     id: str
     metrics: Metrics
+    overage: bool | None = None
+
+
+def now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def renewal(moment: datetime.datetime) -> str | None:
+    """Normalize a renewal time to UTC. A time that has passed says nothing about the next attempt."""
+    moment = moment.astimezone(datetime.timezone.utc)
+    return f"{moment:%Y-%m-%dT%H:%M:%SZ}" if moment > now() else None
 
 
 class Transcript:
@@ -50,6 +92,7 @@ class Transcript:
         self.completed = False
         self.error: str | None = None
         self.metrics: dict = {}
+        self.overage: bool | None = None
 
     def start(self, session_id: str) -> None:
         if self.session_id is None:
@@ -58,6 +101,10 @@ class Transcript:
 
     def read(self, event: dict) -> None:
         raise NotImplementedError
+
+    def interruption(self) -> Interruption:
+        """Classify a session that failed, from what the harness reported about its own error."""
+        return Interruption()
 
     def measure(self, duration: float) -> Metrics:
         """Keep only numbers, so that no text of a session reaches the metrics."""
@@ -85,14 +132,15 @@ class Harness:
 
     def check(self) -> None:
         if not shutil.which(self.executable):
-            raise HarnessError(f"{self.label} CLI não encontrado no PATH; instale e autentique primeiro.")
+            raise HarnessError(f"{self.label} CLI não encontrado no PATH; instale e autentique primeiro.",
+                               CONFIGURATION)
         result = subprocess.run([self.executable, *self.help_command], text=True, encoding="utf-8",
                                 capture_output=True, check=False, env=self.environment())
         missing = [item for item in self.capabilities if item not in result.stdout]
         if result.returncode or missing:
             raise HarnessError(
                 f"O Runner requer {self.label} CLI com suporte a {', '.join(missing or self.capabilities)}. "
-                "Nenhuma tarefa foi iniciada; não há fallback sem sandbox."
+                "Nenhuma tarefa foi iniciada; não há fallback sem sandbox.", CONFIGURATION
             )
 
     def launch(self, prompt: str, cwd: Path, model: str, report: Report, effort: str | None = None) -> Session:
@@ -102,8 +150,9 @@ class Harness:
             self._run(prompt, transcript, effort)
         except HarnessError as exc:
             exc.metrics = transcript.measure(time.monotonic() - started)
+            exc.overage = transcript.overage
             raise
-        return Session(transcript.session_id, transcript.measure(time.monotonic() - started))
+        return Session(transcript.session_id, transcript.measure(time.monotonic() - started), transcript.overage)
 
     def _run(self, prompt: str, transcript: Transcript, effort: str | None) -> None:
         # Anonymous files avoid a pipe deadlock while the harness already emits events.
@@ -115,7 +164,7 @@ class Harness:
                                            stdin=stdin, stdout=subprocess.PIPE, stderr=stderr, text=True,
                                            encoding="utf-8", errors="replace")
             except OSError as exc:
-                raise HarnessError(f"{self.label} não iniciou: {exc}") from exc
+                raise HarnessError(f"{self.label} não iniciou: {exc}", CONFIGURATION) from exc
             try:
                 with process:
                     try:
@@ -134,9 +183,13 @@ class Harness:
         cause = transcript.error or diagnostics[diagnostics.rfind("\n") + 1:]
         detail = f" Último erro informado: {cause}" if cause else ""
         if code:
-            raise HarnessError(f"{self.label} terminou com erro ({code}).{detail}")
-        if not transcript.completed or transcript.session_id is None:
-            raise HarnessError(f"{self.label} encerrou sem confirmar a sessão e o resultado.{detail}")
+            message = f"{self.label} terminou com erro ({code}).{detail}"
+        elif not transcript.completed or transcript.session_id is None:
+            message = f"{self.label} encerrou sem confirmar a sessão e o resultado.{detail}"
+        else:
+            return
+        found = transcript.interruption()
+        raise HarnessError(message, found.cause, renews_at=found.renews_at, limit=found.limit)
 
     def _read(self, transcript: Transcript, line: str) -> None:
         try:

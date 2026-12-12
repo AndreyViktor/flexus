@@ -207,7 +207,8 @@ class RecoveryTests(DeliveryCase):
         records = [json.loads(line) for line in path.read_text().splitlines()]
         for record in records:
             self.assertEqual(set(record), {"task", "role", "attempt", "harness", "model", "effort", "duration_seconds",
-                                           "input_tokens", "cached_input_tokens", "output_tokens", "cost_usd", "denials", "result"})
+                                           "input_tokens", "cached_input_tokens", "output_tokens", "cost_usd", "denials", "result",
+                                           "cause", "renews_at", "limit", "overage"})
         self.assertEqual([(item["role"], item["attempt"], item["result"]) for item in records],
                          [(PLANNER, 1, "accepted"), (TESTER, 1, "accepted"), (DEVELOPER, 1, "rejected"),
                           (DEVELOPER, 2, "accepted"), (REVIEWER, 1, "accepted")])

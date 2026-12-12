@@ -8,7 +8,7 @@
 | --- | --- |
 | `Flow`, em `runner/delivery.py`, guarda etapa, handoffs aceitos, recuperações e achados só em memória. | Uma parada perde a posição. Commits, handoffs e uma linha de métricas por sessão encerrada sobrevivem. |
 | `check_pending_tasks` recusa qualquer tarefa `IN_PROGRESS`. | Uma pessoa devolve a tarefa a `TODO`, e o fluxo recomeça pelo plano. As tentativas 1 e 2 de T008 refizeram planos já aceitos. |
-| `HarnessError` é uma classe única. | Cota esgotada, rede, modelo inexistente e autenticação param do mesmo jeito. |
+| `HarnessError` é uma classe única. | Cota esgotada, rede, modelo inexistente e autenticação param do mesmo jeito. Resolvido em T014. |
 | O lock é um `flock`, liberado pelo sistema quando o processo termina. O harness não o herda. | Não existe lock abandonado. Em compensação, uma sessão pode sobreviver ao Runner e fazer commit depois que outro ciclo começou. |
 | `SIGTERM` encerra o Runner sem passar por `stop()`. | O harness pode ficar órfão. |
 | `status` disputa o lock do ciclo. | O comando falha enquanto um ciclo roda. |
@@ -16,8 +16,9 @@
 
 **Sinais de cota verificados em 2026-12-12, sem usar modelo.**
 
-- Claude Code 2.1.345 contém o evento `rate_limit_event`, com `status`, `resetsAt` em segundos UTC e a indicação de uso excedente pago. Segundo o próprio contrato, ele só existe em contas de assinatura. A sessão supervisora registrou um 429 real, "You've hit your 5-hour limit", em 2026-12-12 01:42 UTC. O evento ainda não foi observado em uma sessão do Runner.
-- codex-cli 0.166.0 contém a mensagem "You've hit your usage limit" e um campo interno `resets_at`. Não está confirmado que `codex exec --json` informe esse horário.
+- Claude Code 2.1.345 contém o evento `rate_limit_event`, com `status`, `resetsAt` em segundos UTC e a indicação de uso excedente pago. Segundo o próprio contrato, ele só existe em contas de assinatura. A sessão supervisora registrou um 429 real, "You've hit your 5-hour limit", em 2026-12-12 01:42 UTC.
+- Uma sessão do Runner esgotou a cota em 2026-12-12 06:29 UTC. O histórico dela confirma `error: rate_limit` e `rate_limit_info` com `status`, `resetsAt`, `rateLimitType` e `isUsingOverage`. A forma exata do evento em `stream-json` não foi gravada.
+- codex-cli 0.166.0 contém a mensagem "You’ve hit your usage limit", com apóstrofo tipográfico, e um campo interno `resets_at`. O horário só aparece no texto do erro, em hora local, com data quando a renovação não é no mesmo dia. Sem rede, `codex exec` pode continuar tentando sem terminar.
 - `claude` aceita `--resume`, `--session-id` e `--fork-session`. `codex exec resume` não lista `--approve-for-me` nem `--sandbox`, exigidos pelo adaptador atual.
 
 ## Contratos da fase
@@ -43,7 +44,7 @@
 | `provider` | Espera com intervalo crescente e limite de tentativas. | Não |
 | `delivery` | Volta ao papel, como hoje com `--recoveries`. | Sim |
 | `configuration` | Para. Inclui modelo, flag e autenticação. | Não |
-| `permission` | Para. | Não |
+| `permission` | Para. Inclui uso excedente pago sem autorização. | Não |
 | `security` | Para. Inclui arquivo fora do papel, gate que altera o projeto e modo de permissão divergente. | Não |
 | `human` | Segue o contrato atual de espera e aceite. | Não |
 | `no_progress` | Para. Inclui limite de recuperações ou de correções atingido. | Não |

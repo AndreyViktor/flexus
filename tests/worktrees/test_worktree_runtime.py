@@ -82,6 +82,8 @@ if (fixture / "quota").exists():
                       "result": "You've hit your 5-hour limit", "modelUsage": {}, "total_cost_usd": 0,
                       "permission_denials": []}), flush=True)
     raise SystemExit(1)
+if (fixture / "overage").exists() and (fixture / "overage").read_text() == f"{task} {role}":
+    print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": True}}), flush=True)
 if (fixture / "hold").exists():
     for attempt in range(300):
         if (fixture / "resume").exists():
@@ -365,7 +367,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                          ("finished", "T002", 1, "done"))
         self.assertEqual(current["cycle"], {
             "project": str(self.dev), "branch": "main", "base": base, "runtime": self.first, "harness": "codex",
-            "authorizations": {"recoveries": 1, "logs": True}, "selection": ["T001", "T002"], "queue": [],
+            "authorizations": {"recoveries": 1, "logs": True, "overage": False}, "selection": ["T001", "T002"], "queue": [],
             "limit": 2, "started": 2})
         self.assertEqual(current["task"]["approved_commit"], self.git(self.dev, "rev-parse", "HEAD"))
         self.assertEqual(current["task"]["agents"]["developer"],
@@ -412,6 +414,39 @@ class WorktreeRuntimeTests(unittest.TestCase):
         document = json.loads((self.dev / ".git/flexus-state/current.json").read_text(encoding="utf-8"))
         self.assertEqual(document["cause"], "quota")
         self.assertEqual((document["state"], document["task"]["stage"]), ("stopped", "technical_planner"))
+        record, = self.session_records()
+        self.assertEqual((record["result"], record["cause"], record["limit"], record["overage"]),
+                         ("failed", "quota", "five_hour", False))
+
+    def session_records(self):
+        return [json.loads(line) for path in sorted((self.dev / ".git/flexus-runs").glob("*.jsonl"))
+                for line in path.read_text().splitlines()]
+
+    def test_paid_overage_opens_no_other_session_without_authorization(self):
+        self.init()
+        for case, options, code, sessions, stage in (
+            ("T001 technical_planner", (), 1, 1, ("stopped", "permission", "T001", "tester")),
+            ("T001 reviewer", (), 1, 4, ("stopped", "permission", "T002", "technical_planner")),
+            ("T002 reviewer", (), 0, 8, ("finished", None, "T002", "done")),
+            ("T001 technical_planner", ("--allow-overage",), 0, 8, ("finished", None, "T002", "done")),
+        ):
+            with self.subTest(case=case, options=options):
+                (self.root / "prompts.jsonl").unlink(missing_ok=True)
+                for path in (self.dev / ".git/flexus-runs").glob("*"):
+                    path.unlink()
+                (self.root / "overage").write_text(case)
+                output = self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", "T002", *options,
+                                  code=code)
+                self.assertEqual("--allow-overage" in output, code == 1)
+                self.assertEqual(len(self.prompts()), sessions)
+                document = json.loads(self.state_files()["current.json"])
+                self.assertEqual((document["state"], document["cause"], document["task"]["id"],
+                                  document["task"]["stage"]), stage)
+                self.assertEqual(document["cycle"]["authorizations"]["overage"], bool(options))
+                records = self.session_records()
+                self.assertEqual([f"{item['task']} {item['role']}" for item in records if item["overage"]], [case])
+                self.assertEqual({item["cause"] for item in records}, {None})
+                self.git(self.dev, "reset", "-q", "--hard", self.first)
 
     def test_state_is_private_and_holds_no_text_of_agents_gates_or_errors(self):
         secret = self.env["FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"

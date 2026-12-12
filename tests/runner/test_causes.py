@@ -1,0 +1,155 @@
+"""Check the cause that each stop leaves in the execution state and in the session record."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from providers import HarnessError
+from providers.contract import CAUSES, Metrics, cause_of
+from runner import state
+from runner.telemetry import Telemetry
+from test_delivery import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, ROOT, TESTER, DeliveryCase
+from test_state import CYCLE, Recorder
+
+RENEWS = "2026-12-12T08:10:00Z"
+
+
+class CauseTests(DeliveryCase):
+    def setUp(self):
+        super().setUp()
+        self.backlog("T001 | TODO | — | somar valores | total soma a lista", "T002 | TODO | — | outra | aceite",
+                     "T003 | TODO + ACEITE_PENDENTE | — | captura | aceite")
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-causes-")
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+
+    def stop(self, *, recoveries=0, **overrides):
+        """Run until the stop. Return the state, its cause and the stage, then the causes of the sessions."""
+        self.sessions.clear()
+        self.recoveries = recoveries
+        self.records = Telemetry()
+        self.execution = Recorder(self.directory / state.DIRECTORY, CYCLE)
+        start = self.git("rev-parse", "HEAD")
+        try:
+            self.run_task(**overrides)
+        except (Exception, KeyboardInterrupt):
+            pass
+        document = self.execution.history[-1]
+        self.git("reset", "-q", "--hard", start)
+        self.git("clean", "-fdq")
+        return ((document["state"], document["cause"], document["task"]["stage"]),
+                [record.cause for record in self.records.records])
+
+    def failing(self, error, before=lambda: None):
+        def session():
+            before()
+            raise error
+        return session
+
+    def edit(self, action, old, new):
+        def session():
+            action()
+            self.replace(BACKLOG, old, new)
+        return session
+
+    def ungreen(self):
+        self.implement()
+        self.replace("product.py", "sum(values)", "0")
+
+    def test_every_stop_has_a_cause_of_the_list(self):
+        def outside():
+            self.plan()
+            self.write("product.py", "alterado = True\n")
+
+        def undeclared():
+            self.implement(evidence=["docs/evidence/ausente.md"])
+
+        def correct():
+            self.write("product.py", self.read("product.py") + "# ajuste\n")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "ajuste"}])
+
+        idle = lambda: self.state("IN_PROGRESS")
+        changes = lambda: self.request_changes("R1")
+        wait = self.edit(lambda: self.state("BLOCKED"), "total soma a lista", "[AGUARDA_HUMANO] decidir")
+        for name, options, stopped, causes in (
+            ("recuperável", {PLANNER: [idle]}, ("delivery", PLANNER), ["delivery"]),
+            ("gate reprovado", {DEVELOPER: [self.ungreen]}, ("delivery", DEVELOPER), [None, None, "delivery"]),
+            ("falha repetida", {PLANNER: [lambda: self.plan(criteria=[])] * 2, "recoveries": 3}, ("no_progress", PLANNER), ["delivery"] * 2),
+            ("limite de recuperações", {DEVELOPER: [undeclared, self.ungreen], "recoveries": 1},
+             ("no_progress", DEVELOPER), [None, None, "delivery", "delivery"]),
+            ("limite de correções", {DEVELOPER: [self.implement, correct, correct], REVIEWER: [changes] * 3},
+             ("no_progress", REVIEWER), [None] * 8),
+            ("escopo", {PLANNER: [outside], "recoveries": 3}, ("security", PLANNER), ["security"]),
+            ("estado indevido", {PLANNER: [lambda: self.hand(PLANNER)]}, ("delivery", PLANNER), ["delivery"]),
+            ("parecer inválido", {REVIEWER: [lambda: self.review(summary="")]}, ("delivery", REVIEWER),
+             [None] * 3 + ["delivery"]),
+            ("aceite alterado", {REVIEWER: [self.edit(self.review, "TODO + ACEITE_PENDENTE", "TODO")]},
+             ("security", "verification"), [None] * 4),
+            ("trivial alterado", {REVIEWER: [self.edit(self.review, "outra | aceite", "outra | [TRIVIAL] x")]},
+             ("security", "verification"), [None] * 4),
+            ("teclado", {PLANNER: [self.failing(KeyboardInterrupt())]}, ("interrupted", PLANNER), ["interrupted"]),
+            ("espera humana", {PLANNER: [wait]}, ("human", "human_wait"), ["human"]),
+        ):
+            with self.subTest(name):
+                (status, cause, stage), found = self.stop(**options)
+                self.assertEqual(((cause, stage), found), (stopped, causes))
+                self.assertEqual(status, {"interrupted": "interrupted", "human": "finished"}.get(cause, "stopped"))
+        for gate, cause in (({"id": "tool", "command": ["flexus-missing-tool"]}, "configuration"),
+                            ({"id": "writer", "python": ["-c", "open('product.py', 'a').write('#')"]}, "security")):
+            with self.subTest(gate=gate["id"]):
+                self.extra_gates = [gate]
+                self.assertEqual(self.stop(recoveries=3), (("stopped", cause, DEVELOPER), [None, None, cause]))
+
+    def test_unknown_cause_stops_and_is_never_a_wait(self):
+        for error in (HarnessError("x"), HarnessError("x", "nova_causa"), HarnessError("x", ["quota"]), RuntimeError("x"),
+                      ValueError("x")):
+            with self.subTest(error=error):
+                self.assertEqual(self.stop(recoveries=3, technical_planner=[self.failing(error)]),
+                                 (("stopped", "unknown", PLANNER), ["unknown"]))
+                self.assertEqual(self.roles(), [PLANNER])
+        for cause in CAUSES:
+            (status, recorded, _), _ = self.stop(recoveries=3, technical_planner=[self.failing(HarnessError("x", cause))])
+            self.assertEqual((status, recorded, self.roles()), ("stopped", cause, [PLANNER]))
+
+    def test_refused_permission_prevails_and_the_record_keeps_the_limit(self):
+        error = HarnessError("cota", "quota", renews_at=RENEWS, limit="five_hour")
+        error.metrics, error.overage = Metrics(1.0, denials=1), True
+        self.assertEqual(self.stop(technical_planner=[self.failing(error)]),
+                         (("stopped", "permission", PLANNER), ["permission"]))
+        record, = self.records.records
+        self.assertEqual((record.result, record.renews_at, record.limit, record.overage),
+                         ("denied", RENEWS, "five_hour", True))
+        self.assertNotIn(RENEWS, json.dumps(self.execution.history))
+
+    def test_paid_overage_stops_before_a_recovery_without_spending_it(self):
+        idle = lambda: self.state("IN_PROGRESS")
+        self.overage = {1: True}
+        self.assertEqual(self.stop(recoveries=2, technical_planner=[idle]),
+                         (("stopped", "permission", PLANNER), ["delivery"]))
+        self.assertEqual((self.roles(), self.execution.history[-1]["task"]["recoveries_left"]), ([PLANNER], 2))
+        self.allow_overage = True
+        (status, cause, _), _ = self.stop(recoveries=2, technical_planner=[idle])
+        self.assertEqual((status, cause, self.roles()), ("finished", None, [PLANNER, *FULL]))
+        self.assertEqual([record.overage for record in self.records.records], [True, None, None, None, None])
+
+    def test_accepted_plan_with_paid_overage_is_kept(self):
+        self.overage = {1: True}
+        self.assertEqual(self.stop(), (("stopped", "permission", TESTER), [None]))
+        role, = self.execution.history[-1]["task"]["roles"]
+        self.assertEqual(role["handoff"], "docs/handoffs/T001/1-technical_planner.json")
+
+    def test_list_of_the_code_matches_the_schema_of_the_state(self):
+        schema = json.loads(state.SCHEMA.read_text(encoding="utf-8"))
+        self.assertEqual([*CAUSES, None], schema["properties"]["cause"]["enum"])
+        self.assertEqual(cause_of(KeyboardInterrupt()), "interrupted")
+
+    def test_runner_knows_no_message_or_field_of_a_provider(self):
+        for path in (ROOT / "runner").glob("*.py"):
+            text = path.read_text(encoding="utf-8").lower()
+            for absent in ("usage limit", "rate_limit", "resetsat", "isusingoverage", "overageinuse", "ratelimittype",
+                           "five_hour", "try again at", "is_api_error_message", "at capacity"):
+                self.assertNotIn(absent, text, path.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

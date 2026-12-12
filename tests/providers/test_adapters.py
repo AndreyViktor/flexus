@@ -2,11 +2,13 @@
 
 Event samples follow the output of codex-cli 0.166.0 and Claude Code 2.1.345 against a local fake API.
 """
+import datetime
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -62,6 +64,32 @@ CLAUDE_EVENTS = [
     {"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "text", "text": "feito"}]}},
     claude_result(),
 ]
+NOW = datetime.datetime(2026, 12, 12, 6, 29, tzinfo=datetime.timezone.utc)
+RENEWS = "2026-12-12T08:10:00Z"
+# Values that Claude Code 2.1.345 recorded at NOW, when a real session reached the limit.
+REAL_LIMIT = {"status": "rejected", "resetsAt": 1797063000, "rateLimitType": "five_hour", "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled", "isUsingOverage": False}
+USAGE_LIMIT = "You\u2019ve hit your usage limit."
+
+
+def claude_error(category):
+    return {"type": "assistant", "parent_tool_use_id": None, "is_api_error_message": True, "error": category,
+            "message": {"content": [{"type": "text", "text": "falha"}]}}
+
+
+def claude_limit(**changes):
+    return {"type": "rate_limit_event", "rate_limit_info": {**REAL_LIMIT, **changes}}
+
+
+def claude_failure(*events, **result):
+    return [claude_init(), *events, claude_result(**{"is_error": True, "result": "falha", "permission_denials": [], **result})]
+
+
+def codex_failure(message, *events):
+    return [CODEX_EVENTS[0], *events, {"type": "error", "message": message},
+            {"type": "turn.failed", "error": {"message": message}}]
+
+
 MODELS = {"codex": "gpt-6.2-astra", "claude-code": "claude-opus-5-5"}
 EVENTS = {"codex": CODEX_EVENTS, "claude-code": CLAUDE_EVENTS}
 
@@ -158,6 +186,135 @@ class AdapterTests(unittest.TestCase):
                 self.scenario(name, events, code=code)
                 with self.assertRaisesRegex(HarnessError, message):
                     self.launch(name)
+
+    def failure(self, name, events, **options):
+        self.scenario(name, events, **{"code": 1, **options})
+        with patch("providers.contract.now", return_value=NOW), self.assertRaises(HarnessError) as raised:
+            self.launch(name)
+        return raised.exception
+
+    def assertInterruption(self, name, events, cause, renews_at=None, limit=None, **options):
+        error = self.failure(name, events, **options)
+        self.assertEqual((error.cause, error.renews_at, error.limit), (cause, renews_at, limit))
+        return error
+
+    def local_zone(self, name):
+        """Codex writes local times, so the zone cannot depend on the machine."""
+        environment = patch.dict(os.environ, TZ=name)
+        environment.start()
+        time.tzset()
+        self.addCleanup(time.tzset)
+        self.addCleanup(environment.stop)
+
+    def test_claude_failures_are_classified_by_structured_fields(self):
+        real = self.assertInterruption("claude-code", claude_failure(claude_error("rate_limit"), claude_limit()),
+                                       "quota", RENEWS, "five_hour")
+        self.assertIs(real.overage, False)
+        for events, expected in (
+            ([claude_limit(), claude_error("rate_limit")], ("quota", RENEWS, "five_hour")),
+            ([claude_limit()], ("quota", RENEWS, "five_hour")),
+            ([claude_error("rate_limit")], ("quota",)),
+            ([claude_error("rate_limit"), claude_limit(status="allowed")], ("quota",)),
+            *(([claude_error("rate_limit"), claude_limit(resetsAt=value)], ("quota", None, "five_hour"))
+              for value in (None, True, "1797063000", 1797063000000, float("inf"), NOW.timestamp(), [])),
+            *(([claude_error("rate_limit"), claude_limit(rateLimitType=value)], ("quota", RENEWS))
+              for value in ("segredo-ficticio-123", None, ["five_hour"])),
+            *(([claude_error("rate_limit"), {"type": "rate_limit_event", "rate_limit_info": value}], ("quota",))
+              for value in (None, "texto")),
+            *(([claude_error(value)], ("provider",)) for value in ("overloaded", "server_error")),
+            *(([claude_error(value)], ("configuration",)) for value in (
+                "model_not_found", "authentication_failed", "oauth_org_not_allowed", "cloud_credential_error",
+                "account_on_hold", "verification_required", "billing_error")),
+            *(([claude_error(value), claude_limit()], ("unknown",)) for value in ("new_category", None, ["rate_limit"])),
+            ([], ("unknown",)),
+        ):
+            with self.subTest(events=events):
+                self.assertInterruption("claude-code", claude_failure(*events), *expected)
+
+    def test_codex_failures_are_classified_by_the_start_of_the_error(self):
+        self.local_zone("America/Sao_Paulo")
+        for message, expected in (
+            (f"{USAGE_LIMIT} Upgrade to Plus, or try again at 5:10 AM.", ("quota", RENEWS)),
+            ("You've hit your usage limit for gpt. Switch to another model now, or try again at 5:10 AM.", ("quota", RENEWS)),
+            (f"{USAGE_LIMIT} Try later, or try again at Dec 13th, 2026 12:05 AM.", ("quota", "2026-12-13T03:05:00Z")),
+            (USAGE_LIMIT, ("quota",)),
+            (f"{USAGE_LIMIT} try again at 3:10 AM.", ("quota",)),
+            (f"{USAGE_LIMIT} try again at 13:75 PM.", ("quota",)),
+            (f"{USAGE_LIMIT} try again at Foo 13th, 2026 5:10 AM.", ("quota",)),
+            ("Selected model is at capacity. Please try a different model.", ("provider",)),
+            ("We\u2019re currently experiencing high demand, which may cause temporary errors.", ("provider",)),
+            ("Connection failed: error sending request", ("provider",)),
+            ("stream disconnected before completion: error sending request", ("provider",)),
+            ("exceeded retry limit, last status: 429 Too Many Requests", ("provider",)),
+            ("unexpected status 503 Service Unavailable: x", ("provider",)),
+            ("exceeded retry limit, last status: 401 Unauthorized", ("configuration",)),
+            ("unexpected status 401 Unauthorized: x", ("configuration",)),
+            ("unexpected status 403 Forbidden: x", ("configuration",)),
+            ("Missing environment variable: `OPENAI_API_KEY`.", ("configuration",)),
+            ("The model `x` does not exist or you do not have access to it.", ("configuration",)),
+            ("The 'x' model is not supported when using Codex with a ChatGPT account.", ("configuration",)),
+            ("Quota exceeded. Check your plan and billing details.", ("configuration",)),
+            (f"O comando respondeu: {USAGE_LIMIT}", ("unknown",)),
+            ("Reconnecting... 1/5", ("unknown",)),
+            ("mensagem nova", ("unknown",)),
+        ):
+            with self.subTest(message=message):
+                self.assertInterruption("codex", codex_failure(message), *expected)
+
+    def test_text_outside_the_final_error_never_changes_the_cause(self):
+        item = lambda **fields: {"type": "item.completed", "item": fields}
+        for events in (
+            codex_failure("outra falha", item(type="agent_message", text=USAGE_LIMIT),
+                          item(type="command_execution", aggregated_output=USAGE_LIMIT),
+                          item(type="error", message=USAGE_LIMIT)),
+            [CODEX_EVENTS[0], {"type": "error", "message": USAGE_LIMIT}, item(type="agent_message", text="voltou")],
+            [CODEX_EVENTS[0], {"type": "error", "message": USAGE_LIMIT}, CODEX_EVENTS[-1]],
+        ):
+            with self.subTest(events=events):
+                self.assertInterruption("codex", events, "unknown", stderr=USAGE_LIMIT)
+        answer = {"type": "assistant", "parent_tool_use_id": None,
+                  "message": {"content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}}
+        for events in (
+            claude_failure(answer, result="You've hit your 5-hour limit"),
+            claude_failure(claude_error("rate_limit"), claude_limit(), answer),
+            claude_failure(claude_error("rate_limit"), claude_limit(), subtype="error_max_turns"),
+            claude_failure(claude_error("rate_limit"), claude_limit(), is_error=False),
+            claude_failure({**claude_error("rate_limit"), "parent_tool_use_id": "sub"}),
+        ):
+            with self.subTest(events=events):
+                self.assertInterruption("claude-code", events, "unknown", stderr="You've hit your 5-hour limit")
+
+    def test_failures_of_the_contract_itself_have_a_cause(self):
+        for changes, cause in (({"permissionMode": "default"}, "security"), ({"cwd": "/"}, "security"),
+                               ({"model": "claude-x"}, "configuration"),
+                               ({"model": "claude-x", "permissionMode": "default"}, "security")):
+            self.assertInterruption("claude-code", [claude_init(**changes)], cause)
+        self.assertInterruption("codex", [{"type": "thread.started"}], "unknown")
+        self.assertInterruption("claude-code", [{"type": "result"}], "unknown")
+        self.scenario("codex", help="")
+        for action in (HARNESSES["codex"].check, lambda: resolve_agent(resolve_config(self.project), "developer", None)):
+            with self.assertRaises(HarnessError) as raised:
+                action()
+            self.assertEqual(raised.exception.cause, "configuration")
+        with patch.dict(os.environ, PATH=""):
+            self.assertInterruption("codex", [], "configuration")
+
+    def test_paid_overage_is_reported_by_finished_and_failed_sessions(self):
+        notice = lambda **info: {"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", **info}}
+        for events, expected in (
+            ([], None), ([notice()], None), ([notice(isUsingOverage="true")], None),
+            ([notice(isUsingOverage=False)], False), ([notice(overageStatus="allowed", isUsingOverage=False)], False),
+            ([notice(isUsingOverage=True)], True), ([notice(overageInUse=True)], True),
+            ([notice(isUsingOverage=True), notice(isUsingOverage=False)], True),
+            # A refused limit does not fail a session that finished with paid usage.
+            ([claude_limit(isUsingOverage=True)], True),
+        ):
+            with self.subTest(events=events):
+                self.scenario("claude-code", [claude_init(), *events, claude_result()])
+                self.assertIs(self.launch("claude-code").overage, expected)
+                self.assertIs(self.failure("claude-code", claude_failure(*events)).overage, expected)
+        self.scenario("codex")
+        self.assertIsNone(self.launch("codex").overage)
 
     def test_declined_codex_items_are_counted_as_denials(self):
         declined = {"type": "item.completed", "item": {"type": "command_execution", "status": "declined"}}

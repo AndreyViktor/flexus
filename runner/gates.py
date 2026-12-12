@@ -20,6 +20,7 @@ from typing import IO, Callable
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, inside_project, resolve_config, unique_json_object, validate
+from providers.contract import CONFIGURATION, DELIVERY, SECURITY
 from runner.backlog import TASK_ROW
 
 CHECKOUT = Path(__file__).resolve().parents[1]
@@ -53,10 +54,22 @@ class GateError(RuntimeError):
     """The gates cannot support the conclusion of the stage."""
 
 
+class GateUnavailable(GateError):
+    """A mandatory gate could not run or none applies. Another session does not correct this."""
+
+    cause = CONFIGURATION
+
+
+class GateTampering(GateError):
+    """A gate changed the project that it checks."""
+
+    cause = SECURITY
+
+
 class GateFailure(GateError):
     """A delivery can correct this failure. The fingerprint identifies its output, without exposing it."""
 
-    cause = "delivery"
+    cause = DELIVERY
 
     def __init__(self, message: str, fingerprint: str = ""):
         super().__init__(message)
@@ -323,7 +336,7 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
                 capture(f"Gate {gate.id} · {stage}", text)
                 mark = fingerprint(text)
             if snapshot(context.root) != before:
-                raise GateError(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
+                raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
             result = Result(gate, status, reason or f"{time.monotonic() - started:.1f}s", fingerprint=mark)
             finished[gate.execution] = result
         results.append(excuse(result, catalog.waivers.get(gate.id)))
@@ -345,7 +358,7 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
     if capture:
         capture(f"RED · gate {gate.id}", text)
     if snapshot(context.root) != before:
-        raise GateError(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
+        raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
     missing = [item for item in expected if item not in text]
     if status == FAIL and not missing:
         print(f"RED confirmado · {gate.id} {reason} · {' · '.join(expected)}", flush=True)
@@ -355,7 +368,7 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
     if status == PASS:
         raise GateFailure(f"RED não confirmado: o gate {gate.id} passou sem a implementação.", fingerprint(text))
     if status == BLOCKED:
-        raise GateError(f"RED não confirmado: o gate {gate.id} {reason}.")
+        raise GateUnavailable(f"RED não confirmado: o gate {gate.id} {reason}.")
     raise GateFailure(f"RED não confirmado: o gate {gate.id} {reason}, sem a causa esperada: {' · '.join(missing)}.",
                       fingerprint(text))
 
@@ -381,7 +394,7 @@ def conclude(results: list[Result], stage: str) -> None:
     if problems and correctable:
         raise GateFailure(" ".join(problems), " ".join(result.fingerprint for result in impeding))
     if problems:
-        raise GateError(" ".join(problems))
+        raise GateUnavailable(" ".join(problems))
 
 
 def main() -> int:

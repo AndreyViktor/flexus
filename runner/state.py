@@ -15,6 +15,7 @@ import stat
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
+from providers.contract import HUMAN, INTERRUPTED, cause_of
 from runner.telemetry import mask
 
 DIRECTORY = "flexus-state"
@@ -108,7 +109,7 @@ class Execution:
     def wait(self) -> None:
         """Record a wait for a person, which the cycle still has to verify."""
         if self.document:
-            self.document["cause"] = "human"
+            self.document["cause"] = HUMAN
             self._update(stage=VERIFICATION)
 
     def conclude(self, outcome: str, commit: str) -> None:
@@ -123,9 +124,9 @@ class Execution:
         if kind is None:
             self.document["state"] = "finished"
         elif issubclass(kind, KeyboardInterrupt):
-            self.document.update(state="interrupted", cause="interrupted")
+            self.document.update(state="interrupted", cause=INTERRUPTED)
         else:
-            self.document.update(state="stopped", cause=getattr(error, "cause", "unknown"))
+            self.document.update(state="stopped", cause=cause_of(error))
         try:
             self._write(self.document)
         except StateError as exc:

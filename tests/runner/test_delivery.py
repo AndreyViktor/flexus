@@ -52,6 +52,8 @@ class DeliveryCase(unittest.TestCase):
         self.records = Telemetry()
         self.execution = Execution()
         self.metrics = {}
+        self.overage = {}
+        self.allow_overage = False
         self.extra_gates = []
         self.after_commit = lambda: None
 
@@ -156,7 +158,7 @@ class DeliveryCase(unittest.TestCase):
             self.commit(f"feat(T001): {role}")
             self.after_commit()
             number = len(self.sessions)
-            return Session(f"session-{number}", self.metrics.get(number, Metrics(1.0)))
+            return Session(f"session-{number}", self.metrics.get(number, Metrics(1.0)), self.overage.get(number))
 
         harness = HARNESSES["claude-code"]
         agents = {role: Agent(harness, f"model-{role}") for role in ROLES}
@@ -164,7 +166,7 @@ class DeliveryCase(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output, self.records, self.execution:
             result = cycle.run(self.root, 1, False, None, check_clean_git=check_gates, execution=self.execution,
                                delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red,
-                                                 recoveries=self.recoveries, records=self.records,
+                                                 recoveries=self.recoveries, allow_overage=self.allow_overage, records=self.records,
                                                  execution=self.execution))
         return result, output.getvalue()
 

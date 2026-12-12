@@ -326,11 +326,12 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             execution = state.Execution(target.common / state.DIRECTORY, {
                 "project": str(target.root), "branch": git(target.root, "rev-parse", "--abbrev-ref", "HEAD"),
                 "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": args.harness,
-                "authorizations": {"recoveries": args.recoveries, "logs": args.logs},
+                "authorizations": {"recoveries": args.recoveries, "logs": args.logs, "overage": args.allow_overage},
             }, {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
                 for role, agent in agents.items()})
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=args.recoveries, records=records, execution=execution)
+                            recoveries=args.recoveries, allow_overage=args.allow_overage, records=records,
+                            execution=execution)
     with records, execution:
         if target.consumer and not args.dry_run:
             # A consumer commit is not validated by a promotion, so it must pass before any session starts.
@@ -352,6 +353,8 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
                         help="harness de origem, codex ou claude-code, herdado por provider: default")
     parser.add_argument("--recoveries", type=int, default=0, metavar="N",
                         help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. Padrão: 0")
+    parser.add_argument("--allow-overage", action="store_true",
+                        help="autoriza novas sessões depois que o harness informar uso excedente pago. Padrão: parar")
     parser.add_argument("--logs", action="store_true",
                         help="grava mensagens dos agentes e saídas de gates em arquivo privado, com segredos mascarados")
 

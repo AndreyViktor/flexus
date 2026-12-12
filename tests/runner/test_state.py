@@ -24,7 +24,7 @@ from test_delivery import BACKLOG, CAUSE, DEVELOPER, FULL, PLANNER, REVIEWER, RO
 COMMIT = "a" * 40
 AGENTS = {role: {"harness": "claude-code", "model": f"model-{role}", "effort": None} for role in ROLES}
 CYCLE = {"project": "/projeto", "branch": "main", "base": COMMIT, "runtime": "b" * 40, "harness": "claude-code",
-         "authorizations": {"recoveries": 2, "logs": False}}
+         "authorizations": {"recoveries": 2, "logs": False, "overage": False}}
 BEGIN = {"selection": None, "queue": None, "limit": 1, "started": 1, "corrections": 2}
 
 
@@ -200,7 +200,7 @@ class TransitionTests(DeliveryCase):
         start = self.git("rev-parse", "HEAD")
         for planner, denials, expected in (
             (interrupt, 0, ("interrupted", "interrupted")), (broken, 0, ("stopped", "unknown")),
-            (outside, 0, ("stopped", "unknown")), (self.plan, 1, ("stopped", "permission")),
+            (outside, 0, ("stopped", "security")), (self.plan, 1, ("stopped", "permission")),
             (lambda: self.state("IN_PROGRESS"), 0, ("stopped", "delivery")),
         ):
             with self.subTest(expected=expected):

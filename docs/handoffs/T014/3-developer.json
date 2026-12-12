@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T014",
+  "role": "developer",
+  "summary": "Cada parada tem uma causa da lista fechada, no estado e no registro da sessão. Os adaptadores classificam os erros do harness e informam renovação em UTC, limite e uso excedente. Uso excedente pago impede a sessão seguinte sem run --allow-overage. Limites: a forma do evento de cota em stream-json e os textos de modelo inexistente do Codex não foram observados em execução real, e o Codex sem rede pode não terminar.",
+  "evidence": ["docs/evidence/T014.md"],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "reason": "acrescenta casos de causa, renovação, limite e uso excedente, sem mudar asserções existentes"},
+    {"path": "tests/runner/test_delivery.py", "reason": "a fixture aceita uso excedente por sessão e a opção que o autoriza, sem mudar asserções"},
+    {"path": "tests/runner/test_recovery.py", "reason": "o registro da sessão ganhou cause, renews_at, limit e overage, exigidos pelo aceite"},
+    {"path": "tests/runner/test_state.py", "reason": "escopo violado passa de unknown para security, e as autorizações do estado incluem overage"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "as autorizações incluem overage, o caso de cota do tester também confere o registro, e há um caso novo de uso excedente pela CLI"}
+  ]
+}

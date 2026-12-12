@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import runpy
 
+from providers.contract import SECURITY
+
 BASELINE = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/run-codex-tasks.py"))
 PENDING = "ACEITE_PENDENTE"
 ACCEPTED = "ACEITO"
@@ -20,6 +22,12 @@ TASK_ROW = re.compile(
 DEPENDENCY = re.compile(r"(T\d{3})(?::(\w+))?")
 TRIVIAL = re.compile(r"\[TRIVIAL\](\s+[^|\s])?")
 RECORD = re.compile(r"\[Aceite\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
+
+
+class BacklogViolation(RuntimeError):
+    """A session changed what only a person decides in the backlog."""
+
+    cause = SECURITY
 
 
 @dataclass(frozen=True)
@@ -106,11 +114,11 @@ def validate_acceptance(before: list[Task], after: list[Task]) -> None:
     new = {task.id: task for task in after}
     for task in before:
         if task.acceptance and task.id not in new:
-            raise RuntimeError(f"{task.id}: a sessão removeu uma tarefa com aceite manual.")
+            raise BacklogViolation(f"{task.id}: a sessão removeu uma tarefa com aceite manual.")
     for task in after:
         prior = old.get(task.id)
         if task.acceptance not in (PENDING, prior.acceptance if prior else None):
-            raise RuntimeError(f"{task.id}: a sessão alterou o aceite manual; somente uma pessoa pode registrá-lo.")
+            raise BacklogViolation(f"{task.id}: a sessão alterou o aceite manual; somente uma pessoa pode registrá-lo.")
         if prior is None:
             continue
         for dependency in prior.dependencies:
@@ -121,11 +129,11 @@ def validate_acceptance(before: list[Task], after: list[Task]) -> None:
             removed = dependency not in task.dependencies and target and target.acceptance == PENDING
             if weakened or removed:
                 names = ", ".join(sorted(weakened)) or dependency
-                raise RuntimeError(f"{task.id}: a sessão enfraqueceu a dependência {names}; revise o backlog.")
+                raise BacklogViolation(f"{task.id}: a sessão enfraqueceu a dependência {names}; revise o backlog.")
 
 
 def validate_trivial(before: list[Task], after: list[Task]) -> None:
     """Refuse sessions that choose the simplified flow for a later task."""
     marked = {task.id for task in after if task.trivial} - {task.id for task in before if task.trivial}
     if marked:
-        raise RuntimeError(f"{', '.join(sorted(marked))}: a sessão marcou [TRIVIAL]; somente uma pessoa pode fazê-lo.")
+        raise BacklogViolation(f"{', '.join(sorted(marked))}: a sessão marcou [TRIVIAL]; somente uma pessoa pode fazê-lo.")

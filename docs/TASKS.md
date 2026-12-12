@@ -26,7 +26,7 @@ As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j). Cada lin
 | ID | Estado | Depende de | Entrega | Critério verificável |
 | --- | --- | --- | --- | --- |
 | T013 | DONE | T007 | G · estado persistente da execução | O estado do ciclo e da tarefa é gravado de forma atômica a cada transição e sobrevive ao encerramento forçado do Runner. [Especificação](specs/fase-g-resiliencia.md#t013). [Evidências](evidence/T013.md) |
-| T014 | IN_PROGRESS | T007 | G · causa das interrupções | Cota, provedor, entrega, configuração, permissão, segurança e espera humana viram causas distintas nos dois harnesses. Causa desconhecida para o ciclo. [Especificação](specs/fase-g-resiliencia.md#t014). |
+| T014 | IN_PROGRESS | T007 | G · causa das interrupções | Cota, provedor, entrega, configuração, permissão, segurança e espera humana viram causas distintas nos dois harnesses. Causa desconhecida para o ciclo. [Especificação](specs/fase-g-resiliencia.md#t014). [Evidências](evidence/T014.md) |
 | T015 | TODO | T013 | G · retomada explícita por etapa | `run --resume` revalida estado, Git, runtime e evidências e reabre somente o papel interrompido. [Especificação](specs/fase-g-resiliencia.md#t015). |
 | T016 | TODO | T015 | G · trabalho parcial e sessão órfã | Alterações não commitadas são preservadas em ref antes da retomada, e um harness ainda ativo a impede. [Especificação](specs/fase-g-resiliencia.md#t016). |
 | T017 | TODO | T015 | G · troca autorizada de modelo ou esforço | Uma mudança autorizada só em `agents` permite retomar com plano, RED e limites preservados. [Especificação](specs/fase-g-resiliencia.md#t017). |

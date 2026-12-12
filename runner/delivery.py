@@ -15,7 +15,7 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
 from providers import Agent, HarnessError
-from providers.contract import Metrics
+from providers.contract import DELIVERY, HUMAN, NO_PROGRESS, PERMISSION, SECURITY, Metrics, Session, cause_of
 from runner import telemetry
 from runner.backlog import BASELINE, Task, parse_tasks
 from runner.gates import GateFailure, fingerprint, versionable
@@ -36,26 +36,55 @@ TEST_FILE = re.compile(r"(^|/)((?i:tests?|__tests__|__snapshots__|e2e)|[^/]*Test
 class DeliveryError(RuntimeError):
     """A session broke the role contract. Its commits and the backlog state are preserved."""
 
+    cause = DELIVERY
+
+
+class ScopeViolation(DeliveryError):
+    """A session changed files that do not belong to its role."""
+
+    cause = SECURITY
+
+
+class NoProgress(DeliveryError):
+    """Another session would repeat a failure or exceed a limit."""
+
+    cause = NO_PROGRESS
+
 
 class RecoverableError(DeliveryError):
     """Another session of the same role can correct this, within the authorization of the operator."""
-
-    cause = "delivery"
 
 
 class PermissionDenied(DeliveryError):
     """The harness refused a permission. Nothing follows without a person."""
 
-    cause = "permission"
+    cause = PERMISSION
+
+
+class OverageNotAuthorized(DeliveryError):
+    """The next session would add to paid extra usage that nobody authorized."""
+
+    cause = PERMISSION
 
 
 class HumanWait(Exception):
     """A role recorded a wait for a person, which ends the flow without an error."""
 
+    cause = HUMAN
+
+
+def outcome(error: BaseException) -> str:
+    """Name the result of a session that was not accepted."""
+    if isinstance(error, PermissionDenied):
+        return telemetry.DENIED
+    if isinstance(error, (RecoverableError, GateFailure)):
+        return telemetry.REJECTED
+    return telemetry.HUMAN_WAIT if isinstance(error, HumanWait) else telemetry.FAILED
+
 
 def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
                  log: Callable[[str, str], None] = lambda title, text: None,
-                 identify: Callable[[str], None] = lambda session: None) -> Metrics:
+                 identify: Callable[[str], None] = lambda session: None) -> Session:
     """Run one session. What the agent says goes to the log and never to the terminal."""
     def report(kind: str, text: str) -> None:
         if kind == "started":
@@ -71,11 +100,11 @@ def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
     try:
         session = agent.harness.launch(prompt, root, agent.model, report, agent.effort)
     except HarnessError as exc:
-        error = HarnessError(f"{exc} {task_id} interrompida; confira o estado Git.")
-        error.metrics = exc.metrics
-        raise error from exc
+        # The same error keeps its cause and everything else that the adapter reported.
+        exc.args = (f"{exc} {task_id} interrompida; confira o estado Git.",)
+        raise
     print(f"{task_id}: sessão {session.id} · {telemetry.describe([session.metrics])}", flush=True)
-    return session.metrics
+    return session
 
 
 def read_handoff(text: str, role: str, task_id: str, label: str) -> dict:
@@ -111,25 +140,34 @@ def in_scope(role: str, path: str, own: str) -> bool:
 class Delivery:
     """check_gates validates HEAD in the task stage. confirm_red proves the failure that a tester declared.
 
-    Recoveries is the number of extra sessions that the operator authorized for each task.
+    Recoveries is the number of extra sessions that the operator authorized for each task. Without allow_overage,
+    no session follows one that used paid extra usage, in this task or in the next ones.
     """
 
     def __init__(self, root: Path, agents: dict[str, Agent], make_prompt: Callable[[Task, str, list[str]], str],
                  check_gates: Callable[[Path], None], confirm_red: Callable[[dict], None], *,
-                 recoveries: int = 0, records: telemetry.Telemetry | None = None,
-                 execution: Execution | None = None):
+                 recoveries: int = 0, allow_overage: bool = False,
+                 records: telemetry.Telemetry | None = None, execution: Execution | None = None):
         self.root = root
         self.agents = agents
         self.make_prompt = make_prompt
         self.check_gates = check_gates
         self.confirm_red = confirm_red
         self.recoveries = recoveries
+        self.allow_overage = allow_overage
+        self.overage = False
         self.records = records or telemetry.Telemetry()
         self.execution = execution or Execution()
 
     def check(self) -> None:
         for harness in {agent.harness.name: agent.harness for agent in self.agents.values()}.values():
             harness.check()
+
+    def authorize(self, task_id: str, role: str) -> None:
+        """Refuse a session that would follow paid extra usage without authorization."""
+        if self.overage and not self.allow_overage:
+            raise OverageNotAuthorized(f"{task_id}: o harness informou uso excedente pago. A sessão de {role} não foi "
+                                       "aberta. Use --allow-overage para autorizar esse custo. Parado.")
 
     def __call__(self, task: Task) -> None:
         try:
@@ -168,7 +206,7 @@ class Flow:
                 return
             findings = [item["id"] for item in review["findings"]]
             correction = [f"Correção dirigida: {self.handoffs[-1]}"]
-        raise DeliveryError(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
+        raise NoProgress(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
 
     def _prepare(self) -> tuple[str, bool]:
         """Plan and prove RED. Return what the next roles need to know and whether RED was waived."""
@@ -187,6 +225,7 @@ class Flow:
         start = git(self.root, "rev-parse", "HEAD")
         failures: set[tuple[str, str]] = set()
         recovery: list[str] = []
+        self.delivery.authorize(self.task.id, role)
         for attempt in itertools.count(1):
             self.sessions += 1
             own = f"{HANDOFFS}/{self.task.id}/{self.sessions}-{role}.json"
@@ -200,9 +239,10 @@ class Flow:
                 # The path changes in every session. The output of a gate counts without being shown.
                 failure = fingerprint(str(exc).replace(own, "")), getattr(exc, "fingerprint", "")
                 if failure in failures:
-                    raise DeliveryError(f"{self.task.id}: {role} sem progresso, a mesma falha se repetiu: {exc}") from exc
+                    raise NoProgress(f"{self.task.id}: {role} sem progresso, a mesma falha se repetiu: {exc}") from exc
                 if self.recoveries == limit:
-                    raise DeliveryError(f"{self.task.id}: limite de {limit} recuperações atingido: {exc}") from exc
+                    raise NoProgress(f"{self.task.id}: limite de {limit} recuperações atingido: {exc}") from exc
+                self.delivery.authorize(self.task.id, role)
                 failures.add(failure)
                 self.recoveries += 1
                 self.delivery.execution.recover(limit - self.recoveries)
@@ -240,17 +280,20 @@ class Flow:
                  accept: Callable[[dict, str], None]) -> dict:
         """Run one session and record its numbers, whatever the outcome."""
         agent = self.delivery.agents[role]
-        metrics, result = Metrics(), telemetry.FAILED
+        metrics, overage, reported = Metrics(), None, {}
+        result = cause = None
         prompt = self.delivery.make_prompt(self.task, role, [
             f"Commit inicial da tarefa: {self.base}", f"Handoff a gravar: {own}",
             f"Handoffs anteriores: {', '.join(self.handoffs) or 'nenhum'}", *details])
         before = git(self.root, "rev-parse", "HEAD")
         try:
             try:
-                metrics = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log,
+                session = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log,
                                        self.delivery.execution.identify)
+                metrics, overage = session.metrics, session.overage
             except HarnessError as exc:
-                metrics = exc.metrics
+                # A refused permission replaces the cause, not what the harness reported.
+                metrics, overage, reported = exc.metrics, exc.overage, {"renews_at": exc.renews_at, "limit": exc.limit}
                 self._check_denials(role, metrics, f" {exc}")
                 raise
             self._check_denials(role, metrics)
@@ -259,18 +302,14 @@ class Flow:
             result = (telemetry.CHANGES_REQUESTED if handoff.get("verdict") == "changes_requested"
                       else telemetry.ACCEPTED)
             return handoff
-        except PermissionDenied:
-            result = telemetry.DENIED
-            raise
-        except (RecoverableError, GateFailure):
-            result = telemetry.REJECTED
-            raise
-        except HumanWait:
-            result = telemetry.HUMAN_WAIT
+        except BaseException as exc:
+            result, cause = outcome(exc), cause_of(exc)
             raise
         finally:
+            self.delivery.overage = self.delivery.overage or overage is True
             self.delivery.records.record(telemetry.Record(
-                self.task.id, role, attempt, agent.harness.name, agent.model, agent.effort, metrics, result))
+                self.task.id, role, attempt, agent.harness.name, agent.model, agent.effort, metrics, result,
+                cause, overage=overage, **reported))
 
     def _check_denials(self, role: str, metrics: Metrics, detail: str = "") -> None:
         if metrics.denials:
@@ -283,7 +322,7 @@ class Flow:
         changed = changes(self.root, before, git(self.root, "rev-parse", "HEAD"))
         outside = [path for path in changed if not in_scope(role, path, own)]
         if outside:
-            raise DeliveryError(f"{self.task.id}: {role} alterou arquivos fora do papel: {', '.join(outside)}. Parado.")
+            raise ScopeViolation(f"{self.task.id}: {role} alterou arquivos fora do papel: {', '.join(outside)}. Parado.")
         state = self._state()
         if role != REVIEWER:
             # An improper state stops the cycle even when the handoff is also wrong.

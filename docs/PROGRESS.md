@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está em andamento, com o plano aprovado e o RED do tester escrito: `test_quota_exhaustion_stops_the_cycle_with_cause_quota` falha com `'unknown' != 'quota'`, no [handoff do tester](handoffs/T014/2-tester.json). A tentativa anterior parou por cota esgotada antes do tester, sem teste ou código gravado. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está implementada e aguarda a [revisão](handoffs/T014/3-developer.json). O RED do tester passou. A tentativa anterior parou por cota esgotada antes do tester, sem teste ou código gravado. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
 
 ## T014 · causa das interrupções
 
@@ -13,7 +13,7 @@ O plano completo está no [handoff do planner](handoffs/T014/1-technical_planner
 - Cada adaptador classifica os próprios erros. O Claude Code informa a categoria em campo estruturado. O Codex só informa texto, comparado pelo início da mensagem de erro.
 - Causa ausente ou fora da lista é `unknown` e para o ciclo. Recusa de permissão prevalece sobre as demais.
 - O registro da sessão ganha causa, renovação em UTC, limite e uso excedente. O estado guarda só a causa até T018.
-- Uso excedente pago impede a sessão seguinte, com causa `permission`. A opção proposta `run --allow-overage` é a autorização explícita.
+- Uso excedente pago impede a sessão seguinte, com causa `permission`. A opção `run --allow-overage` é a autorização explícita.
 - O que volta ao papel com `--recoveries` não muda.
 
 **Etapas.**
@@ -23,6 +23,8 @@ O plano completo está no [handoff do planner](handoffs/T014/1-technical_planner
 3. Causa em cada parada do Runner, no registro e no estado.
 4. Barreira do uso excedente e opção de autorização.
 5. Testes por causa, ADR, guia de operação, especificação e evidência.
+
+**Estado atual.** As cinco etapas estão feitas. O [ADR 0012](adr/0012-causa-das-interrupcoes.md) registra as decisões, o [guia](DOGFOODING.md#causa-da-parada) traz a tabela de causas e `--allow-overage`, e as [evidências](evidence/T014.md) trazem a origem das amostras, os testes alterados e os limites. Próximo passo: revisão independente.
 
 **Plano conferido.** O plano da tentativa anterior foi mantido, porque `providers/` e `runner/` não mudaram desde então. Ele agora usa a amostra abaixo no RED e nos testes do adaptador. O horário dela já passou, então o teste que confere a renovação precisa fixar o relógio.
 
