@@ -1,0 +1,27 @@
+{
+  "version": "0.1.0",
+  "task": "T013",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "O código atende aos critérios, mas um teste novo do gate obrigatório worktrees é instável. O gate passou em uma execução e falhou na seguinte, com o mesmo código, porque o texto proibido 401 apareceu dentro de hashes de commit. De 17 mutações na implementação, 15 foram detectadas; as duas restantes não impedem o aceite e estão em docs/PROGRESS.md.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "tests/worktrees/test_worktree_runtime.py",
+      "problem": "test_state_is_private_and_holds_no_text_of_agents_gates_or_errors proíbe 401 como trecho de todo o JSON do estado. O arquivo contém hashes hexadecimais, PID na sessão e caminho temporário, em que 401 pode surgir por acaso. Ocorreu na revisão: o hash 5090fd9d9d11fd13401311939d0f26c931e62097 reprovou o gate sem vazamento. Só pelos hashes, a estimativa é de cerca de 5% por execução, o que pode parar ciclos e promoções.",
+      "correction": "A ausência do texto do erro de API é verificada por um marcador que não pode ocorrer em hash, PID ou caminho, e o teste continua falhando se a mensagem de erro chegar ao estado. O resultado não depende dos hashes gerados. As demais verificações de segredo, agente, gate e modos ficam mantidas."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "a fixture só repassa o estado e informa o ID da sessão; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": false,
+      "reason": "a asserção sobre 401 falha ao acaso conforme os hashes dos commits (R1); os demais casos novos são adequados e nenhuma asserção existente mudou"
+    }
+  ]
+}
