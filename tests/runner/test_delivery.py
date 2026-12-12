@@ -295,6 +295,27 @@ class DeliveryTests(DeliveryCase):
         self.assertEqual((result, self.roles()), (0, FULL))
         self.assertIn(f"Testes existentes alterados: {RED_TEST}", self.sessions[-1]["prompt"])
 
+    def test_redeclared_test_from_an_accepted_stage_warns_without_stopping(self):
+        justified = [{"path": OLD_TEST, "reason": "contrato revisto"}]
+        verdict = [{"path": OLD_TEST, "approved": True, "reason": "avaliado"}]
+
+        def weaken_old():
+            self.implement(test_changes=justified)
+            self.write(OLD_TEST, case("Name", "self.assertTrue(product.NAME)"))
+
+        def correct():
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "trata vazio"}], test_changes=justified)
+
+        try:
+            result, output = self.run_task(
+                developer=[weaken_old, correct],
+                reviewer=[lambda: self.request_changes("R1", test_changes=verdict), lambda: self.review(test_changes=verdict)])
+        except (RuntimeError, ValueError) as error:
+            self.fail(f"o ciclo parou: {error}")
+        self.assertEqual((result, self.roles()), (0, FULL + [DEVELOPER, REVIEWER]))
+        self.assertIn(OLD_TEST, output)
+
     def test_justified_exception_skips_red_and_needs_a_verdict(self):
         planner = [lambda: self.plan(exception="mudança sem comportamento testável")]
         roles = [PLANNER, DEVELOPER, REVIEWER]

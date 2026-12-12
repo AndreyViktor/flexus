@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T043",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_redeclared_test_from_an_accepted_stage_warns_without_stopping",
+    "cause": "AssertionError: o ciclo parou: docs/handoffs/T001/5-developer.json: test_changes precisa declarar exatamente os testes existentes alterados"
+  },
+  "test_changes": [
+    {"path": "tests/runner/test_delivery.py", "reason": "acrescenta o cenário de T008: declarar de novo um teste já justificado em etapa aceita não para o ciclo nem exige outra mudança"}
+  ]
+}
