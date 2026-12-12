@@ -61,7 +61,7 @@ Hipóteses a testar, ainda sem decisão:
 
 1. Quais saídas de comando ocuparam mais contexto no planner, no developer e no reviewer? Quanto disso foi usado?
 2. Quanto do que o developer leu já estava no plano? Um handoff mais específico evitaria a releitura?
-3. Planner ou reviewer manteriam a qualidade com um modelo mais barato ou esforço menor? A configuração do usuário define esforço `xhigh`. Verifique se as sessões do Runner a herdam.
+3. Planner ou reviewer manteriam a qualidade com um modelo mais barato ou esforço menor? Medição posterior: as sessões Opus usaram `high` e as Haiku `medium`, o padrão da CLI. Veja o [ciclo de vida](2026-12-12-ciclo-de-vida.md).
 4. Quais tarefas justificam quatro sessões, e quais deveriam usar `[TRIVIAL]`?
 5. A supervisora pode ser acionada somente em erro ou no fim do ciclo?
 6. Retomar a partir do último handoff aceito compensa a complexidade no Runner?

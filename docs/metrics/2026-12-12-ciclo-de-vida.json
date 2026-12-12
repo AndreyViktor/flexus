@@ -1,0 +1,869 @@
+{
+ "measured_until": "2026-12-12T04:43:00Z",
+ "note": "Observado, salvo campos *_estimated (preço de tabela x tokens observados) e findings.severity/origin (julgamento da supervisora). Custos equivalem ao preço de API e não são cobrança do plano.",
+ "runs": [
+  {
+   "log": "run-single.log",
+   "sessions": [
+    {
+     "task": "T004",
+     "role": "single",
+     "model_configured": null,
+     "effort_configured": null,
+     "session": "eeb577bd-72d9-4c96-956d-983ab0b1bbf9",
+     "finished": true,
+     "duration_seconds": 464.5,
+     "cost_usd_cli": 1.7737,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 12,
+     "tokens": {
+      "input_uncached": 24,
+      "cache_write_5m": 0,
+      "cache_write_1h": 112356,
+      "cache_read": 869801,
+      "output": 35039,
+      "thinking": 15114
+     },
+     "first_context": 28548,
+     "peak_context": 112358,
+     "tool_calls": {
+      "Bash": 14,
+      "Read": 2
+     },
+     "tool_errors": 2,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.7737
+    },
+    {
+     "task": "T005",
+     "role": "single",
+     "model_configured": null,
+     "effort_configured": null,
+     "session": "61e99244-a99a-4b90-97ff-ccf0c83978dd",
+     "finished": true,
+     "duration_seconds": 1247.6,
+     "cost_usd_cli": 2.681,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 17,
+     "tokens": {
+      "input_uncached": 34,
+      "cache_write_5m": 0,
+      "cache_write_1h": 146507,
+      "cache_read": 1843139,
+      "output": 57007,
+      "thinking": 24167
+     },
+     "first_context": 28508,
+     "peak_context": 156311,
+     "tool_calls": {
+      "Bash": 24,
+      "Read": 1
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 2.681
+    },
+    {
+     "task": "T006",
+     "role": "single",
+     "model_configured": null,
+     "effort_configured": null,
+     "session": "1685cb0a-e3d1-48af-a0bc-0454a17f6a01",
+     "finished": true,
+     "duration_seconds": 2332.1,
+     "cost_usd_cli": 4.0077,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 32,
+     "tokens": {
+      "input_uncached": 66,
+      "cache_write_5m": 0,
+      "cache_write_1h": 192833,
+      "cache_read": 4957946,
+      "output": 73657,
+      "thinking": 27159
+     },
+     "first_context": 28551,
+     "peak_context": 204820,
+     "tool_calls": {
+      "Bash": 42,
+      "Read": 2
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 4.0077
+    }
+   ],
+   "gates": [],
+   "stops": [],
+   "red": []
+  },
+  {
+   "log": "run-multi.log",
+   "sessions": [
+    {
+     "task": "T007",
+     "role": "technical_planner",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": null,
+     "session": "842f867e-32b8-4a55-bc3d-cb0a8d03bbbe",
+     "finished": true,
+     "duration_seconds": 275.3,
+     "cost_usd_cli": 1.3926,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 10,
+     "tokens": {
+      "input_uncached": 20,
+      "cache_write_5m": 0,
+      "cache_write_1h": 107972,
+      "cache_read": 757162,
+      "output": 18866,
+      "thinking": 9955
+     },
+     "first_context": 31192,
+     "peak_context": 119919,
+     "tool_calls": {
+      "Bash": 18
+     },
+     "tool_errors": 2,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.3926
+    },
+    {
+     "task": "T007",
+     "role": "tester",
+     "model_configured": "claude-haiku-5-5",
+     "effort_configured": null,
+     "session": "db76699b-7ac1-4f34-9485-188bb05bcaf2",
+     "finished": true,
+     "duration_seconds": 263.8,
+     "cost_usd_cli": 0.0293,
+     "denials": 0.0,
+     "models_served": [
+      "claude-haiku-5-5"
+     ],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 16,
+     "tokens": {
+      "input_uncached": 32,
+      "cache_write_5m": 0,
+      "cache_write_1h": 59805,
+      "cache_read": 874432,
+      "output": 17220,
+      "thinking": 11454
+     },
+     "first_context": 31906,
+     "peak_context": 69726,
+     "tool_calls": {
+      "Bash": 13,
+      "Read": 2,
+      "Edit": 2,
+      "Write": 1
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.0293
+    },
+    {
+     "task": "T007",
+     "role": "developer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": null,
+     "session": "53104e29-3209-46d3-9251-85008857dfab",
+     "finished": true,
+     "duration_seconds": 1912.1,
+     "cost_usd_cli": 3.6251,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 24,
+     "tokens": {
+      "input_uncached": 48,
+      "cache_write_5m": 0,
+      "cache_write_1h": 188324,
+      "cache_read": 3470340,
+      "output": 71213,
+      "thinking": 26016
+     },
+     "first_context": 31410,
+     "peak_context": 200271,
+     "tool_calls": {
+      "Bash": 34,
+      "Read": 1
+     },
+     "tool_errors": 1,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 3.6251
+    },
+    {
+     "task": "T007",
+     "role": "reviewer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": null,
+     "session": "d4d18f75-4188-4c1e-af52-cb590b70fb10",
+     "finished": true,
+     "duration_seconds": 941.9,
+     "cost_usd_cli": 1.3473,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 10,
+     "tokens": {
+      "input_uncached": 20,
+      "cache_write_5m": 0,
+      "cache_write_1h": 113537,
+      "cache_read": 868417,
+      "output": 13262,
+      "thinking": 6710
+     },
+     "first_context": 31711,
+     "peak_context": 125524,
+     "tool_calls": {
+      "Bash": 18
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.3473
+    }
+   ],
+   "gates": [
+    {
+     "stage": "task",
+     "commit": "5148094d7936",
+     "after": "T007/developer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       94.2
+      ],
+      "providers": [
+       "PASS",
+       3.7
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       56.9
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    },
+    {
+     "stage": "task",
+     "commit": "bb42254c2fb9",
+     "after": "T007/reviewer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "FAIL",
+       null
+      ],
+      "providers": [
+       "PASS",
+       3.9
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       57.1
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    }
+   ],
+   "stops": [
+    "ERROR: test_invalid_handoffs_stop_the_flow (test_delivery.DeliveryTests)",
+    "ERRO: Gate runner falhou com código 1."
+   ],
+   "red": [
+    "RED confirmado · worktrees falhou com código 1 · test_recoverable_developer_gate_failure_uses_authorized_session · AssertionError: 2 != 0"
+   ]
+  },
+  {
+   "log": "run-multi-2.log",
+   "sessions": [
+    {
+     "task": "T008",
+     "role": "technical_planner",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": null,
+     "session": "4a30b17c-8e9a-4d2e-bcbc-630597c752db",
+     "finished": true,
+     "duration_seconds": 310.2,
+     "cost_usd_cli": 1.8164,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 14,
+     "tokens": {
+      "input_uncached": 28,
+      "cache_write_5m": 0,
+      "cache_write_1h": 141456,
+      "cache_read": 1430653,
+      "output": 19924,
+      "thinking": 8094
+     },
+     "first_context": 31553,
+     "peak_context": 153403,
+     "tool_calls": {
+      "Bash": 22
+     },
+     "tool_errors": 3,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.8164
+    },
+    {
+     "task": "T008",
+     "role": "tester",
+     "model_configured": "claude-haiku-5-5",
+     "effort_configured": null,
+     "session": "9e4ef013-72fb-42c5-8af8-cb8305e4990b",
+     "finished": true,
+     "duration_seconds": 363.7,
+     "cost_usd_cli": 0.0413,
+     "denials": 0.0,
+     "models_served": [
+      "claude-haiku-5-5"
+     ],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 33,
+     "tokens": {
+      "input_uncached": 70,
+      "cache_write_5m": 0,
+      "cache_write_1h": 66516,
+      "cache_read": 2003655,
+      "output": 15981,
+      "thinking": 7525
+     },
+     "first_context": 32318,
+     "peak_context": 76437,
+     "tool_calls": {
+      "Bash": 21,
+      "Read": 2,
+      "Edit": 1,
+      "Write": 1,
+      "Monitor": 7
+     },
+     "tool_errors": 3,
+     "commands_outside_sandbox": 0,
+     "cost_usd_estimated": 0.0413
+    }
+   ],
+   "gates": [],
+   "stops": [
+    "ERRO: Há alterações não commitadas: confira git status antes de executar novas tarefas."
+   ],
+   "red": []
+  },
+  {
+   "log": "run-multi-3.log",
+   "sessions": [
+    {
+     "task": "T008",
+     "role": "technical_planner",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": null,
+     "session": "f599a459-36f1-43c3-9d13-ca8156a29c16",
+     "finished": true,
+     "duration_seconds": 230.0,
+     "cost_usd_cli": 0.9269,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 10,
+     "tokens": {
+      "input_uncached": 20,
+      "cache_write_5m": 0,
+      "cache_write_1h": 79041,
+      "cache_read": 642223,
+      "output": 8303,
+      "thinking": 3157
+     },
+     "first_context": 31778,
+     "peak_context": 90988,
+     "tool_calls": {
+      "Bash": 15
+     },
+     "tool_errors": 1,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.9269
+    },
+    {
+     "task": "T008",
+     "role": "tester",
+     "model_configured": "claude-haiku-5-5",
+     "effort_configured": null,
+     "session": "45c8ee2c-25c4-491e-921e-b2fee2195dcc",
+     "finished": true,
+     "duration_seconds": 280.4,
+     "cost_usd_cli": 0.027,
+     "denials": 0.0,
+     "models_served": [
+      "claude-haiku-5-5"
+     ],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 14,
+     "tokens": {
+      "input_uncached": 28,
+      "cache_write_5m": 0,
+      "cache_write_1h": 59233,
+      "cache_read": 786456,
+      "output": 14580,
+      "thinking": 9681
+     },
+     "first_context": 32499,
+     "peak_context": 69154,
+     "tool_calls": {
+      "Bash": 10,
+      "Edit": 2,
+      "Write": 1
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.027
+    },
+    {
+     "task": "T008",
+     "role": "developer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": null,
+     "session": "81f9cc8a-878e-4ba7-8093-325d7971450a",
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 9,
+     "tokens": {
+      "input_uncached": 18,
+      "cache_write_5m": 0,
+      "cache_write_1h": 135197,
+      "cache_read": 786665,
+      "output": 22018,
+      "thinking": 9738
+     },
+     "first_context": 32019,
+     "peak_context": 147144,
+     "tool_calls": {
+      "Bash": 19
+     },
+     "tool_errors": 1,
+     "commands_outside_sandbox": 0,
+     "cost_usd_estimated": 1.6793
+    }
+   ],
+   "gates": [],
+   "stops": [
+    "ERRO: Claude Code terminou com erro (143). T008 interrompida; confira o estado Git."
+   ],
+   "red": [
+    "RED confirmado · worktrees falhou com código 1 · test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime · AssertionError: 2 != 0"
+   ]
+  },
+  {
+   "log": "run-multi-4.log",
+   "sessions": [
+    {
+     "task": "T008",
+     "role": "technical_planner",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "8a18ce38-41e3-42c4-a1ac-5e49e73f96b3",
+     "finished": true,
+     "duration_seconds": 257.3,
+     "cost_usd_cli": 1.175,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 10,
+     "tokens": {
+      "input_uncached": 20,
+      "cache_write_5m": 0,
+      "cache_write_1h": 103289,
+      "cache_read": 705591,
+      "output": 10376,
+      "thinking": 3663
+     },
+     "first_context": 31816,
+     "peak_context": 103291,
+     "tool_calls": {
+      "Bash": 14
+     },
+     "tool_errors": 1,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.175
+    },
+    {
+     "task": "T008",
+     "role": "tester",
+     "model_configured": "claude-haiku-5-5",
+     "effort_configured": "max",
+     "session": "e9898774-85be-49e3-8622-30f082811ebb",
+     "finished": true,
+     "duration_seconds": 466.7,
+     "cost_usd_cli": 0.5102,
+     "denials": 0.0,
+     "models_served": [
+      "claude-haiku-5-5"
+     ],
+     "effort_sent": [
+      "max"
+     ],
+     "model_calls": 32,
+     "tokens": {
+      "input_uncached": 64,
+      "cache_write_5m": 0,
+      "cache_write_1h": 174819,
+      "cache_read": 4213664,
+      "output": 95909,
+      "thinking": 79735
+     },
+     "first_context": 32527,
+     "peak_context": 184740,
+     "tool_calls": {
+      "Bash": 29,
+      "Read": 8,
+      "Edit": 5,
+      "Write": 1
+     },
+     "tool_errors": 1,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.5102
+    },
+    {
+     "task": "T008",
+     "role": "developer",
+     "model_configured": "claude-sonnet-5-5",
+     "effort_configured": "medium",
+     "session": "f7ff661d-4137-4490-933c-d318177e4316",
+     "finished": true,
+     "duration_seconds": 740.7,
+     "cost_usd_cli": 0.8766,
+     "denials": 0.0,
+     "models_served": [
+      "claude-sonnet-5-5"
+     ],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 30,
+     "tokens": {
+      "input_uncached": 68,
+      "cache_write_5m": 0,
+      "cache_write_1h": 98555,
+      "cache_read": 2528841,
+      "output": 22934,
+      "thinking": 3812
+     },
+     "first_context": 31818,
+     "peak_context": 108476,
+     "tool_calls": {
+      "Bash": 21,
+      "Read": 2,
+      "Monitor": 3
+     },
+     "tool_errors": 1,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 0.8766
+    },
+    {
+     "task": "T008",
+     "role": "reviewer",
+     "model_configured": "claude-opus-5-5",
+     "effort_configured": "high",
+     "session": "6f9c71fe-bea1-4120-bce8-38c2259416a3",
+     "finished": true,
+     "duration_seconds": 592.2,
+     "cost_usd_cli": 1.4962,
+     "denials": 0.0,
+     "models_served": [
+      "claude-opus-5-5"
+     ],
+     "effort_sent": [
+      "high"
+     ],
+     "model_calls": 13,
+     "tokens": {
+      "input_uncached": 26,
+      "cache_write_5m": 0,
+      "cache_write_1h": 120535,
+      "cache_read": 1203269,
+      "output": 14560,
+      "thinking": 4822
+     },
+     "first_context": 32236,
+     "peak_context": 130339,
+     "tool_calls": {
+      "Bash": 23
+     },
+     "tool_errors": 0,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.4962
+    },
+    {
+     "task": "T008",
+     "role": "developer",
+     "model_configured": "claude-sonnet-5-5",
+     "effort_configured": "medium",
+     "session": "6f42ab89-7dfb-4ebf-8a10-f09eaf67024b",
+     "finished": true,
+     "duration_seconds": 2143.5,
+     "cost_usd_cli": 1.9777,
+     "denials": 0.0,
+     "models_served": [
+      "claude-sonnet-5-5"
+     ],
+     "effort_sent": [
+      "medium"
+     ],
+     "model_calls": 66,
+     "tokens": {
+      "input_uncached": 132,
+      "cache_write_5m": 0,
+      "cache_write_1h": 154311,
+      "cache_read": 7757228,
+      "output": 58449,
+      "thinking": 20841
+     },
+     "first_context": 31884,
+     "peak_context": 166215,
+     "tool_calls": {
+      "Bash": 54,
+      "Write": 1,
+      "Monitor": 12
+     },
+     "tool_errors": 2,
+     "commands_outside_sandbox": 1,
+     "cost_usd_estimated": 1.9777
+    }
+   ],
+   "gates": [
+    {
+     "stage": "task",
+     "commit": "9d4f12f53e5c",
+     "after": null,
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.0
+      ],
+      "runner": [
+       "PASS",
+       87.9
+      ],
+      "providers": [
+       "PASS",
+       4.4
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       50.8
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    },
+    {
+     "stage": "task",
+     "commit": "f4c93dbfb915",
+     "after": "T008/developer",
+     "results": {
+      "diff-check": [
+       "PASS",
+       0.0
+      ],
+      "task-evidence": [
+       "PASS",
+       0.1
+      ],
+      "runner": [
+       "PASS",
+       85.8
+      ],
+      "providers": [
+       "PASS",
+       4.3
+      ],
+      "config": [
+       "PASS",
+       0.5
+      ],
+      "worktrees": [
+       "PASS",
+       80.2
+      ],
+      "dependencies": [
+       "PASS",
+       0.3
+      ]
+     }
+    }
+   ],
+   "stops": [
+    "ERRO: docs/handoffs/T008/5-developer.json: test_changes precisa declarar exatamente os testes existentes alterados (tests/worktrees/test_worktree_runtime.py)."
+   ],
+   "red": [
+    "RED confirmado · worktrees falhou com código 1 · test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime · AssertionError: 2 != 0"
+   ]
+  }
+ ],
+ "findings_T008_attempt_3": [
+  {
+   "id": "R1",
+   "severity": "alta",
+   "origin": "developer",
+   "category": "entrega incompleta",
+   "subject": "ensaio com gates reais do produto não feito"
+  },
+  {
+   "id": "R2",
+   "severity": "alta",
+   "origin": "developer",
+   "category": "entrega incompleta",
+   "subject": "configuração do consumidor e checklist ausentes"
+  },
+  {
+   "id": "R3",
+   "severity": "alta",
+   "origin": "developer",
+   "category": "entrega incompleta",
+   "subject": "protocolo de comparação ausente"
+  },
+  {
+   "id": "R4",
+   "severity": "alta",
+   "origin": "developer",
+   "category": "entrega incompleta",
+   "subject": "divisão com T012 ausente"
+  },
+  {
+   "id": "R5",
+   "severity": "média",
+   "origin": "developer",
+   "category": "erro na documentação",
+   "subject": "local do lock errado"
+  },
+  {
+   "id": "R6",
+   "severity": "média",
+   "origin": "developer",
+   "category": "cobertura ausente",
+   "subject": "perfis do commit inicial e paths.progress"
+  },
+  {
+   "id": "R7",
+   "severity": "média",
+   "origin": "developer",
+   "category": "cobertura ausente",
+   "subject": "seção de commits assinados no prompt"
+  },
+  {
+   "id": "R8",
+   "severity": "média",
+   "origin": "developer",
+   "category": "entrega incompleta",
+   "subject": "ADR 0010 e três guias"
+  }
+ ],
+ "supervision": [
+  {
+   "window": "configuração de esforço e coletor",
+   "model_calls": 14,
+   "cost_usd_estimated": 2.422,
+   "peak_context": 195802
+  },
+  {
+   "window": "supervisão da tentativa 3",
+   "model_calls": 19,
+   "cost_usd_estimated": 1.4016,
+   "peak_context": 218480
+  }
+ ]
+}
