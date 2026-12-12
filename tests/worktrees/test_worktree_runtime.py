@@ -130,6 +130,14 @@ print(json.dumps(events[1]), flush=True)
 """
 
 
+def leaf_values(value):
+    if isinstance(value, dict):
+        return [leaf for item in value.values() for leaf in leaf_values(item)]
+    if isinstance(value, list):
+        return [leaf for item in value for leaf in leaf_values(item)]
+    return [value]
+
+
 class WorktreeRuntimeTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="flexus-worktrees-")
@@ -280,6 +288,18 @@ class WorktreeRuntimeTests(unittest.TestCase):
         retry = self.cli(self.runtime, "run", "--harness", "codex", code=1)
         self.assertIn("IN_PROGRESS", retry)
         self.assertEqual(len(self.prompts()), 3)
+
+    def test_interrupted_cycle_leaves_execution_state_on_disk(self):
+        self.init()
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        state = self.dev / ".git/flexus-state/current.json"
+        self.assertTrue(state.exists(), "estado da execução ausente")
+        document = json.loads(state.read_text(encoding="utf-8"))
+        planner, tester = self.git(self.dev, "rev-list", "--reverse", f"{self.first}..HEAD").splitlines()[:2]
+        values = leaf_values(document)
+        for expected in ("T001", "developer", "stopped", "delivery", planner, tester):
+            self.assertIn(expected, values)
 
     def test_recoverable_developer_gate_failure_uses_authorized_session(self):
         self.init()

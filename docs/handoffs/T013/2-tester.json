@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T013",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_interrupted_cycle_leaves_execution_state_on_disk",
+    "cause": "AssertionError: False is not true : estado da execução ausente"
+  },
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta o caso do estado em disco após parada por gate e o auxiliar leaf_values"
+    }
+  ]
+}
