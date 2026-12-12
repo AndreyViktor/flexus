@@ -1,0 +1,29 @@
+{
+  "version": "0.1.0",
+  "task": "T007",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "O RED foi reproduzido em d662b89 e falha pela ausência de --recoveries. O mesmo teste comprova a recuperação até DONE. Falha repetida e alternância param com commits, IN_PROGRESS e dependente em TODO preservados. Recusa para o ciclo com resultado válido, falha corrigível e erro do harness. Métricas por papel, logs a pedido e mascaramento têm prova pela CLI. Reexecutei as suítes (118, 13, 16 e 18 testes aprovados), confirmei os arquivos legados idênticos a v0.1.0 e fiz 16 alterações temporárias em uma cópia, todas detectadas. O ensaio de promote e rollback não foi repetido. Limites sem impacto no aceite estão em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "Só acrescenta casos. Contar recusas e manter métricas em erro são comprovados: remover cada comportamento derruba o teste. O stderr da CLI simulada não altera os casos anteriores."
+    },
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "A fixture foi separada em DeliveryCase com padrões neutros, sem recuperação e sem gates extras. Os casos e as asserções existentes continuam iguais."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "Só acrescenta um caso, que distingue FAIL de BLOCKED e confere a saída capturada. Tratar BLOCKED como corrigível derruba o teste."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Acrescenta casos pela CLI pública e marcadores opcionais no agente simulado. A remoção de fail-gate antes de cada entrega não enfraquece break-gate, que o recria depois. As asserções existentes continuam iguais."
+    }
+  ]
+}
