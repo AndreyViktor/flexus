@@ -1,18 +1,33 @@
 # Estado e handoff
 
-T007 está concluída e aprovada pela revisão independente, executada pelo runtime `cc5c4ee`. É a primeira tarefa entregue por papéis.
+T008 está em andamento. O plano completo está no [handoff do planner](handoffs/T008/1-technical_planner.json).
 
-**Entregue.** `run --recoveries N` autoriza sessões extras para falhas corrigíveis. O ciclo para quando a mesma falha se repete ou quando uma permissão é recusada. Métricas por sessão ficam em `.git/flexus-runs`, e a saída bruta só é gravada com `--logs`, com segredos conhecidos mascarados. [Evidências e limites](evidence/T007.md) · [Decisão](adr/0009-recuperacao-e-observabilidade.md) · [Operação](DOGFOODING.md#recuperação-autorizada).
+**Objetivo.** Executar o ciclo por papéis no Meeting Copilot com runtime fixado e gates do produto, com rollback verificado, checklist de release e comparação com baseline equivalente.
 
-**Pontos em aberto, sem impedir o aceite.**
+**Situação encontrada.**
 
-- Parar em toda recusa, mesmo com resultado válido, segue o workflow ao pé da letra e pode interromper uma entrega em que o agente contornou a recusa por um caminho permitido. Avalie a frequência no piloto.
+- `run` só executa no próprio Flexus. O consumidor usa o wrapper da fase A, sem papéis, gates ou métricas.
+- O checkout do consumidor fica fora da área de escrita das sessões. O ensaio usa um clone temporário.
+- T038 está `BLOCKED` sem espera humana no consumidor e impede qualquer seleção, nas duas entradas.
+- Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/` para `run --project-dir`.
+2. Versão do runtime fixada em `flexus.yaml` do consumidor e ciclo executado na raiz dele, com seu catálogo e suas regras locais.
+3. Ensaio em clones temporários com agente simulado, gates reais, troca de versão e rollback.
+4. Proposta de configuração, checklist de release e protocolo de comparação em [PILOT.md](PILOT.md).
+5. Divisão da tarefa: T008 entrega a parte verificável, e a continuação T012 recebe o que depende de uma pessoa. T009 passa a depender de T012.
+
+**Arquivos e gates.** Controlador, configuração, testes e documentos listados no handoff. Gates obrigatórios do runtime na etapa task.
+
+**Dependem de uma pessoa, na continuação.** Autorizar a escrita no consumidor, decidir T038, autorizar o custo das execuções com modelo real e executar a comparação. O aceite físico segue nas tarefas do consumidor.
+
+**Pontos em aberto de T007.**
+
+- Parar em toda recusa, mesmo com resultado válido, pode interromper uma entrega em que o agente contornou a recusa por um caminho permitido. Avalie a frequência no piloto.
 - A comparação de falhas ignora durações. Duas asserções que só diferem em um valor como `3 s` contam como a mesma falha e param o ciclo.
 - O mascaramento por formato não reconhece nomes como `aws_secret_access_key` ou `DB_PASSPHRASE` quando o valor não está no ambiente do Runner. Revise o arquivo de `--logs` antes de compartilhar.
 - O total de paradas que exigem uma pessoa não conta `DONE + ACEITE_PENDENTE`, que aparece nas pendências do ciclo.
-
-**Bloqueios.** Nenhum.
-
-**Próximo passo.** Uma pessoa promove o commit ao runtime pelo [guia de operação](DOGFOODING.md#promover-e-reativar). Até lá, o ciclo continua sem recuperação. T008 está liberada.
 
 Mantenha `scripts/run-codex-tasks.py` e sua suíte idênticos a `v0.1.0`, porque o piloto fixa o hash.
