@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está implementada e aguarda a revisão, e T015 depende dela. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json), o que libera T015. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T043 · declaração de alterações em testes
 
@@ -22,9 +22,11 @@ O plano completo está no [handoff do planner](handoffs/T043/1-technical_planner
 4. Histórico por teste no prompt do reviewer.
 5. Demais testes, instruções dos papéis, workflow, guia de operação, ADR 0013 e evidência.
 
-**Estado atual.** As cinco etapas estão feitas. O [ADR 0013](adr/0013-declaracao-de-testes-alterados.md) registra as decisões, e as [evidências](evidence/T043.md) trazem os testes por critério e os limites. T015 reconstrói o histórico com `altered_tests`, em `runner/delivery.py`. Próximo passo: revisão.
+**Estado atual.** As cinco etapas estão feitas. O [ADR 0013](adr/0013-declaracao-de-testes-alterados.md) registra as decisões, e as [evidências](evidence/T043.md) trazem os testes por critério e os limites. T015 reconstrói o histórico com `altered_tests`, em `runner/delivery.py`. A revisão reproduziu o RED em `2deb1f0`, repetiu as suítes `runner`, `providers`, `config` e `worktrees` e detectou 16 mutações em cópias. Próximo passo: T015.
 
-**Atenção nesta tarefa.** O runtime ativo ainda usa a regra antiga. Cada papel declara somente os testes existentes alterados na própria etapa.
+**Observação da revisão, que não impede o aceite.** Um teste removido em uma etapa aceita e recriado em outra chega à revisão só como remoção, limite já registrado nas evidências. Como a linha não traz o intervalo da recriação, o reviewer precisa ler também o arquivo atual. Se o autor declarar o teste recriado, o aviso diz que ele não foi alterado na etapa.
+
+**Atenção até a promoção.** O runtime ativo ainda usa a regra antiga. Cada papel declara somente os testes existentes alterados na própria etapa.
 
 **Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
@@ -103,7 +105,7 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 
 **Papéis.** [flexus.yaml](../flexus.yaml) passa o tester para esforço `medium` e o developer para o modelo `reasoning` com esforço `low`. Planner e reviewer continuam em `reasoning`, `high`.
 
-**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T043, T015, T016, T018, T019, T020 e T021. [T043](specs/fase-g-resiliencia.md#t043) corrige o contrato de `test_changes` que parou T008 e não depende da conclusão dela. Até a promoção após T016, o runtime ativo mantém a regra antiga: na correção dirigida, declare somente os testes alterados nessa etapa. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
+**Próximo passo.** Entregar a retomada automática após o fim da cota, nesta ordem: T015, T016, T018, T019, T020 e T021. [T043](specs/fase-g-resiliencia.md#t043) já corrigiu o contrato de `test_changes` que parou T008. Até a promoção após T016, o runtime ativo mantém a regra antiga: na correção dirigida, declare somente os testes alterados nessa etapa. As [especificações](specs/README.md) das fases G a J já estão em `main`. Por decisão de uma pessoa, T013, T014 e T027 não dependem mais de T008. A promoção está prevista após T016 e após T020, conforme o [roadmap](ROADMAP.md#promoções).
 
 ## Contexto de T008
 

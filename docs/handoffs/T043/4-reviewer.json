@@ -1,0 +1,24 @@
+{
+  "version": "0.1.0",
+  "task": "T043",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Cada critério da especificação tem prova que falha sem o comportamento. O RED foi reproduzido em 2deb1f0 e falha pela regra antiga, que é a causa de T008. As suítes runner, providers, config e worktrees passaram em af34756, e 16 mutações em cópias de runner/delivery.py foram detectadas, com o controle aprovado. Os schemas não mudaram, e os 23 handoffs do repositório passam no validador. Omissão continua recusada mesmo junto de repetição aceita, e a revisão recebe teste enfraquecido, removido ou restaurado. Observação sem impedimento: teste removido em uma etapa e recriado em outra aparece só como remoção, limite já registrado na evidência.",
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "O tester acrescentou o cenário de T008, e o developer, histórico, escopo da correção, divergências e compatibilidade. Só a linha de importação foi substituída. Os casos comparam o motivo e as linhas do prompt por inteiro."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Só acréscimos, além da importação. Cobre a omissão mantida por quem só regrava o handoff e a recuperação cujo diff contém apenas o novo handoff, para tester e developer."
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "approved": true,
+      "reason": "Só acréscimos, além da importação. Lê roles de current.json após recuperação e correção, compara com o prompt da revisão e com valores fixos, e confere que a etapa pendente é ignorada."
+    }
+  ]
+}
