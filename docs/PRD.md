@@ -15,6 +15,16 @@ O Meeting Copilot possui um Runner em Python que já seleciona e ordena tarefas,
 | RF07 | Aceite humano separado do estado técnico | Pendência humana adiável permite trabalho independente. Dependências que exigem aceite seguem impedidas até a evidência real. |
 | RF08 | Recuperação, handoffs e observabilidade | Recuperar falha autorizada, interromper repetição sem progresso e medir tokens, duração, repetições e intervenções. Logs sob demanda e contexto mínimo. |
 | RF09 | Segurança e autoria | Preservar mudanças humanas, sandbox e trilha Git. Custos, push e deploy somente autorizados. |
+| RF10 | Retomada persistente | Uma execução interrompida continua da última etapa aceita, depois de conferir repositório, runtime e evidências. Trocar modelo ou esforço com autorização não invalida o que já foi aceito. |
+| RF11 | Espera de cota e agendamento | Cota esgotada é uma restrição temporária, não uma falha de implementação. O backlog atravessa janelas de cota sem uma pessoa na rotina, dentro da autorização dada. Pausa, permissão, segurança e aceite humano nunca são contornados. |
+| RF12 | Telemetria e qualidade | Medir recursos totais por tarefa entregue e aceita, com tentativas falhas e retrabalho. Distinguir medido, informado, estimado e ausente. Classificar achados por gravidade e origem. |
+| RF13 | Supervisão determinística | Andamento, avisos e relatórios saem de eventos estruturados. A rotina não exige chamada a modelo. |
+| RF14 | Contexto por papel | Cada papel recebe requisito, fatos verificados e referências pertinentes, sem conteúdo desatualizado e com as regras obrigatórias. O ganho é medido no custo total. |
+| RF15 | Perfis de workflow | Uma pessoa escolhe antes da execução quanto processo a tarefa exige. Nenhum perfil reduz gates, proteções, revisão independente ou aceite humano. |
+
+Os RF01 a RF09 orientam as fases A a F. Os RF10 e RF11 correspondem à fase G, os RF12 e RF13 à H, o RF14 à I e o RF15 à J.
+
+Tokens e preço equivalente de API são os indicadores econômicos. Eles não representam o consumo da cota de uma assinatura. A avaliação de modelos e processos usa as execuções reais do backlog, e um benchmark dedicado exige justificativa e autorização.
 
 Medições do piloto devem comparar tarefas equivalentes, condições e ferramentas documentadas. Metas quantitativas serão definidas depois da medição. A primeira entrega exclui interface gráfica, execução distribuída, outros provedores e migração de código do produto. O aceite de release preserva exigências de hardware e UX reais dos consumidores.
 

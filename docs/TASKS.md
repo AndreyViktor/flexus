@@ -17,3 +17,40 @@ Os IDs são locais ao Flexus. As colunas, os estados e os marcadores seguem o [w
 | T009 | TODO | T008 | F · validar portabilidade no ZapBoy | Replicar workflow em outro stack sem exportar código ou invariantes do Meeting Copilot. Demonstrar seleção, gates, troca de harness e handoff a partir da configuração local. |
 
 O [workflow](WORKFLOW.md#condução-da-tarefa) define como registrar o resultado e a evidência de uma tarefa.
+
+## Fases G a J
+
+As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j). Cada linha resume o resultado. O aceite completo, a verificação, as restrições e as exclusões estão na especificação vinculada, que faz parte do critério da tarefa. As [regras comuns](specs/README.md#regras-comuns) valem para todas.
+
+| ID | Estado | Depende de | Entrega | Critério verificável |
+| --- | --- | --- | --- | --- |
+| T013 | TODO | T008 | G · estado persistente da execução | O estado do ciclo e da tarefa é gravado de forma atômica a cada transição e sobrevive ao encerramento forçado do Runner. [Especificação](specs/fase-g-resiliencia.md#t013). |
+| T014 | TODO | T008 | G · causa das interrupções | Cota, provedor, entrega, configuração, permissão, segurança e espera humana viram causas distintas nos dois harnesses. Causa desconhecida para o ciclo. [Especificação](specs/fase-g-resiliencia.md#t014). |
+| T015 | TODO | T013 | G · retomada explícita por etapa | `run --resume` revalida estado, Git, runtime e evidências e reabre somente o papel interrompido. [Especificação](specs/fase-g-resiliencia.md#t015). |
+| T016 | TODO | T015 | G · trabalho parcial e sessão órfã | Alterações não commitadas são preservadas em ref antes da retomada, e um harness ainda ativo a impede. [Especificação](specs/fase-g-resiliencia.md#t016). |
+| T017 | TODO | T015 | G · troca autorizada de modelo ou esforço | Uma mudança autorizada só em `agents` permite retomar com plano, RED e limites preservados. [Especificação](specs/fase-g-resiliencia.md#t017). |
+| T018 | TODO | T014,T016 | G · espera de cota e de provedor | Cota esgotada registra a espera, libera o lock e não consome recuperação. A retomada respeita o horário de renovação. [Especificação](specs/fase-g-resiliencia.md#t018). |
+| T019 | TODO | T015 | G · pausa, cancelamento e consulta | Uma pessoa pausa, cancela e consulta a execução durante o ciclo, sem disputar o lock. [Especificação](specs/fase-g-resiliencia.md#t019). |
+| T020 | TODO | T018,T019 | G · comando de retomada agendada | `tick` continua somente execuções vencidas e autorizadas, sem LLM. Três tarefas simuladas atravessam duas janelas de cota até DONE. [Especificação](specs/fase-g-resiliencia.md#t020). |
+| T021 | TODO + ACEITE_PENDENTE | T020 | G · agendador do sistema | Definições de launchd e cron são geradas e verificadas sem instalar nada. O aceite manual é a passagem por uma janela real de cota. [Especificação](specs/fase-g-resiliencia.md#t021). |
+| T022 | TODO | T018 | G · retomada nativa da sessão | Segurança e custo são avaliados por harness, com decisão em ADR. Sessão nova continua como padrão e alternativa. [Especificação](specs/fase-g-resiliencia.md#t022). |
+| T023 | TODO | T013 | H · identidade, configuração e tokens da sessão | O registro distingue valor configurado, solicitado e observado e separa os tipos de token por modelo. [Especificação](specs/fase-h-telemetria.md#t023). |
+| T024 | TODO | T023 | H · métricas incrementais e contexto | Uma sessão interrompida mantém o consumo já medido, marcado como parcial. Chamadas, contexto inicial e maior contexto são registrados. [Especificação](specs/fase-h-telemetria.md#t024). |
+| T025 | TODO | T020,T023 | H · eventos do ciclo | Gates, recuperações, correções, esperas, intervenções e resultado final permitem reconstruir o ciclo pelos registros. [Especificação](specs/fase-h-telemetria.md#t025). |
+| T026 | TODO | T024 | H · preços versionados e custo estimado | O custo equivalente de API é calculado com tabela versionada, separado do custo informado pelo harness. [Especificação](specs/fase-h-telemetria.md#t026). |
+| T027 | TODO | T008 | H · achados estruturados e avaliação por critério | O parecer classifica cada achado e avalia cada critério. Critério não comprovado impede a aprovação. [Especificação](specs/fase-h-telemetria.md#t027). |
+| T028 | TODO | T024,T025 | H · acompanhamento pela CLI | `status` mostra andamento, consumo e retomada prevista durante o ciclo, sem modelo, gravação ou disputa do lock. [Especificação](specs/fase-h-telemetria.md#t028). |
+| T029 | TODO | T025 | H · notificações configuráveis | Somente eventos escolhidos geram aviso, com dados mascarados e comando fora do alcance de uma entrega. [Especificação](specs/fase-h-telemetria.md#t029). |
+| T030 | TODO | T019,T023 | H · finalidade e reinícios | Implementação, preparação, experimento e supervisão têm custos separados. Reinício deliberado não conta como falha. [Especificação](specs/fase-h-telemetria.md#t030). |
+| T031 | TODO | T025,T026,T027,T030 | H · coletor e relatórios reproduzíveis | Um comando gera sempre o mesmo relatório a partir dos registros, com recursos totais por tarefa aceita. [Especificação](specs/fase-h-telemetria.md#t031). |
+| T032 | TODO | T024 | I · medição do que ocupa o contexto | Volume de saída por classe e leituras repetidas são medidos por papel e formam a linha de base. [Especificação](specs/fase-i-contexto.md#t032). |
+| T033 | TODO | T027 | I · handoffs com conhecimento reutilizável | Planner, tester e developer passam arquivos, decisões, desvios, cobertura e limites em campos validados. [Especificação](specs/fase-i-contexto.md#t033). |
+| T034 | TODO | T025,T033 | I · fatos do Runner e requisito original | O prompt separa fatos verificados de alegações, e o reviewer recebe o critério do commit inicial. [Especificação](specs/fase-i-contexto.md#t034). |
+| T035 | TODO | T034 | I · Context Builder por papel | O pacote inicial é determinístico, com manifesto e limite por papel. Regras obrigatórias nunca são cortadas. Começa desligado. [Especificação](specs/fase-i-contexto.md#t035). |
+| T036 | TODO | T035 | I · validade e isolamento do contexto | Conteúdo alterado nunca é reaproveitado em silêncio, e tentativas abandonadas não chegam aos papéis. [Especificação](specs/fase-i-contexto.md#t036). |
+| T037 | TODO | T031,T032,T036 | I · avaliação do contexto | Dados do backlog decidem se o pacote vira padrão e se o reuso entre tarefas merece proposta. [Especificação](specs/fase-i-contexto.md#t037). |
+| T038 | TODO | T019 | J · perfis declarativos | `lightweight`, `standard` e `critical` são dados validados. O fluxo atual continua igual, e o piso de proteção não é configurável. [Especificação](specs/fase-j-perfis.md#t038). |
+| T039 | TODO | T025,T038 | J · seleção explícita e auditável | Uma pessoa escolhe o perfil antes da execução. Nenhuma sessão o altera, e caminhos sensíveis exigem perfil mínimo. [Especificação](specs/fase-j-perfis.md#t039). |
+| T040 | TODO | T039 | J · verificação adicional do perfil critical | Uma segunda revisão independente e os gates de feature são exigidos antes da conclusão. [Especificação](specs/fase-j-perfis.md#t040). |
+| T041 | TODO | T039 | J · escalonamento autorizado | Falhas de entrega podem usar um agente mais forte dentro do limite já autorizado, com registro do motivo. [Especificação](specs/fase-j-perfis.md#t041). |
+| T042 | TODO + ACEITE_PENDENTE | T031,T040,T041 | J · calibração com evidência | O relatório sustenta a proposta de padrões por perfil. O aceite manual é a decisão de uma pessoa sobre cada mudança. [Especificação](specs/fase-j-perfis.md#t042). |
