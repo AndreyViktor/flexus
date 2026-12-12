@@ -89,6 +89,10 @@ else:
     handoff.update(summary="simulated", evidence=[str(record)])
     if not (fixture / "omit-evidence").exists():
         content = re.sub(rf"(\| {task} \|.*)evidence \|", rf"\1[Evidências](evidence/{record.name}) |", content)
+    Path("fail-gate").unlink(missing_ok=True)
+    if (fixture / "flaky-gate").exists():
+        (fixture / "flaky-gate").unlink()
+        Path("fail-gate").touch()
     if task == "T001":
         Path("methodology/ENGINEERING-STANDARDS.md").write_text("METODOLOGIA CANDIDATA\n")
         for path in ("codex-executor", "tester", "reviewer"):
@@ -251,6 +255,14 @@ class WorktreeRuntimeTests(unittest.TestCase):
         retry = self.cli(self.runtime, "run", "--harness", "codex", code=1)
         self.assertIn("IN_PROGRESS", retry)
         self.assertEqual(len(self.prompts()), 3)
+
+    def test_recoverable_developer_gate_failure_uses_authorized_session(self):
+        self.init()
+        (self.root / "flaky-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "1")
+        self.assertEqual([record["role"] for record in self.prompts()],
+                         ["technical_planner", "tester", "developer", "developer", "reviewer"])
+        self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
 
     def test_missing_evidence_stops_before_next_session(self):
         self.init()
