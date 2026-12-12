@@ -13,21 +13,15 @@ T008 está em andamento, na terceira tentativa. O plano completo está no [hando
 - T038 está `BLOCKED` sem espera humana no consumidor e impede qualquer seleção, nas duas entradas.
 - Em clone de `0843302`, com Node 26, `npm run verify` passou em 45 s, com 1.177 testes aprovados e 35 ignorados. Com o Node 20, primeiro no `PATH` desta máquina, os testes falham. `verify:swift` não roda dentro da sandbox da sessão, então o ensaio declara os perfis sem `swift` e o registra como não executado. Esses resultados são da primeira tentativa.
 
-**Estado atual.** A revisão pediu correção. `run --project-dir`, o campo `runtime`, os gates do commit inicial, as regras locais e o rollback funcionam em repositórios temporários, e os gates passam. O aceite segue aberto, com oito achados no [parecer](handoffs/T008/4-reviewer.json). Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
+**Estado atual.** O developer respondeu aos oito achados do [parecer](handoffs/T008/4-reviewer.json) no [handoff](handoffs/T008/5-developer.json). Novos testes cobrem perfis, `paths.progress` e a seção de commits assinados. O ensaio em clones do Flexus e do Meeting Copilot em `0843302`, com Node 26 e agente simulado, executou os gates npm reais, recusou o consumidor após a promoção, aceitou-o após o rollback e parou em uma falha introduzida. [PILOT](PILOT.md) traz a configuração, o checklist e o protocolo de comparação. O [ADR 0010](adr/0010-execucao-em-consumidor.md) registra a decisão. T012 recebe o que depende de uma pessoa, e T008 tem `[CONTINUA:T012]`. A tarefa segue `IN_PROGRESS` até a revisão. Os limites estão em [evidências](evidence/T008.md). Bloqueios novos: nenhum.
 
-**Próximo passo.** O developer responde a todos os achados, nesta ordem sugerida:
-
-1. Testes que faltam para perfis, `paths.progress` e seção de commits assinados (R6 e R7) e lugar do lock no guia (R5).
-2. Ensaio em clones do Flexus e do Meeting Copilot, com gates reais (R1).
-3. Configuração, checklist e protocolo de comparação em [PILOT.md](PILOT.md) (R2 e R3).
-4. ADR 0010 e documentos de arquitetura, gates e README (R8).
-5. Divisão com T012 e dependência de T009 (R4).
+**Próximo passo.** O reviewer confere a divisão critério a critério, o checklist com o `DEVELOPMENT.md` do consumidor e os testes novos, e decide `DONE`. Depois, uma pessoa trata T012.
 
 **Etapas.**
 
 1. RED em `tests/worktrees/` para `run --project-dir`. Feito pelo tester, com o caso descrito acima.
 2. Versão do runtime fixada em `flexus.yaml` do consumidor e ciclo executado na raiz dele, com seu catálogo e suas regras locais. A autorização de assinatura passa para os padrões locais do Flexus, com o mesmo texto.
-3. Ensaio em clones temporários com agente simulado, gates reais, troca de versão e rollback.
+3. Ensaio em clones temporários com agente simulado, gates reais, troca de versão e rollback. Feito, com o script [T008-ensaio.py](evidence/T008-ensaio.py).
 4. Proposta de configuração, checklist de release e protocolo de comparação em [PILOT.md](PILOT.md).
 5. Divisão da tarefa: T008 entrega a parte verificável, e a continuação T012 recebe o que depende de uma pessoa. T009 passa a depender de T012.
 

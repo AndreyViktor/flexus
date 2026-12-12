@@ -1,6 +1,6 @@
 # Gates de metodologia e de projeto
 
-O executor em [runner/gates.py](../runner/gates.py) aplica na mesma rodada o [catálogo de metodologia](../quality-gates/methodology.json) do Flexus e o catálogo do projeto. O ciclo de dogfooding o usa sozinho. Para uma execução manual, use o checkout de desenvolvimento do Flexus com o ambiente do [guia de configuração](CONFIGURATION.md):
+O executor em [runner/gates.py](../runner/gates.py) aplica na mesma rodada o [catálogo de metodologia](../quality-gates/methodology.json) do Flexus e o catálogo do projeto. O ciclo por papéis o usa sozinho, no Flexus e em um consumidor com `run --project-dir`. No consumidor, o catálogo do projeto é o `quality-gates/project.json` do commit inicial do ciclo, e o ciclo exige que esse commit passe antes da primeira sessão. Para uma execução manual, use o checkout de desenvolvimento do Flexus com o ambiente do [guia de configuração](CONFIGURATION.md):
 
 ```sh
 .venv/bin/python -m runner.gates --project-dir /caminho/do/projeto --stage task --base main --catalog quality-gates/project.json
@@ -46,6 +46,8 @@ O [schema](../schemas/gates-0.1.0.schema.json) recusa campos desconhecidos. Uma 
 | `NOT_APPLICABLE` | Gate de outra etapa ou perfil. | Não impede |
 
 Todos os gates são relatados com o motivo, mesmo após uma falha. A etapa também fica impedida quando nenhum gate obrigatório do projeto se aplica. Um gate que altera arquivos do projeto invalida a rodada.
+
+Gates com `profiles` ficam `NOT_APPLICABLE` quando o projeto não tem o perfil. Os perfis valem os do commit inicial, juntados aos atuais, então uma entrega não escapa de um gate ao removê-lo do `flexus.yaml`.
 
 Esta CLI e a promoção mostram a saída dos comandos no terminal. O ciclo de dogfooding mostra só os resultados e grava a saída [a pedido](DOGFOODING.md#métricas-e-logs). Nele, quando todos os impedimentos são `FAIL`, a entrega pode voltar ao developer por uma [recuperação autorizada](DOGFOODING.md#recuperação-autorizada). Um `BLOCKED` sempre para o ciclo.
 

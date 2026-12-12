@@ -228,6 +228,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
             self.assertNotIn("EXCLUSIVAMENTE na tarefa", record["prompt"])
             self.assertIn("## Condução da tarefa", record["prompt"])
             self.assertIn("## docs/ENGINEERING-STANDARDS.md", record["prompt"])
+            self.assertIn("## Commits assinados", record["prompt"])
             self.assertNotIn("promote HEAD", record["prompt"])
             for path in ON_DEMAND_DOCS:
                 self.assertNotIn(f"Conteúdo sob demanda de {path}", record["prompt"])
@@ -556,9 +557,10 @@ class WorktreeRuntimeTests(unittest.TestCase):
         nested = self.consumer()
         (nested / "sub").mkdir()
         custom = self.consumer(files={"flexus.yaml": f'runtime: "{self.first}"\npaths:\n  tasks: docs/BACKLOG.md\n'})
+        handoff = self.consumer(files={"flexus.yaml": f'runtime: "{self.first}"\npaths:\n  progress: docs/HANDOFF.md\n'})
         for root, cause in ((self.dev, "próprio Flexus"), (self.runtime, "próprio Flexus"), (dirty, "alterações locais"),
                             (detached, "branch"), (nested / "sub", "raiz do repositório"), (self.root / "missing", "diretório"),
-                            (custom, "paths.tasks")):
+                            (custom, "paths.tasks"), (handoff, "paths.progress")):
             with self.subTest(root=root.name):
                 self.assertIn(cause, self.run_consumer(root))
                 self.assertFalse((self.root / "prompts.jsonl").exists())
@@ -583,6 +585,27 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertIn("Gate stable", output)
         self.assertEqual([record["task"] if "task" in record else record["role"] for record in self.prompts()][-1],
                          "developer")
+        self.assertNotIn("| T002 | DONE", (root / BACKLOG).read_text())
+
+    def test_profile_gates_follow_the_profiles_of_the_base_commit(self):
+        self.init()
+        typed = "from pathlib import Path; assert not Path('fail-typed').exists()"
+        catalog = json.dumps({"version": "0.1.0", "gates": [
+            {"id": "stable", "python": ["-c", GATE]},
+            {"id": "typed", "python": ["-c", typed], "profiles": ["typescript"]},
+            {"id": "native", "python": ["-c", "raise SystemExit(5)"], "profiles": ["swift"]}]})
+        pin = f'runtime: "{self.first}"\n'
+        root = self.consumer(catalog=catalog, files={"flexus.yaml": pin + "profiles: [typescript]\n"})
+        agent = (self.root / "agent.py").read_text().replace(
+            'if task == "T001":', f'if task == "T001" and role == "developer":\n'
+            f'        Path("flexus.yaml").write_text({pin + "profiles: []" + chr(10)!r})\n        Path("fail-typed").touch()\n'
+            f'    if False:')
+        (self.root / "agent.py").write_text(agent)
+        output = self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001",
+                          "T002", code=1)
+        self.assertIn("Gate typed", output)
+        self.assertIn("native", output)  # swift gate of a project without swift stays NOT_APPLICABLE
+        self.assertEqual(self.prompts()[-1]["role"], "developer")
         self.assertNotIn("| T002 | DONE", (root / BACKLOG).read_text())
 
     def test_catalog_without_a_required_task_gate_is_refused(self):

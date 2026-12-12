@@ -1,0 +1,53 @@
+{
+  "version": "0.1.0",
+  "task": "T008",
+  "role": "developer",
+  "summary": "Correção dirigida dos oito achados. Novos testes de perfis, paths.progress e da seção de commits assinados, com mutações que os derrubam. Ensaio reproduzível em clones do Flexus e do Meeting Copilot (0843302, Node 26, agente simulado) com gates npm reais, recusa após promoção, rollback e parada por falha introduzida. PILOT traz configuração, checklist, protocolo e registro simulado. ADR 0010, guias ajustados, T012 criada e T009 redirecionada. Limites: sem modelo real, sem Swift, helper e smoke, nada gravado no consumidor real.",
+  "evidence": [
+    "docs/evidence/T008.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "R6 e R7: caso novo de perfis do commit inicial, paths.progress no teste de alvos inválidos e título da seção de commits assinados no prompt de dogfooding. Nenhuma asserção existente foi removida ou enfraquecida."
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "reason": "acrescenta o caso do campo opcional runtime com hash completo, declarado na entrega parcial anterior e sem novas mudanças nesta correção"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "ensaio em clones temporários com docs/evidence/T008-ensaio.py: gates npm reais em 0843302 com Node 26, ciclo aprovado, falha de test que para o ciclo, recusa após promoção e nova execução após rollback; resultados, durações, commits e checkout real inalterado em docs/evidence/T008.md. verify:swift, helper e smoke registrados como não executados"
+    },
+    {
+      "finding": "R2",
+      "action": "PILOT.md publica flexus.yaml, catálogo, ajustes, workflow de cada entrada, texto proposto para o AGENTS.md do consumidor e checklist sem item físico cumprido; tests/config/test_pilot_proposal.py valida os blocos"
+    },
+    {
+      "finding": "R3",
+      "action": "PILOT.md define o protocolo de comparação, com fonte de cada número, exclusões e valores ausentes, e traz o registro simulado do lado Flexus com esforço, sem afirmar ganho"
+    },
+    {
+      "finding": "R4",
+      "action": "T012 criada como TODO dependente de T008 com [AGUARDA_HUMANO] e os critérios restantes, [CONTINUA:T012] em T008, T009 dependente de T012 e roadmap atualizado"
+    },
+    {
+      "finding": "R5",
+      "action": "DOGFOODING.md informa que o lock fica no repositório do Flexus e serializa qualquer ciclo, promoção e rollback"
+    },
+    {
+      "finding": "R6",
+      "action": "test_profile_gates_follow_the_profiles_of_the_base_commit e paths.progress em test_invalid_targets_are_refused_before_any_session; trusted=head e a remoção de progress derrubam os testes"
+    },
+    {
+      "finding": "R7",
+      "action": "o teste do prompt de dogfooding exige ## Commits assinados; apagar a seção derruba o teste"
+    },
+    {
+      "finding": "R8",
+      "action": "ADR 0010, índice em DECISIONS e ajustes em README, ARCHITECTURE e GATES"
+    }
+  ]
+}

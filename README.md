@@ -17,6 +17,8 @@ O modo dry-run avalia o backlog e retorna o código do Runner sem iniciar o Code
 
 Use o [workflow de dogfooding](docs/DOGFOODING.md) para executar o backlog em um checkout de desenvolvimento com um runtime fixado, usando Codex ou Claude Code.
 
+Com `run --project-dir`, o mesmo runtime executa o ciclo por papéis no backlog de outro repositório, que fixa a versão em `flexus.yaml` e traz seu catálogo de gates. A [proposta para o Meeting Copilot](docs/PILOT.md) descreve a configuração e o checklist de release.
+
 ## Inspecionar a configuração
 
 A CLI `python -m flexus_config --project-dir /caminho/do/consumidor` resolve e valida o contrato de configuração da fase B. Veja a instalação, as opções e o schema no [guia da configuração](docs/CONFIGURATION.md).

@@ -11,3 +11,4 @@
 | [0007](adr/0007-catalogo-e-executor-de-gates.md) | Aceito | Executor único de gates, base aprovada que a entrega não enfraquece e deduplicação de execuções idênticas. |
 | [0008](adr/0008-papeis-tdd-e-revisao.md) | Aceito | Uma sessão por papel com handoff no Git, RED por gate fixado e conclusão pela revisão. |
 | [0009](adr/0009-recuperacao-e-observabilidade.md) | Aceito | Recuperação autorizada por tarefa, parada por falha repetida ou permissão recusada e saída bruta somente a pedido. |
+| [0010](adr/0010-execucao-em-consumidor.md) | Aceito | Ciclo por papéis em um consumidor com o mesmo runtime e lock, versão fixada em `flexus.yaml`, gates da base do ciclo e regras locais separadas. |
