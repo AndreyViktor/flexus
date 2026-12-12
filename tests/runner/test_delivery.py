@@ -13,6 +13,7 @@ from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
 from runner import cycle, gates
 from runner.delivery import MAX_CORRECTIONS, ROLES, TEST_FILE, Delivery, read_handoff
+from runner.state import Execution
 from runner.telemetry import Telemetry
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,6 +50,7 @@ class DeliveryCase(unittest.TestCase):
         self.overrides = {}
         self.recoveries = 0
         self.records = Telemetry()
+        self.execution = Execution()
         self.metrics = {}
         self.extra_gates = []
         self.after_commit = lambda: None
@@ -148,6 +150,7 @@ class DeliveryCase(unittest.TestCase):
             role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
             self.sessions.append({"role": role, "prompt": prompt, "model": model, "before": self.git("rev-parse", "HEAD"),
                                   "handoff": re.search(r"^Handoff a gravar: (\S+)$", prompt, re.M)[1]})
+            report("started", f"session-{len(self.sessions)}")
             actions = pending.get(role)
             (actions.pop(0) if actions else defaults[role])()
             self.commit(f"feat(T001): {role}")
@@ -158,10 +161,11 @@ class DeliveryCase(unittest.TestCase):
         harness = HARNESSES["claude-code"]
         agents = {role: Agent(harness, f"model-{role}") for role in ROLES}
         with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
-                contextlib.redirect_stdout(io.StringIO()) as output, self.records:
-            result = cycle.run(self.root, 1, False, None, check_clean_git=check_gates,
+                contextlib.redirect_stdout(io.StringIO()) as output, self.records, self.execution:
+            result = cycle.run(self.root, 1, False, None, check_clean_git=check_gates, execution=self.execution,
                                delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red,
-                                                 recoveries=self.recoveries, records=self.records))
+                                                 recoveries=self.recoveries, records=self.records,
+                                                 execution=self.execution))
         return result, output.getvalue()
 
     def roles(self):

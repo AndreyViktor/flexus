@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está em andamento, com o plano pronto para o tester. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
+T013 está implementada e aguarda a revisão. T008 está adiada (`DEFERRED`) desde 2026-12-12, por decisão de uma pessoa, para seguir com as novas tarefas do backlog.
 
 ## T013 · estado persistente da execução
 
@@ -15,15 +15,9 @@ O plano completo está no [handoff do planner](handoffs/T013/1-technical_planner
 - O estado começa quando a tarefa vai abrir. Uma execução recusada antes disso preserva o estado da interrupção anterior.
 - T013 registra apenas as causas que os erros atuais já distinguem. As demais ficam `unknown` até T014.
 
-**Etapas.**
+**Estado atual.** `runner/state.py` grava o estado, o ciclo e a entrega por papéis registram cada transição, e o controlador liga os dois. O [ADR 0011](adr/0011-estado-da-execucao.md) registra as decisões, e o [guia](DOGFOODING.md#estado-da-execução) explica a consulta e um estado recusado. As diferenças em relação ao plano e os limites estão nas [evidências](evidence/T013.md). Bloqueios: nenhum.
 
-1. RED em `tests/worktrees/`: ciclo interrompido por gate precisa deixar o estado em disco.
-2. Schema, `runner/state.py` e gravação atômica.
-3. Ligação com o ciclo, a entrega por papéis e o controlador.
-4. Testes de transições, encerramento forçado, tentativas, privacidade e promoção.
-5. ADR 0011, arquitetura, guia de operação e evidência.
-
-**Arquivos e gates.** Lista no handoff. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum.
+**Revisão pendente.** Conferir as sequências de estados em `tests/runner/test_state.py`, as mudanças na fixture de `test_delivery.py` e os casos novos de `test_worktree_runtime.py`, e decidir `DONE`.
 
 ## Situação de T008
 

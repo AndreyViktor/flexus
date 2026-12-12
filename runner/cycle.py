@@ -11,6 +11,8 @@ from typing import Callable, Protocol
 from providers import HarnessError
 from runner.backlog import (BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_trivial)
+from runner.delivery import DEVELOPER, MAX_CORRECTIONS, PLANNER
+from runner.state import DONE, HUMAN_WAIT, Execution
 
 eligible_task = BASELINE["eligible_task"]
 check_pending_tasks = BASELINE["check_pending_tasks"]
@@ -36,7 +38,10 @@ def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
 
 
 def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
-        delivery: Executor | None, check_clean_git: Callable[[Path], None]) -> int:
+        delivery: Executor | None, check_clean_git: Callable[[Path], None],
+        execution: Execution | None = None) -> int:
+    """check_clean_git also applies the gates to a HEAD that has not passed them yet."""
+    execution = execution or Execution()
     task_file = root / "docs/TASKS.md"
     if not task_file.is_file():
         raise RuntimeError(f"docs/TASKS.md não encontrado em {root}")
@@ -92,10 +97,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             if missing:
                 skipped.append(f"{task.id} (depende de {', '.join(missing)})")
                 print(f"{task.id}: aguardando dependências {', '.join(missing)}.", flush=True)
+                execution.advance(queue)
                 continue
         index += 1
         print(f"\n[{index}/{maximum}] {task.id}", flush=True)
         before = git(root, "rev-parse", "HEAD")
+        execution.begin(task.id, before, DEVELOPER if task.trivial else PLANNER, selection=selected,
+                        queue=None if selected is None else list(queue),
+                        limit=maximum, started=index, corrections=MAX_CORRECTIONS)
         delivery(task)
         updated = backlog()
         current = next((item for item in updated if item.id == task.id), None)
@@ -108,10 +117,12 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         validate_acceptance(tasks, updated)
         validate_trivial(tasks, updated)
         if current.state == "BLOCKED":
+            execution.conclude(HUMAN_WAIT, after)
             waiting.append(task.id)
             print(f"{task.id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
             continue
         validate_split(tasks, updated, task.id)
+        execution.conclude(DONE, after)
         if current.continuation:
             waiting.append(f"{task.id} → {current.continuation}")
         if current.awaits_person:

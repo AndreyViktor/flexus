@@ -24,6 +24,8 @@ EXECUTION = (
     "runner/cycle.py",
     "runner/delivery.py",
     "runner/telemetry.py",
+    "runner/state.py",
+    "schemas/execution-0.1.0.schema.json",
     "schemas/handoff-0.1.0.schema.json",
     "providers/__init__.py",
     "providers/contract.py",
@@ -272,7 +274,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = read_instructions(worktrees, revision, target)
     from providers import resolve_agent
-    from runner import cycle, gates, telemetry
+    from runner import cycle, gates, state, telemetry
     from runner.delivery import MAX_RECOVERIES, Delivery
 
     verified_head = target.base
@@ -312,6 +314,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     print(f"Runtime: {revision} · Desenvolvimento: {target.root}", flush=True)
     delivery = None
     records = telemetry.Telemetry()
+    execution = state.Execution()
     if args.harness or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
         settings = resolve_config(target.root)
@@ -320,15 +323,21 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             print(f"Papel {role}: {agent}", flush=True)
         if not args.dry_run:
             records = telemetry.Telemetry(target.common / telemetry.DIRECTORY, args.logs)
+            execution = state.Execution(target.common / state.DIRECTORY, {
+                "project": str(target.root), "branch": git(target.root, "rev-parse", "--abbrev-ref", "HEAD"),
+                "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": args.harness,
+                "authorizations": {"recoveries": args.recoveries, "logs": args.logs},
+            }, {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
+                for role, agent in agents.items()})
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=args.recoveries, records=records)
-    with records:
+                            recoveries=args.recoveries, records=records, execution=execution)
+    with records, execution:
         if target.consumer and not args.dry_run:
             # A consumer commit is not validated by a promotion, so it must pass before any session starts.
             run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
                       capture=records.log)
         result = cycle.run(target.root, maximum, args.dry_run, args.tasks, delivery=delivery,
-                           check_clean_git=check_with_gates)
+                           check_clean_git=check_with_gates, execution=execution)
     worktrees.require_active(revision)
     return result
 

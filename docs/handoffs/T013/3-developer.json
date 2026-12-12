@@ -1,0 +1,19 @@
+{
+  "version": "0.1.0",
+  "task": "T013",
+  "role": "developer",
+  "summary": "Estado da execução gravado por troca atômica em .git/flexus-state a cada transição, com schema estrito, tentativas arquivadas, recusa de estado inválido e promoção que exige os arquivos novos. Limites: harness simulado, leitura para retomar fica para T015 e causas além das atuais ficam unknown até T014.",
+  "evidence": [
+    "docs/evidence/T013.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "a fixture DeliveryCase recebe o estado da execução e informa o ID da sessão como um harness real; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "inclui módulo e schema novos na lista do runtime e na sobrescrita de T001 e acrescenta seis casos do estado pela CLI; nenhuma asserção existente mudou"
+    }
+  ]
+}

@@ -19,6 +19,7 @@ from providers.contract import Metrics
 from runner import telemetry
 from runner.backlog import BASELINE, Task, parse_tasks
 from runner.gates import GateFailure, fingerprint, versionable
+from runner.state import VERIFICATION, Execution
 
 git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
@@ -39,9 +40,13 @@ class DeliveryError(RuntimeError):
 class RecoverableError(DeliveryError):
     """Another session of the same role can correct this, within the authorization of the operator."""
 
+    cause = "delivery"
+
 
 class PermissionDenied(DeliveryError):
     """The harness refused a permission. Nothing follows without a person."""
+
+    cause = "permission"
 
 
 class HumanWait(Exception):
@@ -49,11 +54,13 @@ class HumanWait(Exception):
 
 
 def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
-                 log: Callable[[str, str], None] = lambda title, text: None) -> Metrics:
+                 log: Callable[[str, str], None] = lambda title, text: None,
+                 identify: Callable[[str], None] = lambda session: None) -> Metrics:
     """Run one session. What the agent says goes to the log and never to the terminal."""
     def report(kind: str, text: str) -> None:
         if kind == "started":
             print(f"Sessão {text}", flush=True)
+            identify(text)
         elif kind == "warning":
             print(f"Aviso: {text}", flush=True)
         else:
@@ -109,7 +116,8 @@ class Delivery:
 
     def __init__(self, root: Path, agents: dict[str, Agent], make_prompt: Callable[[Task, str, list[str]], str],
                  check_gates: Callable[[Path], None], confirm_red: Callable[[dict], None], *,
-                 recoveries: int = 0, records: telemetry.Telemetry | None = None):
+                 recoveries: int = 0, records: telemetry.Telemetry | None = None,
+                 execution: Execution | None = None):
         self.root = root
         self.agents = agents
         self.make_prompt = make_prompt
@@ -117,6 +125,7 @@ class Delivery:
         self.confirm_red = confirm_red
         self.recoveries = recoveries
         self.records = records or telemetry.Telemetry()
+        self.execution = execution or Execution()
 
     def check(self) -> None:
         for harness in {agent.harness.name: agent.harness for agent in self.agents.values()}.values():
@@ -126,6 +135,7 @@ class Delivery:
         try:
             Flow(self, task).run()
         except HumanWait:
+            self.execution.wait()
             print(f"{task.id}: fluxo interrompido por espera humana.", flush=True)
 
 
@@ -141,12 +151,13 @@ class Flow:
         self.altered_tests: set[str] = set()
         self.sessions = 0
         self.recoveries = 0
+        self.corrections_left = MAX_CORRECTIONS
 
     def run(self) -> None:
         origin, exempt = self._prepare()
         findings: list[str] = []
         correction: list[str] = []
-        for _ in range(MAX_CORRECTIONS + 1):
+        for self.corrections_left in range(MAX_CORRECTIONS, -1, -1):
             self._stage(DEVELOPER, [origin, *correction],
                         lambda handoff, own: self._check_development(handoff, own, findings))
             review = self._stage(REVIEWER, [
@@ -179,6 +190,7 @@ class Flow:
         for attempt in itertools.count(1):
             self.sessions += 1
             own = f"{HANDOFFS}/{self.task.id}/{self.sessions}-{role}.json"
+            self.delivery.execution.open(role, start, self.sessions, attempt)
             try:
                 handoff = self._session(role, attempt, own, start, [*details, *recovery], accept)
             except (RecoverableError, GateFailure) as exc:
@@ -193,6 +205,7 @@ class Flow:
                     raise DeliveryError(f"{self.task.id}: limite de {limit} recuperações atingido: {exc}") from exc
                 failures.add(failure)
                 self.recoveries += 1
+                self.delivery.execution.recover(limit - self.recoveries)
                 print(f"{self.task.id}: recuperação {self.recoveries} de {limit} · {role} · {exc}", flush=True)
                 refused = own if changes(self.root, start, "HEAD").get(own) in ("A", "M") else "nenhum"
                 altered = ", ".join(sorted(self._altered(start))) or "nenhum"
@@ -203,7 +216,25 @@ class Flow:
                 continue
             self.altered_tests |= self._altered(start)
             self.handoffs.append(own)
+            self._record(role, handoff, own)
             return handoff
+
+    def _record(self, role: str, handoff: dict, own: str) -> None:
+        """Save what was accepted as references. The text stays in the committed handoffs."""
+        head = git(self.root, "rev-parse", "HEAD")
+        following, fields = VERIFICATION, {}
+        if role == PLANNER:
+            following = DEVELOPER if "exception" in handoff else TESTER
+        elif role == TESTER:
+            # The gate was found in the pinned catalog, so its ID is not free text.
+            following, fields = DEVELOPER, {"red": {"gate": handoff["red"]["gate"], "commit": head, "handoff": own}}
+        elif role == DEVELOPER:
+            following, fields = REVIEWER, {"approved_commit": head}
+        elif handoff["verdict"] != "approved":
+            # Without corrections left, the refused review stays as the last stage.
+            following = DEVELOPER if self.corrections_left else REVIEWER
+            fields = {"correction": own, "corrections_left": max(self.corrections_left - 1, 0)}
+        self.delivery.execution.accept(own, head, following, **fields)
 
     def _session(self, role: str, attempt: int, own: str, start: str, details: Sequence[str],
                  accept: Callable[[dict, str], None]) -> dict:
@@ -216,7 +247,8 @@ class Flow:
         before = git(self.root, "rev-parse", "HEAD")
         try:
             try:
-                metrics = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log)
+                metrics = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log,
+                                       self.delivery.execution.identify)
             except HarnessError as exc:
                 metrics = exc.metrics
                 self._check_denials(role, metrics, f" {exc}")

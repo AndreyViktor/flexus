@@ -56,6 +56,8 @@ class GateError(RuntimeError):
 class GateFailure(GateError):
     """A delivery can correct this failure. The fingerprint identifies its output, without exposing it."""
 
+    cause = "delivery"
+
     def __init__(self, message: str, fingerprint: str = ""):
         super().__init__(message)
         self.fingerprint = fingerprint

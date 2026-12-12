@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 from shlex import quote as shlex_quote
+import signal
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,8 @@ BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
-                "runner/delivery.py", "runner/telemetry.py", "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
+                "runner/delivery.py", "runner/telemetry.py", "runner/state.py", "schemas/execution-0.1.0.schema.json",
+                "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
                 "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/codex.py",
                 "providers/claude_code.py", "flexus_config/__init__.py", "flexus_config/configuration.py",
@@ -114,7 +116,8 @@ else:
         for path in ("codex-executor", "tester", "reviewer"):
             overwrite(f"agents/{path}.md", "PAPEL CANDIDATO\n")
         for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "runner/gates.py", "runner/delivery.py",
-                     "runner/telemetry.py", "providers/claude_code.py", "providers/codex.py", "schemas/handoff-0.1.0.schema.json"):
+                     "runner/telemetry.py", "runner/state.py", "providers/claude_code.py", "providers/codex.py",
+                     "schemas/handoff-0.1.0.schema.json"):
             overwrite(path, "raise SystemExit(99)\n")
         overwrite("quality-gates/dogfood.json",
                   '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n')
@@ -300,6 +303,129 @@ class WorktreeRuntimeTests(unittest.TestCase):
         values = leaf_values(document)
         for expected in ("T001", "developer", "stopped", "delivery", planner, tester):
             self.assertIn(expected, values)
+
+    def state_files(self, root=None):
+        return {path.name: path.read_bytes() for path in ((root or self.dev) / ".git/flexus-state").iterdir()}
+
+    def stop_at_gate(self):
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        (self.root / "break-gate").unlink()
+
+    def test_killed_cycle_keeps_the_open_session_in_the_state(self):
+        self.init()
+        (self.root / "hold").touch()
+        path = self.dev / ".git/flexus-state/current.json"
+        # The controller starts the cycle in another process, so the signal must reach the whole group.
+        with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"), cwd=self.root,
+                              env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              start_new_session=True) as running:
+            try:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    if path.exists() and json.loads(path.read_text())["task"]["session"]:
+                        break
+                    time.sleep(0.02)
+            finally:
+                os.killpg(running.pid, signal.SIGKILL)
+        document = json.loads(path.read_text())
+        self.assertEqual((document["state"], document["cause"], document["task"]["stage"]),
+                         ("running", None, "technical_planner"))
+        self.assertRegex(document["task"]["session"], r"^codex-\d+$")
+        self.assertEqual(document["task"]["roles"],
+                         [{"role": "technical_planner", "base": self.first, "handoff": None, "commit": None}])
+
+    def test_state_describes_the_cycle_and_archives_each_attempt(self):
+        self.init()
+        self.stop_at_gate()
+        stopped = self.state_files()["current.json"]
+        self.git(self.dev, "rm", "-rq", ".")
+        self.git(self.dev, "checkout", self.first, "--", ".")
+        base = self.commit("reverter a entrega parcial e devolver T001")
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002", "--recoveries", "1", "--logs")
+        files = self.state_files()
+        self.assertEqual(sorted(files), ["T001-1.json", "T001-2.json", "current.json"])
+        self.assertEqual(files["T001-1.json"], stopped)
+        second, current = json.loads(files["T001-2.json"]), json.loads(files["current.json"])
+        self.assertEqual((second["task"]["attempt"], second["task"]["stage"], second["cycle"]["queue"]),
+                         (2, "done", ["T002"]))
+        self.assertEqual((current["state"], current["task"]["id"], current["task"]["attempt"], current["task"]["stage"]),
+                         ("finished", "T002", 1, "done"))
+        self.assertEqual(current["cycle"], {
+            "project": str(self.dev), "branch": "main", "base": base, "runtime": self.first, "harness": "codex",
+            "authorizations": {"recoveries": 1, "logs": True}, "selection": ["T001", "T002"], "queue": [],
+            "limit": 2, "started": 2})
+        self.assertEqual(current["task"]["approved_commit"], self.git(self.dev, "rev-parse", "HEAD"))
+        self.assertEqual(current["task"]["agents"]["developer"],
+                         {"harness": "codex", "model": self.prompts()[-2]["model"], "effort": None})
+
+    def test_run_that_opens_no_task_preserves_the_state(self):
+        self.init()
+        self.stop_at_gate()
+        before = self.state_files()
+
+        def refused(message, *args, code=1):
+            with self.subTest(message=message):
+                self.assertIn(message, self.cli(self.runtime, "run", *args, code=code))
+                self.assertEqual(self.state_files(), before)
+
+        sessions = len(self.prompts())
+        refused("IN_PROGRESS", "--harness", "codex")
+        refused("--max-tasks", "--harness", "codex", "--max-tasks", "0")
+        refused("--recoveries", "--harness", "codex", "--recoveries", "4")
+        backlog = (self.dev / BACKLOG).read_text()
+        (self.dev / "fail-gate").unlink()
+        self.write(BACKLOG, backlog.replace("IN_PROGRESS", "TODO"))
+        self.commit("devolver T001")
+        refused("Próxima tarefa elegível", "--harness", "codex", "--dry-run", code=0)
+        self.write(BACKLOG, backlog.replace("IN_PROGRESS", "DEFERRED"))
+        self.commit("adiar T001")
+        refused("Ciclo concluído", "--harness", "codex", code=0)
+        self.assertEqual(len(self.prompts()), sessions)
+
+    def test_invalid_state_is_refused_before_any_session(self):
+        self.init()
+        path = self.dev / ".git/flexus-state/current.json"
+        path.parent.mkdir()
+        path.write_text("{")
+        output = self.cli(self.runtime, "run", "--harness", "codex", code=1)
+        self.assertIn(str(path), output)
+        self.assertEqual(self.state_files(), {"current.json": b"{"})
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_state_is_private_and_holds_no_text_of_agents_gates_or_errors(self):
+        secret = self.env["FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"
+        self.gates("stable", "import os; print('SAIDA-DO-GATE', os.environ.get('FLEXUS_FAKE_TOKEN')); " + GATE)
+        self.first = self.commit("gate com saída")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        root = self.consumer()
+        (self.root / "speak").touch()
+        (self.root / "flaky-gate").touch()
+        self.run_consumer(root, "--recoveries", "1", code=0)
+        (self.root / "api-error").touch()
+        output = self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T002", code=1)
+        self.assertIn("401 [MASCARADO]", output)
+        directory = root / ".git/flexus-state"
+        self.assertEqual(sorted(self.state_files(root)), ["T001-1.json", "current.json"])
+        for path in directory.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            for absent in (secret, "MASCARADO", "DO-AGENTE", "SAIDA-DO-GATE", "401", "AssertionError"):
+                self.assertNotIn(absent, path.read_text())
+        self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        for checkout in (root, self.dev, self.runtime):
+            self.assertEqual(self.git(checkout, "status", "--porcelain", "--ignored"), "")
+
+    def test_candidate_without_the_execution_state_is_refused(self):
+        self.init()
+        for path in ("runner/state.py", "schemas/execution-0.1.0.schema.json"):
+            with self.subTest(path=path):
+                self.git(self.dev, "rm", "-q", path)
+                self.commit("candidato incompleto")
+                self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+                self.git(self.dev, "reset", "-q", "--hard", self.first)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
     def test_recoverable_developer_gate_failure_uses_authorized_session(self):
         self.init()

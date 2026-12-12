@@ -56,6 +56,23 @@ Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, com
 
 O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Para investigar, execute o gate no desenvolvimento ou acrescente `--logs`, que grava as duas em `.git/flexus-runs/*.log` e informa o caminho. Valores de variáveis de ambiente sensíveis e formatos conhecidos de credencial são mascarados no terminal e no log. Outros dados privados podem aparecer no log, então revise-o antes de compartilhar e apague-o quando terminar. Os arquivos são legíveis somente pelo usuário e não são removidos automaticamente.
 
+## Estado da execução
+
+O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo, a cada sessão aberta, handoff aceito, recuperação, correção e desfecho. O arquivo traz tarefa, tentativa, etapa pendente, commits, limites restantes e causa da parada. Não contém texto de agentes. Ao abrir a próxima tarefa ou tentativa, o ciclo arquiva o estado anterior ao lado, como `TNNN-tentativa.json`. Nada é removido automaticamente.
+
+| `state` | Significado |
+| --- | --- |
+| `running` | Ciclo em andamento. Se nenhum ciclo estiver ativo, o Runner foi encerrado à força. |
+| `finished` | O ciclo terminou. `cause` traz `human` se a última tarefa aguarda uma pessoa. |
+| `stopped` | Um erro parou o ciclo. `cause` é `permission`, `delivery` ou `unknown`. |
+| `interrupted` | Interrupção pelo teclado. |
+
+Por enquanto o estado serve para consulta. O ciclo ainda não retoma a partir dele, e uma tarefa interrompida segue a regra de [parada](WORKFLOW.md#entrega-por-papéis).
+
+**Estado recusado.** Se `current.json` estiver corrompido, for um link ou tiver outra versão, o ciclo para antes da primeira sessão e informa o caminho. Confira o arquivo, mova-o para fora de `flexus-state` e execute de novo. A numeração continua a partir dos arquivados. Se a mensagem citar um arquivado com outro conteúdo, compare os dois e mova o que não deve valer.
+
+**Falha de gravação.** O ciclo para e preserva os commits. Corrija a causa, como disco cheio ou permissão, antes de executar.
+
 ## Promover e reativar
 
 Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.

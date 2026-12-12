@@ -1,0 +1,216 @@
+"""Keep the position of one cycle on disk, so an interruption does not lose what was already accepted.
+
+The file guides a later resumption. Git and the gates prove what was delivered. It holds commits, paths and values of
+closed lists, never text of a session.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+import stat
+
+from jsonschema import Draft202012Validator
+
+from flexus_config.configuration import ConfigError, unique_json_object, validate
+from runner.telemetry import mask
+
+DIRECTORY = "flexus-state"
+CURRENT = "current.json"
+VERSION = "0.1.0"
+SCHEMA = Path(__file__).resolve().parents[1] / "schemas/execution-0.1.0.schema.json"
+# Stages that follow the roles.
+VERIFICATION, DONE, HUMAN_WAIT = "verification", "done", "human_wait"
+SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+class StateError(RuntimeError):
+    """The state cannot be trusted or written. No session follows."""
+
+
+def now() -> str:
+    return f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+
+
+def sync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+class Execution:
+    """State of one cycle. Without a directory, nothing is recorded.
+
+    `cycle` holds the facts that stay the same until the end and `agents` describes each role. Nothing on disk changes
+    before begin(), so a run that opens no task preserves the state of an earlier interruption.
+    """
+
+    def __init__(self, directory: Path | None = None, cycle: dict | None = None, agents: dict | None = None):
+        self.directory = directory
+        self.cycle = cycle or {}
+        self.agents = agents or {}
+        self.document: dict | None = None
+        self.validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8"))) if directory else None
+
+    def begin(self, task_id: str, base: str, stage: str, *, selection: list[str] | None, queue: list[str] | None,
+              limit: int, started: int, corrections: int) -> None:
+        """Archive the previous state and record a new attempt. The caller has just validated the base commit."""
+        if not self.directory:
+            return
+        # Until the new state is on disk, the closing of the context must not touch the one just archived.
+        self.document = None
+        try:
+            attempt = self._archive(task_id)
+        except OSError as exc:
+            raise StateError(f"Falha ao arquivar o estado da execução em {self.directory}: {exc.strerror}.") from exc
+        moment = now()
+        document = {
+            "version": VERSION, "state": "running", "cause": None, "updated_at": moment,
+            "cycle": {**self.cycle, "selection": selection, "queue": queue, "limit": limit, "started": started},
+            "task": {"id": task_id, "attempt": attempt, "started_at": moment, "base": base, "stage": stage,
+                     "roles": [], "sessions": 0, "session": None, "red": None, "correction": None,
+                     "approved_commit": base, "recoveries_left": self.cycle["authorizations"]["recoveries"],
+                     "corrections_left": corrections, "agents": self.agents}}
+        self._write(document)
+        self.document = document
+
+    def advance(self, queue: list[str]) -> None:
+        """Record that a selected task left the queue without being opened."""
+        if self.document:
+            self.document["cycle"]["queue"] = list(queue)
+            self._write(self.document)
+
+    def open(self, role: str, base: str, sessions: int, attempt: int) -> None:
+        """Record a session about to start. Later attempts of a role keep its initial commit."""
+        if self.document:
+            if attempt == 1:
+                self.document["task"]["roles"].append({"role": role, "base": base, "handoff": None, "commit": None})
+            self._update(stage=role, sessions=sessions, session=None)
+
+    def identify(self, session: str) -> None:
+        """Record the harness session. The ID comes from outside, so an unexpected format is left out."""
+        if SESSION_ID.fullmatch(session) and mask(session) == session:
+            self._update(session=session)
+
+    def accept(self, handoff: str, commit: str, following: str, **fields) -> None:
+        """Record an accepted handoff and the stage that became pending in a single write."""
+        if self.document:
+            self.document["task"]["roles"][-1].update(handoff=handoff, commit=commit)
+            self._update(stage=following, **fields)
+
+    def recover(self, left: int) -> None:
+        self._update(recoveries_left=left)
+
+    def wait(self) -> None:
+        """Record a wait for a person, which the cycle still has to verify."""
+        if self.document:
+            self.document["cause"] = "human"
+            self._update(stage=VERIFICATION)
+
+    def conclude(self, outcome: str, commit: str) -> None:
+        self._update(stage=outcome, approved_commit=commit)
+
+    def __enter__(self) -> Execution:
+        return self
+
+    def __exit__(self, kind, error, _) -> None:
+        if not self.document:
+            return
+        if kind is None:
+            self.document["state"] = "finished"
+        elif issubclass(kind, KeyboardInterrupt):
+            self.document.update(state="interrupted", cause="interrupted")
+        else:
+            self.document.update(state="stopped", cause=getattr(error, "cause", "unknown"))
+        try:
+            self._write(self.document)
+        except StateError as exc:
+            if kind is None:
+                raise
+            # The error that stopped the cycle matters more and keeps propagating.
+            print(f"Aviso: {exc}", flush=True)
+
+    def _update(self, **fields) -> None:
+        if self.document:
+            self.document["task"].update(fields)
+            self._write(self.document)
+
+    def _archive(self, task_id: str) -> int:
+        """Keep the previous state under its own name and return the number of the new attempt."""
+        self._prepare()
+        current = self.directory / CURRENT
+        content = self._read(current)
+        if content is not None:
+            previous = self._parse(current, content)["task"]
+            archived = self.directory / f"{previous['id']}-{previous['attempt']}.json"
+            try:
+                os.link(current, archived)
+            except FileExistsError:
+                # An interruption between this link and the next write leaves both names with the same content.
+                if self._read(archived) != content:
+                    raise StateError(f"{archived} já existe com outro conteúdo. Revise os dois estados antes de "
+                                     f"executar; {current} foi preservado.") from None
+            sync_directory(self.directory)
+        name = re.compile(rf"{task_id}-([1-9][0-9]*)\.json")
+        attempts = [int(match[1]) for match in map(name.fullmatch, os.listdir(self.directory)) if match]
+        return max(attempts, default=0) + 1
+
+    def _prepare(self) -> None:
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self.directory.is_symlink():
+            raise StateError(f"{self.directory} não pode ser um link simbólico.")
+        self.directory.chmod(0o700)
+
+    def _read(self, path: Path) -> bytes | None:
+        try:
+            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise StateError(f"Estado da execução ilegível em {path}: {exc.strerror}. O arquivo foi preservado.") from exc
+        with open(descriptor, "rb") as file:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise StateError(f"{path} precisa ser um arquivo regular.")
+            return file.read()
+
+    def _parse(self, path: Path, content: bytes) -> dict:
+        try:
+            document = json.loads(content.decode("utf-8"), object_pairs_hook=unique_json_object)
+        except (ValueError, RecursionError):
+            problem = "JSON inválido"
+        else:
+            version = document.get("version") if isinstance(document, dict) else None
+            if isinstance(version, str) and version != VERSION:
+                problem = f"versão diferente de {VERSION}"
+            else:
+                try:
+                    validate(document, self.validator, "estado")
+                    return document
+                except ConfigError as exc:
+                    problem = str(exc).rstrip(".")
+        raise StateError(f"Estado da execução recusado em {path}: {problem}. O arquivo foi preservado. "
+                         "Revise-o e mova-o antes de executar.")
+
+    def _write(self, document: dict) -> None:
+        """Replace the file at once, so a reader finds the previous state or the new one."""
+        document["updated_at"] = now()
+        path = self.directory / CURRENT
+        temporary = self.directory / f"{CURRENT}.tmp"
+        try:
+            validate(document, self.validator, "estado")
+            # A killed process may leave this name behind. The lock of the cycle excludes another writer.
+            temporary.unlink(missing_ok=True)
+            with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+                json.dump(document, file, indent=2)
+                file.write("\n")
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temporary, path)
+            sync_directory(self.directory)
+        except (OSError, ConfigError) as exc:
+            raise StateError(f"Falha ao gravar o estado da execução em {path}: "
+                             f"{getattr(exc, 'strerror', None) or exc}") from exc
