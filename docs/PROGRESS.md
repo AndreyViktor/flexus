@@ -1,6 +1,8 @@
 # Estado e handoff
 
-T008 está em andamento. O plano completo está no [handoff do planner](handoffs/T008/1-technical_planner.json).
+T008 voltou a `TODO` e recomeça pelo planner. A primeira tentativa parou depois do planner, porque o tester não tinha autorização registrada para assinar o commit fora da sandbox. Essa autorização agora está no [workflow](WORKFLOW.md#commits-assinados). Nenhum teste ou código da tentativa permaneceu no repositório.
+
+O plano aceito continua no Git e serve de ponto de partida, sem repetir a investigação: `git show 6132fbf:docs/handoffs/T008/1-technical_planner.json`. O planner confirma que ele ainda vale e grava o próprio handoff. Abaixo está o resumo dessa tentativa.
 
 **Objetivo.** Executar o ciclo por papéis no Meeting Copilot com runtime fixado e gates do produto, com rollback verificado, checklist de release e comparação com baseline equivalente.
 
