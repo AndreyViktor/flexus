@@ -89,7 +89,7 @@ O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo
 | `running` | Ciclo em andamento. Se nenhum ciclo estiver ativo, o Runner foi encerrado à força. | Retoma. |
 | `finished` | O ciclo terminou. `cause` traz `human` se a última tarefa aguarda uma pessoa. | Recusa. |
 | `stopped` | Um erro parou o ciclo. `cause` traz a [causa](#causa-da-parada). | Retoma, depois que uma pessoa resolver a causa. |
-| `interrupted` | Interrupção pelo teclado. | Retoma. |
+| `interrupted` | Interrupção por SIGINT ou SIGTERM. | Retoma. |
 
 ### Retomada
 
@@ -98,7 +98,23 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --resume --dry-run
 python ../flexus-runtime/scripts/flexus-worktree.py run --resume
 ```
 
-Antes, confira que o harness da execução anterior terminou e que a árvore do projeto está limpa. Por enquanto, uma pessoa trata as alterações locais deixadas pela sessão interrompida. Para um consumidor, acrescente `--project-dir` com a mesma raiz. `--dry-run` mostra o registro, as etapas mantidas, a próxima sessão e o que será repetido antes dela, sem gravar nem exigir a CLI do harness.
+Para um consumidor, acrescente `--project-dir` com a mesma raiz. `--dry-run` mostra o registro, as etapas mantidas, a próxima sessão, o que será repetido e os caminhos que seriam preservados. A prévia dispensa a CLI do harness e não grava a ref nem limpa arquivos.
+
+O lock permanece com o harness enquanto ele estiver ativo. Se os processos do Runner caírem, aguarde o término da sessão anterior ou encerre-a pelos controles do próprio harness. O Runner confere a identidade de início do processo registrado. `SIGINT` e `SIGTERM` pedem o encerramento do harness e aguardam sua saída antes de registrar `interrupted`.
+
+O Runner verifica a compatibilidade da retomada com o HEAD e preserva alterações rastreadas e arquivos novos não ignorados em `refs/flexus/attempts/Txxx-N`, onde `N` é a tentativa. Uma colisão ganha um sufixo numérico. Depois de verificar o conteúdo publicado e conferir de novo os arquivos e o índice, restaura o HEAD. Se a parada não tiver horário conhecido, se o horário de algum caminho for incerto ou se houver alteração posterior, o Runner lista os caminhos. Após revisá-los, confirme a preservação com `run --resume --confirm-partial`. Repita essa opção em cada comando que precisar da confirmação.
+
+A sessão retomada do mesmo papel recebe a ref para consulta e parte do HEAD limpo. No diretório do projeto, liste, confira e, quando a ref já puder ser descartada, remova-a manualmente.
+
+```sh
+git for-each-ref --format='%(refname)' refs/flexus/attempts/
+git diff refs/flexus/attempts/T016-1^1 refs/flexus/attempts/T016-1
+git show refs/flexus/attempts/T016-1:caminho/do/arquivo
+git ls-tree -r refs/flexus/attempts/T016-1^2
+git update-ref -d refs/flexus/attempts/T016-1
+```
+
+O primeiro pai identifica o HEAD que serviu de base. O segundo existe quando o índice tinha alterações e contém seu conteúdo. O Runner mantém as refs anteriores, inclusive as criadas manualmente. Evite alterações concorrentes no checkout durante a restauração.
 
 | Na retomada | Itens |
 | --- | --- |
@@ -106,7 +122,7 @@ Antes, confira que o harness da execução anterior terminou e que a árvore do 
 | Precisa ser repetido no comando | `--allow-overage` e `--logs`. Uma sessão pode alterar o estado, então ele não autoriza custo nem captura. |
 | Precisa continuar igual | Projeto, branch, runtime, agentes e handoffs aceitos. |
 
-O Runner confere os commits e handoffs aceitos, repete o RED ou os gates quando preciso e só então grava o estado e abre a sessão do papel pendente. A recusa traz o motivo e não altera o estado. Os commits de uma sessão não aceita servem de ponto de partida se cada um respeita o escopo do papel e tem o ID da tarefa no título. A entrega exige um handoff novo, e a interrupção não consome recuperação. Um parecer aprovado cuja verificação final não terminou é refeito. No consumidor, gates e regras locais continuam os do commit inicial do ciclo, inclusive nas tarefas seguintes da fila.
+O Runner confere os commits e handoffs aceitos, repete o RED ou os gates quando preciso e só então grava o estado e abre a sessão do papel pendente. Se uma conferência de retomada falhar após a preservação, a ref continua disponível para consulta. Os commits de uma sessão não aceita servem de ponto de partida se cada um respeita o escopo do papel e tem o ID da tarefa no título. A entrega exige um handoff novo, e a interrupção não consome recuperação. Um parecer aprovado cuja verificação final não terminou é refeito. No consumidor, gates e regras locais continuam os do commit inicial do ciclo, inclusive nas tarefas seguintes da fila.
 
 O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `refs/flexus/task-base/Txxx`, `refs/flexus/accepted/Txxx/N-papel` e `refs/flexus/completed/Txxx`. Mantenha-as enquanto houver execução a retomar. Só o runtime que gravou o estado o retoma. [Decisão e limites](adr/0014-retomada-por-etapa.md).
 

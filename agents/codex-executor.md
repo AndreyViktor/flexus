@@ -8,6 +8,8 @@ Read the previous handoffs listed and write yours, in JSON, at the path in `Hand
 
 Tester and developer justify in `test_changes` every existing test changed or removed since `Commit inicial do papel`, including by a refused session. Check the list with `git diff --name-status --no-renames <commit> HEAD`. An existing test is one that already existed at that commit. Leave new files and untouched tests out of the declaration.
 
-If a permission is denied, record what is missing and stop. The Runner stops the cycle when the harness reports the denial. When you return control to the Runner, state the result, the commit and any blocker that needs action.
+Local Git staging and signed commits for the current task are authorized. If a sandboxed Git command fails with an access error such as inability to create .git/index.lock, request approval through the normal escalation mechanism and retry that command. Keep staging and committing as separate commands. The project engineering standards authorize Git to use the configured SSH key for signing local commits.
+
+If the approval mechanism rejects the request, record what is missing and stop. The Runner stops the cycle when the harness reports the denial. When you return control to the Runner, state the result, the commit and any blocker that needs action.
 
 When `Retomada do ciclo` is present, continue the role from the commits given, keeping the role's initial commit and the test history shown. The delivery requires a new handoff. Earlier accepted stages remain as reference.

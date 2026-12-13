@@ -106,7 +106,8 @@ def outcome(error: BaseException) -> str:
 def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
                  log: Callable[[str, str], None] = lambda title, text: None,
                  identify: Callable[[str], None] = lambda session: None,
-                 charge: Callable[[], None] = lambda: None) -> Session:
+                 charge: Callable[[], None] = lambda: None, *,
+                 lease: int | None = None, identify_process: Callable[[int], None] | None = None) -> Session:
     """Run one session. What the agent says goes to the log and never to the terminal."""
     def report(kind: str, text: str) -> None:
         if kind == "started":
@@ -122,7 +123,8 @@ def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
     print(f"Nova sessão {agent.harness.label} para {task_id} · {role} · "
           + " · ".join(filter(None, (agent.model, agent.effort))), flush=True)
     try:
-        session = agent.harness.launch(prompt, root, agent.model, report, agent.effort)
+        process = {"lease": lease, "identify": identify_process} if lease is not None else {}
+        session = agent.harness.launch(prompt, root, agent.model, report, agent.effort, **process)
     except HarnessError as exc:
         # The same error keeps its cause and everything else that the adapter reported.
         exc.args = (f"{exc} {task_id} interrompida; confira o estado Git.",)
@@ -286,7 +288,6 @@ def transition(role: str, handoff: dict, own: str, head: str, corrections_left: 
 def check_record(root: Path, task_id: str, document: dict) -> Resumption:
     """Compare the recorded stages with Git. Nothing is written, and the record never replaces what Git shows."""
     record = document["task"]
-    BASELINE["check_clean_git"](root)
     head = git(root, "rev-parse", "HEAD")
     if not ancestor(root, document["cycle"]["base"], record["base"]):
         raise refused(task_id, "o commit inicial da tarefa não descende do commit inicial do ciclo")
@@ -406,8 +407,9 @@ class Delivery:
     def __init__(self, root: Path, agents: dict[str, Agent], make_prompt: Callable[[Task, str, list[str]], str],
                  check_gates: Callable[[Path], None], confirm_red: Callable[[dict], None], *,
                  recoveries: int = 0, allow_overage: bool = False,
-                 records: telemetry.Telemetry | None = None, execution: Execution | None = None):
+                 records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None):
         self.root = root
+        self.lease = lease
         self.agents = agents
         self.make_prompt = make_prompt
         self.check_gates = check_gates
@@ -443,6 +445,7 @@ class Delivery:
 
     def resume(self, task: Task, document: dict) -> None:
         """Continue a recorded delivery, with new sessions only from the pending role on."""
+        BASELINE["check_clean_git"](self.root)
         try:
             Flow(self, task, self._recorded(task, document)).run()
         except HumanWait:
@@ -484,7 +487,7 @@ class Delivery:
                 flow.run()
             except HumanWait:
                 return True  # The cycle still verifies the gates and backlog.
-        backlog = parse_tasks((self.root / BACKLOG).read_text(encoding="utf-8"))
+        backlog = parse_tasks(git(self.root, "show", f"HEAD:{BACKLOG}"))
         current = next((item for item in backlog if item.id == task.id), None)
         if not (stage == DONE and current and current.state == "DONE" and resumption.approved_review):
             raise refused(task.id, f"o registro traz a etapa {stage}, mas o backlog e os handoffs aceitos não a "
@@ -653,6 +656,9 @@ class Flow:
         notes = [f"Retomada do ciclo: {resumption.cause}",
                  f"Commits não aceitos: {', '.join(resumption.commits) or 'nenhum'}",
                  f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
+        snapshot = resumption.document["task"].get("snapshot")
+        if snapshot and snapshot["role"] == role:
+            notes.append(f"Trabalho parcial para consulta: {snapshot['ref']}")
         if state == "DONE":
             notes.append("Backlog em DONE por revisão não aceita: ao pedir correção, volte a tarefa para IN_PROGRESS")
         return start, notes
@@ -685,7 +691,8 @@ class Flow:
         try:
             try:
                 session = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log,
-                                       self.delivery.execution.identify, charge)
+                                       self.delivery.execution.identify, charge, lease=self.delivery.lease,
+                                       identify_process=self.delivery.execution.identify_process)
                 metrics, overage = session.metrics, overage or session.overage
             except HarnessError as exc:
                 # A refused permission replaces the cause, not what the harness reported.
@@ -764,7 +771,9 @@ class Flow:
             raise DeliveryError(f"{self.task.id}: {role} deixou o estado {state!r}; esperado {expected}. Parado.")
 
     def _state(self) -> str | None:
-        tasks = parse_tasks((self.root / BACKLOG).read_text(encoding="utf-8"))
+        content = (git(self.root, "show", f"HEAD:{BACKLOG}") if self.preview
+                   else (self.root / BACKLOG).read_text(encoding="utf-8"))
+        tasks = parse_tasks(content)
         BASELINE["check_pending_tasks"]([task for task in tasks if task.id != self.task.id])
         current = next((task for task in tasks if task.id == self.task.id), None)
         if current and current.state == "BLOCKED" and current.human_wait:

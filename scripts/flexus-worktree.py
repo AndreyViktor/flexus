@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 import fcntl
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 
@@ -25,6 +26,7 @@ EXECUTION = (
     "runner/delivery.py",
     "runner/telemetry.py",
     "runner/state.py",
+    "runner/attempts.py",
     "schemas/execution-0.1.0.schema.json",
     "schemas/handoff-0.1.0.schema.json",
     "providers/__init__.py",
@@ -134,10 +136,12 @@ def resumed_target(target: Target, revision: str, document: dict) -> Target:
     The Runner compares that commit with its own ref before any gate or session.
     """
     recorded = document["cycle"]
-    require_commit(target.root, git(target.root, "rev-parse", "HEAD"))
+    branch = git(target.root, "rev-parse", "--abbrev-ref", "HEAD")
+    if branch == "HEAD":
+        raise RuntimeError(f"Retomada recusada: valide o HEAD de uma branch em {target.root}.")
     for name, then, current in (
             ("projeto", recorded["project"], str(target.root)),
-            ("branch", recorded["branch"], git(target.root, "rev-parse", "--abbrev-ref", "HEAD")),
+            ("branch", recorded["branch"], branch),
             ("runtime", recorded["runtime"], revision)):
         if then != current:
             raise RuntimeError(f"Retomada recusada: o ciclo registrado usa {name} {then}, e o atual é {current}.")
@@ -280,23 +284,40 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
                                       ("--recoveries", args.recoveries), ("--harness", args.harness))
              if value is not None]
+    if args.confirm_partial and not args.resume:
+        raise RuntimeError("--confirm-partial exige --resume.")
     if args.resume and fixed:
         raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
 
     if args.project_dir:
         target = locate_consumer(worktrees, args.project_dir)
-        check_consumer(revision, resolve_config(target.root))
+        if not args.resume:
+            check_consumer(revision, resolve_config(target.root))
         if not args.dry_run and not args.resume:
             require_commit(target.root, target.base)
     else:
         target = Target(worktrees.development, worktrees.common, revision)
-    from runner import cycle, gates, state, telemetry
+    from runner import attempts, cycle, gates, state, telemetry
 
     document = None
+    prepare_resume = None
     if args.resume:
         document = cycle.recorded_execution(state.Execution(target.common / state.DIRECTORY))
         target = resumed_target(target, revision, document)
+        process = document["task"].get("process")
+        if process and state.process_identity(process["pid"]) == process["identity"]:
+            raise RuntimeError(f"Retomada recusada: o harness registrado (PID {process['pid']}) continua ativo.")
+        head = git(target.root, "rev-parse", "HEAD")
+
+        def prepare_resume() -> None:
+            resumed_target(target, revision, document)
+            if git(target.root, "rev-parse", "HEAD") != head:
+                raise RuntimeError("Retomada recusada: HEAD mudou depois da conferência do ciclo.")
+            attempts.preserve(target.root, head, document, execution, confirmed=args.confirm_partial,
+                              dry_run=args.dry_run)
+            if not args.dry_run:
+                resolve_config(target.root)
     pinned = catalog(worktrees, revision, target if target.consumer else None)
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = read_instructions(worktrees, revision, target)
@@ -358,7 +379,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     execution = state.Execution(target.common / state.DIRECTORY)
     if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
-        settings = resolve_config(target.root)
+        committed_config = tracked(target.root, head, "flexus.yaml") if document else None
+        if document and committed_config is None:
+            committed_config = "{}"
+        settings = resolve_config(target.root, committed_config=committed_config,
+                                  profile_override=[] if document else None)
+        if document and target.consumer:
+            check_consumer(revision, settings)
         agents = {role: resolve_agent(settings, role, harness) for role in ROLE_INSTRUCTIONS}
         for role, agent in agents.items():
             print(f"Papel {role}: {agent}", flush=True)
@@ -378,7 +405,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         if not args.dry_run:
             records = telemetry.Telemetry(target.common / telemetry.DIRECTORY, logs)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution)
+                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease)
 
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
@@ -388,7 +415,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,
-                           check_base=check_base if target.consumer else None)
+                           check_base=check_base if target.consumer else None, prepare_resume=prepare_resume)
     worktrees.require_active(revision)
     return result
 
@@ -400,6 +427,8 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--resume", action="store_true",
                         help="continua o ciclo interrompido, com a seleção, os limites e o harness dele. "
                              "--allow-overage e --logs precisam ser repetidos")
+    parser.add_argument("--confirm-partial", action="store_true",
+                        help="confirma a preservação de alterações posteriores à parada ou sem horário comprovado")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
     parser.add_argument("--harness", metavar="NOME",
@@ -444,6 +473,16 @@ def main() -> int:
 
             # Errors, warnings and reasons may carry text of a session. The handler below also writes here.
             sys.stdout, sys.stderr = MaskedStream(sys.stdout), MaskedStream(sys.stderr)
+            interrupted = False
+
+            def interrupt(*_):
+                nonlocal interrupted
+                if not interrupted:
+                    interrupted = True
+                    raise KeyboardInterrupt
+
+            for kind in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(kind, interrupt)
             return run_cycle(worktrees, args.revision, args)
         with exclusive(worktrees) as lease:
             if args.command == "init":
@@ -465,12 +504,26 @@ def main() -> int:
                 if args.command == "run":
                     # The child starts in the runtime, so a relative path is resolved here and repeated last.
                     project = ["--project-dir", str(args.project_dir.resolve())] if args.project_dir else []
-                    result = subprocess.run(
+                    worker = None
+                    pending = None
+
+                    def forward(signum, _):
+                        nonlocal pending
+                        if worker is None:
+                            pending = signum
+                        else:
+                            worker.send_signal(signum)
+
+                    for kind in (signal.SIGINT, signal.SIGTERM):
+                        signal.signal(kind, forward)
+                    worker = subprocess.Popen(
                         [sys.executable, "-I", "-B", str(worktrees.runtime / ENTRY),
                          "_cycle", active, str(lease), *sys.argv[2:], *project],
                         cwd=worktrees.runtime, pass_fds=(lease,),
                     )
-                    return result.returncode
+                    if pending is not None:
+                        worker.send_signal(pending)
+                    return worker.wait()
                 if args.command == "promote":
                     validate_and_activate(worktrees, args.ref, initialize=False)
                 else:
@@ -479,6 +532,9 @@ def main() -> int:
                         raise RuntimeError("Rollback exige um commit anteriormente validado.")
                     activate(worktrees, revision, initialize=False)
         return 0
+    except KeyboardInterrupt:
+        print("Execução interrompida.", file=sys.stderr)
+        return 130
     except (RuntimeError, OSError, ValueError, ImportError) as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
         return 1

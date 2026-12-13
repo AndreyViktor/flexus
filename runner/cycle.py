@@ -99,7 +99,8 @@ def earlier_entries(initial: list[Task], current: list[Task], resumed: str | Non
 def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         delivery: Executor | None, check_clean_git: Callable[[Path], None],
         execution: Execution | None = None, resume: dict | None = None,
-        check_base: Callable[[], None] | None = None) -> int:
+        check_base: Callable[[], None] | None = None,
+        prepare_resume: Callable[[], None] | None = None) -> int:
     """check_clean_git also applies the gates to a HEAD that has not passed them yet.
 
     Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
@@ -107,7 +108,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     """
     execution = execution or Execution()
     task_file = root / BACKLOG
-    if not task_file.is_file():
+    if not resume and not task_file.is_file():
         raise RuntimeError(f"docs/TASKS.md não encontrado em {root}")
 
     def backlog(resumed: str | None = None) -> list[Task]:
@@ -143,8 +144,18 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if resumed is None:
             raise RuntimeError(f"Retomada recusada: {record['id']} não existe no backlog do commit inicial da tarefa.")
         concluded = record["stage"] in (DONE, HUMAN_WAIT) and delivery.confirm(resumed, resume)
+        if prepare_resume is not None:
+            committed = backlog_at(root, "HEAD")
+            check_pending_tasks([task for task in committed if task.id != resumed.id])
+            current = {task.id: task for task in effective(committed)}
+            if resumed.id not in current or unmet(current[resumed.id], current):
+                raise RuntimeError(f"Retomada recusada: {resumed.id} não está elegível no HEAD.")
+            if not dry_run and not concluded:
+                delivery.preview(resumed, resume)
 
     if dry_run:
+        if prepare_resume is not None:
+            prepare_resume()
         if resume and concluded:
             queue = resume["cycle"]["queue"]
             print(f"{resumed.id}: encerrada antes da interrupção. A retomada segue a fila "
@@ -167,6 +178,8 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     if not shutil.which("git"):
         raise RuntimeError("Git não encontrado no PATH.")
     delivery.check()
+    if prepare_resume is not None:
+        prepare_resume()
 
     tasks = backlog(record["id"]) if resume else opening_backlog()
     existing_wait = [task.id for task in tasks if task.awaits_person]

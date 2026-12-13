@@ -16,3 +16,4 @@
 | [0012](adr/0012-causa-das-interrupcoes.md) | Aceito | Lista fechada de causas, classificação no adaptador e uso excedente pago só com autorização. |
 | [0013](adr/0013-declaracao-de-testes-alterados.md) | Aceito | Testes alterados calculados pelo Git em cada etapa aceita, justificados pelo autor e avaliados pela revisão. |
 | [0014](adr/0014-retomada-por-etapa.md) | Aceito | Retomada pelo mesmo fluxo, com conferência de commits, handoffs e evidências, sem autorizar custo ou captura pelo estado. |
+| [0015](adr/0015-preservacao-da-tentativa.md) | Proposto | A tentativa preserva o trabalho parcial em ref Git e o harness mantém o lock enquanto estiver vivo. |

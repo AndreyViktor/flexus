@@ -11,6 +11,8 @@ import tempfile
 import time
 import unittest
 
+from runner.state import process_identity
+
 
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY = Path("scripts/flexus-worktree.py")
@@ -20,7 +22,7 @@ BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
-                "runner/delivery.py", "runner/telemetry.py", "runner/state.py", "schemas/execution-0.1.0.schema.json",
+                "runner/delivery.py", "runner/telemetry.py", "runner/state.py", "runner/attempts.py", "schemas/execution-0.1.0.schema.json",
                 "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
                 "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/codex.py",
@@ -56,14 +58,15 @@ else:
                "permissionMode": "auto"},
               {"type": "result", "subtype": "success", "is_error": False, "result": "", "modelUsage": {},
                "total_cost_usd": 0, "permission_denials": []}]
-print(json.dumps(events[0]), flush=True)
 fixture = Path(os.environ["FLEXUS_WORKTREE_FIXTURE"])
 prompt = sys.stdin.read()
 task = re.search(r"^Tarefa: (T\d+)$", prompt, re.M)[1]
 role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
 with (fixture / "prompts.jsonl").open("a") as log:
     print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model,
+                      "worker": os.getppid(), "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
                       "role": role, "args": sys.argv[1:]}), file=log)
+print(json.dumps(events[0]), flush=True)
 if (fixture / "speak").exists():
     text = f"MENSAGEM-DO-AGENTE {os.environ['FLEXUS_FAKE_TOKEN']}"
     print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}}), flush=True)
@@ -412,9 +415,14 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertTrue((self.dev / "docs/handoffs/T001/5-reviewer.json").exists())
 
     def test_resume_preserves_untracked_work_in_an_attempt_ref(self):
+        self.gates("stable", "from pathlib import Path\n"
+                   "if Path('fail-gate').exists():\n"
+                   "    Path('partial.txt').write_text('trabalho parcial\\n')\n"
+                   "    import time; time.sleep(1.05)\n" + GATE)
+        self.first = self.commit("gate com parada conhecida")
+        self.git(self.dev, "tag", "-f", "stable-1")
         self.init()
         self.stop_at_gate()
-        (self.dev / "partial.txt").write_text("trabalho parcial\n", encoding="utf-8")
 
         output = self.cli(self.runtime, "run", "--resume")
 
@@ -423,6 +431,150 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertTrue(refs, "a retomada deve preservar o trabalho parcial em uma ref de tentativa")
         self.assertTrue(any(self.git(self.dev, "show", f"{ref}:partial.txt") == "trabalho parcial"
                             for ref in refs.splitlines()))
+
+    def test_resume_preserves_each_tree_and_scopes_the_ref(self):
+        self.write(".gitignore", "ignored.txt\n")
+        self.write("removed.txt", "remover")
+        self.write("edited.txt", "original")
+        self.first = self.commit("arquivos da fixture")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        self.stop_at_gate()
+        old = "refs/flexus/attempts/T001-1"
+        self.git(self.dev, "update-ref", old, self.first)
+        self.git(self.dev, "update-ref", "refs/flexus/attempts/T008-2", self.first)
+
+        self.write("edited.txt", "somente no índice")
+        self.git(self.dev, "add", "edited.txt")
+        self.write("edited.txt", "na árvore")
+        (self.dev / "removed.txt").unlink()
+        self.write("ignored.txt", "ignorado")
+        self.write("package.json", "{manifesto incompleto")
+        self.write("flexus.yaml", "{configuração incompleta")
+        binary = self.dev / "binário"
+        binary.write_bytes(b"\x00\xff\n")
+        binary.chmod(0o755)
+        head = self.git(self.dev, "rev-parse", "HEAD")
+        before = self.footprint()
+        preview = self.cli(self.runtime, "run", "--resume", "--dry-run")
+        self.assertIn("Confirmação exigida: sim", preview)
+        self.assertEqual(self.footprint(), before)
+        refused = self.cli(self.runtime, "run", "--resume", code=1)
+        self.assertIn("--confirm-partial", refused)
+        for name in ("edited.txt", "removed.txt", "binário", "package.json", "flexus.yaml"):
+            self.assertIn(name, refused)
+        self.assertEqual(self.footprint(), before)
+
+        self.cli(self.runtime, "run", "--resume", "--confirm-partial")
+        ref = old + "-2"
+        self.assertEqual(self.git(self.dev, "rev-parse", f"{ref}^1"), head)
+        self.assertEqual(self.git(self.dev, "show", f"{ref}:edited.txt"), "na árvore")
+        self.assertEqual(self.git(self.dev, "show", f"{ref}^2:edited.txt"), "somente no índice")
+        self.assertEqual(self.git(self.dev, "ls-tree", ref, "removed.txt", "ignored.txt"), "")
+        self.assertIn("100755 blob", self.git(self.dev, "ls-tree", ref, "binário"))
+        blob = subprocess.check_output(["git", "show", f"{ref}:binário"], cwd=self.dev)
+        self.assertEqual(blob, b"\x00\xff\n")
+        self.assertEqual((self.dev / "ignored.txt").read_text(), "ignorado")
+        self.assertEqual(self.git(self.dev, "rev-parse", old, "refs/flexus/attempts/T008-2"),
+                         f"{self.first}\n{self.first}")
+        resumed, review = self.prompts()[-2:]
+        self.assertIn(f"Trabalho parcial para consulta: {ref}", resumed["prompt"])
+        self.assertFalse(resumed["dirty"])
+        self.assertNotIn(ref, review["prompt"])
+        self.git(self.dev, "update-ref", "-d", ref)
+        self.assertEqual(self.git(self.dev, "rev-parse", old), self.first)
+
+    def test_preservation_failure_leaves_index_files_and_sessions_intact(self):
+        self.init()
+        self.stop_at_gate()
+        self.write("edited.txt", "índice")
+        self.git(self.dev, "add", "edited.txt")
+        self.write("edited.txt", "árvore")
+        self.write("loose.txt", "novo")
+        wrapper = self.root / "git"
+        actual = shlex_quote(shutil.which("git"))
+        for mode in ("write", "verify"):
+            with self.subTest(mode=mode):
+                body = ('if [ "$1" = update-ref ] && [ "${2#refs/flexus/attempts/}" != "$2" ]; then exit 23; fi'
+                        if mode == "write" else
+                        'if [ "$1" = rev-parse ] && [ "${3#refs/flexus/attempts/}" != "$3" ]; then echo divergence; exit 0; fi')
+                wrapper.write_text(f'#!/bin/sh\n{body}\nexec {actual} "$@"\n')
+                wrapper.chmod(0o700)
+                before = self.footprint()
+                index = (self.dev / ".git/index").read_bytes()
+                output = self.cli(self.runtime, "run", "--resume", "--confirm-partial", code=1)
+                self.assertIn("update-ref" if mode == "write" else "conteúdo divergente", output)
+                self.assertEqual(self.footprint(), before)
+                self.assertEqual((self.dev / ".git/index").read_bytes(), index)
+                self.assertEqual((self.dev / "edited.txt").read_text(), "árvore")
+                self.assertEqual((self.dev / "loose.txt").read_text(), "novo")
+
+    def wait_for_held_harness(self):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if (self.root / "prompts.jsonl").exists() and self.prompts():
+                task = self.execution()["task"]
+                if task.get("process"):
+                    return task["process"], self.prompts()[-1]["worker"]
+            time.sleep(0.02)
+        self.fail("o harness simulado não foi registrado")
+
+    def start_held_cycle(self):
+        return subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"),
+                                cwd=self.root, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True)
+
+    def test_controller_signals_wait_for_harness(self):
+        self.init()
+        for kind in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=kind):
+                self.fresh()
+                (self.root / "hold").touch()
+                with self.start_held_cycle() as controller:
+                    try:
+                        process, _ = self.wait_for_held_harness()
+                        self.assertEqual(process_identity(process["pid"]), process["identity"])
+                        controller.send_signal(kind)
+                        self.assertEqual(controller.wait(timeout=12), 130)
+                        self.assertIsNone(process_identity(process["pid"]))
+                        document = self.execution()
+                        self.assertEqual((document["state"], document["cause"]), ("interrupted", "interrupted"))
+                        self.assertEqual(len(self.prompts()), 1)
+                    finally:
+                        if controller.poll() is None:
+                            os.killpg(controller.pid, signal.SIGKILL)
+
+    def test_orphan_holds_the_lock_and_pid_reuse_allows_resumption(self):
+        self.init()
+        (self.root / "hold").touch()
+        with self.start_held_cycle() as controller:
+            try:
+                process, worker = self.wait_for_held_harness()
+                os.kill(worker, signal.SIGKILL)
+                controller.wait(timeout=10)
+                self.write("loose.txt", "parcial")
+                before = self.footprint()
+                self.assertIn("ocupado", self.cli(self.runtime, "run", "--resume", "--confirm-partial", code=1))
+                self.assertEqual(self.footprint(), before)
+                self.assertEqual(process_identity(process["pid"]), process["identity"])
+            finally:
+                os.killpg(controller.pid, signal.SIGKILL)
+        (self.root / "hold").unlink()
+        deadline = time.monotonic() + 10
+        while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIsNone(process_identity(process["pid"]))
+
+        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(25)"]) as unrelated:
+            try:
+                document = self.execution()
+                document["task"]["process"]["pid"] = unrelated.pid
+                self.keep(document)
+                self.assertIn("loose.txt", self.cli(self.runtime, "run", "--resume", code=1))
+                self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--confirm-partial"))
+                self.assertIsNone(unrelated.poll())
+            finally:
+                unrelated.kill()
 
     def execution(self, root=None):
         return json.loads(((root or self.dev) / ".git/flexus-state/current.json").read_text(encoding="utf-8"))
@@ -470,6 +622,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
             ("cancelada", forge(state="cancelled"), "está cancelled", ()),
             ("outro projeto", forge(project=str(self.root / "outro")), "usa projeto", ()),
             ("outra branch", lambda: self.git(self.dev, "switch", "-qc", "outra"), "usa branch main", ()),
+            ("HEAD destacado", lambda: self.git(self.dev, "switch", "--detach", head), "HEAD de uma branch", ()),
             ("outro runtime", forge(runtime="0" * 40), "usa runtime", ()),
             ("árvore suja", lambda: (self.dev / "loose.txt").write_text("x\n"), "alterações locais", ()),
             ("outros agentes", other_model, "os agentes de developer diferem", ()),

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -143,38 +144,56 @@ class Harness:
                 "Nenhuma tarefa foi iniciada; não há fallback sem sandbox.", CONFIGURATION
             )
 
-    def launch(self, prompt: str, cwd: Path, model: str, report: Report, effort: str | None = None) -> Session:
+    def launch(self, prompt: str, cwd: Path, model: str, report: Report, effort: str | None = None, *,
+               lease: int | None = None, identify: Callable[[int], None] | None = None) -> Session:
         transcript = self.transcript(cwd, model, report)
         started = time.monotonic()
         try:
-            self._run(prompt, transcript, effort)
+            self._run(prompt, transcript, effort, lease, identify)
         except HarnessError as exc:
             exc.metrics = transcript.measure(time.monotonic() - started)
             exc.overage = transcript.overage
             raise
         return Session(transcript.session_id, transcript.measure(time.monotonic() - started), transcript.overage)
 
-    def _run(self, prompt: str, transcript: Transcript, effort: str | None) -> None:
+    def _run(self, prompt: str, transcript: Transcript, effort: str | None, lease: int | None,
+             identify: Callable[[int], None] | None) -> None:
         # Anonymous files avoid a pipe deadlock while the harness already emits events.
         with tempfile.TemporaryFile("w+", encoding="utf-8") as stdin, tempfile.TemporaryFile() as stderr:
             stdin.write(prompt)
             stdin.seek(0)
+            received = []
+            handlers = {}
+            process = None
             try:
-                process = subprocess.Popen(self.command(transcript.model, effort), cwd=transcript.cwd, env=self.environment(),
-                                           stdin=stdin, stdout=subprocess.PIPE, stderr=stderr, text=True,
-                                           encoding="utf-8", errors="replace")
-            except OSError as exc:
-                raise HarnessError(f"{self.label} não iniciou: {exc}", CONFIGURATION) from exc
-            try:
-                with process:
-                    try:
-                        for line in process.stdout:
-                            self._read(transcript, line)
-                        code = process.wait()
-                    except BaseException:
-                        stop(process)
-                        raise
+                # Defer interruption until Popen gives us a child we can stop and reap.
+                if lease is not None:
+                    for kind in (signal.SIGINT, signal.SIGTERM):
+                        handlers[kind] = signal.signal(kind, lambda signum, _: received.append(signum))
+                try:
+                    process = subprocess.Popen(self.command(transcript.model, effort), cwd=transcript.cwd,
+                                               env=self.environment(), stdin=stdin, stdout=subprocess.PIPE,
+                                               stderr=stderr, text=True, encoding="utf-8", errors="replace",
+                                               pass_fds=() if lease is None else (lease,))
+                except OSError as exc:
+                    raise HarnessError(f"{self.label} não iniciou: {exc}", CONFIGURATION) from exc
+                finally:
+                    for kind, handler in handlers.items():
+                        signal.signal(kind, handler)
+                if received:
+                    signal.raise_signal(received[0])
+                if identify is not None:
+                    identify(process.pid)
+                for line in process.stdout:
+                    self._read(transcript, line)
+                code = process.wait()
+            except BaseException:
+                if process is not None:
+                    stop(process)
+                raise
             finally:
+                if process is not None:
+                    process.stdout.close()
                 stderr.seek(0)
                 diagnostics = stderr.read().decode("utf-8", errors="replace").strip()
                 if diagnostics:
@@ -210,3 +229,4 @@ def stop(process: subprocess.Popen) -> None:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
         process.kill()
+        process.wait()

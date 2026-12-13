@@ -56,11 +56,12 @@ def read_text(path: Path, label: str) -> str:
         raise ConfigError(f"{label}: não foi possível ler o arquivo como UTF-8.") from exc
 
 
-def read_project_config(root: Path, validator: Draft202012Validator) -> dict:
-    path = inside_project(root, root / "flexus.yaml", "flexus.yaml")
-    if not path.exists() and not (root / "flexus.yaml").is_symlink():
-        return {}
-    content = read_text(path, "flexus.yaml")
+def read_project_config(root: Path, validator: Draft202012Validator, content: str | None = None) -> dict:
+    if content is None:
+        path = inside_project(root, root / "flexus.yaml", "flexus.yaml")
+        if not path.exists() and not (root / "flexus.yaml").is_symlink():
+            return {}
+        content = read_text(path, "flexus.yaml")
     try:
         project = yaml.load(content, Loader=StrictLoader)
     except (yaml.YAMLError, ValueError, RecursionError) as exc:
@@ -173,7 +174,8 @@ def validate_document_paths(root: Path, paths: dict) -> None:
         destinations.add(destination)
 
 
-def resolve_config(project_dir: Path, *, profile_override: list[str] | None = None) -> dict:
+def resolve_config(project_dir: Path, *, profile_override: list[str] | None = None,
+                   committed_config: str | None = None) -> dict:
     try:
         root = project_dir.resolve()
     except (OSError, RuntimeError):
@@ -184,7 +186,7 @@ def resolve_config(project_dir: Path, *, profile_override: list[str] | None = No
     validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
     defaults = json.loads(DEFAULTS.read_text(encoding="utf-8"))
     validate(defaults, validator, "defaults")
-    project = read_project_config(root, validator)
+    project = read_project_config(root, validator, committed_config)
 
     profiles = project.get("profiles", defaults["profiles"])
     if profile_override is not None:
@@ -194,7 +196,10 @@ def resolve_config(project_dir: Path, *, profile_override: list[str] | None = No
         profiles = profile_override
 
     paths = {**defaults["paths"], **project.get("paths", {})}
-    validate_document_paths(root, paths)
+    # During resume the working files are still the interrupted session's. The caller
+    # validates them with the regular resolver after restoring the committed tree.
+    if committed_config is None:
+        validate_document_paths(root, paths)
     project_agents = project.get("agents", {})
     agents = {
         role: {**agent, **project_agents.get(role, {})}

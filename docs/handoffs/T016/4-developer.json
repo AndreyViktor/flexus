@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "developer",
+  "summary": "A retomada verifica e preserva o trabalho parcial em ref local antes de restaurar HEAD, pede confirmação quando o horário é incerto, informa a ref ao papel retomado e protege o ciclo contra sessões órfãs. A validação usa harness simulado.",
+  "evidence": ["docs/evidence/T016.md"],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "A fixture do RED agora grava o arquivo antes da parada conhecida. O agente simulado registra o prompt antes de emitir o evento que libera os testes de interrupção. Os casos novos cobrem as duas árvores, a confirmação, a falha de preservação, os sinais, a sessão órfã, a reutilização de PID e o escopo da ref no prompt."
+    }
+  ]
+}

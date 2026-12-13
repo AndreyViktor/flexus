@@ -6,12 +6,16 @@ closed lists, never text of a session.
 from __future__ import annotations
 
 import copy
+import ctypes
 import datetime
+import errno
 import json
 import os
 from pathlib import Path
 import re
 import stat
+import struct
+import sys
 
 from jsonschema import Draft202012Validator
 
@@ -38,6 +42,35 @@ class StateError(RuntimeError):
 
 def now() -> str:
     return f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+
+
+def process_identity(pid: int) -> str | None:
+    """Read a live process' start identity. A zombie cannot continue a harness session."""
+    proc = Path(f"/proc/{pid}/stat")
+    if os.path.isdir("/proc/self"):
+        try:
+            fields = proc.read_text(errors="replace").rsplit(")", 1)[1].split()
+        except (FileNotFoundError, ProcessLookupError):
+            return None
+        if fields[0] == "Z":
+            return None
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        return f"{boot}:{fields[19]}"
+    if sys.platform == "darwin":
+        # Darwin's proc_bsdinfo ABI: status at byte 4 and two uint64 start fields at byte 120.
+        proc_bsdinfo = ctypes.create_string_buffer(136)
+        libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+        proc_pidtbsdinfo = 3
+        size = libproc.proc_pidinfo(pid, proc_pidtbsdinfo, ctypes.c_uint64(0), proc_bsdinfo, len(proc_bsdinfo))
+        if size == 0 and ctypes.get_errno() == errno.ESRCH:
+            return None
+        if size == len(proc_bsdinfo):
+            status, = struct.unpack_from("=I", proc_bsdinfo, 4)
+            if status == 5:  # SZOMB
+                return None
+            seconds, microseconds = struct.unpack_from("=QQ", proc_bsdinfo, 120)
+            return f"{seconds}:{microseconds}"
+    raise StateError(f"Não foi possível verificar a identidade do processo {pid}.")
 
 
 def fixed_cycle(document: dict) -> dict:
@@ -131,7 +164,19 @@ class Execution:
             roles = self.document["task"]["roles"]
             if attempt == 1 and (not roles or roles[-1]["commit"] is not None):
                 roles.append({"role": role, "base": base, "handoff": None, "commit": None})
+            self.document["task"].pop("process", None)
             self._update(stage=role, sessions=sessions, session=None)
+
+    def identify_process(self, pid: int) -> None:
+        if self.document:
+            identity = process_identity(pid)
+            if identity is not None:
+                self._update(process={"pid": pid, "identity": identity})
+
+    def remember(self, document: dict, **snapshot: str) -> None:
+        """Persist the verified ref before cleanup, keeping the previous stop time."""
+        document["task"]["snapshot"] = snapshot
+        self._write(document, touch=False)
 
     def identify(self, session: str) -> None:
         """Record the harness session. The ID comes from outside, so an unexpected format is left out."""
@@ -142,6 +187,8 @@ class Execution:
         """Record an accepted handoff and the stage that became pending in a single write."""
         if self.document:
             self.document["task"]["roles"][-1].update(handoff=handoff, commit=commit)
+            self.document["task"].pop("snapshot", None)
+            self.document["task"].pop("process", None)
             self._update(stage=following, **fields)
 
     def recover(self, left: int) -> None:
@@ -245,9 +292,10 @@ class Execution:
         raise StateError(f"Estado da execução recusado em {path}: {problem}. O arquivo foi preservado. "
                          "Revise-o e mova-o antes de executar.")
 
-    def _write(self, document: dict) -> None:
+    def _write(self, document: dict, *, touch: bool = True) -> None:
         """Replace the file at once, so a reader finds the previous state or the new one."""
-        document["updated_at"] = now()
+        if touch:
+            document["updated_at"] = now()
         path = self.directory / CURRENT
         temporary = self.directory / f"{CURRENT}.tmp"
         try:
