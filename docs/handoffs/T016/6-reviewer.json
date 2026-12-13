@@ -1,0 +1,40 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "O RED foi reproduzido em c7b9bec pela recusa da árvore suja. A revisão reproduziu quatro falhas de retomada pela CLI em repositórios temporários com harness simulado. Elas afetam a proteção de arquivos ignorados, o acesso ao trabalho preservado após uma segunda interrupção, a ref entregue ao reviewer reaberto e a leitura de uma configuração válida.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "runner/attempts.py",
+      "problem": "Com um .gitignore novo que exclui local.cache, a primeira retomada preservou e removeu o .gitignore. Só então detectou local.cache como alteração restante e parou. Repetir o comando com --confirm-partial gravou o cache, originalmente ignorado, em uma segunda ref e o removeu do disco. O mesmo cenário pode envolver arquivos privados.",
+      "correction": "Antes de modificar o checkout, detectar se a volta ao HEAD tornará visível um arquivo ignorado que deve permanecer no disco. Se isso impedir uma árvore limpa, recusar com os caminhos afetados e preservar as regras de exclusão, o índice e os arquivos. Cobrir a repetição do comando e verificar que o conteúdo ignorado continua fora das refs."
+    },
+    {
+      "id": "R2",
+      "file": "runner/attempts.py",
+      "problem": "Após a gravação da ref para um arquivo novo e outro rastreado, injetei falha em git restore. O arquivo novo já havia sido removido do disco. Ao repetir --resume, a CLI criou a ref T001-1-2 com a parte ainda presente e entregou somente essa ref ao developer. O arquivo novo só era consultável pela primeira ref, T001-1.",
+      "correction": "Ao continuar uma limpeza interrompida, manter disponível no prompt a ref completa da tentativa. Se houver edições posteriores que exijam outra ref, preservar o acesso a ambas. Exercitar a falha entre a remoção e a restauração, retomar pela CLI e ler todo o trabalho original a partir das referências informadas ao papel."
+    },
+    {
+      "id": "R3",
+      "file": "runner/attempts.py",
+      "problem": "No caso de T015 com stage done e sem a ref de conclusão, a prévia anunciou corretamente que reabriria o reviewer. Acrescentei um parecer parcial e confirmei a retomada. A CLI o gravou em refs/flexus/attempts/T001-1 e o retirou do checkout, mas o prompt do reviewer reaberto omitiu a ref. preserve pula a associação quando a etapa gravada é done, ainda que a próxima sessão já tenha sido determinada.",
+      "correction": "Associar a ref ao papel que o fluxo validado vai reabrir. Cobrir a revisão repetida após DONE sem conclusão confirmada e verificar que o reviewer recebe a ref exata, com o parecer acessível e a árvore limpa."
+    },
+    {
+      "id": "R4",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "Uma configuração YAML com duas chaves de raiz, profiles e agents, ambas indentadas com dois espaços, chegou ao developer na execução inicial. Com o mesmo HEAD e a árvore limpa, --resume falhou com YAML inválido na segunda linha. tracked usa o helper git que aplica strip() à saída de git show, retirando a indentação da primeira chave.",
+      "correction": "Preservar o conteúdo do blob de flexus.yaml ao carregar a configuração do HEAD. Exercitar uma configuração válida com indentação uniforme e conferir que a execução inicial e a retomada resolvem os mesmos agentes."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Comparei separadamente 986f312..c7b9bec e c7b9bec..6c11e21. O tester acrescentou uma asserção sobre o conteúdo da ref. No RED original, escreveu o arquivo após a parada. O developer conservou as asserções e antecipou a escrita para testar a retomada direta com horário conhecido. Outro caso exige a recusa e lista os caminhos após a parada. Os acréscimos verificam também as duas árvores Git, sinais, lock e escopo do prompt. As lacunas de regressão a cobrir estão nos achados."
+    }
+  ]
+}
