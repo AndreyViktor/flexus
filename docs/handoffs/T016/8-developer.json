@@ -1,0 +1,33 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "developer",
+  "summary": "Retoma a correção dirigida preservada no commit c70f14eef02b6d6472f3f67bf02d704e3f38d005 após a interrupção por cota. Entrega os quatro ajustes para nova revisão. As verificações de integração usam Git real e harness simulado.",
+  "evidence": [
+    "docs/evidence/T016.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "Acrescenta apenas as regressões de R1 a R4: exposição de arquivo ignorado em retomadas repetidas, falha de limpeza com e sem edição posterior, ref no reviewer reaberto e YAML com indentação uniforme."
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "Projeta as regras de exclusão de HEAD antes da limpeza e recusa se os arquivos antes ignorados ficarem visíveis."
+    },
+    {
+      "finding": "R2",
+      "action": "Reutiliza a ref completa quando as alterações restantes coincidem com ela e informa as refs anteriores e a nova quando há conteúdo adicional."
+    },
+    {
+      "finding": "R3",
+      "action": "Usa o papel que a prévia validada vai reabrir ao registrar a ref, inclusive para reviewer a partir de done sem conclusão confirmada."
+    },
+    {
+      "finding": "R4",
+      "action": "Lê o blob completo do HEAD com a indentação original ao resolver a configuração do ciclo."
+    }
+  ]
+}
