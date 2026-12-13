@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "developer",
+  "summary": "Entrega retomada a partir de 2a399a5. A retomada verifica as árvores do índice e dos arquivos em ref local antes de restaurar HEAD, exige confirmação quando o horário é incerto, informa a ref ao papel retomado e impede nova sessão enquanto o harness órfão estiver ativo. A validação usa harness simulado.",
+  "evidence": [
+    "docs/evidence/T016.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "Desde c7b9bec, a fixture do RED grava o arquivo antes da parada conhecida para exercitar a retomada direta. Um caso separado verifica a recusa sem confirmação para alterações posteriores à parada. O agente simulado registra o prompt antes de emitir o evento de abertura. Os demais casos cobrem as duas árvores Git, falhas de preservação, sinais, sessão órfã, reutilização de PID e escopo da ref no prompt."
+    }
+  ]
+}

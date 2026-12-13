@@ -11,7 +11,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 3. Na retomada, o Runner confere a origem e o horário das alterações, pede confirmação quando necessário, grava e verifica a ref e só então limpa os caminhos preservados. O prompt recebe a ref quando o papel e a tentativa coincidem.
 4. Validar falhas de gravação, interrupções e prompts com Git e processos reais em fixtures. Documentar no guia de operação a confirmação e os comandos de consulta e remoção manual.
 
-**Estado atual.** O developer implementou a preservação do índice e da árvore, a confirmação explícita e a proteção contra sessões órfãs. O [guia](DOGFOODING.md#retomada) descreve o procedimento, e as [evidências](evidence/T016.md) registram as verificações e os limites. Os sete gates passaram. A preparação do commit parou porque a sandbox recusou a criação de `.git/index.lock` pelo `git add`. A tarefa segue em `IN_PROGRESS` até o Runner poder preparar o índice e gravar o commit local. Depois, o reviewer deve conferir os gates e a justificativa da alteração no teste do tester.
+**Estado atual.** O developer implementou a preservação do índice e da árvore, a confirmação explícita e a proteção contra sessões órfãs. O [guia](DOGFOODING.md#retomada) descreve o procedimento, e as [evidências](evidence/T016.md) registram as verificações e os limites. Os sete gates passaram. A retomada do papel partiu do commit `2a399a5` e registrou a entrega no [handoff do developer](handoffs/T016/5-developer.json). A tarefa segue em `IN_PROGRESS` para o reviewer conferir os gates e a justificativa da alteração no teste do tester.
 
 ## T015 · retomada explícita por etapa
 
