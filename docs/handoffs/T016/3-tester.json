@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_resume_preserves_untracked_work_in_an_attempt_ref",
+    "cause": "AssertionError: 1 != 0 : ERRO:"
+  },
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "adiciona o caso do primeiro critério: após interrupção com horário conhecido, cria arquivo novo não ignorado, retoma o ciclo e confere que o conteúdo ficou preservado em uma ref refs/flexus/attempts"
+    }
+  ]
+}
