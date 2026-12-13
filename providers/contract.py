@@ -1,14 +1,17 @@
 """Run one fresh agent session behind a harness-neutral contract."""
 from __future__ import annotations
 
+import ctypes
 from dataclasses import dataclass, fields
 import datetime
+import errno
 import json
 import os
 from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from typing import Callable
@@ -174,6 +177,7 @@ class Harness:
                     process = subprocess.Popen(self.command(transcript.model, effort), cwd=transcript.cwd,
                                                env=self.environment(), stdin=stdin, stdout=subprocess.PIPE,
                                                stderr=stderr, text=True, encoding="utf-8", errors="replace",
+                                               start_new_session=True,
                                                pass_fds=() if lease is None else (lease,))
                 except OSError as exc:
                     raise HarnessError(f"{self.label} não iniciou: {exc}", CONFIGURATION) from exc
@@ -224,9 +228,59 @@ class Harness:
 
 
 def stop(process: subprocess.Popen) -> None:
-    process.terminate()
-    try:
-        process.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
+    group = process.pid
+    deadline = time.monotonic() + 10
+    # Keep the launcher unreaped during cleanup so its PID cannot be reused
+    # as a group ID while we wait for live descendants.
+    for kind in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(group, kind)
+        except ProcessLookupError:
+            break
+        except PermissionError:
+            # macOS can return EPERM for a group whose only members are zombies.
+            if group_active(group):
+                raise
+            break
+        while group_active(group):
+            if kind == signal.SIGTERM and time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        else:
+            break
+    process.wait()
+
+
+def group_active(group: int) -> bool:
+    if sys.platform == "darwin":
+        libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+        proc_pgrp_only, proc_pidtbsdinfo, zombie = 2, 3, 5
+        size = libproc.proc_listpids(proc_pgrp_only, group, None, 0)
+        while True:
+            if size <= 0:
+                return False
+            pids = (ctypes.c_int * (size // ctypes.sizeof(ctypes.c_int) + 1))()
+            count = libproc.proc_listpids(proc_pgrp_only, group, pids, ctypes.sizeof(pids))
+            if count < 0:
+                raise OSError(ctypes.get_errno(), "proc_listpids")
+            if count < ctypes.sizeof(pids):
+                break
+            size *= 2
+        # proc_bsdinfo exposes the status at byte 4, including for zombies.
+        info = (ctypes.c_uint32 * 34)()
+        for pid in pids[:count // ctypes.sizeof(ctypes.c_int)]:
+            size = libproc.proc_pidinfo(pid, proc_pidtbsdinfo, ctypes.c_uint64(0), info, ctypes.sizeof(info))
+            if size == ctypes.sizeof(info):
+                if info[1] != zombie:
+                    return True
+            elif ctypes.get_errno() != errno.ESRCH:
+                raise OSError(ctypes.get_errno(), "proc_pidinfo")
+        return False
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            status, _, pgid, *_ = stat.read_text(errors="replace").rsplit(")", 1)[1].split()
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        if int(pgid) == group and status != "Z":
+            return True
+    return False

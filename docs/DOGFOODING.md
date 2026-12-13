@@ -100,7 +100,7 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --resume
 
 Para um consumidor, acrescente `--project-dir` com a mesma raiz. `--dry-run` mostra o registro, as etapas mantidas, a próxima sessão, o que será repetido e os caminhos que seriam preservados. A prévia dispensa a CLI do harness e não grava a ref nem limpa arquivos.
 
-O lock permanece com o harness enquanto ele estiver ativo. Se os processos do Runner caírem, aguarde o término da sessão anterior ou encerre-a pelos controles do próprio harness. O Runner confere a identidade de início do processo registrado. `SIGINT` e `SIGTERM` pedem o encerramento do harness e aguardam sua saída antes de registrar `interrupted`.
+O lock permanece com o harness enquanto ele estiver ativo. Se os processos do Runner caírem, aguarde o término da sessão anterior ou encerre-a pelos controles do próprio harness. O Runner confere a identidade de início do processo registrado. `SIGINT` e `SIGTERM` encerram o grupo de processos criado para o harness e aguardam os processos ativos do grupo antes de registrar `interrupted`.
 
 O Runner verifica a compatibilidade da retomada com o HEAD e preserva alterações rastreadas e arquivos novos não ignorados em `refs/flexus/attempts/Txxx-N`, onde `N` é a tentativa. Uma colisão ganha um sufixo numérico. Depois de verificar o conteúdo publicado e conferir de novo os arquivos e o índice, restaura o HEAD. Se a parada não tiver horário conhecido, se o horário de algum caminho for incerto ou se houver alteração posterior, o Runner lista os caminhos. Após revisá-los, confirme a preservação com `run --resume --confirm-partial`. Repita essa opção em cada comando que precisar da confirmação.
 
@@ -123,6 +123,8 @@ O primeiro pai identifica o HEAD que serviu de base. O segundo existe quando o �
 | Vem do estado | Harness, seleção, fila, limite de tarefas e recuperações restantes. `--tasks`, `--max-tasks`, `--recoveries` e `--harness` são recusados. |
 | Precisa ser repetido no comando | `--allow-overage` e `--logs`. Uma sessão pode alterar o estado, então ele não autoriza custo nem captura. |
 | Precisa continuar igual | Projeto, branch, runtime, agentes e handoffs aceitos. |
+
+A retomada usa o `flexus.yaml` de HEAD quando versionado. Se o YAML estiver ausente de HEAD e for ignorado no checkout, a retomada usa a configuração local preservada. Os agentes efetivos precisam coincidir com os registrados.
 
 O Runner confere os commits e handoffs aceitos, repete o RED ou os gates quando preciso e só então grava o estado e abre a sessão do papel pendente. Se uma conferência de retomada falhar após a preservação, a ref continua disponível para consulta. Os commits de uma sessão não aceita servem de ponto de partida se cada um respeita o escopo do papel e tem o ID da tarefa no título. A entrega exige um handoff novo, e a interrupção não consome recuperação. Um parecer aprovado cuja verificação final não terminou é refeito. No consumidor, gates e regras locais continuam os do commit inicial do ciclo, inclusive nas tarefas seguintes da fila.
 

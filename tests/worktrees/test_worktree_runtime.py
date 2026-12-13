@@ -1,6 +1,7 @@
 """Exercise dogfooding with real Git worktrees and simulated harness subprocesses."""
 import json
 import os
+from contextlib import suppress
 from pathlib import Path
 from shlex import quote as shlex_quote
 import shutil
@@ -65,7 +66,8 @@ task = re.search(r"^Tarefa: (T\d+)$", prompt, re.M)[1]
 role = re.search(r"^Papel: (\w+)$", prompt, re.M)[1]
 with (fixture / "prompts.jsonl").open("a") as log:
     print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model,
-                      "worker": os.getppid(), "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
+                      "pid": os.getpid(), "worker": os.getppid(),
+                      "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
                       "role": role, "args": sys.argv[1:]}), file=log)
 print(json.dumps(events[0]), flush=True)
 if (fixture / "speak").exists():
@@ -333,11 +335,23 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
         (self.root / "break-gate").unlink()
 
+    def kill_held_cycle(self, controller, state_path):
+        if controller.returncode is None:
+            with suppress(ProcessLookupError):
+                os.killpg(controller.pid, signal.SIGKILL)
+        if state_path.exists():
+            process = json.loads(state_path.read_text())["task"].get("process")
+            if process and process_identity(process["pid"]) == process["identity"]:
+                with suppress(ProcessLookupError):
+                    os.killpg(process["pid"], signal.SIGKILL)
+                deadline = time.monotonic() + 10
+                while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+
     def test_killed_cycle_keeps_the_open_session_in_the_state(self):
         self.init()
         (self.root / "hold").touch()
         path = self.dev / ".git/flexus-state/current.json"
-        # The controller starts the cycle in another process, so the signal must reach the whole group.
         with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"), cwd=self.root,
                               env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                               start_new_session=True) as running:
@@ -348,7 +362,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                         break
                     time.sleep(0.02)
             finally:
-                os.killpg(running.pid, signal.SIGKILL)
+                self.kill_held_cycle(running, path)
         document = json.loads(path.read_text())
         self.assertEqual((document["state"], document["cause"], document["task"]["stage"]),
                          ("running", None, "technical_planner"))
@@ -607,6 +621,47 @@ class WorktreeRuntimeTests(unittest.TestCase):
                          (before["role"], before["harness"], before["model"]))
         self.assertFalse(resumed["dirty"])
 
+    def test_resume_uses_ignored_yaml_and_refuses_changed_agents(self):
+        self.write(".gitignore", "flexus.yaml\n")
+        self.first = self.commit("configuração local ignorada")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        config = "agents:\n  developer:\n    model: efficient\n"
+        self.write("flexus.yaml", config)
+        self.stop_at_gate()
+        self.assertEqual(self.prompts()[-1]["model"], "gpt-6-luna")
+
+        self.write("flexus.yaml", "{}\n")
+        before = self.footprint()
+        self.assertIn("diferem dos registrados", self.cli(self.runtime, "run", "--resume", code=1))
+        self.assertEqual(self.footprint(), before)
+
+        self.write("flexus.yaml", config)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual(self.prompts()[-2]["model"], "gpt-6-luna")
+        self.assertFalse(self.prompts()[-2]["dirty"])
+        self.assertEqual((self.dev / "flexus.yaml").read_text(), config)
+
+    def test_resume_restores_file_replaced_by_staged_directory(self):
+        self.write("item", "original")
+        self.first = self.commit("arquivo a substituir")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        self.stop_at_gate()
+        (self.dev / "item").unlink()
+        self.write("item/sub", "trabalho parcial")
+        self.git(self.dev, "add", "-A", "--", "item")
+
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--confirm-partial"))
+        ref = "refs/flexus/attempts/T001-1"
+        resumed = self.prompts()[-2]
+        self.assertIn(ref, resumed["prompt"])
+        self.assertFalse(resumed["dirty"])
+        self.assertEqual((self.dev / "item").read_text(), "original")
+        self.assertEqual(self.git(self.dev, "status", "--porcelain"), "")
+        for tree in (ref, ref + "^2"):
+            self.assertEqual(self.git(self.dev, "show", f"{tree}:item/sub"), "trabalho parcial")
+
     def wait_for_held_harness(self):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
@@ -640,7 +695,53 @@ class WorktreeRuntimeTests(unittest.TestCase):
                         self.assertEqual(len(self.prompts()), 1)
                     finally:
                         if controller.poll() is None:
-                            os.killpg(controller.pid, signal.SIGKILL)
+                            self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
+
+    def test_controller_signals_wait_for_harness_launched_as_subprocess(self):
+        launcher = self.root / "codex"
+        launcher.rename(self.root / "codex-child")
+        launcher.write_text(f"#!{sys.executable}\n"
+                            "import subprocess, sys\n"
+                            "raise SystemExit(subprocess.call([sys.argv[0] + '-child', *sys.argv[1:]]))\n")
+        launcher.chmod(0o700)
+        self.change_agent("prompt = sys.stdin.read()", """import signal
+
+def delayed_exit(*_):
+    time.sleep(0.3)
+    raise SystemExit(0)
+
+signal.signal(signal.SIGTERM, delayed_exit)
+prompt = sys.stdin.read()""")
+        self.init()
+        for kind in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=kind):
+                self.fresh()
+                (self.root / "hold").touch()
+                with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(25)"]) as unrelated:
+                    try:
+                        with self.start_held_cycle() as controller:
+                            child = None
+                            try:
+                                launcher_process, _ = self.wait_for_held_harness()
+                                child = self.prompts()[-1]["pid"]
+                                self.assertNotEqual(launcher_process["pid"], child)
+                                self.assertIsNotNone(process_identity(child))
+                                controller.send_signal(kind)
+                                self.assertEqual(controller.wait(timeout=12), 130)
+                                self.assertIsNone(process_identity(launcher_process["pid"]))
+                                self.assertIsNone(process_identity(child))
+                                self.assertIsNone(unrelated.poll())
+                                document = self.execution()
+                                self.assertEqual((document["state"], document["cause"]),
+                                                 ("interrupted", "interrupted"))
+                                self.assertEqual(len(self.prompts()), 1)
+                            finally:
+                                if child is not None and process_identity(child) is not None:
+                                    os.kill(child, signal.SIGKILL)
+                                if controller.poll() is None:
+                                    self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
+                    finally:
+                        unrelated.kill()
 
     def test_orphan_holds_the_lock_and_pid_reuse_allows_resumption(self):
         self.init()
@@ -656,7 +757,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                 self.assertEqual(self.footprint(), before)
                 self.assertEqual(process_identity(process["pid"]), process["identity"])
             finally:
-                os.killpg(controller.pid, signal.SIGKILL)
+                self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
         (self.root / "hold").unlink()
         deadline = time.monotonic() + 10
         while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
@@ -826,7 +927,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                 else:
                     self.fail("a sessão simulada não chegou ao evento de inicialização")
             finally:
-                os.killpg(running.pid, signal.SIGKILL)
+                self.kill_held_cycle(running, path)
         (self.root / "hold").unlink()
         (self.root / "early-overage").unlink()
         document = self.execution()
@@ -888,7 +989,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                         break
                     time.sleep(0.02)
             finally:
-                os.killpg(running.pid, signal.SIGKILL)
+                self.kill_held_cycle(running, path)
         (self.root / "hold").unlink()
         self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
         self.assertEqual([record["role"] for record in self.prompts()], ROLES[:1] + ROLES)

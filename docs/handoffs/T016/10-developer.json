@@ -1,0 +1,27 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "developer",
+  "summary": "Corrige R5 a R7 e mantém T016 em IN_PROGRESS para revisão. As regressões usam Git real e harness simulado no macOS.",
+  "evidence": ["docs/evidence/T016.md"],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "Acrescenta regressões para lançador com subprocesso, troca de arquivo por diretório preparada no índice e YAML ignorado com agentes iguais ou divergentes. Adapta a limpeza das fixtures que forçam SIGKILL para encerrar também o grupo separado do harness."
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R5",
+      "action": "Inicia o harness em grupo próprio, sinaliza o grupo e aguarda o término dos processos ativos e a coleta do lançador antes de concluir a interrupção."
+    },
+    {
+      "finding": "R6",
+      "action": "Restaura pelo caminho ancestral quando ele já abrange os descendentes preparados no índice, após verificar as duas árvores salvas."
+    },
+    {
+      "finding": "R7",
+      "action": "Usa o YAML local ignorado quando o arquivo está ausente de HEAD e confere os agentes efetivos antes e depois da preparação do checkout."
+    }
+  ]
+}

@@ -229,7 +229,12 @@ def preserve(root: Path, head: str, document: dict, execution: Execution, *,
     for name in sorted(new):
         (root / os.fsdecode(name)).unlink()
     if tracked:
+        # A restored file also covers the staged paths beneath it. Git rejects
+        # explicitly requesting those descendants from a tree containing the file.
+        restore = {name for name in tracked
+                   if not any(os.fsencode(parent) in tracked
+                              for parent in Path(os.fsdecode(name)).parents)}
         git(root, "restore", f"--source={head}", "--staged", "--worktree",
-            "--pathspec-from-file=-", "--pathspec-file-nul", data=b"\0".join(sorted(tracked)) + b"\0")
+            "--pathspec-from-file=-", "--pathspec-file-nul", data=b"\0".join(sorted(restore)) + b"\0")
     if any(local_paths(root)):
         raise RuntimeError(f"Retomada recusada: restaram alterações locais após preservar {ref}.")

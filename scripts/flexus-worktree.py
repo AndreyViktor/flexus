@@ -319,7 +319,9 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             attempts.preserve(target.root, head, document, execution, role=role, confirmed=args.confirm_partial,
                               dry_run=args.dry_run)
             if not args.dry_run:
-                resolve_config(target.root)
+                restored = resolve_config(target.root)
+                if any(resolve_agent(restored, role, harness) != agent for role, agent in agents.items()):
+                    raise RuntimeError("Retomada recusada: os agentes mudaram durante a preparação do checkout.")
     pinned = catalog(worktrees, revision, target if target.consumer else None)
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = read_instructions(worktrees, revision, target)
@@ -383,7 +385,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
         committed_config = tracked(target.root, head, "flexus.yaml") if document else None
         if document and committed_config is None:
-            committed_config = "{}"
+            ignored = attempts.paths(attempts.git(target.root, "ls-files", "--others", "--ignored",
+                                                 "--exclude-standard", "-z", "--", "flexus.yaml"))
+            if b"flexus.yaml" not in ignored:
+                committed_config = "{}"
         settings = resolve_config(target.root, committed_config=committed_config,
                                   profile_override=[] if document else None)
         if document and target.consumer:
