@@ -411,6 +411,19 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertTrue((self.dev / "docs/handoffs/T001/4-developer.json").exists())
         self.assertTrue((self.dev / "docs/handoffs/T001/5-reviewer.json").exists())
 
+    def test_resume_preserves_untracked_work_in_an_attempt_ref(self):
+        self.init()
+        self.stop_at_gate()
+        (self.dev / "partial.txt").write_text("trabalho parcial\n", encoding="utf-8")
+
+        output = self.cli(self.runtime, "run", "--resume")
+
+        self.assertIn("T001: DONE", output)
+        refs = self.git(self.dev, "for-each-ref", "--format=%(refname)", "refs/flexus/attempts")
+        self.assertTrue(refs, "a retomada deve preservar o trabalho parcial em uma ref de tentativa")
+        self.assertTrue(any(self.git(self.dev, "show", f"{ref}:partial.txt") == "trabalho parcial"
+                            for ref in refs.splitlines()))
+
     def execution(self, root=None):
         return json.loads(((root or self.dev) / ".git/flexus-state/current.json").read_text(encoding="utf-8"))
 
