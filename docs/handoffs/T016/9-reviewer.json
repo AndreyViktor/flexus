@@ -1,0 +1,34 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "A correção cobre os cenários de R1 a R4. Em fixtures independentes com Git real e harness simulado, a CLI deixou o processo da sessão ativo após SIGTERM e recusou duas retomadas válidas. T016 permanece em IN_PROGRESS.",
+  "findings": [
+    {
+      "id": "R5",
+      "file": "providers/contract.py",
+      "problem": "Quando a CLI do harness inicia a sessão em um subprocesso e aguarda sua saída, stop encerra apenas o lançador. Enviei SIGTERM ao controlador e observei saída 130 e estado e causa interrupted. O lançador já havia terminado, mas o processo que executava a sessão continuava vivo com a mesma identidade.",
+      "correction": "Encerrar a sessão iniciada pelo Runner, incluindo o processo de trabalho do lançador, e aguardar seu término antes de concluir a interrupção. Verificar SIGINT e SIGTERM com um lançador e um processo de trabalho, preservando processos alheios."
+    },
+    {
+      "id": "R6",
+      "file": "runner/attempts.py",
+      "problem": "Substituí o arquivo rastreado item por item/sub e adicionei a troca inteira ao índice. A ref preservou item/sub tanto na árvore quanto no segundo pai. Em duas retomadas confirmadas, git restore recusou o pathspec item/sub, o índice manteve a troca e o developer não reabriu.",
+      "correction": "Restaurar a troca de arquivo por diretório preparada no índice. Verificar pela CLI que o arquivo original de HEAD volta ao disco, o índice fica limpo e o papel retomado consulta item/sub pela ref."
+    },
+    {
+      "id": "R7",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "Com flexus.yaml ignorado por uma regra versionada, o ciclo inicial usou model efficient e chegou ao developer com gpt-6-luna. Após a parada, a árvore estava limpa e o YAML intacto. Em duas retomadas, a ausência do blob em HEAD fez a CLI usar os defaults e recusar o developer por divergência de agente.",
+      "correction": "Na retomada, respeitar a configuração ignorada que permanece no checkout e revalidar os agentes contra o estado. Cobrir a retomada com YAML ignorado intacto e manter a recusa quando os agentes efetivos tiverem mudado."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Em 986f312..c7b9bec o tester exigiu conteúdo legível na ref. Reproduzi o RED nesse commit pela recusa da árvore suja. Em c7b9bec..6c11e21 o developer moveu a escrita para antes da parada e cobriu separadamente a confirmação posterior, mantendo as asserções. Em 0abf297..ddd491f os cinco novos casos verificam o índice e os arquivos após recusas repetidas, as refs após falha de limpeza, o prompt do reviewer e o agente resolvido do YAML. Os três intervalos preservam as verificações anteriores."
+    }
+  ]
+}
