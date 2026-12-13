@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T016 · trabalho parcial e sessão órfã
 
@@ -11,8 +11,17 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 3. Na retomada, o Runner confere a origem e o horário das alterações, pede confirmação quando necessário, grava e verifica a ref e só então limpa os caminhos preservados. O prompt recebe a ref quando o papel e a tentativa coincidem.
 4. Validar falhas de gravação, interrupções e prompts com Git e processos reais em fixtures. Documentar no guia de operação a confirmação e os comandos de consulta e remoção manual.
 
-**Estado atual.** T016 segue em `IN_PROGRESS`. A segunda correção dirigida trata os achados R5 a R7. O harness tem um grupo de processos próprio, a limpeza restaura o arquivo de HEAD quando o índice o substitui por um diretório, e a retomada usa o YAML local ignorado quando ele permanece no checkout. Os agentes efetivos são conferidos contra o estado. A próxima etapa é a revisão dos ajustes, regressões e gates. [Parecer](handoffs/T016/9-reviewer.json) · [Entrega do developer](handoffs/T016/10-developer.json) · [Evidências](evidence/T016.md#segunda-correção-dirigida).
+**Estado atual.** T016 está em `DONE`. A [terceira revisão](handoffs/T016/12-reviewer.json) confirmou as correções de R5 a R7 e aprovou a entrega. O [ADR 0015](adr/0015-preservacao-da-tentativa.md) registra a decisão, o [guia](DOGFOODING.md#retomada) explica a confirmação e as refs, e as [evidências](evidence/T016.md) trazem os testes por critério e os limites. Bloqueios: nenhum. Próximo passo: promover o runtime, se a pessoa autorizar, e seguir para T018.
 
+**Observações da revisão, que não impedem o aceite.**
+
+- Se o Runner cair e o lançador do harness for encerrado à parte com `SIGKILL`, o processo de trabalho pode continuar ativo sem o lock, e a prévia da retomada libera nova sessão. Um lançador em Node, como o do Codex, não repassa o lock ao filho. O caso foi reproduzido com harness simulado. Até a correção, confira os dois processos antes de retomar. A correção prevista é recusar a retomada enquanto houver processo ativo no grupo registrado, com `group_active`, em T018 ou T019.
+- Nenhum teste interrompe um papel posterior depois que o papel retomado foi aceito. O código não passa a ref a esse papel, conferido à mão, mas retirar as duas proteções, em `runner/delivery.py` e `runner/state.py`, não faz nenhum teste falhar.
+- Com `flexus.yaml` ignorado e um documento de `paths` trocado por diretório, `--resume --confirm-partial` recusa sem alterar nada. Uma pessoa precisa desfazer a troca antes de retomar.
+- `flexus.yaml` versionado como link simbólico não é aceito na retomada. O ciclo inicial também para com ele, no RED, então não houve regressão.
+- Um sinal repetido durante a saída pode trocar o código 130 por 254. O harness termina e o estado registra `interrupted` do mesmo modo.
+- O ADR 0015 continua como proposto e diz que o sinal encerra só o filho aberto pelo Runner. Desde R5, encerra o grupo. Atualize o texto e o estado quando o arquivo mudar.
+- O commit `2a399a5` ampliou o texto de autorização de `git add` e de commits assinados em `AGENTS.md`, nas instruções do executor e nos padrões locais. O texto atribui a ampliação à pessoa responsável, e a revisão não tem como comprovar isso pelo Git. Confirme antes da promoção.
 
 ## T015 · retomada explícita por etapa
 

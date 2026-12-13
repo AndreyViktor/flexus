@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T016",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R5 a R7 estão resolvidos, e os cinco critérios têm prova. O RED foi reproduzido em c7b9bec pela recusa da árvore suja, e os sete gates passaram de novo em 603070a. Em 250 árvores sujas aleatórias, a ref guardou a árvore e o índice exatos, e o HEAD foi restaurado sem perda. Oito alterações concorrentes foram recusadas. Sondas pela CLI confirmaram consumidor, sinais repetidos, recusa com harness órfão e ausência da ref em nova tentativa e em papel posterior. De 17 mutações, 14 foram detectadas, e as 3 restantes retiram conferências redundantes. Limite principal: com o Runner caído e só o lançador morto por SIGKILL, o processo de trabalho pode seguir ativo, e a prévia libera a retomada. Não impede o aceite porque exige duas mortes forçadas separadas. As sondagens anteriores com flexus.yaml não mostram regressão nem perda. Detalhes e correções sugeridas em docs/PROGRESS.md. Sessões simuladas, no macOS.",
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Comparei os quatro intervalos. Em 986f312..c7b9bec o tester só acrescenta o caso do RED. Em c7b9bec..6c11e21 o developer antecipa a escrita do arquivo para antes da parada e mantém as asserções, com a recusa posterior coberta em outro caso. Em 0abf297..ddd491f só há acréscimos. Em 27dff70..603070a as linhas removidas são a limpeza das fixtures com SIGKILL, que passou a encerrar também o grupo separado do harness, e campos reorganizados do registro simulado. Nenhuma asserção foi retirada ou enfraquecida, e os casos de R5 a R7 falham com as mutações correspondentes."
+    }
+  ]
+}
