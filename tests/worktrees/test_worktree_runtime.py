@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 
+from runner.delivery import completed_ref
 from runner.state import process_identity
 
 
@@ -508,6 +509,103 @@ class WorktreeRuntimeTests(unittest.TestCase):
                 self.assertEqual((self.dev / ".git/index").read_bytes(), index)
                 self.assertEqual((self.dev / "edited.txt").read_text(), "árvore")
                 self.assertEqual((self.dev / "loose.txt").read_text(), "novo")
+
+    def test_resume_refuses_to_expose_ignored_files_on_every_retry(self):
+        self.init()
+        self.stop_at_gate()
+        self.write(".gitignore", "local.cache\n")
+        self.write("local.cache", "conteúdo ignorado")
+        index = (self.dev / ".git/index").read_bytes()
+        before = self.footprint()
+        for _ in range(2):
+            output = self.cli(self.runtime, "run", "--resume", "--confirm-partial", code=1)
+            self.assertIn("restaurar HEAD exporia arquivos ignorados: 'local.cache'", output)
+            self.assertEqual(self.footprint(), before)
+            self.assertEqual((self.dev / ".git/index").read_bytes(), index)
+            self.assertEqual((self.dev / ".gitignore").read_text(), "local.cache\n")
+            self.assertEqual((self.dev / "local.cache").read_text(), "conteúdo ignorado")
+            self.assertEqual(self.git(self.dev, "for-each-ref", "refs/flexus/attempts"), "")
+
+    def test_resume_reuses_complete_ref_after_failed_cleanup(self):
+        self.assert_resume_after_failed_cleanup(later_edit=False)
+
+    def test_resume_keeps_both_refs_after_failed_cleanup_and_later_edit(self):
+        self.assert_resume_after_failed_cleanup(later_edit=True)
+
+    def assert_resume_after_failed_cleanup(self, *, later_edit):
+        self.write("edited.txt", "original")
+        self.first = self.commit("arquivo rastreado da fixture")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        self.stop_at_gate()
+        self.write("edited.txt", "alteração original")
+        self.write("loose.txt", "arquivo novo")
+        wrapper = self.root / "git"
+        actual = shlex_quote(shutil.which("git"))
+        wrapper.write_text(f'#!/bin/sh\n[ "$1" != restore ] || exit 23\nexec {actual} "$@"\n')
+        wrapper.chmod(0o700)
+        ref = "refs/flexus/attempts/T001-1"
+        self.assertIn("git restore", self.cli(self.runtime, "run", "--resume", "--confirm-partial", code=1))
+        self.assertFalse((self.dev / "loose.txt").exists())
+        self.assertEqual(len(self.prompts()), 3)
+        self.assertEqual(self.git(self.dev, "show", f"{ref}:loose.txt"), "arquivo novo")
+        self.assertEqual(self.git(self.dev, "show", f"{ref}:edited.txt"), "alteração original")
+        wrapper.unlink()
+        if later_edit:
+            self.write("edited.txt", "alteração posterior")
+
+        self.cli(self.runtime, "run", "--resume", "--confirm-partial")
+
+        resumed, review = self.prompts()[-2:]
+        refs = [ref, ref + "-2"] if later_edit else [ref]
+        self.assertEqual([line.removeprefix("Trabalho parcial para consulta: ")
+                          for line in resumed["prompt"].splitlines()
+                          if line.startswith("Trabalho parcial para consulta: ")], refs)
+        self.assertEqual(self.git(self.dev, "for-each-ref", "--format=%(refname)",
+                                  "refs/flexus/attempts").splitlines(), refs)
+        if later_edit:
+            self.assertEqual(self.git(self.dev, "show", f"{refs[-1]}:edited.txt"), "alteração posterior")
+        self.assertFalse(resumed["dirty"])
+        self.assertNotIn(ref, review["prompt"])
+
+    def test_resume_gives_partial_review_to_reopened_reviewer(self):
+        self.init()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.git(self.dev, "update-ref", "-d", completed_ref("T001"))
+        document = self.execution()
+        self.assertEqual(document["task"]["stage"], "done")
+        document.update(state="interrupted", cause="interrupted")
+        self.keep(document)
+        self.write("parecer.txt", "parecer parcial")
+
+        output = self.cli(self.runtime, "run", "--resume", "--confirm-partial")
+
+        self.assertIn("T001: DONE", output)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES + ["reviewer"])
+        reviewer = self.prompts()[-1]
+        ref = "refs/flexus/attempts/T001-1"
+        self.assertIn(f"Trabalho parcial para consulta: {ref}\n", reviewer["prompt"])
+        self.assertEqual(self.git(self.dev, "show", f"{ref}:parecer.txt"), "parecer parcial")
+        self.assertFalse(reviewer["dirty"])
+        self.assertFalse((self.dev / "parecer.txt").exists())
+
+    def test_resume_resolves_agents_from_uniformly_indented_yaml(self):
+        self.write("flexus.yaml", "  profiles: []\n  agents:\n    developer:\n      model: efficient\n")
+        self.first = self.commit("configuração com indentação uniforme")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        self.stop_at_gate()
+        before = self.prompts()[-1]
+        self.assertEqual(before["role"], "developer")
+        self.assertEqual(before["model"], "gpt-6-luna")
+
+        output = self.cli(self.runtime, "run", "--resume")
+
+        self.assertIn("T001: DONE", output)
+        resumed = self.prompts()[-2]
+        self.assertEqual((resumed["role"], resumed["harness"], resumed["model"]),
+                         (before["role"], before["harness"], before["model"]))
+        self.assertFalse(resumed["dirty"])
 
     def wait_for_held_harness(self):
         deadline = time.monotonic() + 10

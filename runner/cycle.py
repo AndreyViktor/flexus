@@ -33,7 +33,7 @@ class Executor(Protocol):
     def resume(self, task: Task, document: dict) -> None:
         """Continue the recorded work on the task."""
 
-    def preview(self, task: Task, document: dict) -> list[str]:
+    def preview(self, task: Task, document: dict) -> tuple[str | None, list[str]]:
         """Describe what resume() would do, without doing it."""
 
     def confirm(self, task: Task, document: dict) -> bool:
@@ -100,7 +100,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         delivery: Executor | None, check_clean_git: Callable[[Path], None],
         execution: Execution | None = None, resume: dict | None = None,
         check_base: Callable[[], None] | None = None,
-        prepare_resume: Callable[[], None] | None = None) -> int:
+        prepare_resume: Callable[[str | None], None] | None = None) -> int:
     """check_clean_git also applies the gates to a HEAD that has not passed them yet.
 
     Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
@@ -138,6 +138,8 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         return tasks
 
     record = resume["task"] if resume else None
+    role = None
+    preview = []
     if resume:
         initial = backlog_at(root, record["base"])
         resumed = next((task for task in initial if task.id == record["id"]), None)
@@ -150,12 +152,12 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             current = {task.id: task for task in effective(committed)}
             if resumed.id not in current or unmet(current[resumed.id], current):
                 raise RuntimeError(f"Retomada recusada: {resumed.id} não está elegível no HEAD.")
-            if not dry_run and not concluded:
-                delivery.preview(resumed, resume)
+        if not concluded and (prepare_resume is not None or dry_run):
+            role, preview = delivery.preview(resumed, resume)
 
     if dry_run:
         if prepare_resume is not None:
-            prepare_resume()
+            prepare_resume(role)
         if resume and concluded:
             queue = resume["cycle"]["queue"]
             print(f"{resumed.id}: encerrada antes da interrupção. A retomada segue a fila "
@@ -163,7 +165,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                   f"{resume['cycle']['started']} de {maximum} tarefa(s) do limite já abertas.")
             return 0
         if resume:
-            print("\n".join(delivery.preview(resumed, resume)))
+            print("\n".join(preview))
             return 0
         tasks = effective(opening_backlog())
         if selected is not None:
@@ -179,7 +181,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         raise RuntimeError("Git não encontrado no PATH.")
     delivery.check()
     if prepare_resume is not None:
-        prepare_resume()
+        prepare_resume(role)
 
     tasks = backlog(record["id"]) if resume else opening_backlog()
     existing_wait = [task.id for task in tasks if task.awaits_person]

@@ -452,15 +452,17 @@ class Delivery:
             # Without a new session, the cycle must verify the wait before it adopts the document.
             self._wait(task)
 
-    def preview(self, task: Task, document: dict) -> list[str]:
+    def preview(self, task: Task, document: dict) -> tuple[str | None, list[str]]:
         """Say where resume() would continue, after its checks, without evidence, sessions or writes."""
         resumption = self._recorded(task, document)
         record = document["task"]
         flow = Flow(self, task, resumption, preview=True)
         following = []
+        role = None
         try:
             flow.run()
         except _Reached as point:
+            role = point.role
             number = record["sessions"] + 1
             following = [f"Antes da sessão repete {repeated_evidence(point.role, resumption) or 'nada'}.",
                          f"Próxima sessão: {point.role} · {self.agents[point.role]} · "
@@ -470,7 +472,7 @@ class Delivery:
         except HumanWait:
             following = ["Nenhuma sessão: a tarefa aguarda uma pessoa, e o ciclo só confere o registro."]
         kept = ", ".join(stage["handoff"] for stage in flow.stages) or "nenhuma"
-        return [f"{task.id}: retomada da tentativa {record['attempt']} · etapa {record['stage']} · "
+        return role, [f"{task.id}: retomada da tentativa {record['attempt']} · etapa {record['stage']} · "
                 f"causa {resumption.cause}.",
                 f"Etapas aceitas mantidas: {kept}",
                 f"Commits não aceitos: {', '.join(commit[:12] for commit in resumption.commits) or 'nenhum'}",
@@ -658,7 +660,8 @@ class Flow:
                  f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
         snapshot = resumption.document["task"].get("snapshot")
         if snapshot and snapshot["role"] == role:
-            notes.append(f"Trabalho parcial para consulta: {snapshot['ref']}")
+            for item in [*snapshot.get("earlier", []), snapshot]:
+                notes.append(f"Trabalho parcial para consulta: {item['ref']}")
         if state == "DONE":
             notes.append("Backlog em DONE por revisão não aceita: ao pedir correção, volte a tarefa para IN_PROGRESS")
         return start, notes

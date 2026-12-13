@@ -50,13 +50,15 @@ ROLE_INSTRUCTIONS = {role: f"agents/{role}.md" for role in ("technical_planner",
 VALIDATED = "refs/flexus/validated"
 
 
-def git(root: Path, *args: str) -> str:
+def git(root: Path, *args: str, strip: bool = True) -> str:
     result = subprocess.run(
-        ["git", *args], cwd=root, text=True, encoding="utf-8", capture_output=True,
+        ["git", *args], cwd=root, capture_output=True,
     )
     if result.returncode:
-        raise RuntimeError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
-    return result.stdout.strip()
+        message = (result.stderr.strip() or result.stdout.strip()).decode("utf-8", errors="replace")
+        raise RuntimeError(f"git {' '.join(args)}: {message}")
+    output = result.stdout.decode("utf-8")
+    return output.strip() if strip else output
 
 
 @dataclass(frozen=True)
@@ -181,7 +183,7 @@ def tracked(root: Path, revision: str, path: str) -> str | None:
         return None
     if not entry.startswith("100"):
         raise RuntimeError(f"{revision[:12]}:{path} precisa ser um arquivo regular.")
-    return git(root, "show", f"{revision}:{path}")
+    return git(root, "show", f"{revision}:{path}", strip=False)
 
 
 def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...]) -> gates.Catalog:
@@ -310,11 +312,11 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             raise RuntimeError(f"Retomada recusada: o harness registrado (PID {process['pid']}) continua ativo.")
         head = git(target.root, "rev-parse", "HEAD")
 
-        def prepare_resume() -> None:
+        def prepare_resume(role: str | None) -> None:
             resumed_target(target, revision, document)
             if git(target.root, "rev-parse", "HEAD") != head:
                 raise RuntimeError("Retomada recusada: HEAD mudou depois da conferência do ciclo.")
-            attempts.preserve(target.root, head, document, execution, confirmed=args.confirm_partial,
+            attempts.preserve(target.root, head, document, execution, role=role, confirmed=args.confirm_partial,
                               dry_run=args.dry_run)
             if not args.dry_run:
                 resolve_config(target.root)

@@ -173,7 +173,7 @@ class Execution:
             if identity is not None:
                 self._update(process={"pid": pid, "identity": identity})
 
-    def remember(self, document: dict, **snapshot: str) -> None:
+    def remember(self, document: dict, snapshot: dict) -> None:
         """Persist the verified ref before cleanup, keeping the previous stop time."""
         document["task"]["snapshot"] = snapshot
         self._write(document, touch=False)

@@ -104,7 +104,9 @@ O lock permanece com o harness enquanto ele estiver ativo. Se os processos do Ru
 
 O Runner verifica a compatibilidade da retomada com o HEAD e preserva alterações rastreadas e arquivos novos não ignorados em `refs/flexus/attempts/Txxx-N`, onde `N` é a tentativa. Uma colisão ganha um sufixo numérico. Depois de verificar o conteúdo publicado e conferir de novo os arquivos e o índice, restaura o HEAD. Se a parada não tiver horário conhecido, se o horário de algum caminho for incerto ou se houver alteração posterior, o Runner lista os caminhos. Após revisá-los, confirme a preservação com `run --resume --confirm-partial`. Repita essa opção em cada comando que precisar da confirmação.
 
-A sessão retomada do mesmo papel recebe a ref para consulta e parte do HEAD limpo. No diretório do projeto, liste, confira e, quando a ref já puder ser descartada, remova-a manualmente.
+Se a restauração expuser um arquivo ignorado, o Runner lista os caminhos e recusa a limpeza com as regras locais, o índice e os arquivos intactos. Mova os arquivos indicados para fora do checkout ou garanta que uma regra que sobreviva à restauração continue a ignorá-los antes de repetir a retomada.
+
+A sessão retomada recebe as refs da tentativa e do papel para consulta e parte do HEAD limpo. Isso também vale para o reviewer reaberto quando falta a ref que confirma a conclusão. Se a limpeza anterior parou, o Runner reutiliza a ref completa quando o trabalho restante coincide com ela. Se houver alterações adicionais, o papel recebe também a ref nova. No diretório do projeto, liste, confira e, quando cada ref já puder ser descartada, remova-a manualmente.
 
 ```sh
 git for-each-ref --format='%(refname)' refs/flexus/attempts/
