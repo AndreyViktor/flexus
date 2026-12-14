@@ -1,0 +1,66 @@
+{
+  "version": "0.1.0",
+  "task": "T019",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "pause pedido durante um ciclo vale antes da próxima sessão.",
+      "verification": "Em tests/worktrees, processo real com a sessão do planner segurada por hold: pause sai com 0, a sessão continua viva e, liberada, tem o handoff aceito. Nenhum tester abre, o ciclo sai com 130, e o estado fica paused na etapa tester. run --resume abre o tester e vai até DONE. Pedido feito durante a última sessão da fila: o ciclo termina finished e não sobra pedido."
+    },
+    {
+      "criterion": "pause --now encerra a sessão atual e preserva o trabalho parcial.",
+      "verification": "Sessão longa que já gravou um arquivo novo: depois de pause --now, process_identity do harness é nula, o ciclo sai com 130, o estado é paused e o arquivo continua na árvore. A retomada o guarda em refs/flexus/attempts sem pedir --confirm-partial e reabre o mesmo papel, sem gastar recuperação."
+    },
+    {
+      "criterion": "Execução pausada só continua com run --resume.",
+      "verification": "Com o estado paused, run sem --resume é recusado, com e sem --dry-run, cita run --resume e deixa estado, HEAD e número de sessões iguais. Repetir com a tarefa ainda em TODO, caso em que hoje um run novo abriria outra tentativa. Pausar uma espera de cota com o lock livre grava paused e mantém o horário: --resume antes dele continua exigindo --now."
+    },
+    {
+      "criterion": "cancel encerra a execução registrada, preserva commits, refs e backlog e mostra o que a pessoa precisa decidir.",
+      "verification": "Com sessão ativa no developer e com execução parada: o estado vira cancelled, nenhum harness fica ativo, e HEAD, refs/flexus, docs/TASKS.md e alterações locais ficam idênticos. A saída traz estado no backlog, commits desde o início da tarefa, alterações locais e as opções de revisar ou reverter antes de voltar a TODO. Depois, run --resume é recusado, e cancel repetido sai com 1 sem gravar."
+    },
+    {
+      "criterion": "status funciona durante um ciclo, sem disputar o lock nem gravar, e mostra estado, tarefa, etapa, causa e horário de retomada.",
+      "verification": "Durante uma sessão real segurada, status sai com 0 e mostra running, T001 e a etapa. Estado, métricas, índices Git e lista de arquivos de .git ficam iguais em bytes. Em waiting_quota mostra quota e o horário UTC. Com --project-dir mostra a execução do consumidor. Sem execução, mantém a saída atual. Estado ilegível sai com 1 e preserva o arquivo."
+    },
+    {
+      "criterion": "O pedido fica em arquivo próprio, gravado de forma atômica, e só quem tem o lock altera o estado.",
+      "verification": "Em tests/runner, falha injetada em os.replace não deixa pedido parcial. Pedido inválido ou link simbólico para o ciclo antes da próxima sessão. Um pause não substitui um cancel pendente. Se o Runner cair antes de atender, o próximo comando com o lock aplica o pedido. Cota esgotada com pausa pendente termina em paused. Com o lock ocupado por outro projeto, o pedido fica pendente e aparece em status."
+    },
+    {
+      "criterion": "Sessão cujo processo inicial morreu, mas com o grupo ainda ativo, impede retomada, pausa imediata e cancelamento. Pendência de T016 atribuída a T019.",
+      "verification": "Com o lançador em subprocesso já usado nos testes de sinal, matar Runner e lançador com SIGKILL e manter o filho: run --resume e cancel são recusados com o PID, sem mudar o estado. Com o filho encerrado, funcionam. O caso atual de PID reutilizado por outro processo continua permitindo a retomada."
+    }
+  ],
+  "steps": [
+    "RED mínimo no gate worktrees, com start_held_cycle e wait_for_held_harness: status durante uma sessão ativa precisa sair com 0 e mostrar T001. Hoje sai com 1 e 'O runtime está ocupado por outra execução ou operação', como conferido contra este ciclo.",
+    "Em runner/state.py, acrescentar o pedido flexus-state/request.json, com versão, ação pause ou cancel e horário. Reaproveitar _read e a troca atômica de _write, com nome temporário único porque o comando não tem o lock. Definir o formato em $defs do schema de execução existente, sem arquivo novo no runtime.",
+    "Criar uma só função que aplica o pedido ao estado e depois o remove. Ela é usada no fechamento de Execution, no início de run já com o lock e nos comandos com lock livre. pause muda running e as duas esperas, mantendo causa e wait. cancel muda tudo que não esteja em ENDED. finished e as paradas por erro prevalecem sobre pause.",
+    "Conferir o pedido em Flow._stage, imediatamente antes de execution.open, o único ponto por onde passa toda sessão nova, recuperada ou retomada. Interromper com KeyboardInterrupt, que já tem causa interrupted, código 130 e fechamento próprios.",
+    "Para --now e cancel, reutilizar o caminho de SIGTERM de T016. O ciclo grava PID e identidade do próprio Runner em campo opcional do estado, e o comando confere process_identity antes de sinalizar. Depois espera o lock por tempo limitado. Se esgotar, informa que o pedido continua registrado.",
+    "Na CLI, criar pause [--now] e cancel, e aceitar --project-dir neles e em status. Atender status antes de exclusive, com GIT_OPTIONAL_LOCKS=0, porque git status em active() pode regravar o índice. Recusar run novo sobre execução paused em opening_backlog, e respeitar wait também em paused em recorded_execution.",
+    "Extrair da retomada, em flexus-worktree.py, a conferência de sessão ativa e completá-la com group_active. Se o PID existe com outra identidade, o grupo antigo já acabou.",
+    "Documentar no guia os comandos, a tabela de estados, o código 130 e o que decidir após cancel. Registrar um ADR curto e os limites na evidência."
+  ],
+  "files": [
+    "scripts/flexus-worktree.py",
+    "runner/state.py",
+    "runner/delivery.py",
+    "runner/cycle.py",
+    "schemas/execution-0.1.0.schema.json",
+    "tests/worktrees/test_worktree_runtime.py",
+    "tests/runner/test_state.py",
+    "tests/runner/test_resume.py",
+    "docs/DOGFOODING.md",
+    "docs/DECISIONS.md",
+    "docs/adr/0017-pausa-cancelamento-e-consulta.md",
+    "docs/evidence/T019.md"
+  ],
+  "risks": [
+    "O sinal de --now pode chegar quando o Runner já atende o pedido e fecha o estado. Um segundo KeyboardInterrupt nesse trecho perderia a gravação. O pedido só pode ser removido depois do estado gravado, e o teste precisa cobrir essa ordem.",
+    "Uma sessão pode escrever em .git e criar um pedido. O efeito máximo é parar o ciclo. O pedido nunca autoriza custo, retomada ou aprovação.",
+    "process_identity pode falhar por permissão em ambiente restrito. status deve mostrar que a atividade do Runner não foi verificada, sem falhar.",
+    "O lock é único para todos os projetos. Lock ocupado não prova que o ciclo ativo é o do projeto indicado, e só a identidade registrada do Runner permite sinalizar.",
+    "O runtime ativo, 55bc8c3, não tem estes comandos. Eles só valem no dogfooding depois da promoção por uma pessoa."
+  ]
+}

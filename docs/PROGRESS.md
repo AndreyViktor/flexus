@@ -2,6 +2,32 @@
 
 T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
+## T019 · pausa, cancelamento e consulta
+
+**Objetivo.** Uma pessoa pausa, cancela e consulta a execução durante o ciclo, sem disputar o lock. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T019/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t019).
+
+**Decisões do plano.**
+
+- `pause` e `cancel` gravam um pedido em `.git/flexus-state/request.json`. Só quem tem o lock altera o estado: o ciclo ativo ou, com o lock livre, o próprio comando.
+- O ciclo confere o pedido antes de abrir cada sessão. `pause --now` e `cancel` também enviam `SIGTERM` ao Runner registrado, pelo caminho de T016. Nos dois casos, o código de saída é 130.
+- `paused` e `cancelled` já existem no schema. Entram só o formato do pedido e um campo opcional com o processo do Runner, na versão 0.1.0.
+- Pausar uma espera mantém a causa e o horário. Com execução pausada, `run` sem `--resume` é recusado, mesmo com a tarefa em `TODO`.
+- `cancel` não limpa a árvore nem muda o backlog. Ele lista commits, alterações locais e o que a pessoa precisa decidir.
+- `status` é atendido sem abrir o lock e sem atualizar o índice do Git.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/`: `status` durante uma sessão ativa precisa sair com 0 e mostrar a tarefa. Hoje sai com 1 e `O runtime está ocupado`, conferido contra o ciclo desta tarefa.
+2. Pedido atômico e aplicação única ao estado.
+3. Conferência antes de cada sessão, processo do Runner e encerramento imediato.
+4. Comandos `pause`, `cancel` e `status`, com `--project-dir`.
+5. Recusa da retomada e do cancelamento enquanto o grupo da sessão anterior estiver ativo, pendência de T016.
+6. Demais testes, guia de operação, ADR 0017 e evidência.
+
+**Fora da entrega.** A retomada automática é de T020, o motivo do cancelamento, de T030, e o acompanhamento contínuo, de T028.
+
+**Estado atual.** Plano pronto. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum. Próximo passo: RED do tester.
+
 ## T018 · espera de cota e de provedor
 
 **Objetivo.** Cota esgotada ou provedor indisponível encerra o ciclo em espera, com o lock livre e código próprio. `run --resume` continua no horário, sem gastar recuperação. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T018/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t018).
