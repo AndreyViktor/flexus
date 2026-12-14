@@ -1058,7 +1058,7 @@ prompt = sys.stdin.read()""")
         try:
             deadline = time.monotonic() + 20
             while not (any(tick.poll() is not None for tick in ticks) and len(self.prompts()) == 2
-                       and self.execution()["task"].get("process")):
+                       and self.execution()["task"]["session"]):
                 self.assertLess(time.monotonic(), deadline, "um tick devia terminar com a sessão do outro aberta")
                 time.sleep(0.02)
             loser, winner = sorted(ticks, key=lambda tick: tick.poll() is None)
@@ -1068,7 +1068,8 @@ prompt = sys.stdin.read()""")
             self.cli(self.runtime, "tick")
             self.assertEqual((self.execution(), self.events()), before)
         finally:
-            for tick in ticks:
+            # The live Runner dies first. Otherwise it would record the death of its session.
+            for tick in sorted(ticks, key=lambda tick: tick.poll() is not None):
                 self.kill_held_cycle(tick, path)
                 tick.wait()
                 tick.stdout.close()

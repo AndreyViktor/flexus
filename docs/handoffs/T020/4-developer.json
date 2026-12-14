@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "task": "T020",
+  "role": "developer",
+  "summary": "Comando tick, que continua sem LLM só esperas de cota ou provedor vencidas e autorizadas por run --auto-resume N, pelo caminho de run --resume. O consumo é gravado com a adoção do estado, e as transições, em flexus-runs/events.jsonl. O ensaio leva três tarefas por duas janelas de cota até DONE só com tick. Limites: harness e renovação simulados; uma sessão pode escrever no estado e aumentar N até 20; uma recusa persistente repete as conferências a cada tick; o comando só vale no dogfooding após promoção do runtime. Esta recuperação corrige duas corridas no teste de tick simultâneos, causa provável da falha intermitente do gate worktrees. O código de produção não mudou.",
+  "evidence": [
+    "docs/evidence/T020.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta os casos de tick com processos reais, o relógio simulado do runtime temporário e o ensaio de três tarefas, sem mudar os testes existentes. Na recuperação, o teste de tick simultâneos passa a esperar a sessão gravada e a encerrar primeiro o Runner vivo, sem mudar asserções"
+    }
+  ]
+}
