@@ -1,0 +1,20 @@
+{
+  "version": "0.1.0",
+  "task": "T018",
+  "role": "developer",
+  "summary": "Cota esgotada e provedor indisponível encerram o ciclo em waiting_quota ou waiting_provider, com o campo opcional wait, lock livre e código 3. run --resume recusa antes do horário com o tempo restante, e --now permite a tentativa. O provedor espera 5, 10, 20, 40, 60 e 60 minutos e para com no_progress na sétima falha seguida. A espera não consome recuperação, não conta como parada humana e mantém agentes e trabalho parcial. Limites: evidência simulada, sem prazo por sessão para codex exec sem rede e sem intervalo automático para cota sem renovação informada, que é de T020. Recuperação: o gate worktrees falhava de forma intermitente por uma asserção do caso de cota, que esperava 'Faltam 0h' e quebrava quando a sessão e a recusa caíam no mesmo segundo, com 1h00min00s restantes. A asserção passou a conferir o horário de renovação registrado. O código do produto não mudou.",
+  "evidence": [
+    "docs/evidence/T018.md",
+    "docs/adr/0016-espera-de-cota-e-provedor.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_causes.py",
+      "reason": "o laço sobre todas as causas passa a esperar waiting_quota e waiting_provider em quota e provider. As demais causas continuam exigindo stopped."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "mantém as asserções do RED e acrescenta ao caso de cota o campo wait, o lock livre, a recusa antes do horário e --now. A fixture ganha cota por papel, sem evento de limite e com trabalho parcial, usada no novo teste de três cotas seguidas. Nesta recuperação, a recusa antes do horário passa a ser conferida pela renovação registrada, e não por 'Faltam 0h', que dependia da duração da sessão."
+    }
+  ]
+}

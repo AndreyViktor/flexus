@@ -1106,7 +1106,8 @@ prompt = sys.stdin.read()""")
         (self.root / "quota").unlink()
         before = self.footprint()
         for options in ((), ("--dry-run",)):
-            self.assertIn("Faltam 0h", self.cli(self.runtime, "run", "--resume", *options, code=1))
+            self.assertIn(f"espera por quota até {record['renews_at']}. Faltam ",
+                          self.cli(self.runtime, "run", "--resume", *options, code=1))
         self.assertIn("--now exige --resume", self.cli(self.runtime, "run", "--now", "--harness", "codex", code=1))
         self.assertEqual(self.footprint(), before)
         self.assertIn("Próxima sessão: technical_planner",

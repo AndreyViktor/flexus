@@ -24,7 +24,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** O processo ativo no grupo após a queda do Runner, observado na revisão de T016, fica para T019, que já encerra a sessão. O `codex exec` sem rede, que não termina, exige um prazo por sessão, fora do aceite de T018, e fica registrado como limite.
 
-**Estado atual.** Implementação entregue pelo developer, com [evidências](evidence/T018.md), [ADR 0016](adr/0016-espera-de-cota-e-provedor.md) e [guia](DOGFOODING.md#espera-de-cota-e-de-provedor). T018 continua em `IN_PROGRESS`. Próximo passo: revisão.
+**Estado atual.** Implementação entregue pelo developer, com [evidências](evidence/T018.md), [ADR 0016](adr/0016-espera-de-cota-e-provedor.md) e [guia](DOGFOODING.md#espera-de-cota-e-de-provedor). A primeira entrega foi recusada por uma asserção intermitente no gate `worktrees`, já [corrigida](evidence/T018.md#recuperação-do-gate-worktrees). T018 continua em `IN_PROGRESS`. Próximo passo: revisão.
 
 **Gates.** Obrigatórios do runtime na etapa task. Bloqueios: nenhum.
 
