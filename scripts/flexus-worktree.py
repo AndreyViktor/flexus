@@ -28,6 +28,7 @@ EXECUTION = (
     "runner/telemetry.py",
     "runner/state.py",
     "runner/attempts.py",
+    "runner/scheduler.py",
     "schemas/execution-0.1.0.schema.json",
     "schemas/handoff-0.1.0.schema.json",
     "providers/__init__.py",
@@ -493,6 +494,38 @@ def locate_target(worktrees: Worktrees, root: Path | None) -> Target:
     return Target(worktrees.development, worktrees.common, git(worktrees.development, "rev-parse", "HEAD"))
 
 
+def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
+    """Print a job that calls tick, or check its environment. It takes no lock, writes nothing and installs nothing."""
+    from runner import scheduler
+
+    checking = args.action == "check"
+    if checking:
+        findings = [scheduler.check_python()]
+        # Nothing else can be resolved without the configuration dependencies.
+        if findings[0][0] == scheduler.FAILURE:
+            print(" · ".join(findings[0]))
+            return 1
+    from flexus_config.configuration import resolve_config
+    from providers import resolve_agent
+
+    target = locate_target(worktrees, args.project_dir)
+    settings = resolve_config(target.root)
+    harnesses = list(dict.fromkeys(resolve_agent(settings, role, args.harness).harness for role in ROLE_INSTRUCTIONS))
+    executables = [harness.executable for harness in harnesses]
+    declared = scheduler.environment(executables)
+    if checking:
+        findings += scheduler.check(declared, harnesses, target.root, target.common)
+        for finding in findings:
+            print(" · ".join(finding))
+        return int(any(status == scheduler.FAILURE for status, *_ in findings))
+    scheduler.require_tools(declared, executables)
+    tick = [sys.executable, str(worktrees.runtime / ENTRY), "tick",
+            *(["--project-dir", str(target.root)] if target.consumer else [])]
+    write = {"launchd": scheduler.launchd, "cron": scheduler.cron}[args.action]
+    print(write(target.root, declared, scheduler.script(tick, target.common)).rstrip("\n"))
+    return 0
+
+
 def show_runtime(worktrees: Worktrees) -> None:
     if not worktrees.runtime.exists() and not worktrees.runtime.is_symlink():
         print(f"Runtime ainda não inicializado: {worktrees.runtime}")
@@ -616,6 +649,11 @@ def add_project_option(parser: argparse.ArgumentParser) -> None:
                         help="raiz Git do consumidor. Padrão: o próprio Flexus")
 
 
+def add_harness_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--harness", metavar="NOME",
+                        help="harness de origem, codex ou claude-code, herdado por provider: default")
+
+
 def add_cycle_options(parser: argparse.ArgumentParser) -> None:
     add_project_option(parser)
     parser.add_argument("--dry-run", action="store_true")
@@ -628,8 +666,7 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
                         help="com --resume, tenta antes do fim da espera registrada")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
-    parser.add_argument("--harness", metavar="NOME",
-                        help="harness de origem, codex ou claude-code, herdado por provider: default")
+    add_harness_option(parser)
     parser.add_argument("--recoveries", type=int, metavar="N",
                         help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. Padrão: 0")
     parser.add_argument("--auto-resume", type=int, metavar="N",
@@ -656,6 +693,11 @@ def main() -> int:
     add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"))
     add_project_option(commands.add_parser(
         "tick", help="continua a execução registrada se a espera venceu e run --auto-resume autorizou. Para agendadores"))
+    planned = commands.add_parser(
+        "schedule", help="imprime a definição de launchd ou cron que chama tick, ou verifica o ambiente dela. Não instala")
+    planned.add_argument("action", choices=("launchd", "cron", "check"))
+    add_project_option(planned)
+    add_harness_option(planned)
     # Private entry for the child process launched with the controller's lease.
     if sys.argv[1:2] == ["_cycle"]:
         worker = argparse.ArgumentParser()
@@ -697,7 +739,7 @@ def main() -> int:
             except Waiting as exc:
                 print(f"ESPERA: {exc}", file=sys.stderr)
                 return WAITING_EXIT
-        if args.command in ("status", "pause", "cancel"):
+        if args.command in ("status", "pause", "cancel", "schedule"):
             # A query must not refresh the index of a checkout that a session may be using.
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
             if args.command == "status":
@@ -707,6 +749,8 @@ def main() -> int:
                 return 0
             if source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+            if args.command == "schedule":
+                return schedule(worktrees, args)
             control(worktrees, locate_target(worktrees, args.project_dir), args.command,
                     args.command == "cancel" or args.now)
             return 0

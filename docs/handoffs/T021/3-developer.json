@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T021",
+  "role": "developer",
+  "summary": "`schedule launchd` e `schedule cron` imprimem a definição que chama `tick` a cada 15 minutos, e `schedule check` verifica Python, Git, harness, Node e assinatura com o ambiente dela. Nada é instalado nem gravado. Limites: launchd e cron reais não foram usados, o agente de chaves foi simulado, e o login do harness não é verificado. O aceite manual continua pendente e depende da promoção do runtime.",
+  "evidence": ["docs/evidence/T021.md"],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "Inclui runner/scheduler.py na fixture do runtime e acrescenta a execução das definições e a ausência de gravação. O relógio simulado passa a ler o arquivo por caminho literal, porque o ambiente mínimo não tem a variável da fixture. Nenhuma asserção existente mudou."
+    }
+  ]
+}

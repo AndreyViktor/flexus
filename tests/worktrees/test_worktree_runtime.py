@@ -1,12 +1,15 @@
 """Exercise dogfooding with real Git worktrees and simulated harness subprocesses."""
+import fcntl
 import json
 import os
+import plistlib
 from contextlib import contextmanager, suppress
 from datetime import timedelta
 from pathlib import Path
 from shlex import quote as shlex_quote
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -25,7 +28,7 @@ BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
-                "runner/delivery.py", "runner/telemetry.py", "runner/state.py", "runner/attempts.py", "schemas/execution-0.1.0.schema.json",
+                "runner/delivery.py", "runner/telemetry.py", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
                 "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
                 "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/codex.py",
@@ -872,7 +875,7 @@ prompt = sys.stdin.read()""")
         self.clock.write_text(str(int(time.time())))
         self.write("runner/state.py", (self.dev / "runner/state.py").read_text() + (
             "\n\ndef now():\n"
-            "    seconds = int((Path(os.environ['FLEXUS_WORKTREE_FIXTURE']) / 'clock').read_text())\n"
+            f"    seconds = int(Path({str(self.clock)!r}).read_text())\n"
             "    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(MOMENT)\n"))
         self.change_agent("int(time.time()) + 3600", 'int((fixture / "clock").read_text()) + 3600')
         self.first = self.commit("relógio simulado")
@@ -1100,6 +1103,70 @@ prompt = sys.stdin.read()""")
         # The definition is printed only; nothing is installed and the project stays untouched.
         output = self.cli(self.runtime, "schedule", "launchd", "--harness", "claude-code")
         self.assertIn("<plist", output)
+
+    def test_schedule_writes_and_installs_nothing_while_a_cycle_holds_the_lock(self):
+        self.init()
+        home = self.root / "home"
+        home.mkdir()
+        for name in ("launchctl", "crontab"):
+            (self.root / name).write_text(f"#!/bin/sh\ntouch {shlex_quote(str(self.root / 'installed'))}\n")
+            (self.root / name).chmod(0o700)
+        self.env["HOME"] = str(home)
+
+        def files():
+            return {path: path.read_bytes() for base in (self.dev, self.runtime, home)
+                    for path in base.rglob("*") if path.is_file()}
+
+        before = files()
+        with (self.dev / ".git/flexus-runtime.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for action in ("launchd", "cron", "check"):
+                with self.subTest(action):
+                    output = self.cli(self.runtime, "schedule", action, "--harness", "claude-code")
+                    self.assertNotIn("FALHA", output)
+                    self.assertEqual(files(), before)
+        self.assertFalse((self.root / "installed").exists())
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertIn("informe --harness", self.cli(self.runtime, "schedule", "cron", code=1))
+        self.assertIn("Use a CLI fixada", self.cli(self.dev, "schedule", "cron", "--harness", "codex", code=1))
+        (self.root / "claude").write_text("#!/bin/sh\nexit 1\n")
+        self.assertIn("FALHA · Claude Code",
+                      self.cli(self.runtime, "schedule", "check", "--harness", "claude-code", code=1))
+
+    def scheduled_jobs(self, *options):
+        """Return the process of each printed job, as launchd and cron would start it."""
+        job = plistlib.loads(self.cli(self.runtime, "schedule", "launchd", "--harness", "claude-code",
+                                      *options).encode())
+        line = self.cli(self.runtime, "schedule", "cron", "--harness", "claude-code", *options).strip()
+        command = line.split(" ", 5)[5].replace("\\%", "%")
+        return {"launchd": dict(args=job["ProgramArguments"], env=job["EnvironmentVariables"],
+                                cwd=job["WorkingDirectory"]),
+                "cron": dict(args=["/bin/sh", "-c", command], env={}, cwd="/")}
+
+    def test_printed_jobs_finish_the_task_with_only_the_declared_environment(self):
+        self.simulate_clock()
+        # The job does not receive the variable of the fixture, so the simulated harness sets it.
+        path = self.root / "claude"
+        path.write_text(path.read_text().replace(
+            "exec ", f"export FLEXUS_WORKTREE_FIXTURE={shlex_quote(str(self.root))}\nexec ", 1))
+        consumer = self.consumer()
+        for name, root, options in (("launchd", self.dev, ()), ("cron", consumer, ("--project-dir", str(consumer)))):
+            with self.subTest(name):
+                self.wait_for_quota(*options, "--tasks", "T001", "--auto-resume", "1")
+                self.advance(hours=2)
+                job = self.scheduled_jobs(*options)[name]
+                log = root / ".git/flexus-runs/tick.log"
+                target = self.root / f"alvo-{name}"
+                target.write_text("intacto")
+                log.symlink_to(target)
+                self.assertNotEqual(subprocess.run(**job, capture_output=True, timeout=25).returncode, 0)
+                self.assertEqual((target.read_text(), self.execution(root)["state"]), ("intacto", "waiting_quota"))
+                log.unlink()
+                result = subprocess.run(**job, capture_output=True, text=True, timeout=25, umask=0o022)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                self.assertIn("T001: DONE", log.read_text())
+                self.assertEqual([stat.S_IMODE(item.stat().st_mode) for item in (log, log.parent)], [0o600, 0o700])
+                self.assertEqual(stat.S_IMODE((root / "done/T001").stat().st_mode), 0o644)
 
     def test_refused_run_points_to_the_resumable_execution(self):
         self.init()

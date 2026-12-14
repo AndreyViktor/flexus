@@ -28,7 +28,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Aceite manual.** Após a conclusão técnica, uma pessoa promove o runtime, instala o agendador e confirma, com o registro de eventos, que um ciclo atravessou uma janela real de cota.
 
-**Estado atual.** Plano concluído e RED registrado pelo tester em `tests/worktrees/`, com `schedule launchd` saindo com 2, porque o comando não existe. T021 está em `IN_PROGRESS + ACEITE_PENDENTE`. Bloqueios: nenhum. Próximo passo: developer implementa o comando `schedule` e as verificações.
+**Estado atual.** Implementação entregue, aguardando revisão. `schedule launchd`, `schedule cron` e `schedule check` estão em `runner/scheduler.py` e no controlador. O [guia](DOGFOODING.md#agendador-do-sistema) explica a operação, e as [evidências](evidence/T021.md) trazem os testes por critério, as diferenças em relação ao plano e os limites. T021 continua em `IN_PROGRESS + ACEITE_PENDENTE`. Bloqueios: nenhum. Próximo passo: revisão independente. O aceite manual depende de uma pessoa promover o runtime.
 
 ## T020 · comando de retomada agendada
 

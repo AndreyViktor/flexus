@@ -123,6 +123,57 @@ O consumo fica em `cycle.auto_resume` do [estado](#estado-da-execução) e é gr
 
 Enquanto a causa de uma recusa persistir, cada `tick` repete as conferências, que podem incluir gates. Corrija-a ou use `pause`. [Decisão](adr/0018-retomada-agendada.md).
 
+### Agendador do sistema
+
+`schedule` imprime uma definição que chama `tick` a cada 15 minutos ou verifica se ela pode funcionar sem uma pessoa. Nada é instalado nem gravado. Rode com o Python do ambiente virtual, porque a definição usa o mesmo executável.
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py schedule check --harness claude-code
+python ../flexus-runtime/scripts/flexus-worktree.py schedule launchd --harness claude-code
+python ../flexus-runtime/scripts/flexus-worktree.py schedule cron --harness claude-code
+```
+
+`--project-dir` escolhe o consumidor, com uma definição por projeto. `--harness` é exigido quando algum papel usa `provider: default`. Ele só define o que verificar, porque `tick` usa o harness registrado no ciclo.
+
+**Verificação.** `check` usa somente o `PATH` e o `HOME` da definição e não abre sessão.
+
+| Resultado | Significado |
+| --- | --- |
+| `OK` | O item funciona com o ambiente da definição. |
+| `AVISO` | Pode funcionar, conforme o detalhe: Node ausente ou assinatura que depende do agente de chaves. |
+| `FALHA` | Python sem as dependências, Git ou harness sem uso possível, ou assinatura que exige uma pessoa. O comando sai com 1. |
+
+A assinatura é testada pelo próprio Git, com a chave configurada, em um commit temporário fora do repositório. Um agente gráfico pode abrir um pedido de senha ou biometria. Sem resposta em 20 segundos, o item falha. O teste não passa pela sandbox do harness nem verifica o login dele. O cron pode não ter acesso às credenciais guardadas no sistema.
+
+**Ambiente.** A definição declara só `PATH` e `HOME`. O `PATH` traz os diretórios de Git, harness e Node, mais os do sistema. Se os gates usam outras ferramentas, acrescente os diretórios delas à definição. Gere, verifique e instale de novo ao mudar de versão do Node pelo nvm, ao mover o projeto ou ao trocar o ambiente virtual.
+
+| | launchd, recomendado no macOS | cron |
+| --- | --- | --- |
+| Computador suspenso no horário | Roda uma vez ao acordar, mesmo que tenha perdido vários horários. | Pula a execução. A próxima ocorre no horário seguinte com o computador ativo. |
+| Sessão do usuário | Roda na sessão gráfica e exige login. | Roda sem sessão gráfica, sem o agente de chaves dela. |
+| Limite | Nenhum conhecido. | O comando é recusado acima de 999 bytes. |
+
+Nenhum dos dois acorda o computador nem impede a suspensão. Uma sessão aberta para durante a suspensão.
+
+**Instalar no launchd.** O nome do arquivo é livre. `NOME` é o valor de `Label` impresso.
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py schedule launchd --harness claude-code > ~/Library/LaunchAgents/NOME.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/NOME.plist
+launchctl print gui/$(id -u)/NOME
+```
+
+**Remover do launchd.** `bootout` também encerra um `tick` em andamento. Use `pause` antes, se houver sessão aberta.
+
+```sh
+launchctl bootout gui/$(id -u)/NOME
+rm ~/Library/LaunchAgents/NOME.plist
+```
+
+**Instalar e remover no cron.** Abra `crontab -e` e acrescente ou apague a linha impressa. `crontab -l` mostra as linhas ativas. Não use `crontab -r`, que apaga todas.
+
+**Log.** A saída de cada `tick` vai para `.git/flexus-runs/tick.log`, no projeto alvo, legível só pelo usuário. Cada chamada acrescenta ao menos uma linha, e o arquivo não é removido nem dividido automaticamente. Apague-o quando quiser. Se `flexus-runs` ou o log for um link simbólico, ou se o log não for um arquivo regular, `tick` não roda, e o agendador registra o código 1. As decisões ficam em `events.jsonl`, conforme a [retomada agendada](#retomada-agendada).
+
 ## Métricas e logs
 
 Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, exceto `events.jsonl`, que traz os [eventos da retomada agendada](#retomada-agendada). O registro contém tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas, resultado, [causa](#causa-da-parada), horário de renovação em UTC (`renews_at`), limite atingido (`limit`) e uso excedente (`overage`). `cause` fica `null` em sessão aceita ou com correção pedida, e um valor que o harness não informou também fica `null`. Se a mesma falha se repete, o registro traz `delivery`, e o estado, `no_progress`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
