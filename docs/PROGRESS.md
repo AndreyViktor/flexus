@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T020 · comando de retomada agendada
 
@@ -27,7 +27,13 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** O agendador do sistema é de T021, os demais eventos, de T025, e a exibição em `status`, de T028.
 
-**Estado atual.** Implementação entregue, com [evidências](evidence/T020.md), [ADR 0018](adr/0018-retomada-agendada.md) e [guia](DOGFOODING.md#retomada-agendada). T020 segue em `IN_PROGRESS`. Bloqueios: nenhum. Próximo passo: revisão. `tick` só vale no dogfooding depois que uma pessoa promover o runtime.
+**Estado atual.** T020 está em `DONE`. A [revisão](handoffs/T020/5-reviewer.json) reproduziu o RED em `19b2b18`, repetiu os sete gates em `7ae17a8` e aplicou seis mutações em uma cópia, com cinco detectadas. O teste de `tick` simultâneos, que teve corridas na primeira entrega, passou 40 vezes seguidas. O [ADR 0018](adr/0018-retomada-agendada.md) registra a decisão, o [guia](DOGFOODING.md#retomada-agendada) explica a operação, e as [evidências](evidence/T020.md) trazem os testes por critério, as diferenças em relação ao plano e os limites. Bloqueios: nenhum. Próximo passo: uma pessoa decide sobre a promoção do runtime, da qual `tick` depende no dogfooding. T021 está liberada.
+
+**Observações da revisão, que não impedem o aceite.**
+
+- Nenhum teste percebe se `Execution.adopt` gravar o estado antes do evento `resume`. Uma sonda pela CLI, com `events.jsonl` em link simbólico, confirmou que o código atual sai com 1, sem sessão e sem mudar o estado. Com a ordem trocada, a unidade seria gasta sem sessão. O caso pode entrar nos testes de T021.
+- Uma sessão pode criar ou aumentar `cycle.auto_resume` no estado, até 20. O ADR 0018 registra essa exceção ao ADR 0014 e continua proposto. A pessoa deve considerá-la ao promover o runtime.
+- O gate `worktrees` levou 428 segundos nesta revisão, com outros testes em paralelo, e cresce a cada tarefa da fase G.
 
 ## T019 · pausa, cancelamento e consulta
 

@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T020",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os critérios da especificação e do plano têm prova, com relógio e harness simulados e processos reais na concorrência e na retomada. O RED foi reproduzido em 19b2b18, com a causa declarada, e os sete gates passaram de novo em 7ae17a8. O ensaio leva três tarefas por dois esgotamentos até DONE só com tick, em 14 sessões, sem repetir papel aceito. De seis mutações em uma cópia, cinco foram detectadas. A sexta grava o estado antes do evento resume, e uma sonda pela CLI confirmou que o código atual recusa sem sessão e sem mudar o estado. O teste de tick simultâneos, corrigido na recuperação, passou 40 vezes seguidas. Não há mudança fora do escopo. Limites: sessões e renovação simuladas, no macOS; uma sessão pode aumentar N no estado até 20, como registra o ADR 0018; e o comando depende da promoção do runtime. Observações em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Comparei os dois intervalos. Em 165f3f6..19b2b18, o tester só acrescenta nove linhas, com o caso do RED. Em 19b2b18..7ae17a8, o developer só acrescenta 230 linhas, com um import, auxiliares e os casos de tick. Nenhum caso ou asserção existente foi alterado ou removido, e o RED continua igual. A recuperação em 7ae17a8 muda apenas a espera e a limpeza de um caso criado nesta tarefa, sem enfraquecer asserções."
+    }
+  ]
+}
