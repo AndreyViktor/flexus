@@ -1095,6 +1095,12 @@ prompt = sys.stdin.read()""")
         self.assertFalse((self.dev / ".git/flexus-runs").exists())
         self.assertIn("não é um diretório", self.cli(self.runtime, "tick", "--project-dir", "ausente", code=1))
 
+    def test_schedule_launchd_prints_a_plist_at_the_runtime(self):
+        self.init()
+        # The definition is printed only; nothing is installed and the project stays untouched.
+        output = self.cli(self.runtime, "schedule", "launchd", "--harness", "claude-code")
+        self.assertIn("<plist", output)
+
     def test_refused_run_points_to_the_resumable_execution(self):
         self.init()
         hint = "Há execução retomável: T001, etapa developer, causa delivery. Continue com run --resume."

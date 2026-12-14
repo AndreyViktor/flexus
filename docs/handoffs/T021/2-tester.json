@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T021",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_schedule_launchd_prints_a_plist_at_the_runtime",
+    "cause": "AssertionError: 2 != 0 : usage: flexus-worktree.py [-h]"
+  },
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta o RED de schedule launchd no runtime, que deve sair com 0 e imprimir um plist"
+    }
+  ]
+}
