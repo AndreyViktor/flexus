@@ -284,7 +284,33 @@ def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: b
     activate(worktrees, revision, initialize=initialize)
 
 
-def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
+def run_scheduled(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
+    from runner.cycle import Schedule
+
+    schedule = Schedule()
+    try:
+        return run_cycle(worktrees, revision, args, schedule)
+    except Exception as exc:
+        schedule.refuse(exc)
+        raise
+
+
+def describe_schedule(event: dict | None) -> str:
+    from runner import cycle
+
+    if event is None:
+        return "Nenhuma execução com retomada automática autorizada."
+    used = f"{event['used']} de {event['limit']} retomadas automáticas"
+    return f"{event['task']} · {event['stage']} · " + {
+        cycle.WAIT: f"espera por {event['cause']} até {event['due']} · {used}.",
+        cycle.RESUME: f"espera por {event['cause']} vencida em {event['due']} · {used}.",
+        cycle.LIMIT: f"limite da retomada automática atingido · {used}. Continue com run --resume.",
+        cycle.REFUSED: f"execução {event['state']}, causa {event['cause'] or 'não registrada'}: exige uma pessoa.",
+    }[event["event"]]
+
+
+def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None) -> int:
+    """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it."""
     # The controller passes its open file description, retaining the same lock in this process.
     lock_stat = worktrees.lock_path.stat()
     inherited_stat = os.fstat(args.lease)
@@ -293,7 +319,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     acquire(args.lease)
     worktrees.require_active(revision)
     fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
-                                      ("--recoveries", args.recoveries), ("--harness", args.harness))
+                                      ("--recoveries", args.recoveries), ("--harness", args.harness),
+                                      ("--auto-resume", args.auto_resume))
              if value is not None]
     if args.confirm_partial and not args.resume:
         raise RuntimeError("--confirm-partial exige --resume.")
@@ -314,6 +341,12 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
         recorded_state.apply_request()
     elif request := recorded_state.requested():
         print(f"Pedido pendente: {request['action']}. A execução sem --dry-run o aplica primeiro.", flush=True)
+    if schedule:
+        # Only after the pending request. A later one is attended before the session.
+        event = schedule.decide(recorded_state.load(), telemetry.Events(target.common / telemetry.DIRECTORY))
+        print(describe_schedule(event), flush=True)
+        if not event or event["event"] != cycle.RESUME:
+            return 0
     if not args.resume:
         cycle.refuse_paused(recorded_state)
     if args.project_dir:
@@ -391,6 +424,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     recoveries, logs, allow_overage = (authorizations[name] for name in ("recoveries", "logs", "overage"))
     if not 0 <= recoveries <= MAX_RECOVERIES:
         raise RuntimeError(f"--recoveries deve estar entre 0 e {MAX_RECOVERIES}.")
+    if not 0 <= (args.auto_resume or 0) <= cycle.MAX_AUTO_RESUMES:
+        raise RuntimeError(f"--auto-resume deve estar entre 0 e {cycle.MAX_AUTO_RESUMES}.")
     print(f"Runtime: {revision} · Desenvolvimento: {target.root}", flush=True)
     if document:
         # These limits do come from the record, so the person who resumes sees them.
@@ -421,12 +456,18 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
             if changed:
                 raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed)} diferem dos registrados.")
             facts = {**state.fixed_cycle(document), "authorizations": authorizations}
+            if schedule:
+                # Written with the adoption, so a killed Runner does not give the unit back.
+                facts["auto_resume"] = {**facts["auto_resume"], "used": facts["auto_resume"]["used"] + 1}
         else:
             facts = {
                 "project": str(target.root), "branch": git(target.root, "rev-parse", "--abbrev-ref", "HEAD"),
                 "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": harness,
                 "authorizations": authorizations}
-        execution = state.Execution(target.common / state.DIRECTORY, facts, described)
+            if args.auto_resume:
+                facts["auto_resume"] = {"limit": args.auto_resume, "used": 0}
+        execution = state.Execution(target.common / state.DIRECTORY, facts, described,
+                                    schedule.adopt if schedule else None)
         if not args.dry_run:
             records = telemetry.Telemetry(target.common / telemetry.DIRECTORY, logs)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
@@ -591,6 +632,8 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
                         help="harness de origem, codex ou claude-code, herdado por provider: default")
     parser.add_argument("--recoveries", type=int, metavar="N",
                         help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. Padrão: 0")
+    parser.add_argument("--auto-resume", type=int, metavar="N",
+                        help="retomadas que tick pode fazer sozinho no ciclo, de 0 a 20. Padrão: 0")
     parser.add_argument("--allow-overage", action="store_true",
                         help="autoriza novas sessões depois que o harness informar uso excedente pago. Padrão: parar")
     parser.add_argument("--logs", action="store_true",
@@ -611,11 +654,14 @@ def main() -> int:
     commands.add_parser("promote", help="valida e ativa o HEAD de desenvolvimento").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("rollback", help="reativa um commit validado").add_argument("ref")
     add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"))
+    add_project_option(commands.add_parser(
+        "tick", help="continua a execução registrada se a espera venceu e run --auto-resume autorizou. Para agendadores"))
     # Private entry for the child process launched with the controller's lease.
     if sys.argv[1:2] == ["_cycle"]:
         worker = argparse.ArgumentParser()
         worker.add_argument("revision")
         worker.add_argument("lease", type=int)
+        worker.add_argument("--scheduled", action="store_true")
         add_cycle_options(worker)
         args = worker.parse_args(sys.argv[2:])
         args.command = "_cycle"
@@ -647,7 +693,7 @@ def main() -> int:
             for kind in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(kind, interrupt)
             try:
-                return run_cycle(worktrees, args.revision, args)
+                return (run_scheduled if args.scheduled else run_cycle)(worktrees, args.revision, args)
             except Waiting as exc:
                 print(f"ESPERA: {exc}", file=sys.stderr)
                 return WAITING_EXIT
@@ -673,9 +719,10 @@ def main() -> int:
                 if source != worktrees.runtime:
                     raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
                 active = worktrees.active()
-                if args.command == "run":
+                if args.command in ("run", "tick"):
                     # The child starts in the runtime, so a relative path is resolved here and repeated last.
                     project = ["--project-dir", str(args.project_dir.resolve())] if args.project_dir else []
+                    scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
                     worker = None
                     pending = None
 
@@ -690,7 +737,7 @@ def main() -> int:
                         signal.signal(kind, forward)
                     worker = subprocess.Popen(
                         [sys.executable, "-I", "-B", str(worktrees.runtime / ENTRY),
-                         "_cycle", active, str(lease), *sys.argv[2:], *project],
+                         "_cycle", active, str(lease), *sys.argv[2:], *project, *scheduled],
                         cwd=worktrees.runtime, pass_fds=(lease,),
                     )
                     if pending is not None:
@@ -707,6 +754,13 @@ def main() -> int:
     except KeyboardInterrupt:
         print("Execução interrompida.", file=sys.stderr)
         return 130
+    except Busy as exc:
+        if args.command == "tick":
+            # Whoever holds the lock does the work. The next tick looks again.
+            print(exc)
+            return 0
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return 1
     except (RuntimeError, OSError, ValueError, ImportError) as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
         return 1

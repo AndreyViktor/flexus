@@ -9,19 +9,28 @@ import shutil
 from typing import Callable, Protocol
 
 from providers import HarnessError
-from providers.contract import CONFIGURATION, INTERRUPTED
+from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, cause_of
 from runner.backlog import (BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_trivial)
 from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              discard_confirmations, ref_at, task_base_ref)
 from runner import state
 from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
+from runner.telemetry import Events
 
 eligible_task = BASELINE["eligible_task"]
 check_pending_tasks = BASELINE["check_pending_tasks"]
 validate_selection = BASELINE["validate_selection"]
 validate_split = BASELINE["validate_split"]
 git = BASELINE["git"]
+
+MAX_AUTO_RESUMES = 20
+# Minutes after a reported renewal of the quota.
+RENEWAL_MARGIN = 2
+# Minutes after each quota wait in a row without a reported renewal. The next one needs a person.
+SILENT_WAITS = (15, 30, 60, 120, 240, 240)
+# What a scheduled command concludes about the recorded execution.
+WAIT, RESUME, LIMIT, REFUSED = "wait", "resume", "limit", "refused"
 
 
 class Executor(Protocol):
@@ -65,6 +74,63 @@ def recorded_execution(execution: Execution, *, early: bool = False) -> dict:
             raise RuntimeError(f"Retomada recusada: espera por {document['cause']} até {resumes_at}. Faltam "
                                f"{left // 3600}h{left // 60 % 60:02}min{left % 60:02}s. Use --now para tentar antes.")
     return document
+
+
+def scheduled_event(document: dict | None, moment: str) -> dict | None:
+    """Decide from the record and the time alone what a scheduled command does. None means that nothing is authorized."""
+    if document is None or document["state"] in ENDED or "auto_resume" not in document["cycle"]:
+        return None
+    cycle, task, cause, wait = document["cycle"], document["task"], document["cause"], document.get("wait")
+    used, limit = cycle["auto_resume"]["used"], cycle["auto_resume"]["limit"]
+
+    def event(name: str, reason: str | None = cause, due: str | None = None) -> dict:
+        return {"event": name, "task": task["id"], "attempt": task["attempt"], "stage": task["stage"],
+                "state": document["state"], "cause": reason, "due": due, "used": used, "limit": limit}
+
+    if WAITING.get(cause) != document["state"] or wait["cause"] != cause:
+        return event(REFUSED)
+    if cycle.get("overage"):
+        return event(REFUSED, PERMISSION)
+    if wait["resumes_at"]:
+        due = state.later(RENEWAL_MARGIN if cause == QUOTA else 0, wait["resumes_at"])
+    elif wait["count"] > len(SILENT_WAITS):
+        return event(LIMIT)
+    else:
+        due = state.later(SILENT_WAITS[wait["count"] - 1], document["updated_at"])
+    if state.parse_moment(moment) < state.parse_moment(due):
+        return event(WAIT, due=due)
+    if used >= limit:
+        return event(LIMIT, due=due)
+    used += 1
+    return event(RESUME, due=due)
+
+
+class Schedule:
+    """One scheduled command. It records a resumption when the state is adopted, or why it was refused before that."""
+
+    def __init__(self) -> None:
+        self.events: Events | None = None
+        self.pending: dict | None = None
+
+    def decide(self, document: dict | None, events: Events) -> dict | None:
+        self.events = events
+        event = scheduled_event(document, state.now())
+        if event and event["event"] == RESUME:
+            self.pending = event
+        elif event:
+            events.append(event, state.now())
+        return event
+
+    def adopt(self) -> None:
+        event, self.pending = self.pending, None
+        self.events.append(event, state.now())
+
+    def refuse(self, error: Exception) -> None:
+        if self.pending:
+            # The unit was not spent, because nothing was adopted.
+            event = {**self.pending, "event": REFUSED, "cause": cause_of(error), "used": self.pending["used"] - 1}
+            self.pending = None
+            self.events.append(event, state.now())
 
 
 def interrupted_execution(execution: Execution) -> dict | None:

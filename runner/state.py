@@ -16,6 +16,7 @@ import re
 import stat
 import struct
 import sys
+from typing import Callable
 
 from jsonschema import Draft202012Validator
 
@@ -59,8 +60,8 @@ def parse_moment(text: str) -> datetime.datetime:
         raise StateError(f"Estado da execução recusado: horário inválido {text}. O arquivo foi preservado.") from None
 
 
-def later(minutes: int) -> str:
-    return (parse_moment(now()) + datetime.timedelta(minutes=minutes)).strftime(MOMENT)
+def later(minutes: int, since: str | None = None) -> str:
+    return (parse_moment(since or now()) + datetime.timedelta(minutes=minutes)).strftime(MOMENT)
 
 
 def process_identity(pid: int) -> str | None:
@@ -135,11 +136,13 @@ class Execution:
 
     `cycle` holds the facts that stay the same until the end and `agents` describes each role. Nothing on disk changes
     before begin(), adopt() or finish_concluded(), so a run that opens no task and resumes none preserves the state of
-    an earlier interruption.
+    an earlier interruption. `adopting` runs right before adopt() writes, and its failure prevents the adoption.
     """
 
-    def __init__(self, directory: Path | None = None, cycle: dict | None = None, agents: dict | None = None):
+    def __init__(self, directory: Path | None = None, cycle: dict | None = None, agents: dict | None = None,
+                 adopting: Callable[[], None] | None = None):
         self.directory = directory
+        self.adopting = adopting
         self.cycle = cycle or {}
         self.agents = agents or {}
         self.document: dict | None = None
@@ -238,6 +241,8 @@ class Execution:
         adopted.update(state="running", cause=None, runner=self._runner())
         # The authorizations of the resumed cycle include what the operator added to the recorded ones.
         adopted["cycle"].update(self.cycle)
+        if self.adopting:
+            self.adopting()
         self._write(adopted)
         self.document = adopted
 

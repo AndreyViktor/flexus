@@ -77,7 +77,7 @@ Permissão recusada prevalece sobre as outras causas da sessão. [Decisão](adr/
 
 ### Espera de cota e de provedor
 
-Nas causas `quota` e `provider`, o ciclo grava a espera, libera o lock e sai com o código 3. Ele não tenta de novo sozinho. No horário, continue com `run --resume`.
+Nas causas `quota` e `provider`, o ciclo grava a espera, libera o lock e sai com o código 3. Ele não tenta de novo sozinho. No horário, continue com `run --resume` ou use a [retomada agendada](#retomada-agendada).
 
 | Causa | Horário de retomada |
 | --- | --- |
@@ -94,9 +94,38 @@ A espera não consome recuperação e não conta como parada que exige uma pesso
 
 **Uso excedente pago.** Quando o harness informa que a sessão usou créditos além da assinatura, o ciclo aceita o resultado dela e para antes da seguinte, inclusive em outra tarefa. `--allow-overage` autoriza esse custo na execução inteira, e uma [retomada](#retomada) exige repetir a opção. Só o Claude Code informa esse uso.
 
+### Retomada agendada
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001 T002 T003 --auto-resume 5
+python ../flexus-runtime/scripts/flexus-worktree.py tick
+```
+
+`--auto-resume N` autoriza até N retomadas automáticas no ciclo inteiro, de 0 a 20. O padrão é 0. Cada uma abre ao menos uma sessão comum, com o custo dela. `tick` lê o estado e o relógio, sem LLM, e continua a execução se a espera venceu e ainda há autorização. Pode ser chamado a qualquer intervalo, por uma pessoa ou por um agendador. Aceita só `--project-dir`, um projeto por comando.
+
+| Espera | Vence |
+| --- | --- |
+| Cota, com renovação informada | Dois minutos após a renovação, mesmo que ela demore dias. |
+| Cota, sem renovação informada | 15, 30, 60, 120, 240 e 240 minutos após cada espera seguida. A sétima exige uma pessoa. |
+| Provedor | No horário gravado em `resumes_at`. |
+
+| Código de `tick` | Significado |
+| --- | --- |
+| 0 | Nada a continuar, espera não vencida, limite atingido ou lock ocupado. Também quando o ciclo retomado termina sem pendências. |
+| 1 | Retomada recusada pelas mesmas conferências de `run --resume`, ou erro do ciclo retomado. |
+| 2, 3, 130 | Os do ciclo retomado, como em [`run`](#códigos-de-saída). |
+
+Só `waiting_quota` e `waiting_provider` são continuados. Pausa, cancelamento, interrupção, parada por erro, queda do Runner e uso excedente pago sempre exigem uma pessoa. `tick` aplica antes um pedido pendente de pausa ou cancelamento e nunca usa `--now`, `--confirm-partial`, `--allow-overage` ou `--logs`.
+
+O consumo fica em `cycle.auto_resume` do [estado](#estado-da-execução) e é gravado antes da sessão. Uma recusa anterior a isso não consome. Atingido o limite, continue com `run --resume`, que não consome nem renova a autorização.
+
+**Eventos.** `.git/flexus-runs/events.jsonl` recebe uma linha quando a decisão muda: `wait`, `resume`, `limit` ou `refused`. Cada linha traz horário, tarefa, tentativa, etapa, estado, causa, vencimento (`due`), consumo e limite, sem texto de erros. Chamadas repetidas sem mudança não gravam. Sem autorização, não há evento. Se o arquivo não puder ser gravado ou for um link, nenhuma sessão abre.
+
+Enquanto a causa de uma recusa persistir, cada `tick` repete as conferências, que podem incluir gates. Corrija-a ou use `pause`. [Decisão](adr/0018-retomada-agendada.md).
+
 ## Métricas e logs
 
-Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, com tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas, resultado, [causa](#causa-da-parada), horário de renovação em UTC (`renews_at`), limite atingido (`limit`) e uso excedente (`overage`). `cause` fica `null` em sessão aceita ou com correção pedida, e um valor que o harness não informou também fica `null`. Se a mesma falha se repete, o registro traz `delivery`, e o estado, `no_progress`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, exceto `events.jsonl`, que traz os [eventos da retomada agendada](#retomada-agendada). O registro contém tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas, resultado, [causa](#causa-da-parada), horário de renovação em UTC (`renews_at`), limite atingido (`limit`) e uso excedente (`overage`). `cause` fica `null` em sessão aceita ou com correção pedida, e um valor que o harness não informou também fica `null`. Se a mesma falha se repete, o registro traz `delivery`, e o estado, `no_progress`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
 | `result` | Significado |
 | --- | --- |
@@ -145,7 +174,7 @@ O ciclo pausado ou cancelado sai com 130. Um `pause` feito durante a última ses
 
 **Depois de `cancel`.** O comando preserva commits, refs, backlog e alterações locais e os lista. Revise e mantenha a entrega parcial, ou reverta-a, antes de deixar a tarefa em `TODO`. O próximo ciclo parte do HEAD e exige a árvore limpa.
 
-**Pedido pendente.** O pedido fica em `.git/flexus-state/request.json` até ser atendido. Um `pause` não substitui um `cancel` pendente. `pause --now` e `cancel` só sinalizam o Runner registrado na execução do projeto. Se o lock estiver com outro projeto ou o ciclo não terminar em 30 segundos, saem com 1 e o pedido continua registrado. O ciclo desse projeto o atende antes da próxima sessão. Sem ciclo, `run`, `pause` ou `cancel` o aplicam assim que obtêm o lock. `run --dry-run` apenas o informa. Um pedido ilegível ou em link simbólico impede novas sessões: confira o arquivo e remova-o.
+**Pedido pendente.** O pedido fica em `.git/flexus-state/request.json` até ser atendido. Um `pause` não substitui um `cancel` pendente. `pause --now` e `cancel` só sinalizam o Runner registrado na execução do projeto. Se o lock estiver com outro projeto ou o ciclo não terminar em 30 segundos, saem com 1 e o pedido continua registrado. O ciclo desse projeto o atende antes da próxima sessão. Sem ciclo, `run`, `tick`, `pause` ou `cancel` o aplicam assim que obtêm o lock. `run --dry-run` apenas o informa. Um pedido ilegível ou em link simbólico impede novas sessões: confira o arquivo e remova-o.
 
 **Sessão ainda ativa.** Se o Runner e o processo inicial do harness morrerem, mas outro processo do grupo continuar, `run --resume`, `pause --now` e `cancel` são recusados com o PID do grupo. Encerre esse processo antes de repetir.
 
@@ -180,7 +209,7 @@ O primeiro pai identifica o HEAD que serviu de base. O segundo existe quando o �
 
 | Na retomada | Itens |
 | --- | --- |
-| Vem do estado | Harness, seleção, fila, limite de tarefas e recuperações restantes. `--tasks`, `--max-tasks`, `--recoveries` e `--harness` são recusados. |
+| Vem do estado | Harness, seleção, fila, limite de tarefas, recuperações restantes e autorização de [retomada agendada](#retomada-agendada). `--tasks`, `--max-tasks`, `--recoveries`, `--harness` e `--auto-resume` são recusados. |
 | Precisa ser repetido no comando | `--allow-overage` e `--logs`. Uma sessão pode alterar o estado, então ele não autoriza custo nem captura. |
 | Precisa continuar igual | Projeto, branch, runtime, agentes e handoffs aceitos. |
 

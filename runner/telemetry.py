@@ -10,11 +10,13 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 from typing import IO, Sequence
 
 from providers.contract import Metrics, Waiting
 
 DIRECTORY = "flexus-runs"
+EVENTS = "events.jsonl"
 # Every value that `result` can have in a record.
 ACCEPTED = "accepted"
 CHANGES_REQUESTED = "changes_requested"
@@ -157,6 +159,44 @@ class Telemetry:
         for file in (self._metrics, self._log):
             if file:
                 print(f"Registro: {file.name}")
+
+
+class Events:
+    """Transitions of the scheduled resumption of one project. The caller holds the lock of the cycle."""
+
+    def __init__(self, directory: Path):
+        self.path = directory / EVENTS
+
+    def append(self, event: dict, at: str) -> None:
+        """Write the event unless it repeats the last one. The time alone does not make a new event."""
+        try:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if self.path.parent.is_symlink():
+                raise OSError(0, "o diretório é um link simbólico")
+            self.path.parent.chmod(0o700)
+            descriptor = os.open(self.path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+            with open(descriptor, "r+b", buffering=0) as file:
+                if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                    raise OSError(0, "não é um arquivo regular")
+                os.fchmod(descriptor, 0o600)
+                content = file.readall()
+                if self._last(content) == event:
+                    return
+                # A write cut by a crash must not swallow this event too.
+                start = b"\n" if content and not content.endswith(b"\n") else b""
+                file.write(start + json.dumps({"at": at, **event}).encode() + b"\n")
+                os.fsync(descriptor)
+        except OSError as exc:
+            raise RuntimeError(f"Falha ao registrar o evento em {self.path}: {exc.strerror}.") from exc
+
+    @staticmethod
+    def _last(content: bytes) -> dict | None:
+        try:
+            last = json.loads(content.splitlines()[-1])
+            del last["at"]
+            return last
+        except (IndexError, KeyError, TypeError, ValueError):
+            return None
 
 
 def recoveries(records: Sequence[Record]) -> int:
