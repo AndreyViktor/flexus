@@ -856,6 +856,15 @@ prompt = sys.stdin.read()""")
             self.assertIn(expected, output)
         self.assertEqual(self.footprint(), before)
 
+    def test_tick_without_a_recorded_execution_exits_zero_and_opens_no_session(self):
+        self.init()
+        head = self.git(self.dev, "rev-parse", "HEAD")
+        # Nothing is recorded, so tick decides from the state and the clock alone and must not reach the harness.
+        self.cli(self.runtime, "tick")
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), head)
+
     def test_refused_run_points_to_the_resumable_execution(self):
         self.init()
         hint = "Há execução retomável: T001, etapa developer, causa delivery. Continue com run --resume."

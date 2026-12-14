@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T020",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_tick_without_a_recorded_execution_exits_zero_and_opens_no_session",
+    "cause": "AssertionError: 2 != 0 : usage: flexus-worktree.py [-h]"
+  },
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta o RED de tick sem execução registrada, que sai com 0, sem sessão e sem alterar HEAD"
+    }
+  ]
+}

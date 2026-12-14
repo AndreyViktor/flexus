@@ -27,7 +27,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** O agendador do sistema é de T021, os demais eventos, de T025, e a exibição em `status`, de T028.
 
-**Estado atual.** Plano concluído, e T020 está em `IN_PROGRESS`. Bloqueios: nenhum. Próximo passo: RED pelo tester.
+**Estado atual.** Plano concluído e RED registrado pelo [handoff do tester](handoffs/T020/2-tester.json): `tick` sem execução registrada sai com 2, porque o comando não existe. T020 segue em `IN_PROGRESS`. Bloqueios: nenhum. Próximo passo: implementação pelo developer.
 
 ## T019 · pausa, cancelamento e consulta
 
