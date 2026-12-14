@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T018 · espera de cota e de provedor
 
@@ -24,9 +24,13 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** O processo ativo no grupo após a queda do Runner, observado na revisão de T016, fica para T019, que já encerra a sessão. O `codex exec` sem rede, que não termina, exige um prazo por sessão, fora do aceite de T018, e fica registrado como limite.
 
-**Estado atual.** Implementação entregue pelo developer, com [evidências](evidence/T018.md), [ADR 0016](adr/0016-espera-de-cota-e-provedor.md) e [guia](DOGFOODING.md#espera-de-cota-e-de-provedor). A primeira entrega foi recusada por uma asserção intermitente no gate `worktrees`, já [corrigida](evidence/T018.md#recuperação-do-gate-worktrees). T018 continua em `IN_PROGRESS`. Próximo passo: revisão.
+**Estado atual.** T018 está em `DONE`. A [revisão](handoffs/T018/5-reviewer.json) reproduziu o RED em `32edfb8`, repetiu os sete gates em `d2526c6` e aplicou 16 mutações em cópias, com 15 detectadas. O [ADR 0016](adr/0016-espera-de-cota-e-provedor.md) registra a decisão, o [guia](DOGFOODING.md#espera-de-cota-e-de-provedor) explica a operação, e as [evidências](evidence/T018.md) trazem os testes por critério e os limites. Bloqueios: nenhum. Próximo passo: promover o runtime, se a pessoa autorizar, e seguir para T019, que com T018 libera T020.
 
-**Gates.** Obrigatórios do runtime na etapa task. Bloqueios: nenhum.
+**Observações da revisão, que não impedem o aceite.**
+
+- A mutação não detectada retira de `Execution.wait`, em `runner/state.py`, a limpeza do campo `wait`. O fechamento do ciclo já faz essa limpeza, então a linha é redundante e pode sair quando o arquivo mudar.
+- A revisão conferiu pela CLI, com harness simulado, dois casos sem teste próprio: a espera `waiting_provider` no Codex, com `--now`, e o código 1 quando a espera não pode ser gravada. Também conferiu as duas esperas no tester e no reviewer. Os casos da CLI podem entrar nos testes de T020.
+- O ADR 0016 continua como proposto. Atualize o estado quando o arquivo mudar.
 
 ## T016 · trabalho parcial e sessão órfã
 

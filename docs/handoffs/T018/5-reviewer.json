@@ -1,0 +1,19 @@
+{
+  "version": "0.1.0",
+  "task": "T018",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os cinco critérios da especificação têm prova, e as demais causas continuam parando. O RED foi reproduzido em 32edfb8, com 1 != 3 no código de saída, e os sete gates passaram de novo em d2526c6. De 16 mutações em cópias, 15 foram detectadas, e a restante retira uma limpeza redundante do campo wait. Sondas pela CLI confirmaram waiting_provider no Codex, a recusa com o tempo restante, --now, a segunda espera de 10 minutos e o código 1 quando a espera não pode ser gravada. Sondas no fluxo confirmaram as duas esperas no tester e no reviewer, com retomada só do papel pendente. Não há mudança fora do escopo nem autorização de custo pelo estado. Limites: sessões simuladas, no macOS, forma real do evento de cota pendente de T021 e nenhum prazo por sessão. Observações em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/runner/test_causes.py",
+      "approved": true,
+      "reason": "Em 32edfb8..d2526c6, só quota e provider passam a esperar waiting_quota e waiting_provider. As demais causas continuam exigindo stopped, e a causa e a sessão única seguem conferidas nas dez."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Comparei os dois intervalos. Em db199ea..32edfb8, o tester troca o código 1 por 3 e stopped por waiting_quota, como pede o contrato, e leva a renovação da fixture para o futuro. Em 32edfb8..d2526c6, o developer mantém essas asserções e acrescenta o campo wait, o lock livre, a recusa, --now e o caso de três cotas. A asserção intermitente Faltam 0h deu lugar à renovação registrada, e o tempo restante exato é conferido com relógio simulado em test_waits.py."
+    }
+  ]
+}
