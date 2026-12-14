@@ -2,6 +2,30 @@
 
 T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
+## T018 · espera de cota e de provedor
+
+**Objetivo.** Cota esgotada ou provedor indisponível encerra o ciclo em espera, com o lock livre e código próprio. `run --resume` continua no horário, sem gastar recuperação. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T018/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t018).
+
+**Decisões do plano.**
+
+- `waiting_quota` e `waiting_provider` já existem no schema do estado. Entra só um campo opcional com provedor, horário e número de esperas seguidas, na versão 0.1.0.
+- As duas esperas saem com código 3. O 2 já indica pendências.
+- Cota sem horário informado também espera, e a retomada fica liberada. O intervalo automático desse caso é de T020.
+- Provedor: 5, 10, 20, 40, 60 e 60 minutos. A sétima falha seguida para o ciclo com `no_progress`. Uma sessão que termina de outro modo zera a contagem.
+- Antes do horário, `--resume` recusa com o tempo restante, inclusive em dry-run. `--now` permite a tentativa e exige `--resume`.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/`: cota simulada precisa sair com 3 e gravar `waiting_quota`. Hoje sai com 1 e grava `stopped`.
+2. Campo da espera no estado e transição única para espera ou parada.
+3. Recusa antes do horário, `--now` e código de saída na CLI.
+4. Trabalho parcial de uma espera tratado como parada de horário conhecido, e resumo sem contar parada humana.
+5. Demais testes, guia de operação, ADR 0016 e evidência.
+
+**Fora da entrega.** O processo ativo no grupo após a queda do Runner, observado na revisão de T016, fica para T019, que já encerra a sessão. O `codex exec` sem rede, que não termina, exige um prazo por sessão, fora do aceite de T018, e fica registrado como limite.
+
+**Gates.** Obrigatórios do runtime na etapa task. Bloqueios: nenhum.
+
 ## T016 · trabalho parcial e sessão órfã
 
 **Objetivo.** Retomar o papel interrompido a partir de HEAD, com o trabalho parcial disponível para consulta em uma ref Git e com uma única sessão ativa no projeto. T015 está concluída. Os critérios, as verificações e os arquivos previstos estão no [handoff do planner](handoffs/T016/1-technical_planner.json).

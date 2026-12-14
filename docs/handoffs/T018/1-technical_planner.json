@@ -1,0 +1,61 @@
+{
+  "version": "0.1.0",
+  "task": "T018",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Na causa quota, o ciclo grava waiting_quota com provedor, causa e renovação, encerra, libera o lock e sai com o código 3, documentado no guia.",
+      "verification": "Em tests/worktrees, CLI real com a fixture quota e resetsAt futuro: código 3, estado waiting_quota, causa quota, provedor claude-code e renovação em UTC. Em seguida, status sai com 0, o que prova o lock livre. Repetir sem o evento de limite: waiting_quota com horário null e retomada permitida sem --now."
+    },
+    {
+      "criterion": "A espera não conta como recuperação, falha repetida nem parada humana, em qualquer número de ocorrências.",
+      "verification": "Três cotas seguidas no developer com recoveries 0, retomadas até DONE: recoveries_left continua 0, plano e RED não reabrem e cada resumo mostra 'Recuperações: 0' e 'Paradas que exigem uma pessoa: 0'. Uma das cotas deixa arquivo novo anterior à parada, e a retomada o preserva na ref sem pedir --confirm-partial."
+    },
+    {
+      "criterion": "A retomada antes do horário é recusada com o tempo restante, e --now permite a tentativa.",
+      "verification": "Relógio simulado um segundo antes, no limite e depois: só o primeiro é recusado, com o tempo restante, sem sessão e com o estado idêntico em bytes. Com --now, o primeiro abre a sessão do papel pendente. Vale também para waiting_provider e para --dry-run. Pela CLI, --now sem --resume é recusado."
+    },
+    {
+      "criterion": "Na causa provider, as esperas crescem até um máximo e param após o limite de tentativas.",
+      "verification": "Com relógio simulado, falhas seguidas do mesmo papel gravam waiting_provider com 5, 10, 20, 40, 60 e 60 minutos. A sétima grava stopped com no_progress, mantém provider no registro da sessão e conta como parada humana. Um papel aceito, uma cota ou outra falha entre elas faz a próxima espera voltar a 5 minutos."
+    },
+    {
+      "criterion": "O Runner não troca de modelo nem de provedor por falta de cota.",
+      "verification": "Comparar harness, modelo e esforço das sessões do mesmo papel antes e depois da espera, pelos prompts capturados na fixture, e task.agents nos dois estados. O caso atual de agentes divergentes na retomada continua recusado."
+    },
+    {
+      "criterion": "As demais causas e a recusa de permissão continuam parando como hoje.",
+      "verification": "test_causes percorre todas as causas: só quota e provider viram espera. Cota com permissão recusada continua stopped com permission. Se a gravação da espera falhar, a CLI sai com 1, e não com 3."
+    }
+  ],
+  "steps": [
+    "RED mínimo no gate worktrees, com a fixture quota já existente em test_worktree_runtime.py: esperar código 3 e waiting_quota. Hoje a CLI sai com 1 e grava stopped. A fixture usa um resetsAt de 2026-12-12, já passado, que o adaptador descarta. O teste precisa fornecer um horário futuro.",
+    "Acrescentar ao schema 0.1.0 um campo opcional wait com provedor, horário de retomada ou null e número de esperas seguidas, como T016 fez com snapshot. Os estados waiting_quota e waiting_provider já estão no enum. O provedor sai de task.agents do papel pendente, e o horário, de HarnessError.renews_at. O limite de cota continua só no registro da sessão.",
+    "Decidir espera ou parada em um único ponto, a partir do HarnessError da sessão, e derivar dele o estado, o código de saída e a contagem do resumo. A falha de provider além do limite vira NoProgress, como já ocorre com as recuperações. A contagem sobrevive a adopt e some quando a sessão termina sem falha de provedor.",
+    "Recusar a retomada antes do horário em recorded_execution, em runner/cycle.py, antes de qualquer gravação. Usar um só relógio, state.now, substituível nos testes. Acrescentar --now em add_cycle_options e recusá-lo sem --resume, como --confirm-partial.",
+    "Em runner/attempts.py, preserve só reconhece interrupted e stopped como paradas de horário conhecido. Incluir os dois estados de espera. Sem isso, toda cota com trabalho parcial exigiria --confirm-partial e impediria T020.",
+    "Atualizar as asserções que mudam pelo contrato: test_quota_exhaustion em worktrees e o laço sobre CAUSES em test_causes, com justificativa em test_changes. Documentar no guia os códigos 0, 1, 2, 3 e 130, as causas, os estados e --now. Registrar o contrato em um ADR curto e os limites na evidência."
+  ],
+  "files": [
+    "runner/state.py",
+    "runner/delivery.py",
+    "runner/cycle.py",
+    "runner/attempts.py",
+    "runner/telemetry.py",
+    "scripts/flexus-worktree.py",
+    "schemas/execution-0.1.0.schema.json",
+    "tests/worktrees/test_worktree_runtime.py",
+    "tests/runner/test_causes.py",
+    "tests/runner/test_resume.py",
+    "docs/DOGFOODING.md",
+    "docs/DECISIONS.md",
+    "docs/adr/0016-espera-de-cota-e-provedor.md",
+    "docs/evidence/T018.md"
+  ],
+  "risks": [
+    "Um horário ilegível no estado adulterado precisa resultar em recusa clara, porque o padrão do schema aceita datas impossíveis.",
+    "Sem rede, codex exec pode não terminar, e a causa não chega ao Runner. Um prazo por sessão está fora do aceite. Registrar como limite na evidência.",
+    "Cota esgotada no planner antes do primeiro commit deixa a tarefa em TODO. Um run novo abre outra tentativa sem olhar a espera, como já ocorre em qualquer parada nesse ponto. Documentar que a continuação é por --resume.",
+    "A forma exata do evento de cota em stream-json continua sem amostra gravada. A evidência permanece simulada até o aceite manual de T021."
+  ]
+}
