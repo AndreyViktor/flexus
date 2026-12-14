@@ -77,15 +77,19 @@ if (fixture / "speak").exists():
 if (fixture / "api-error").exists():
     print(json.dumps({"type": "turn.failed", "error": {"message": f"401 {os.environ['FLEXUS_FAKE_TOKEN']} ERRO-DA-API"}}), flush=True)
     raise SystemExit(1)
-if (fixture / "quota").exists():
+if (fixture / "quota").exists() and (fixture / "quota").read_text() in ("", f"{task} {role}"):
+    if (fixture / "quota-partial").exists():
+        Path("partial.txt").write_text("trabalho parcial\n")
+        time.sleep(1.05)
     # Events of the Claude Code usage limit, with the shape of the real sample from 2026-12-12. The reset time
     # lies in the future, because the adapter drops a time that has already passed.
     print(json.dumps({"type": "assistant", "parent_tool_use_id": None, "is_api_error_message": True,
                       "error": "rate_limit", "apiErrorStatus": 429,
                       "message": {"content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}}), flush=True)
-    print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
-        "status": "rejected", "resetsAt": int(time.time()) + 3600, "rateLimitType": "five_hour",
-        "overageStatus": "rejected", "isUsingOverage": False}}), flush=True)
+    if not (fixture / "quota-silent").exists():
+        print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+            "status": "rejected", "resetsAt": int(time.time()) + 3600, "rateLimitType": "five_hour",
+            "overageStatus": "rejected", "isUsingOverage": False}}), flush=True)
     print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429,
                       "result": "You've hit your 5-hour limit", "modelUsage": {}, "total_cost_usd": 0,
                       "permission_denials": []}), flush=True)
@@ -1095,6 +1099,41 @@ prompt = sys.stdin.read()""")
         record, = self.session_records()
         self.assertEqual((record["result"], record["cause"], record["limit"], record["overage"]),
                          ("failed", "quota", "five_hour", False))
+        self.assertEqual(document["wait"], {"cause": "quota", "provider": "claude-code",
+                                            "resumes_at": record["renews_at"], "count": 1})
+        # Another command takes the lock right after the wait.
+        self.cli(self.runtime, "status")
+        (self.root / "quota").unlink()
+        before = self.footprint()
+        for options in ((), ("--dry-run",)):
+            self.assertIn("Faltam 0h", self.cli(self.runtime, "run", "--resume", *options, code=1))
+        self.assertIn("--now exige --resume", self.cli(self.runtime, "run", "--now", "--harness", "codex", code=1))
+        self.assertEqual(self.footprint(), before)
+        self.assertIn("Próxima sessão: technical_planner",
+                      self.cli(self.runtime, "run", "--resume", "--now", "--dry-run"))
+        self.assertEqual(self.footprint(), before)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--now"))
+
+    def test_repeated_quota_without_renewal_preserves_partial_work_until_done(self):
+        self.init()
+        for name in ("quota-silent", "quota-partial"):
+            (self.root / name).touch()
+        (self.root / "quota").write_text("T001 developer")
+        options = ("--harness", "claude-code", "--tasks", "T001")
+        for count in (1, 2, 3):
+            output = self.cli(self.runtime, "run", *options, code=3)
+            self.assertIn("Recuperações: 0 · Paradas que exigem uma pessoa: 0", output)
+            document = self.execution()
+            self.assertEqual((document["state"], document["wait"]["resumes_at"], document["wait"]["count"]),
+                             ("waiting_quota", None, count))
+            options = ("--resume",)
+        (self.root / "quota").unlink()
+        # The partial work is older than the recorded stop, so nobody has to confirm it.
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:2] + ["developer"] * 4 + ["reviewer"])
+        refs = self.git(self.dev, "for-each-ref", "--format=%(refname)", "refs/flexus/attempts").splitlines()
+        self.assertTrue(refs)
+        self.assertEqual({self.git(self.dev, "show", f"{ref}:partial.txt") for ref in refs}, {"trabalho parcial"})
 
     def session_records(self):
         return [json.loads(line) for path in sorted((self.dev / ".git/flexus-runs").glob("*.jsonl"))

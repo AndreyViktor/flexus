@@ -17,12 +17,12 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
 from providers import Agent, HarnessError
-from providers.contract import (DELIVERY, HUMAN, INTERRUPTED, NO_PROGRESS, PERMISSION, SECURITY, Metrics, Session,
-                                cause_of)
+from providers.contract import (DELIVERY, HUMAN, INTERRUPTED, NO_PROGRESS, PERMISSION, PROVIDER, SECURITY, Metrics,
+                                Session, Waiting, cause_of)
 from runner import telemetry
 from runner.backlog import BASELINE, Task, parse_tasks
 from runner.gates import GateFailure, fingerprint, versionable
-from runner.state import DONE, HUMAN_WAIT, VERIFICATION, Execution
+from runner.state import DONE, HUMAN_WAIT, VERIFICATION, WAITING, Execution, later
 
 git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
@@ -34,6 +34,8 @@ TRACKING = (BACKLOG, "docs/PROGRESS.md")
 CYCLE_REF = "refs/flexus/cycle-base"
 MAX_CORRECTIONS = 2
 MAX_RECOVERIES = 3
+# Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
+PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
 TEST_FILE = re.compile(r"(^|/)((?i:tests?|__tests__|__snapshots__|e2e)|[^/]*Tests)/|(^|/)(test_|conftest\.)[^/]*$"
                        r"|[._-](test|spec)\.[^/.]+$|Tests?\.swift$")
 
@@ -600,6 +602,10 @@ class Flow:
             self.delivery.execution.open(role, start, self.sessions, attempt)
             try:
                 handoff = self._session(role, attempt, own, start, set(justified), [*details, *scope, *notes], accept)
+            except HarnessError as exc:
+                if cause_of(exc) not in WAITING:
+                    raise
+                raise self._suspension(role, exc) from exc
             except (RecoverableError, GateFailure) as exc:
                 limit = self.delivery.recoveries
                 if role == REVIEWER or not limit:
@@ -625,6 +631,20 @@ class Flow:
             self.stages.append({"role": role, "base": start, "handoff": own, "commit": head})
             self._record(role, handoff, own, head)
             return handoff
+
+    def _suspension(self, role: str, error: HarnessError) -> Waiting | NoProgress:
+        """Turn a lack of quota or of provider into a wait, until the provider fails too many times in a row."""
+        count = self.delivery.execution.waits(error.cause) + 1
+        resumes_at = error.renews_at
+        if error.cause == PROVIDER:
+            if count > len(PROVIDER_WAITS):
+                return NoProgress(f"{self.task.id}: {role} parou após {len(PROVIDER_WAITS)} esperas seguidas pelo "
+                                  f"provedor: {error}")
+            resumes_at = later(PROVIDER_WAITS[count - 1])
+        provider = self.delivery.agents[role].harness.name
+        return Waiting(f"{self.task.id}: {role} em espera · causa {error.cause} · provedor {provider} · "
+                       f"{f'retomada a partir de {resumes_at}' if resumes_at else 'renovação não informada'}. "
+                       f"Continue com run --resume. {error}", error.cause, provider, resumes_at, count)
 
     def _reopen(self, role: str, resumption: Resumption) -> tuple[str, list[str]]:
         """Check what the pending role finds, repeat the evidence and only then adopt the record.

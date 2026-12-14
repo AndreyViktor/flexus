@@ -67,6 +67,21 @@ class HarnessError(RuntimeError):
         self.limit = limit
 
 
+class Waiting(RuntimeError):
+    """The provider has no quota or is unavailable. The cycle ends and a resumption continues it later.
+
+    Resumes_at is None when the harness did not report the renewal. Count includes the earlier waits in a row with the
+    same cause.
+    """
+
+    def __init__(self, message: str, cause: str, provider: str, resumes_at: str | None, count: int):
+        super().__init__(message)
+        self.cause = cause
+        self.provider = provider
+        self.resumes_at = resumes_at
+        self.count = count
+
+
 @dataclass(frozen=True)
 class Session:
     """Overage tells whether the session used paid extra usage. None means that the harness did not report it."""

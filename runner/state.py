@@ -20,7 +20,7 @@ import sys
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
-from providers.contract import HUMAN, INTERRUPTED, cause_of
+from providers.contract import HUMAN, INTERRUPTED, PROVIDER, QUOTA, Waiting, cause_of
 from runner.telemetry import mask
 
 DIRECTORY = "flexus-state"
@@ -31,6 +31,9 @@ SCHEMA = Path(__file__).resolve().parents[1] / "schemas/execution-0.1.0.schema.j
 VERIFICATION, DONE, HUMAN_WAIT = "verification", "done", "human_wait"
 # States of a cycle that nothing continues.
 ENDED = ("finished", "cancelled")
+# States of a cycle that waits for its provider, by cause.
+WAITING = {QUOTA: "waiting_quota", PROVIDER: "waiting_provider"}
+MOMENT = "%Y-%m-%dT%H:%M:%SZ"
 # Fields of `cycle` that each task moves forward. The others stay the same until the end.
 PROGRESS = ("selection", "queue", "limit", "started")
 SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
@@ -41,7 +44,19 @@ class StateError(RuntimeError):
 
 
 def now() -> str:
-    return f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+    return datetime.datetime.now(datetime.timezone.utc).strftime(MOMENT)
+
+
+def parse_moment(text: str) -> datetime.datetime:
+    """The schema checks the format, which still admits dates that do not exist."""
+    try:
+        return datetime.datetime.strptime(text, MOMENT)
+    except ValueError:
+        raise StateError(f"Estado da execução recusado: horário inválido {text}. O arquivo foi preservado.") from None
+
+
+def later(minutes: int) -> str:
+    return (parse_moment(now()) + datetime.timedelta(minutes=minutes)).strftime(MOMENT)
 
 
 def process_identity(pid: int) -> str | None:
@@ -152,6 +167,11 @@ class Execution:
             self.document["cycle"]["overage"] = True
             self._write(self.document)
 
+    def waits(self, cause: str) -> int:
+        """Count the waits in a row for this cause that led to the current session."""
+        wait = self.document.get("wait") if self.document else None
+        return wait["count"] if wait and wait["cause"] == cause else 0
+
     def advance(self, queue: list[str]) -> None:
         """Record that a selected task left the queue without being opened."""
         if self.document:
@@ -189,15 +209,19 @@ class Execution:
             self.document["task"]["roles"][-1].update(handoff=handoff, commit=commit)
             self.document["task"].pop("snapshot", None)
             self.document["task"].pop("process", None)
+            self.document.pop("wait", None)
             self._update(stage=following, **fields)
 
     def recover(self, left: int) -> None:
-        self._update(recoveries_left=left)
+        if self.document:
+            self.document.pop("wait", None)
+            self._update(recoveries_left=left)
 
     def wait(self) -> None:
         """Record a wait for a person, which the cycle still has to verify."""
         if self.document:
             self.document["cause"] = HUMAN
+            self.document.pop("wait", None)
             self._update(stage=VERIFICATION)
 
     def conclude(self, outcome: str, commit: str) -> None:
@@ -217,8 +241,12 @@ class Execution:
     def __exit__(self, kind, error, _) -> None:
         if not self.document:
             return
+        self.document.pop("wait", None)
         if kind is None:
             self.document["state"] = "finished"
+        elif isinstance(error, Waiting):
+            self.document.update(state=WAITING[error.cause], cause=error.cause, wait={
+                "cause": error.cause, "provider": error.provider, "resumes_at": error.resumes_at, "count": error.count})
         elif issubclass(kind, KeyboardInterrupt):
             self.document.update(state="interrupted", cause=INTERRUPTED)
         else:
@@ -226,7 +254,8 @@ class Execution:
         try:
             self._write(self.document)
         except StateError as exc:
-            if kind is None:
+            # A wait that is not on disk cannot be resumed on time, so it ends as an error.
+            if kind is None or isinstance(error, Waiting):
                 raise
             # The error that stopped the cycle matters more and keeps propagating.
             print(f"Aviso: {exc}", flush=True)

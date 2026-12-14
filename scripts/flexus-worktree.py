@@ -48,6 +48,8 @@ INSTRUCTIONS = (
 LOCAL_INSTRUCTIONS = ("AGENTS.md", "docs/ENGINEERING-STANDARDS.md")
 ROLE_INSTRUCTIONS = {role: f"agents/{role}.md" for role in ("technical_planner", "tester", "developer", "reviewer")}
 VALIDATED = "refs/flexus/validated"
+# The cycle ended in a wait for quota or provider. 2 already reports pending items.
+WAITING_EXIT = 3
 
 
 def git(root: Path, *args: str, strip: bool = True) -> str:
@@ -288,6 +290,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
              if value is not None]
     if args.confirm_partial and not args.resume:
         raise RuntimeError("--confirm-partial exige --resume.")
+    if args.now and not args.resume:
+        raise RuntimeError("--now exige --resume.")
     if args.resume and fixed:
         raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
@@ -305,7 +309,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     document = None
     prepare_resume = None
     if args.resume:
-        document = cycle.recorded_execution(state.Execution(target.common / state.DIRECTORY))
+        document = cycle.recorded_execution(state.Execution(target.common / state.DIRECTORY), early=args.now)
         target = resumed_target(target, revision, document)
         process = document["task"].get("process")
         if process and state.process_identity(process["pid"]) == process["identity"]:
@@ -436,6 +440,8 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
                              "--allow-overage e --logs precisam ser repetidos")
     parser.add_argument("--confirm-partial", action="store_true",
                         help="confirma a preservação de alterações posteriores à parada ou sem horário comprovado")
+    parser.add_argument("--now", action="store_true",
+                        help="com --resume, tenta antes do fim da espera registrada")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
     parser.add_argument("--harness", metavar="NOME",
@@ -476,6 +482,7 @@ def main() -> int:
         if args.command == "_cycle":
             if source != worktrees.runtime:
                 raise RuntimeError("A execução interna deve partir do worktree estável.")
+            from providers.contract import Waiting
             from runner.telemetry import MaskedStream
 
             # Errors, warnings and reasons may carry text of a session. The handler below also writes here.
@@ -490,7 +497,11 @@ def main() -> int:
 
             for kind in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(kind, interrupt)
-            return run_cycle(worktrees, args.revision, args)
+            try:
+                return run_cycle(worktrees, args.revision, args)
+            except Waiting as exc:
+                print(f"ESPERA: {exc}", file=sys.stderr)
+                return WAITING_EXIT
         with exclusive(worktrees) as lease:
             if args.command == "init":
                 if source != worktrees.development:

@@ -10,7 +10,7 @@ import stat
 import subprocess
 import tempfile
 
-from runner.state import Execution
+from runner.state import WAITING, Execution
 
 PREFIX = "refs/flexus/attempts"
 
@@ -164,7 +164,7 @@ def preserve(root: Path, head: str, document: dict, execution: Execution, *,
     detail = fingerprint(root, changed)
     stopped = datetime.strptime(document["updated_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     stopped_ns = int(stopped.timestamp()) * 1_000_000_000
-    uncertain = document["state"] not in ("interrupted", "stopped") or any(
+    uncertain = document["state"] not in ("interrupted", "stopped", *WAITING.values()) or any(
         info is None or stat.S_ISDIR(info[0]) or max(info[2:4]) >= stopped_ns
         for info in detail.values())
     if git(root, "diff", "--cached", "--name-only", "-z", head):

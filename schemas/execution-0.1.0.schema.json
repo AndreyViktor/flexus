@@ -45,6 +45,17 @@
     "updated_at": {
       "$ref": "#/$defs/moment"
     },
+    "wait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cause", "provider", "resumes_at", "count"],
+      "properties": {
+        "cause": {"enum": ["quota", "provider"]},
+        "provider": {"$ref": "#/$defs/name"},
+        "resumes_at": {"oneOf": [{"$ref": "#/$defs/moment"}, {"type": "null"}]},
+        "count": {"type": "integer", "minimum": 1}
+      }
+    },
     "cycle": {
       "type": "object",
       "additionalProperties": false,
@@ -352,6 +363,8 @@
       }
     }
   },
+  "if": {"properties": {"state": {"enum": ["waiting_quota", "waiting_provider"]}}},
+  "then": {"required": ["wait"]},
   "$defs": {
     "task": {
       "type": "string",

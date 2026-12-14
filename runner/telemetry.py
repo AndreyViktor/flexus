@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from typing import IO, Sequence
 
-from providers.contract import Metrics
+from providers.contract import Metrics, Waiting
 
 DIRECTORY = "flexus-runs"
 # Every value that `result` can have in a record.
@@ -138,7 +138,7 @@ class Telemetry:
 
     def __exit__(self, kind, *_) -> None:
         if self.records:
-            self._summarize(stopped=kind is not None)
+            self._summarize(stopped=kind is not None and not issubclass(kind, Waiting))
         for file in (self._metrics, self._log):
             if file:
                 file.close()

@@ -14,7 +14,8 @@ from runner.backlog import (BASELINE, Task, check_records, effective, parse_task
                             validate_trivial)
 from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              discard_confirmations, ref_at, task_base_ref)
-from runner.state import DONE, ENDED, HUMAN_WAIT, Execution, StateError
+from runner import state
+from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
 
 eligible_task = BASELINE["eligible_task"]
 check_pending_tasks = BASELINE["check_pending_tasks"]
@@ -48,13 +49,19 @@ def verify_delivery(root: Path, task_id: str, before: str, after: str) -> None:
         raise DeliveryError(f"{task_id} não aparece no título de commit. Parado.")
 
 
-def recorded_execution(execution: Execution) -> dict:
-    """Read the execution that a resumption continues."""
+def recorded_execution(execution: Execution, *, early: bool = False) -> dict:
+    """Read the execution that a resumption continues. Early allows an attempt before the end of a recorded wait."""
     document = execution.load()
     if document is None:
         raise RuntimeError("Retomada recusada: não há execução registrada neste projeto.")
     if document["state"] in ENDED:
         raise RuntimeError(f"Retomada recusada: a execução registrada está {document['state']}.")
+    resumes_at = document["wait"]["resumes_at"] if document["state"] in WAITING.values() else None
+    if resumes_at:
+        left = int((state.parse_moment(resumes_at) - state.parse_moment(state.now())).total_seconds())
+        if left > 0 and not early:
+            raise RuntimeError(f"Retomada recusada: espera por {document['cause']} até {resumes_at}. Faltam "
+                               f"{left // 3600}h{left // 60 % 60:02}min{left % 60:02}s. Use --now para tentar antes.")
     return document
 
 

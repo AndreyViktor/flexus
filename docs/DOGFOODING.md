@@ -10,9 +10,19 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN
 ```
 
-`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção e os códigos de saída do Runner legado. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness, o modelo e o esforço configurado de cada papel, sem verificar a CLI. Sem `--project-dir`, o alvo é o checkout principal do Flexus.
+`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`. A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção do Runner legado e os [códigos de saída](#códigos-de-saída) abaixo. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness, o modelo e o esforço configurado de cada papel, sem verificar a CLI. Sem `--project-dir`, o alvo é o checkout principal do Flexus.
 
 `run --project-dir CAMINHO` executa o backlog de um consumidor: a raiz Git de outro repositório, com árvore limpa e HEAD em uma branch. O consumidor declara em `flexus.yaml` o campo `runtime`, com o hash completo do runtime ativo. Campo ausente ou diferente é recusado, inclusive em dry-run, com os dois commits na mensagem. Depois de promover outra versão, atualize o campo ou reative a anterior com `rollback`. O ciclo usa o `quality-gates/project.json` do commit inicial do consumidor, junto com a metodologia do runtime, e exige que o commit inicial passe antes da primeira sessão. Uma entrega que altere o catálogo só vale no ciclo seguinte, então revise esses commits entre os ciclos. O prompt traz `AGENTS.md` e `docs/ENGINEERING-STANDARDS.md` do commit inicial do consumidor, quando existirem, e as demais instruções do runtime. As regras do Flexus, inclusive a autorização de assinar commits, não chegam ao consumidor. Os caminhos de tarefas e progresso precisam ser os padrões. As métricas em `.git/flexus-runs` e os commits ficam no repositório do consumidor. O lock continua no repositório do Flexus e serializa ciclos de qualquer projeto, promoção e rollback, então o dogfooding fica ocupado enquanto um ciclo roda no consumidor. Runtimes anteriores não têm a opção e recusam o campo `runtime`.
+
+### Códigos de saída
+
+| Código de `run` | Significado |
+| --- | --- |
+| 0 | Ciclo concluído, prévia válida ou nenhuma tarefa elegível. |
+| 1 | Erro ou recusa. Se uma tarefa foi aberta, o estado traz a [causa](#causa-da-parada). |
+| 2 | Ciclo concluído com pendências: ação humana ou dependências. Também indica opção inválida na linha de comando. |
+| 3 | [Espera de cota ou de provedor](#espera-de-cota-e-de-provedor). O lock está livre. |
+| 130 | Interrupção por SIGINT ou SIGTERM. |
 
 | | Codex | Claude Code |
 | --- | --- | --- |
@@ -34,11 +44,13 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 | Volta ao mesmo papel | Para o ciclo |
 | --- | --- |
 | Handoff ausente ou inválido | Permissão recusada, mesmo com resultado válido |
-| RED não confirmado | Erro do harness |
+| RED não confirmado | Erro do harness, exceto cota e provedor |
 | Evidência inexistente ou achado sem resposta | Arquivo fora do papel, estado indevido ou árvore suja |
 | Teste existente alterado sem justificativa, ou declaração de teste que nenhuma etapa aceita alterou | Parecer inválido do reviewer |
 | Gate obrigatório com `FAIL` após o developer | Gate `BLOCKED` ou que altera o projeto |
 | | Uso excedente pago sem `--allow-overage` |
+
+Cota esgotada e provedor indisponível encerram o ciclo em [espera](#espera-de-cota-e-de-provedor), sem consumir recuperação.
 
 A mesma falha repetida na etapa do papel também para o ciclo, mesmo que reste autorização. A comparação usa o motivo e a saída do gate, sem durações, endereços e diretórios temporários.
 
@@ -50,18 +62,35 @@ Cada parada grava uma causa em `cause`, no [estado da execução](#estado-da-exe
 
 | `cause` | Quando ocorre | O que fazer |
 | --- | --- | --- |
-| `quota` | Cota da assinatura esgotada. | Esperar a renovação. O horário fica em `renews_at`, no registro, quando informado. |
-| `provider` | Sobrecarga, erro do servidor ou conexão. | Tentar mais tarde. |
+| `quota` | Cota da assinatura esgotada. | [Esperar](#espera-de-cota-e-de-provedor) a renovação e retomar. |
+| `provider` | Sobrecarga, erro do servidor ou conexão. | [Esperar](#espera-de-cota-e-de-provedor) o horário gravado e retomar. |
 | `delivery` | Entrega recusada, estado indevido, parecer inválido ou gate reprovado. | Revisar a entrega. |
 | `configuration` | CLI, flag, modelo, autenticação ou plano, e gate que não inicia ou não se aplica. | Corrigir o ambiente. |
 | `permission` | Permissão recusada ou uso excedente sem autorização. | Avaliar a recusa ou o custo. |
 | `security` | Arquivo fora do papel, gate que altera o projeto, aceite ou `[TRIVIAL]` alterado pela sessão, modo de permissão ou diretório divergente. | Revisar os commits antes de continuar. |
 | `human` | Espera registrada pelo papel. | Executar a ação indicada no backlog. |
-| `no_progress` | Falha repetida ou limite de recuperações ou de correções atingido. | Investigar a falha. |
+| `no_progress` | Falha repetida ou limite de recuperações, de correções ou de esperas pelo provedor atingido. | Investigar a falha. |
 | `interrupted` | Interrupção pelo teclado. | Decidir quando continuar. |
 | `unknown` | O que nenhuma regra reconhece, inclusive árvore suja. | Ler a mensagem de erro. |
 
-Permissão recusada prevalece sobre as outras causas da sessão. O ciclo ainda não espera nem tenta de novo sozinho. [Decisão](adr/0012-causa-das-interrupcoes.md).
+Permissão recusada prevalece sobre as outras causas da sessão. [Decisão](adr/0012-causa-das-interrupcoes.md).
+
+### Espera de cota e de provedor
+
+Nas causas `quota` e `provider`, o ciclo grava a espera, libera o lock e sai com o código 3. Ele não tenta de novo sozinho. No horário, continue com `run --resume`.
+
+| Causa | Horário de retomada |
+| --- | --- |
+| `quota` | Renovação informada pelo harness. Sem essa informação, a retomada é permitida a qualquer momento. |
+| `provider` | 5, 10, 20, 40, 60 e 60 minutos após cada falha seguida. A sétima para o ciclo com `no_progress`. A contagem recomeça quando uma sessão termina de outro modo. |
+
+O campo `wait` do [estado](#estado-da-execução) traz causa, provedor, horário em UTC (`resumes_at`) e número de esperas seguidas. Antes do horário, a retomada e sua prévia são recusadas com o tempo restante. Para tentar mesmo assim:
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py run --resume --now
+```
+
+A espera não consome recuperação e não conta como parada que exige uma pessoa. O papel continua com o mesmo provedor e modelo. Se a cota acabar no planner antes do primeiro commit, a tarefa fica em `TODO`: use `--resume`, porque um `run` novo abre outra tentativa sem olhar a espera. [Decisão](adr/0016-espera-de-cota-e-provedor.md).
 
 **Uso excedente pago.** Quando o harness informa que a sessão usou créditos além da assinatura, o ciclo aceita o resultado dela e para antes da seguinte, inclusive em outra tarefa. `--allow-overage` autoriza esse custo na execução inteira, e uma [retomada](#retomada) exige repetir a opção. Só o Claude Code informa esse uso.
 
@@ -90,6 +119,7 @@ O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo
 | `finished` | O ciclo terminou. `cause` traz `human` se a última tarefa aguarda uma pessoa. | Recusa. |
 | `stopped` | Um erro parou o ciclo. `cause` traz a [causa](#causa-da-parada). | Retoma, depois que uma pessoa resolver a causa. |
 | `interrupted` | Interrupção por SIGINT ou SIGTERM. | Retoma. |
+| `waiting_quota`, `waiting_provider` | [Espera](#espera-de-cota-e-de-provedor) de cota ou de provedor. | Retoma no horário, ou antes com `--now`. |
 
 ### Retomada
 

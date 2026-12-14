@@ -109,7 +109,8 @@ class CauseTests(DeliveryCase):
                 self.assertEqual(self.roles(), [PLANNER])
         for cause in CAUSES:
             (status, recorded, _), _ = self.stop(recoveries=3, technical_planner=[self.failing(HarnessError("x", cause))])
-            self.assertEqual((status, recorded, self.roles()), ("stopped", cause, [PLANNER]))
+            expected = {"quota": "waiting_quota", "provider": "waiting_provider"}.get(cause, "stopped")
+            self.assertEqual((status, recorded, self.roles()), (expected, cause, [PLANNER]))
 
     def test_refused_permission_prevails_and_the_record_keeps_the_limit(self):
         error = HarnessError("cota", "quota", renews_at=RENEWS, limit="five_hour")
