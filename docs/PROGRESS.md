@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T019 · pausa, cancelamento e consulta
 
@@ -26,7 +26,15 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** A retomada automática é de T020, o motivo do cancelamento, de T030, e o acompanhamento contínuo, de T028.
 
-**Estado atual.** As seis etapas estão feitas. O [ADR 0017](adr/0017-pausa-cancelamento-e-consulta.md) registra a decisão, o [guia](DOGFOODING.md#pausa-cancelamento-e-consulta) explica a operação, e as [evidências](evidence/T019.md) trazem os testes por critério, as diferenças em relação ao plano e os limites. Bloqueios: nenhum. Próximo passo: revisão.
+**Estado atual.** T019 está em `DONE`. A [revisão](handoffs/T019/4-reviewer.json) reproduziu o RED em `52b8e39`, repetiu os sete gates em `3cb6e99` e aplicou 19 mutações em cópias, com 17 detectadas. O [ADR 0017](adr/0017-pausa-cancelamento-e-consulta.md) registra a decisão, o [guia](DOGFOODING.md#pausa-cancelamento-e-consulta) explica a operação, e as [evidências](evidence/T019.md) trazem os testes por critério, as diferenças em relação ao plano e os limites. Bloqueios: nenhum. Próximo passo: T020, liberada por T018 e T019. Os comandos só valem no dogfooding depois que uma pessoa promover o runtime.
+
+**Observações da revisão, que não impedem o aceite.**
+
+- Duas proteções não têm teste próprio: a conferência da identidade do Runner antes do `SIGTERM`, em `control`, e a do grupo ativo em `Execution.apply`, usada quando `run` encontra um `cancel` pendente. A revisão conferiu as duas pela CLI, com harness simulado, e o comportamento está correto. Os casos podem entrar nos testes de T020.
+- Se o Runner cair durante uma tentativa aberta com `--resume --now`, um `pause` posterior volta a aplicar o horário da espera anterior. A retomada é recusada com `espera por None até ...` e continua com `--now`. Sem o `pause`, ela não exige o horário. T020 precisa considerar esse caso ao ler `wait`.
+- Uma sessão que esgota a cota com `pause` pendente termina em `paused`, como previsto, mas o ciclo sai com 3. O guia diz que o ciclo pausado sai com 130. T020 deve decidir pelo estado, não pelo código.
+- `status` informa que o Runner não está ativo quando o estado não traz o campo `runner`. Isso ocorre com um ciclo iniciado por runtime anterior a T019, como o desta tarefa, consultado pelo checkout de desenvolvimento. Nesse caso, a mensagem correta é que a atividade não foi verificada.
+- Em `control`, o texto da recusa por sessão ativa é montado duas vezes com a mesma expressão. Uma variável basta.
 
 ## T018 · espera de cota e de provedor
 

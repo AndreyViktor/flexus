@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T019",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os quatro critérios da especificação e os dois acrescentados pelo plano têm prova com processos reais e harness simulado. O RED foi reproduzido em 52b8e39, com a causa declarada, e os sete gates passaram de novo em 3cb6e99. De 19 mutações em cópias, 17 foram detectadas. As duas restantes retiram a conferência da identidade do Runner antes do sinal e a do grupo ativo ao aplicar um cancel pendente. Sondas pela CLI confirmaram que o código atual trata os dois casos. Outras sondas confirmaram a pausa entre duas tarefas da fila, cancel durante um gate, com o processo do gate encerrado, e pause --now simultâneo a cancel no Claude Code. Não há mudança fora do escopo, e um pedido não autoriza custo, retomada ou aprovação. Limites: sessões simuladas, no macOS, e comandos dependentes da promoção do runtime. Observações em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Comparei os dois intervalos. Em abf1b6b..52b8e39, o tester só acrescenta 15 linhas, com o caso do RED. Em 52b8e39..3cb6e99, o developer acrescenta casos e auxiliares, e a única linha substituída é um import, que passa a incluir contextmanager. Nenhum caso ou asserção existente foi alterado ou removido, e o RED continua igual."
+    }
+  ]
+}
