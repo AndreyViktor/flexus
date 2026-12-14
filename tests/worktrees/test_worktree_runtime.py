@@ -1385,6 +1385,21 @@ prompt = sys.stdin.read()""")
         self.assertIn("T001: DONE", output)
         self.assertIn(self.first, self.cli(self.runtime, "status"))
 
+    def test_status_during_held_cycle_shows_running_task(self):
+        self.init()
+        (self.root / "hold").touch()
+        with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"),
+                              cwd=self.root, env=self.env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as cycle:
+            try:
+                self.wait_for_held_harness()
+                self.assertIn("T001", self.cli(self.runtime, "status"))
+            finally:
+                (self.root / "resume").touch()
+                output, _ = cycle.communicate(timeout=20)
+        self.assertEqual(cycle.returncode, 0, output)
+        self.assertIn("T001: DONE", output)
+
     def test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime(self):
         self.init()
         consumer = self.root / "consumer"

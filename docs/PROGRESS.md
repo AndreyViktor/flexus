@@ -26,7 +26,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** A retomada automática é de T020, o motivo do cancelamento, de T030, e o acompanhamento contínuo, de T028.
 
-**Estado atual.** Plano pronto. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum. Próximo passo: RED do tester.
+**Estado atual.** Plano pronto e RED do tester feito: `status` durante uma sessão ativa sai com 1 e `O runtime está ocupado`, como previsto. Gates obrigatórios do runtime na etapa task. Bloqueios: nenhum. Próximo passo: implementação do developer.
 
 ## T018 · espera de cota e de provedor
 

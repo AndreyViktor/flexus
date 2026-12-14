@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T019",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_status_during_held_cycle_shows_running_task",
+    "cause": "AssertionError: 1 != 0 : ERRO: O runtime está ocupado por outra execução ou operação."
+  },
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta o caso de status durante um ciclo ativo (RED da T019). Os casos existentes não foram alterados."
+    }
+  ]
+}
