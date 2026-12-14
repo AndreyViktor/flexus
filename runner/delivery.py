@@ -597,6 +597,7 @@ class Flow:
             scope.append("Testes já justificados em etapas aceitas: " + listed(
                 f"{path} ({', '.join(stage['handoff'] for stage in stages)})" for path, stages in justified.items()))
         for attempt in itertools.count(1):
+            self.delivery.execution.attend()
             self.sessions += 1
             own = handoff_path(self.task.id, self.sessions, role)
             self.delivery.execution.open(role, start, self.sessions, attempt)

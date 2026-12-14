@@ -11,6 +11,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import time
 
 ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
@@ -50,6 +51,8 @@ ROLE_INSTRUCTIONS = {role: f"agents/{role}.md" for role in ("technical_planner",
 VALIDATED = "refs/flexus/validated"
 # The cycle ended in a wait for quota or provider. 2 already reports pending items.
 WAITING_EXIT = 3
+# Seconds that an immediate request waits for the signaled cycle. Its harness alone may take 10 to end.
+SIGNAL_WAIT = 30
 
 
 def git(root: Path, *args: str, strip: bool = True) -> str:
@@ -164,11 +167,15 @@ def check_consumer(revision: str, settings: dict) -> None:
             raise RuntimeError(f"O ciclo ainda exige paths.{document} igual a {expected}.")
 
 
+class Busy(RuntimeError):
+    """Another process holds the lock."""
+
+
 def acquire(lease: int) -> None:
     try:
         fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError as exc:
-        raise RuntimeError("O runtime está ocupado por outra execução ou operação.") from exc
+        raise Busy("O runtime está ocupado por outra execução ou operação.") from exc
 
 
 @contextmanager
@@ -298,22 +305,29 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
 
     if args.project_dir:
         target = locate_consumer(worktrees, args.project_dir)
-        if not args.resume:
-            check_consumer(revision, resolve_config(target.root))
-        if not args.dry_run and not args.resume:
-            require_commit(target.root, target.base)
     else:
         target = Target(worktrees.development, worktrees.common, revision)
     from runner import attempts, cycle, gates, state, telemetry
 
+    recorded_state = state.Execution(target.common / state.DIRECTORY)
+    if not args.dry_run:
+        recorded_state.apply_request()
+    elif request := recorded_state.requested():
+        print(f"Pedido pendente: {request['action']}. A execução sem --dry-run o aplica primeiro.", flush=True)
+    if not args.resume:
+        cycle.refuse_paused(recorded_state)
+    if args.project_dir:
+        if not args.resume:
+            check_consumer(revision, resolve_config(target.root))
+        if not args.dry_run and not args.resume:
+            require_commit(target.root, target.base)
+
     document = None
     prepare_resume = None
     if args.resume:
-        document = cycle.recorded_execution(state.Execution(target.common / state.DIRECTORY), early=args.now)
+        document = cycle.recorded_execution(recorded_state, early=args.now)
         target = resumed_target(target, revision, document)
-        process = document["task"].get("process")
-        if process and state.process_identity(process["pid"]) == process["identity"]:
-            raise RuntimeError(f"Retomada recusada: o harness registrado (PID {process['pid']}) continua ativo.")
+        state.require_idle(document, "Retomada recusada")
         head = git(target.root, "rev-parse", "HEAD")
 
         def prepare_resume(role: str | None) -> None:
@@ -431,9 +445,138 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> 
     return result
 
 
-def add_cycle_options(parser: argparse.ArgumentParser) -> None:
+def locate_target(worktrees: Worktrees, root: Path | None) -> Target:
+    """Locate the project of a command that only deals with the recorded execution."""
+    if root:
+        return locate_consumer(worktrees, root.resolve())
+    return Target(worktrees.development, worktrees.common, git(worktrees.development, "rev-parse", "HEAD"))
+
+
+def show_runtime(worktrees: Worktrees) -> None:
+    if not worktrees.runtime.exists() and not worktrees.runtime.is_symlink():
+        print(f"Runtime ainda não inicializado: {worktrees.runtime}")
+    else:
+        print(f"Runtime ativo: {worktrees.active()} · {worktrees.runtime}")
+    versions = git(worktrees.development, "for-each-ref", "--format=%(objectname)", VALIDATED)
+    if versions:
+        print(f"Commits validados:\n{versions}")
+
+
+def show_execution(target: Target) -> None:
+    """Describe the recorded execution. It takes no lock and writes nothing, so a cycle may be running."""
+    from runner import state
+
+    execution = state.Execution(target.common / state.DIRECTORY)
+    document, request = execution.load(), execution.requested()
+    if document:
+        task, wait = document["task"], document.get("wait")
+        print(f"Execução: {document['state']} · {task['id']} · etapa {task['stage']} · tentativa {task['attempt']} · "
+              f"atualizada em {document['updated_at']}")
+        if document["cause"]:
+            print(f"Causa: {document['cause']}")
+        if wait and document["state"] != "running":
+            print(f"Retomada a partir de: {wait['resumes_at'] or 'renovação não informada'}")
+        if document["state"] == "running":
+            try:
+                active = state.recorded_process_active(document.get("runner"))
+            except (state.StateError, OSError):
+                print("Atividade do Runner não verificada.")
+            else:
+                if not active:
+                    print("O Runner registrado não está ativo. Continue com run --resume ou encerre com cancel.")
+    if request:
+        print(f"Pedido pendente: {request['action']}, de {request['requested_at']}")
+
+
+def show_decisions(target: Target, document: dict) -> None:
+    """After a cancellation, list what the cycle left for a person to review."""
+    from runner.backlog import parse_tasks
+    from runner.delivery import BACKLOG
+    from runner.telemetry import mask
+
+    task = document["task"]
+    try:
+        found = {item.id: item.state for item in parse_tasks(git(target.root, "show", f"HEAD:{BACKLOG}"))}
+        backlog = found.get(task["id"], "ausente")
+    except (RuntimeError, ValueError):
+        backlog = "ilegível no HEAD"
+    print(f"Estado no backlog: {backlog}")
+    for title, lines in (
+            (f"Commits desde o início da tarefa, em {task['base'][:12]}",
+             git(target.root, "log", "--no-show-signature", "--format=%h %s", f"{task['base']}..HEAD")),
+            ("Alterações locais", git(target.root, "status", "--short", "--untracked-files=all", strip=False))):
+        print(f"{title}:\n{mask(lines.rstrip())}" if lines else f"{title}: nenhum registro")
+    print("Nada foi removido. Revise e mantenha os commits e as alterações, ou reverta-os, antes de deixar "
+          f"{task['id']} em TODO para um novo ciclo.")
+
+
+def control(worktrees: Worktrees, target: Target, action: str, immediate: bool) -> None:
+    """Apply a pause or a cancellation, or request it from the cycle that holds the lock."""
+    from runner import state
+
+    execution = state.Execution(target.common / state.DIRECTORY)
+    label = {state.PAUSE: "Pausa", state.CANCEL: "Cancelamento"}[action]
+    wanted = state.REQUESTED[action]
+
+    def conclude(requested: bool) -> None:
+        """Runs with the lock. The cycle may have attended the request already."""
+        document = execution.load()
+        if document and immediate and document["state"] not in state.ENDED:
+            state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
+        before = document["state"] if document else None
+        execution.apply_request()
+        changed = execution.apply(action)
+        document = execution.load()
+        if document is None:
+            raise RuntimeError("Não há execução registrada neste projeto.")
+        # Without a request of this command, an execution that was already there is not a success.
+        if document["state"] != wanted or not (changed or requested or before != wanted):
+            raise RuntimeError(f"{label} sem efeito: a execução de {document['task']['id']} está {document['state']}.")
+        print(f"Execução {wanted}: {document['task']['id']} · etapa {document['task']['stage']}")
+        if action == state.CANCEL:
+            show_decisions(target, document)
+        else:
+            print("Continue com run --resume ou encerre com cancel.")
+
+    try:
+        with exclusive(worktrees):
+            return conclude(False)
+    except Busy:
+        pass
+    document = execution.load()
+    runner = document.get("runner") if document else None
+    active = state.recorded_process_active(runner)
+    if document and immediate and not active and document["state"] not in state.ENDED:
+        # The cycle died and its session may be what keeps the lock.
+        state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
+    # Before the signal, so the cycle finds the request when it closes.
+    execution.request(action)
+    signaled = immediate and active
+    if signaled:
+        os.kill(runner["pid"], signal.SIGTERM)
+    deadline = time.monotonic() + (SIGNAL_WAIT if signaled else 0)
+    while True:
+        try:
+            # The cycle may also have ended between the first attempt and the request.
+            with exclusive(worktrees):
+                return conclude(True)
+        except Busy:
+            if time.monotonic() >= deadline:
+                break
+        time.sleep(0.1)
+    if immediate:
+        raise RuntimeError(f"{label}: pedido registrado e ainda não atendido, porque o runtime continua ocupado. "
+                           "Consulte status.")
+    print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
+
+
+def add_project_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--project-dir", type=Path, metavar="CAMINHO",
-                        help="raiz Git do consumidor cujo backlog será executado. Padrão: o próprio Flexus")
+                        help="raiz Git do consumidor. Padrão: o próprio Flexus")
+
+
+def add_cycle_options(parser: argparse.ArgumentParser) -> None:
+    add_project_option(parser)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--resume", action="store_true",
                         help="continua o ciclo interrompido, com a seleção, os limites e o harness dele. "
@@ -457,7 +600,13 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("status", help="mostra a versão ativa e as versões validadas")
+    add_project_option(commands.add_parser(
+        "status", help="mostra o runtime e a execução registrada, mesmo durante um ciclo, sem gravar"))
+    pause = commands.add_parser("pause", help="pausa a execução antes da próxima sessão")
+    add_project_option(pause)
+    pause.add_argument("--now", action="store_true", help="encerra a sessão atual e preserva o trabalho parcial")
+    add_project_option(commands.add_parser(
+        "cancel", help="encerra a execução registrada e preserva commits, refs, backlog e alterações locais"))
     commands.add_parser("init", help="valida e instala o primeiro runtime").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("promote", help="valida e ativa o HEAD de desenvolvimento").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("rollback", help="reativa um commit validado").add_argument("ref")
@@ -502,19 +651,24 @@ def main() -> int:
             except Waiting as exc:
                 print(f"ESPERA: {exc}", file=sys.stderr)
                 return WAITING_EXIT
+        if args.command in ("status", "pause", "cancel"):
+            # A query must not refresh the index of a checkout that a session may be using.
+            os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+            if args.command == "status":
+                target = locate_target(worktrees, args.project_dir)
+                show_runtime(worktrees)
+                show_execution(target)
+                return 0
+            if source != worktrees.runtime:
+                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+            control(worktrees, locate_target(worktrees, args.project_dir), args.command,
+                    args.command == "cancel" or args.now)
+            return 0
         with exclusive(worktrees) as lease:
             if args.command == "init":
                 if source != worktrees.development:
                     raise RuntimeError("Inicialize o runtime pelo checkout de desenvolvimento.")
                 validate_and_activate(worktrees, args.ref, initialize=True)
-            elif args.command == "status":
-                if not worktrees.runtime.exists() and not worktrees.runtime.is_symlink():
-                    print(f"Runtime ainda não inicializado: {worktrees.runtime}")
-                else:
-                    print(f"Runtime ativo: {worktrees.active()} · {worktrees.runtime}")
-                versions = git(worktrees.development, "for-each-ref", "--format=%(objectname)", VALIDATED)
-                if versions:
-                    print(f"Commits validados:\n{versions}")
             else:
                 if source != worktrees.runtime:
                     raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")

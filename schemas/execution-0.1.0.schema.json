@@ -45,6 +45,7 @@
     "updated_at": {
       "$ref": "#/$defs/moment"
     },
+    "runner": {"$ref": "#/$defs/process"},
     "wait": {
       "type": "object",
       "additionalProperties": false,
@@ -246,15 +247,7 @@
           "type": "integer",
           "minimum": 0
         },
-        "process": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["pid", "identity"],
-          "properties": {
-            "pid": {"type": "integer", "minimum": 1, "maximum": 2147483647},
-            "identity": {"type": "string", "minLength": 1, "maxLength": 128}
-          }
-        },
+        "process": {"$ref": "#/$defs/process"},
         "snapshot": {
           "type": "object",
           "additionalProperties": false,
@@ -366,6 +359,25 @@
   "if": {"properties": {"state": {"enum": ["waiting_quota", "waiting_provider"]}}},
   "then": {"required": ["wait"]},
   "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "action", "requested_at"],
+      "properties": {
+        "version": {"const": "0.1.0"},
+        "action": {"enum": ["pause", "cancel"]},
+        "requested_at": {"$ref": "#/$defs/moment"}
+      }
+    },
+    "process": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pid", "identity"],
+      "properties": {
+        "pid": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "identity": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
     "task": {
       "type": "string",
       "pattern": "^T\\d{3}(?![\\s\\S])"

@@ -56,7 +56,9 @@ def recorded_execution(execution: Execution, *, early: bool = False) -> dict:
         raise RuntimeError("Retomada recusada: não há execução registrada neste projeto.")
     if document["state"] in ENDED:
         raise RuntimeError(f"Retomada recusada: a execução registrada está {document['state']}.")
-    resumes_at = document["wait"]["resumes_at"] if document["state"] in WAITING.values() else None
+    # A paused wait keeps its time.
+    waiting = document["state"] in (*WAITING.values(), "paused") and document.get("wait")
+    resumes_at = waiting["resumes_at"] if waiting else None
     if resumes_at:
         left = int((state.parse_moment(resumes_at) - state.parse_moment(state.now())).total_seconds())
         if left > 0 and not early:
@@ -71,9 +73,18 @@ def interrupted_execution(execution: Execution) -> dict | None:
         document = execution.load()
     except StateError:
         return None
-    if document and document["state"] not in ENDED and document["task"]["stage"] != HUMAN_WAIT:
+    if document and document["state"] not in ENDED and (document["state"] == "paused"
+                                                        or document["task"]["stage"] != HUMAN_WAIT):
         return document
     return None
+
+
+def refuse_paused(execution: Execution) -> None:
+    """Only a resumption continues a paused execution, even when its task is still TODO."""
+    document = interrupted_execution(execution)
+    if document and document["state"] == "paused":
+        raise RuntimeError(f"A execução de {document['task']['id']} está pausada na etapa {document['task']['stage']}. "
+                           "Continue com run --resume ou encerre com cancel.")
 
 
 def backlog_at(root: Path, revision: str) -> list[Task]:

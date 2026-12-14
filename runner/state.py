@@ -20,11 +20,12 @@ import sys
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
-from providers.contract import HUMAN, INTERRUPTED, PROVIDER, QUOTA, Waiting, cause_of
+from providers.contract import HUMAN, INTERRUPTED, PROVIDER, QUOTA, Waiting, cause_of, group_active
 from runner.telemetry import mask
 
 DIRECTORY = "flexus-state"
 CURRENT = "current.json"
+REQUEST = "request.json"
 VERSION = "0.1.0"
 SCHEMA = Path(__file__).resolve().parents[1] / "schemas/execution-0.1.0.schema.json"
 # Stages that follow the roles.
@@ -33,6 +34,9 @@ VERIFICATION, DONE, HUMAN_WAIT = "verification", "done", "human_wait"
 ENDED = ("finished", "cancelled")
 # States of a cycle that waits for its provider, by cause.
 WAITING = {QUOTA: "waiting_quota", PROVIDER: "waiting_provider"}
+# What a person may request while a cycle holds the lock, and the state that each request leads to.
+PAUSE, CANCEL = "pause", "cancel"
+REQUESTED = {PAUSE: "paused", CANCEL: "cancelled"}
 MOMENT = "%Y-%m-%dT%H:%M:%SZ"
 # Fields of `cycle` that each task moves forward. The others stay the same until the end.
 PROGRESS = ("selection", "queue", "limit", "started")
@@ -88,6 +92,31 @@ def process_identity(pid: int) -> str | None:
     raise StateError(f"Não foi possível verificar a identidade do processo {pid}.")
 
 
+def recorded_process_active(process: dict | None) -> bool:
+    """Tell whether a recorded process is still the one running."""
+    return bool(process) and process_identity(process["pid"]) == process["identity"]
+
+
+def require_idle(document: dict, refusal: str) -> None:
+    """Refuse while the recorded session has any live process, even when its first one has ended.
+
+    A PID with another identity was reused, which the system allows only after the whole group ended.
+    """
+    process = document["task"].get("process")
+    if process and (recorded_process_active(process)
+                    or process_identity(process["pid"]) is None and group_active(process["pid"])):
+        raise StateError(f"{refusal}: o harness registrado (PID {process['pid']}) continua ativo.")
+
+
+def settle(document: dict, action: str) -> bool:
+    """Apply a request to a document and tell whether it changed. A pause never replaces an end or an error."""
+    if document["state"] in ENDED or (action == PAUSE and document["state"] not in ("running", *WAITING.values())):
+        return False
+    document["state"] = REQUESTED[action]
+    document.pop("runner", None)
+    return True
+
+
 def fixed_cycle(document: dict) -> dict:
     """Return what a resumed cycle keeps from the record, apart from its progress."""
     return {name: value for name, value in document["cycle"].items() if name not in PROGRESS}
@@ -114,7 +143,10 @@ class Execution:
         self.cycle = cycle or {}
         self.agents = agents or {}
         self.document: dict | None = None
-        self.validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8"))) if directory else None
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8")) if directory else None
+        self.validator = Draft202012Validator(schema) if schema else None
+        self.request_validator = (Draft202012Validator({"$ref": "#/$defs/request", "$defs": schema["$defs"]})
+                                  if schema else None)
 
     def begin(self, task_id: str, base: str, stage: str, *, selection: list[str] | None, queue: list[str] | None,
               limit: int, started: int, corrections: int) -> None:
@@ -129,7 +161,7 @@ class Execution:
             raise StateError(f"Falha ao arquivar o estado da execução em {self.directory}: {exc.strerror}.") from exc
         moment = now()
         document = {
-            "version": VERSION, "state": "running", "cause": None, "updated_at": moment,
+            "version": VERSION, "state": "running", "cause": None, "updated_at": moment, "runner": self._runner(),
             "cycle": {**self.cycle, "selection": selection, "queue": queue, "limit": limit, "started": started},
             "task": {"id": task_id, "attempt": attempt, "started_at": moment, "base": base, "stage": stage,
                      "roles": [], "sessions": 0, "session": None, "red": None, "correction": None,
@@ -146,7 +178,56 @@ class Execution:
             raise StateError(f"{self.directory} não pode ser um link simbólico.")
         current = self.directory / CURRENT
         content = self._read(current)
-        return None if content is None else self._parse(current, content)
+        return None if content is None else self._parse(current, content, self.validator)
+
+    def requested(self) -> dict | None:
+        """Read the pending request without changing anything."""
+        return self._requested()[0]
+
+    def request(self, action: str) -> None:
+        """Leave a request for whoever holds the lock. The state belongs to that process."""
+        self._prepare()
+        path = self.directory / REQUEST
+        # An unreadable request stays for a person to review.
+        self.requested()
+        # The caller does not hold the lock, so another command may be writing too.
+        temporary = self.directory / f"{REQUEST}.{os.getpid()}.tmp"
+        try:
+            self._replace(path, temporary, {"version": VERSION, "action": action, "requested_at": now()},
+                          self.request_validator, keep=action == PAUSE)
+        except FileExistsError:
+            pass  # Either another pause or a cancellation, which prevails.
+        except (OSError, ConfigError) as exc:
+            raise StateError(f"Falha ao gravar o pedido em {path}: {getattr(exc, 'strerror', None) or exc}") from exc
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def apply(self, action: str) -> bool:
+        """Change the recorded state as requested and tell whether it changed. The caller holds the lock."""
+        document = self.load()
+        if document is None or document["state"] in ENDED:
+            return False
+        if action == CANCEL:
+            require_idle(document, "Cancelamento recusado")
+        if not settle(document, action):
+            return False
+        # A pause keeps the time of the stop, which tells later local changes from those of the session.
+        self._write(document, touch=action == CANCEL)
+        return True
+
+    def apply_request(self) -> None:
+        """Apply what a cycle did not live to attend. The caller holds the lock and no cycle is open."""
+        if self.directory:
+            request, content = self._requested()
+            if request:
+                self.apply(request["action"])
+                self._discard(content)
+
+    def attend(self) -> None:
+        """Stop the cycle before a new session when a person asked for it. The closing applies the request."""
+        if self.document and (request := self.requested()):
+            print(f"Pedido de {request['action']} atendido. Nenhuma outra sessão será aberta.", flush=True)
+            raise KeyboardInterrupt
 
     def adopt(self, document: dict) -> None:
         """Continue a recorded attempt, which the caller has checked against Git. Only the first call writes."""
@@ -154,7 +235,7 @@ class Execution:
             return
         self._prepare()
         adopted = copy.deepcopy(document)
-        adopted.update(state="running", cause=None)
+        adopted.update(state="running", cause=None, runner=self._runner())
         # The authorizations of the resumed cycle include what the operator added to the recorded ones.
         adopted["cycle"].update(self.cycle)
         self._write(adopted)
@@ -232,6 +313,7 @@ class Execution:
         if self.directory and self.document is None:
             finished = copy.deepcopy(document)
             finished.update(state="finished", cause=HUMAN if finished["task"]["stage"] == HUMAN_WAIT else None)
+            finished.pop("runner", None)
             finished["task"]["approved_commit"] = commit
             self._write(finished)
 
@@ -242,17 +324,30 @@ class Execution:
         if not self.document:
             return
         self.document.pop("wait", None)
+        self.document.pop("runner", None)
         if kind is None:
             self.document["state"] = "finished"
         elif isinstance(error, Waiting):
             self.document.update(state=WAITING[error.cause], cause=error.cause, wait={
                 "cause": error.cause, "provider": error.provider, "resumes_at": error.resumes_at, "count": error.count})
         elif issubclass(kind, KeyboardInterrupt):
-            self.document.update(state="interrupted", cause=INTERRUPTED)
+            self.document["cause"] = INTERRUPTED
         else:
             self.document.update(state="stopped", cause=cause_of(error))
+        content = None
+        try:
+            request, content = self._requested()
+            if request:
+                settle(self.document, request["action"])
+        except StateError as exc:
+            # The next command with the lock refuses it again.
+            print(f"Aviso: {exc}", flush=True)
+        if self.document["state"] == "running":
+            self.document["state"] = "interrupted"
         try:
             self._write(self.document)
+            # Only now, so that a second signal or a failed write leaves the request for the next command.
+            self._discard(content)
         except StateError as exc:
             # A wait that is not on disk cannot be resumed on time, so it ends as an error.
             if kind is None or isinstance(error, Waiting):
@@ -265,13 +360,36 @@ class Execution:
             self.document["task"].update(fields)
             self._write(self.document)
 
+    @staticmethod
+    def _runner() -> dict:
+        """Identify this process, so a command without the lock signals it and no other."""
+        return {"pid": os.getpid(), "identity": process_identity(os.getpid())}
+
+    def _requested(self) -> tuple[dict | None, bytes | None]:
+        if not self.directory:
+            return None, None
+        if self.directory.is_symlink():
+            raise StateError(f"{self.directory} não pode ser um link simbólico.")
+        path = self.directory / REQUEST
+        content = self._read(path)
+        return (None if content is None else self._parse(path, content, self.request_validator)), content
+
+    def _discard(self, content: bytes | None) -> None:
+        """Remove an attended request, unless another one took its place."""
+        path = self.directory / REQUEST
+        if content is not None and self._read(path) == content:
+            try:
+                path.unlink()
+            except OSError as exc:
+                raise StateError(f"Falha ao remover o pedido atendido em {path}: {exc.strerror}") from exc
+
     def _archive(self, task_id: str) -> int:
         """Keep the previous state under its own name and return the number of the new attempt."""
         self._prepare()
         current = self.directory / CURRENT
         content = self._read(current)
         if content is not None:
-            previous = self._parse(current, content)["task"]
+            previous = self._parse(current, content, self.validator)["task"]
             archived = self.directory / f"{previous['id']}-{previous['attempt']}.json"
             try:
                 os.link(current, archived)
@@ -303,7 +421,7 @@ class Execution:
                 raise StateError(f"{path} precisa ser um arquivo regular.")
             return file.read()
 
-    def _parse(self, path: Path, content: bytes) -> dict:
+    def _parse(self, path: Path, content: bytes, validator: Draft202012Validator) -> dict:
         try:
             document = json.loads(content.decode("utf-8"), object_pairs_hook=unique_json_object)
         except (ValueError, RecursionError):
@@ -314,7 +432,7 @@ class Execution:
                 problem = f"versão diferente de {VERSION}"
             else:
                 try:
-                    validate(document, self.validator, "estado")
+                    validate(document, validator, "estado")
                     return document
                 except ConfigError as exc:
                     problem = str(exc).rstrip(".")
@@ -326,18 +444,23 @@ class Execution:
         if touch:
             document["updated_at"] = now()
         path = self.directory / CURRENT
-        temporary = self.directory / f"{CURRENT}.tmp"
         try:
-            validate(document, self.validator, "estado")
-            # A killed process may leave this name behind. The lock of the cycle excludes another writer.
-            temporary.unlink(missing_ok=True)
-            with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
-                json.dump(document, file, indent=2)
-                file.write("\n")
-                file.flush()
-                os.fsync(file.fileno())
-            os.replace(temporary, path)
-            sync_directory(self.directory)
+            # The lock of the cycle excludes another writer of this name.
+            self._replace(path, self.directory / f"{CURRENT}.tmp", document, self.validator)
         except (OSError, ConfigError) as exc:
             raise StateError(f"Falha ao gravar o estado da execução em {path}: "
                              f"{getattr(exc, 'strerror', None) or exc}") from exc
+
+    def _replace(self, path: Path, temporary: Path, document: dict, validator: Draft202012Validator, *,
+                 keep: bool = False) -> None:
+        """Publish a complete file at once. With keep, an existing one raises FileExistsError instead."""
+        validate(document, validator, "estado")
+        # A killed process may leave this name behind.
+        temporary.unlink(missing_ok=True)
+        with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+            json.dump(document, file, indent=2)
+            file.write("\n")
+            file.flush()
+            os.fsync(file.fileno())
+        (os.link if keep else os.replace)(temporary, path)
+        sync_directory(self.directory)

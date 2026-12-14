@@ -18,3 +18,4 @@
 | [0014](adr/0014-retomada-por-etapa.md) | Aceito | Retomada pelo mesmo fluxo, com conferência de commits, handoffs e evidências, sem autorizar custo ou captura pelo estado. |
 | [0015](adr/0015-preservacao-da-tentativa.md) | Proposto | A tentativa preserva o trabalho parcial em ref Git e o harness mantém o lock enquanto estiver vivo. |
 | [0016](adr/0016-espera-de-cota-e-provedor.md) | Proposto | Cota e provedor encerram o ciclo em espera com código 3, e a retomada respeita o horário sem trocar de modelo. |
+| [0017](adr/0017-pausa-cancelamento-e-consulta.md) | Proposto | Pausa e cancelamento por pedido em arquivo próprio, aplicado por quem tem o lock, e consulta sem lock nem gravação. |

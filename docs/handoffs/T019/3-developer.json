@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "task": "T019",
+  "role": "developer",
+  "summary": "Comandos pause [--now], cancel e status durante o ciclo, com --project-dir. O pedido fica em arquivo próprio e só quem tem o lock altera o estado. Execução pausada só continua com run --resume, e cancel preserva commits, refs, backlog e alterações locais. Retomada, pausa imediata e cancelamento são recusados enquanto o grupo da sessão anterior estiver ativo. Limites: harness simulado; um run novo com a tarefa em TODO não confere o grupo ativo; pause --now e cancel ficam pendentes enquanto uma retomada ainda repete gates; os comandos dependem da promoção do runtime.",
+  "evidence": [
+    "docs/evidence/T019.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "acrescenta os casos com processos reais de pausa, cancelamento, consulta, pedido pendente e grupo ativo, com seus auxiliares. Os casos existentes e o RED não foram alterados."
+    }
+  ]
+}

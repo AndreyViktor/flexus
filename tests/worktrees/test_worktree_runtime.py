@@ -1,7 +1,7 @@
 """Exercise dogfooding with real Git worktrees and simulated harness subprocesses."""
 import json
 import os
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from shlex import quote as shlex_quote
 import shutil
@@ -1399,6 +1399,232 @@ prompt = sys.stdin.read()""")
                 output, _ = cycle.communicate(timeout=20)
         self.assertEqual(cycle.returncode, 0, output)
         self.assertIn("T001: DONE", output)
+
+    def hold_at(self, role, partial=False):
+        """Hold only the session of one role, which may leave a partial file first."""
+        self.change_agent('if (fixture / "hold").exists():',
+                          'if (fixture / "hold").exists() and (fixture / "hold").read_text() == role:'
+                          + ('\n    Path("partial.txt").write_text("trabalho parcial\\n")' if partial else ""))
+        (self.root / "hold").write_text(role)
+
+    @contextmanager
+    def held_at(self, role):
+        """Run a cycle up to the held session of the role and never leave it behind."""
+        with self.start_held_cycle() as controller:
+            try:
+                deadline = time.monotonic() + 20
+                while not ((self.root / "prompts.jsonl").exists() and self.prompts()
+                           and self.prompts()[-1]["role"] == role and self.execution()["task"].get("process")):
+                    self.assertLess(time.monotonic(), deadline, "a sessão não foi aberta")
+                    time.sleep(0.02)
+                yield controller, self.execution()["task"]["process"]
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
+
+    def release(self, controller):
+        (self.root / "hold").unlink()
+        (self.root / "resume").touch()
+        code = controller.wait(timeout=20)
+        (self.root / "resume").unlink()
+        return code
+
+    def assert_only_resumption_continues(self):
+        before = self.footprint()
+        for options in ((), ("--dry-run",)):
+            self.assertIn("run --resume", self.cli(self.runtime, "run", "--harness", "codex", *options, code=1))
+        self.assertEqual(self.footprint(), before)
+
+    def request_file(self, root=None):
+        return (root or self.dev) / ".git/flexus-state/request.json"
+
+    def test_pause_waits_for_the_session_and_only_resumption_continues(self):
+        self.hold_at("technical_planner")
+        self.init()
+        with self.held_at("technical_planner") as (controller, process):
+            self.assertIn("antes da próxima sessão", self.cli(self.runtime, "pause"))
+            self.assertEqual(process_identity(process["pid"]), process["identity"])
+            self.assertIn("Pedido pendente: pause", self.cli(self.runtime, "status"))
+            self.assertEqual(self.release(controller), 130)
+        document = self.execution()
+        self.assertEqual((document["state"], document["task"]["stage"]), ("paused", "tester"))
+        self.assertIsNotNone(document["task"]["roles"][0]["commit"])
+        self.assertNotIn("runner", document)
+        self.assertFalse(self.request_file().exists())
+        self.assertEqual(len(self.prompts()), 1)
+        self.assert_only_resumption_continues()
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES)
+
+    def test_pause_during_the_last_session_leaves_no_request(self):
+        self.hold_at("reviewer")
+        self.init()
+        with self.held_at("reviewer") as (controller, _):
+            self.cli(self.runtime, "pause")
+            self.assertEqual(self.release(controller), 0)
+        self.assertEqual(self.execution()["state"], "finished")
+        self.assertFalse(self.request_file().exists())
+        self.assertIn("sem efeito", self.cli(self.runtime, "pause", code=1))
+
+    def test_immediate_pause_ends_the_session_and_keeps_partial_work(self):
+        self.hold_at("technical_planner", partial=True)
+        self.init()
+        with self.held_at("technical_planner") as (controller, process):
+            deadline = time.monotonic() + 10
+            while not (self.dev / "partial.txt").exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            time.sleep(1.1)  # The state keeps seconds, and work from the same second needs confirmation.
+            self.assertIn("Execução paused: T001", self.cli(self.runtime, "pause", "--now"))
+            self.assertEqual(controller.wait(timeout=5), 130)
+            self.assertIsNone(process_identity(process["pid"]))
+        self.assertEqual((self.dev / "partial.txt").read_text(), "trabalho parcial\n")
+        self.assertEqual(self.execution()["state"], "paused")
+        # The task is still TODO, so a new run would otherwise open another attempt.
+        self.assertIn("T001 | TODO", (self.dev / BACKLOG).read_text())
+        self.assert_only_resumption_continues()
+        left = self.execution()["task"]["recoveries_left"]
+        (self.root / "hold").unlink()
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual(self.git(self.dev, "show", "refs/flexus/attempts/T001-1:partial.txt"), "trabalho parcial")
+        self.assertEqual([record["role"] for record in self.prompts()], ["technical_planner", *ROLES])
+        self.assertEqual(self.execution()["task"]["recoveries_left"], left)
+
+    def kept(self):
+        return (self.git(self.dev, "rev-parse", "HEAD"), self.git(self.dev, "for-each-ref", "refs/flexus"),
+                (self.dev / BACKLOG).read_bytes(), self.git(self.dev, "status", "--porcelain"))
+
+    def test_cancel_ends_an_active_session_and_lists_what_to_decide(self):
+        self.hold_at("developer", partial=True)
+        self.init()
+        with self.held_at("developer") as (controller, process):
+            deadline = time.monotonic() + 10
+            while not (self.dev / "partial.txt").exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            before = self.kept()
+            output = self.cli(self.runtime, "cancel")
+            self.assertEqual(controller.wait(timeout=5), 130)
+            self.assertIsNone(process_identity(process["pid"]))
+        self.assertEqual(self.kept(), before)
+        self.assertEqual(self.execution()["state"], "cancelled")
+        for text in ("Execução cancelled: T001", "Estado no backlog: IN_PROGRESS", "feat(T001): simulated",
+                     "?? partial.txt", "TODO"):
+            self.assertIn(text, output)
+        self.assert_cancelled_for_good()
+
+    def assert_cancelled_for_good(self):
+        before = self.footprint()
+        self.assertIn("cancelled", self.cli(self.runtime, "run", "--resume", code=1))
+        self.assertIn("sem efeito", self.cli(self.runtime, "cancel", code=1))
+        self.assertIn("sem efeito", self.cli(self.runtime, "pause", code=1))
+        self.assertEqual(self.footprint(), before)
+
+    def test_cancel_closes_a_stopped_execution(self):
+        self.init()
+        self.assertIn("Não há execução", self.cli(self.runtime, "cancel", code=1))
+        self.stop_at_gate()
+        before = self.kept()
+        self.assertIn("Alterações locais: nenhum registro", self.cli(self.runtime, "cancel"))
+        self.assertEqual(self.kept(), before)
+        self.assertEqual((self.execution()["state"], self.execution()["cause"]), ("cancelled", "delivery"))
+        self.assert_cancelled_for_good()
+
+    def test_status_describes_a_held_cycle_without_writing(self):
+        self.init()
+        output = self.cli(self.dev, "status")
+        self.assertNotIn("Execução", output)
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        (self.root / "hold").write_text("")
+
+        def files():
+            return {str(path): path.read_bytes() if path.name in ("index", "current.json") or path.suffix == ".jsonl"
+                    else None for path in (self.dev / ".git").rglob("*")}
+
+        with self.held_at("technical_planner"):
+            # A changed timestamp makes an ordinary git status rewrite the index.
+            os.utime(self.runtime / "AGENTS.md")
+            before = files()
+            for checkout in (self.dev, self.runtime):
+                output = self.cli(checkout, "status")
+                self.assertIn("Execução: running · T001 · etapa technical_planner", output)
+                self.assertNotIn("não está ativo", output)
+            self.assertEqual(files(), before)
+        self.assertIn("O Runner registrado não está ativo", self.cli(self.runtime, "status"))
+
+    def test_waiting_execution_is_shown_and_keeps_its_time_when_paused(self):
+        self.init()
+        root = self.consumer()
+        (self.root / "quota").touch()
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "claude-code", "--tasks", "T001", code=3)
+        (self.root / "quota").unlink()
+        project = ("--project-dir", str(root))
+        waiting = self.execution(root)
+        output = self.cli(self.runtime, "status", *project)
+        for text in ("Execução: waiting_quota", "Causa: quota", waiting["wait"]["resumes_at"]):
+            self.assertIn(text, output)
+        self.assertNotIn("Execução", self.cli(self.runtime, "status"))
+        self.cli(self.runtime, "pause", *project)
+        self.assertEqual(self.execution(root), {**waiting, "state": "paused"})
+        self.assertIn("Use --now", self.cli(self.runtime, "run", *project, "--resume", code=1))
+        self.assertIn("pausada", self.run_consumer(root))
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", *project, "--resume", "--now"))
+
+        path = root / ".git/flexus-state/current.json"
+        path.write_text("{")
+        self.assertIn("recusado", self.cli(self.runtime, "status", *project, code=1))
+        self.assertEqual(path.read_text(), "{")
+
+    def test_request_to_another_project_stays_pending_while_the_lock_is_busy(self):
+        self.init()
+        root = self.interrupted_consumer()
+        project = ("--project-dir", str(root))
+        (self.root / "prompts.jsonl").unlink()
+        self.hold_at("technical_planner")
+        with self.held_at("technical_planner") as (controller, process):
+            self.assertIn("ainda não atendido", self.cli(self.runtime, "cancel", *project, code=1))
+            self.assertIn("Pedido pendente: cancel", self.cli(self.runtime, "status", *project))
+            self.assertEqual(self.execution(root)["state"], "stopped")
+            self.assertEqual(process_identity(process["pid"]), process["identity"])
+            self.assertEqual(self.release(controller), 0)
+        # A dry run still writes nothing. The next command with the lock applies the request.
+        self.assertIn("Pedido pendente: cancel", self.cli(self.runtime, "run", *project, "--resume", "--dry-run"))
+        self.assertTrue(self.request_file(root).exists())
+        self.assertIn("cancelled", self.resume_consumer(root, code=1))
+        self.assertEqual(self.execution(root)["state"], "cancelled")
+        self.assertFalse(self.request_file(root).exists())
+
+    def test_live_group_of_a_dead_launcher_blocks_resumption_and_cancellation(self):
+        launcher = self.root / "codex"
+        launcher.rename(self.root / "codex-child")
+        # The child does not inherit the lock from this launcher.
+        launcher.write_text(f"#!{sys.executable}\n"
+                            "import subprocess, sys\n"
+                            "raise SystemExit(subprocess.call([sys.argv[0] + '-child', *sys.argv[1:]]))\n")
+        launcher.chmod(0o700)
+        self.hold_at("technical_planner")
+        self.init()
+        with self.held_at("technical_planner") as (controller, process):
+            record = self.prompts()[-1]
+            child = record["pid"]
+            try:
+                os.killpg(controller.pid, signal.SIGKILL)
+                controller.wait(timeout=10)
+                os.kill(process["pid"], signal.SIGKILL)
+                deadline = time.monotonic() + 10
+                while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertIsNotNone(process_identity(child))
+                before = self.footprint()
+                for command in (("run", "--resume"), ("pause", "--now"), ("cancel",)):
+                    self.assertIn(f"(PID {process['pid']}) continua ativo", self.cli(self.runtime, *command, code=1))
+                self.assertEqual(self.footprint(), before)
+            finally:
+                os.kill(child, signal.SIGKILL)
+            while process_identity(child) is not None and time.monotonic() < deadline:
+                time.sleep(0.02)
+        (self.root / "hold").unlink()
+        self.cli(self.runtime, "run", "--resume", "--dry-run")
+        self.cli(self.runtime, "cancel")
+        self.assertEqual(self.execution()["state"], "cancelled")
 
     def test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime(self):
         self.init()

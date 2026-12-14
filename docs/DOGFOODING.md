@@ -22,7 +22,7 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 | 1 | Erro ou recusa. Se uma tarefa foi aberta, o estado traz a [causa](#causa-da-parada). |
 | 2 | Ciclo concluído com pendências: ação humana ou dependências. Também indica opção inválida na linha de comando. |
 | 3 | [Espera de cota ou de provedor](#espera-de-cota-e-de-provedor). O lock está livre. |
-| 130 | Interrupção por SIGINT ou SIGTERM. |
+| 130 | Interrupção por SIGINT ou SIGTERM, ou [pausa e cancelamento](#pausa-cancelamento-e-consulta) pedidos por outro comando. |
 
 | | Codex | Claude Code |
 | --- | --- | --- |
@@ -120,6 +120,36 @@ O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo
 | `stopped` | Um erro parou o ciclo. `cause` traz a [causa](#causa-da-parada). | Retoma, depois que uma pessoa resolver a causa. |
 | `interrupted` | Interrupção por SIGINT ou SIGTERM. | Retoma. |
 | `waiting_quota`, `waiting_provider` | [Espera](#espera-de-cota-e-de-provedor) de cota ou de provedor. | Retoma no horário, ou antes com `--now`. |
+| `paused` | [Pausa](#pausa-cancelamento-e-consulta) pedida por uma pessoa. `cause` e o horário de uma espera são mantidos. | Retoma. Se havia espera, vale o horário dela. |
+| `cancelled` | Execução encerrada por uma pessoa. | Recusa. |
+
+### Pausa, cancelamento e consulta
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py status
+python ../flexus-runtime/scripts/flexus-worktree.py pause
+python ../flexus-runtime/scripts/flexus-worktree.py pause --now
+python ../flexus-runtime/scripts/flexus-worktree.py cancel
+```
+
+Os três comandos aceitam `--project-dir` e funcionam durante um ciclo.
+
+| Comando | Com ciclo ativo | Sem ciclo ativo |
+| --- | --- | --- |
+| `status` | Mostra runtime, estado, tarefa, etapa, causa, horário de retomada e pedido pendente. Não usa o lock nem grava. | Igual. Avisa se o estado é `running` e o Runner registrado não está ativo. |
+| `pause` | Registra o pedido e sai com 0. A sessão atual termina e, se for aceita, conta como etapa concluída. Nenhuma outra abre. | Muda `running` e as duas esperas para `paused`. |
+| `pause --now` | Encerra a sessão atual e espera o ciclo terminar. O trabalho parcial fica na árvore, e a [retomada](#retomada) o preserva em uma ref. | Igual a `pause`. |
+| `cancel` | Encerra a sessão atual e a execução. | Muda qualquer execução não encerrada para `cancelled`. |
+
+O ciclo pausado ou cancelado sai com 130. Um `pause` feito durante a última sessão da fila não tem efeito: o ciclo termina em `finished`. Uma parada por erro também prevalece sobre a pausa. Com execução pausada, `run` sem `--resume` é recusado, mesmo que a tarefa ainda esteja em `TODO`.
+
+**Depois de `cancel`.** O comando preserva commits, refs, backlog e alterações locais e os lista. Revise e mantenha a entrega parcial, ou reverta-a, antes de deixar a tarefa em `TODO`. O próximo ciclo parte do HEAD e exige a árvore limpa.
+
+**Pedido pendente.** O pedido fica em `.git/flexus-state/request.json` até ser atendido. Um `pause` não substitui um `cancel` pendente. `pause --now` e `cancel` só sinalizam o Runner registrado na execução do projeto. Se o lock estiver com outro projeto ou o ciclo não terminar em 30 segundos, saem com 1 e o pedido continua registrado. O ciclo desse projeto o atende antes da próxima sessão. Sem ciclo, `run`, `pause` ou `cancel` o aplicam assim que obtêm o lock. `run --dry-run` apenas o informa. Um pedido ilegível ou em link simbólico impede novas sessões: confira o arquivo e remova-o.
+
+**Sessão ainda ativa.** Se o Runner e o processo inicial do harness morrerem, mas outro processo do grupo continuar, `run --resume`, `pause --now` e `cancel` são recusados com o PID do grupo. Encerre esse processo antes de repetir.
+
+A saída 1 indica que o comando não teve efeito ou ainda não foi atendido, inclusive ao repetir `pause` ou `cancel`. [Decisão](adr/0017-pausa-cancelamento-e-consulta.md).
 
 ### Retomada
 
