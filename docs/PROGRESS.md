@@ -2,6 +2,33 @@
 
 T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
+## T020 · comando de retomada agendada
+
+**Objetivo.** `tick` decide, sem LLM, se existe uma espera vencida e autorizada e continua só essa execução. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T020/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t020).
+
+**Decisões do plano.**
+
+- `run --auto-resume N`, de 0 a 20, autoriza N retomadas automáticas no ciclo inteiro, de cota ou de provedor. O consumo é gravado com a adoção do estado, antes da sessão. Com `--resume`, a opção é recusada, como `--recoveries`.
+- Só `waiting_quota` e `waiting_provider` são elegíveis. A decisão lê o estado, não o código de saída, e ocorre depois de aplicar um pedido pendente de pausa ou cancelamento.
+- Cota com renovação informada: dois minutos de margem. Sem renovação: 15, 30, 60, 120, 240 e 240 minutos, e a sétima espera seguida exige uma pessoa. Provedor: o horário já gravado em T018.
+- `tick` usa o caminho de `run --resume` e nunca passa `--now`, `--confirm-partial`, `--allow-overage` ou `--logs`.
+- Sem execução elegível ou com o lock ocupado, sai com 0. Uma validação recusada sai com 1. Nos demais casos, vale o código do ciclo.
+- Os eventos ficam em `flexus-runs/events.jsonl`, só com valores estruturados, e entram apenas quando diferem do último.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/`: `tick` sem execução registrada precisa sair com 0 sem chamar o harness. Hoje sai com 2, porque o comando não existe.
+2. Campo opcional no estado, `--auto-resume` e função de decisão com relógio simulado.
+3. Comando `tick`, consumo na adoção e saída de quem perde o lock.
+4. Eventos na transição.
+5. Ensaio de três tarefas com duas janelas de cota, demais testes, guia de operação, ADR 0018 e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** O agendador do sistema é de T021, os demais eventos, de T025, e a exibição em `status`, de T028.
+
+**Estado atual.** Plano concluído, e T020 está em `IN_PROGRESS`. Bloqueios: nenhum. Próximo passo: RED pelo tester.
+
 ## T019 · pausa, cancelamento e consulta
 
 **Objetivo.** Uma pessoa pausa, cancela e consulta a execução durante o ciclo, sem disputar o lock. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T019/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t019).
