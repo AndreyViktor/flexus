@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T018",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees",
+    "test": "test_quota_exhaustion_stops_the_cycle_with_cause_quota",
+    "cause": "AssertionError: 1 != 3"
+  },
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "altera o caso de cota para o contrato da T018: código de saída 3 e estado waiting_quota. O evento de limite passa a ter horário de renovação futuro, porque o adaptador descarta horário já passado, e a fixture de 2026-12-12 deixaria a espera sem renovação."
+    }
+  ]
+}

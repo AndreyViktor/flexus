@@ -78,12 +78,13 @@ if (fixture / "api-error").exists():
     print(json.dumps({"type": "turn.failed", "error": {"message": f"401 {os.environ['FLEXUS_FAKE_TOKEN']} ERRO-DA-API"}}), flush=True)
     raise SystemExit(1)
 if (fixture / "quota").exists():
-    # Events of the Claude Code usage limit, with the values of the real sample from 2026-12-12.
+    # Events of the Claude Code usage limit, with the shape of the real sample from 2026-12-12. The reset time
+    # lies in the future, because the adapter drops a time that has already passed.
     print(json.dumps({"type": "assistant", "parent_tool_use_id": None, "is_api_error_message": True,
                       "error": "rate_limit", "apiErrorStatus": 429,
                       "message": {"content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}}), flush=True)
     print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
-        "status": "rejected", "resetsAt": 1797063000, "rateLimitType": "five_hour",
+        "status": "rejected", "resetsAt": int(time.time()) + 3600, "rateLimitType": "five_hour",
         "overageStatus": "rejected", "isUsingOverage": False}}), flush=True)
     print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429,
                       "result": "You've hit your 5-hour limit", "modelUsage": {}, "total_cost_usd": 0,
@@ -1087,10 +1088,10 @@ prompt = sys.stdin.read()""")
     def test_quota_exhaustion_stops_the_cycle_with_cause_quota(self):
         self.init()
         (self.root / "quota").touch()
-        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=1)
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=3)
         document = json.loads((self.dev / ".git/flexus-state/current.json").read_text(encoding="utf-8"))
         self.assertEqual(document["cause"], "quota")
-        self.assertEqual((document["state"], document["task"]["stage"]), ("stopped", "technical_planner"))
+        self.assertEqual((document["state"], document["task"]["stage"]), ("waiting_quota", "technical_planner"))
         record, = self.session_records()
         self.assertEqual((record["result"], record["cause"], record["limit"], record["overage"]),
                          ("failed", "quota", "five_hour", False))
