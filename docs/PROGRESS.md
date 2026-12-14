@@ -2,6 +2,34 @@
 
 T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
+## T021 · agendador do sistema
+
+**Objetivo.** Um comando imprime as definições de launchd e cron que chamam `tick` e verifica se elas podem funcionar sem pessoa. Nada é instalado. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T021/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t021).
+
+**Decisões do plano.**
+
+- `schedule launchd`, `schedule cron` e `schedule check` aceitam `--project-dir` e `--harness`. Rodam pelo runtime, sem lock e sem gravar.
+- A definição declara só `PATH` e `HOME`. O `PATH` traz os diretórios de Git, harness e Node, mais os do sistema. O do terminal não é copiado, porque pode passar do limite de tamanho do cron.
+- No launchd, `StartCalendarInterval` a cada 15 minutos, porque `StartInterval` perde o disparo durante a suspensão. No cron, `*/15`.
+- O log é `.git/flexus-runs/tick.log`, no projeto alvo, legível só pelo usuário.
+- A verificação usa o ambiente da definição, não o do terminal. A assinatura é testada pelo próprio Git, com objetos em diretório temporário, sem terminal e com limite de tempo.
+
+**Etapas.**
+
+1. RED em `tests/worktrees/`: `schedule launchd` precisa sair com 0. Hoje sai com 2, porque o comando não existe.
+2. Ambiente, comando e as duas definições, com comparação exata.
+3. Verificação de Python, Git, harness, Node e assinatura.
+4. Execução das duas definições com ambiente mínimo e harness simulado.
+5. Guia de operação e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Instalação, outros sistemas operacionais, opção de intervalo e rotação do log.
+
+**Aceite manual.** Após a conclusão técnica, uma pessoa promove o runtime, instala o agendador e confirma, com o registro de eventos, que um ciclo atravessou uma janela real de cota.
+
+**Estado atual.** Plano concluído, e T021 está em `IN_PROGRESS + ACEITE_PENDENTE`. Bloqueios: nenhum. Próximo passo: RED pelo tester.
+
 ## T020 · comando de retomada agendada
 
 **Objetivo.** `tick` decide, sem LLM, se existe uma espera vencida e autorizada e continua só essa execução. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T020/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t020).

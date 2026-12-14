@@ -1,0 +1,66 @@
+{
+  "version": "0.1.0",
+  "task": "T021",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "`schedule launchd` e `schedule cron` imprimem a definição que chama `tick` para o projeto, com caminhos absolutos, PATH, diretório e log privado.",
+      "verification": "RED sugerido, em tests/worktrees: `schedule launchd` no runtime sai com 0 e a saída é um plist. Hoje sai com 2, porque o comando não existe. Em tests/runner/test_scheduler.py, comparação exata do plist lido por plistlib e da linha do cron, com projeto em caminho com espaço, aspas simples, & e %. `plutil -lint` roda quando disponível, mas sozinho não basta: ele aprovou um arquivo com uma única letra."
+    },
+    {
+      "criterion": "Nada é instalado nem gravado ao gerar ou verificar.",
+      "verification": "Em tests/worktrees, footprint do projeto e conteúdo de um HOME temporário ficam iguais antes e depois de `schedule` launchd, cron e check. `launchctl` e `crontab` falsos no PATH, que registram qualquer chamada, não são chamados. O comando funciona com o lock ocupado."
+    },
+    {
+      "criterion": "`schedule check` informa, sem usar modelo, se Python, Git, harness e versão do Node estão acessíveis com o ambiente da definição.",
+      "verification": "Executáveis simulados e um item ausente por vez: cada caso aponta só o item que falta. Python sem as dependências, Git ou harness ausente sai com 1. Node ausente é informado e só reprova se o harness não iniciar sem ele. O harness simulado recebe apenas a consulta de ajuda de Harness.check, e prompts.jsonl não é criado. Uma variável presente só no terminal de quem chama não chega às verificações."
+    },
+    {
+      "criterion": "`schedule check` informa se a assinatura de commits pode funcionar sem pessoa.",
+      "verification": "Chaves temporárias geradas no teste com ssh-keygen: sem senha aprova, com senha sai com 1, e disponível só por SSH_AUTH_SOCK é informada como dependente do agente. Programa de assinatura que não termina é encerrado no limite de tempo. commit.gpgsign desligado é informado e aprova. HEAD, refs e objetos do repositório não mudam."
+    },
+    {
+      "criterion": "A definição gerada executa o `tick` com ambiente mínimo e harness simulado.",
+      "verification": "Em tests/worktrees, com espera vencida pelo relógio simulado de T020, executar o comando do plist e o da linha do cron em subprocesso cujo ambiente contém só o declarado: a tarefa chega a DONE, a saída vai para tick.log com modo 0600 em diretório 0700, e os arquivos criados pela sessão não ficam restritos ao dono. Com --project-dir, usa o estado e o log do consumidor. Link simbólico no lugar do log impede a execução."
+    },
+    {
+      "criterion": "O guia explica suspensão do computador, diferença entre launchd e cron ao acordar, desinstalação e local do log.",
+      "verification": "Revisão do guia contra `man launchd.plist` e `man cron`, com os comandos de instalação, consulta e remoção conferidos, sem executá-los."
+    },
+    {
+      "criterion": "O aceite manual continua pendente e os comandos atuais não mudam.",
+      "verification": "A linha de T021 mantém ACEITE_PENDENTE, e a revisão acrescenta [AGUARDA_HUMANO] ao concluir. Suítes runner, providers, config e worktrees passam sem mudança de asserção, e scripts/run-codex-tasks.py continua idêntico a v0.1.0."
+    }
+  ],
+  "steps": [
+    "Tester: um RED mínimo em tests/worktrees. `schedule launchd --harness claude-code` precisa sair com 0 no runtime. A asserção falha com AssertionError pelo código 2 de hoje.",
+    "scripts/flexus-worktree.py: um comando `schedule` com três valores, launchd, cron e check, e as opções --project-dir e --harness. É atendido sem lock e com GIT_OPTIONAL_LOCKS=0, como `status`, e só pelo runtime, como as demais operações. Reutiliza locate_target, resolve_config e resolve_agent. --harness é exigido nas mesmas condições de `run`.",
+    "runner/scheduler.py: funções puras que montam ambiente e comando, sem acesso ao sistema, e a verificação. Incluir o módulo em EXECUTION e em RUNTIME_CODE da fixture.",
+    "Ambiente da definição: só PATH e HOME. PATH traz os diretórios onde Git, harness e Node foram encontrados, na ordem do PATH atual, mais /usr/bin, /bin, /usr/sbin e /sbin. Python é o sys.executable, sem resolver o link, para manter o ambiente virtual. Se Git ou harness não for encontrado, a geração é recusada com 1.",
+    "Comando único para as duas definições, por /bin/sh: cria flexus-runs com 0700, recusa link simbólico, cria tick.log com 0600 em um subshell com umask e usa exec para que SIGTERM chegue ao `tick`. O umask não pode valer para a sessão. Escapar com shlex.quote, e % com barra invertida no cron. plist por plistlib.",
+    "launchd usa StartCalendarInterval nos minutos 0, 15, 30 e 45, e não StartInterval: segundo o man, o segundo perde o disparo durante a suspensão, e o primeiro roda ao acordar. cron usa */15. O Label é único por projeto, com nome e hash curto do caminho.",
+    "Verificação: aplicar ao processo o ambiente da definição, importar as dependências com o Python dela e reutilizar Harness.check. Assinatura: `git commit-tree -S` com stdin vazio, sem terminal, com limite de tempo, TMPDIR próprio e GIT_OBJECT_DIRECTORY temporário, com os objetos do projeto como alternativos. Funcionou aqui com chave temporária e não gravou no repositório. Se falhar, repetir com SSH_AUTH_SOCK para distinguir o que só serve no launchd.",
+    "Guia de operação, linha em docs/ARCHITECTURE.md se preciso e evidência. O ADR 0018 já cobre a decisão de retomar sem pessoa, então não há ADR novo.",
+    "Ficam fora: instalar, remover ou consultar o agendador, opção de intervalo, systemd, rotação do log, aviso à pessoa e impedir a suspensão. O teste da ordem entre evento e adoção, sugerido na revisão de T020, também fica fora, porque o aceite não o exige."
+  ],
+  "files": [
+    "scripts/flexus-worktree.py",
+    "runner/scheduler.py",
+    "tests/runner/test_scheduler.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/DOGFOODING.md",
+    "docs/ARCHITECTURE.md",
+    "docs/evidence/T021.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "O runtime ativo, 55bc8c3, não tem `tick`. O aceite manual depende de uma pessoa promover o runtime depois de T021.",
+    "A verificação não comprova o login do harness, porque isso exigiria uma sessão. O guia deve dizer que o cron pode não ter acesso às credenciais guardadas no sistema e que o launchd, no macOS, roda na sessão gráfica do usuário.",
+    "O cron limita o tamanho do comando, em geral a 1000 caracteres. O PATH atual da pessoa tem 752, por isso a definição não o copia. Se a linha passar do limite, recusar e indicar o launchd. O limite do cron do macOS não foi conferido.",
+    "O PATH reduzido pode omitir ferramentas usadas pelos gates de um consumidor, e o diretório do nvm muda com a versão do Node. O guia deve mandar gerar e verificar de novo após essas mudanças.",
+    "A verificação de assinatura usa a chave configurada, pelo próprio Git, e pode abrir um pedido de senha ou biometria em agentes gráficos. O limite de tempo trata isso como dependente de pessoa. Os testes usam só chaves temporárias.",
+    "O harness simulado precisa de FLEXUS_WORKTREE_FIXTURE, que o ambiente mínimo não tem. Definir a variável no script `claude` do próprio teste, sem mudar a fixture compartilhada.",
+    "Cada `tick` acrescenta ao menos uma linha ao log, que não é removido automaticamente. O gate worktrees já leva cerca de sete minutos, então os casos de formato e de verificação ficam em tests/runner."
+  ]
+}
