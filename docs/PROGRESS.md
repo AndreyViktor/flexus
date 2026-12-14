@@ -1,6 +1,6 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012.
 
 ## T021 · agendador do sistema
 
@@ -28,7 +28,13 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Aceite manual.** Após a conclusão técnica, uma pessoa promove o runtime, instala o agendador e confirma, com o registro de eventos, que um ciclo atravessou uma janela real de cota.
 
-**Estado atual.** Implementação entregue, aguardando revisão. `schedule launchd`, `schedule cron` e `schedule check` estão em `runner/scheduler.py` e no controlador. O [guia](DOGFOODING.md#agendador-do-sistema) explica a operação, e as [evidências](evidence/T021.md) trazem os testes por critério, as diferenças em relação ao plano e os limites. T021 continua em `IN_PROGRESS + ACEITE_PENDENTE`. Bloqueios: nenhum. Próximo passo: revisão independente. O aceite manual depende de uma pessoa promover o runtime.
+**Estado atual.** T021 está em `DONE + ACEITE_PENDENTE`. A [revisão](handoffs/T021/4-reviewer.json) repetiu os testes do agendador em `00851ad`, conferiu o guia com `man launchd.plist` e `man 5 crontab` e exercitou `schedule` pela CLI, em worktrees temporários, com dependências, Git e harness ausentes. O [guia](DOGFOODING.md#agendador-do-sistema) explica a operação, e as [evidências](evidence/T021.md) trazem os testes por critério, as diferenças em relação ao plano e os limites. Bloqueios: nenhum. Próximo passo: uma pessoa promove o runtime, roda `schedule check`, instala o agendador e registra o aceite.
+
+**Observações da revisão, que não impedem o aceite.**
+
+- O guia diz que `--harness` só define o que verificar. Ele também define quais diretórios entram no `PATH` da definição. Se o ciclo usar outro harness, gere a definição de novo com ele, ou `tick` pode não o encontrar.
+- A revisão não rodou `schedule check` com a chave real da pessoa, porque isso usa a credencial e pode abrir um pedido de senha ou biometria. O resultado da assinatura no ambiente real só será conhecido no aceite manual.
+- A saída de `schedule check` sem as dependências do Python foi conferida pela CLI nesta revisão, mas os testes cobrem só a função.
 
 ## T020 · comando de retomada agendada
 

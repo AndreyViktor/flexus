@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T021",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os critérios técnicos têm prova. O plist e a linha do cron são comparados por inteiro, com espaço, aspas, & e %. As duas definições levam T001 a DONE em subprocesso só com o ambiente declarado e harness simulado. Os testes mostram que nada é gravado ou instalado, com o lock ocupado. A causa do RED é a ausência do comando. Repeti os 14 testes de test_scheduler e os 3 de agendamento em worktrees, que passaram, e exercitei a CLI sem dependências, sem Git e sem harness: todos saem com 1 e citam o item. O guia confere com man launchd.plist e man 5 crontab. Não há mudança fora do escopo. Não repeti os sete gates completos, já aprovados pelo Runner em 00851ad. Limites: nenhum agendador real foi usado, o agente de chaves é simulado e a chave real não foi testada. O aceite manual segue pendente e depende da promoção do runtime. Observações em docs/PROGRESS.md.",
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Comparei os dois intervalos. Em 0b644bc..6a5fbcb, o tester só acrescenta o caso do RED. Em 6a5fbcb..00851ad, o developer acrescenta imports, runner/scheduler.py em RUNTIME_CODE, um auxiliar e dois casos. A única linha alterada com efeito em casos existentes é a do relógio simulado, que passa a ler o mesmo arquivo por caminho literal, necessário porque a definição não repassa a variável da fixture. Nenhuma asserção existente foi alterada ou removida, e o caso do RED continua igual."
+    }
+  ]
+}
