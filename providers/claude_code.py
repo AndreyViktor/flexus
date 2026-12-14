@@ -118,7 +118,7 @@ class ClaudeCode(Harness):
     help_command = ("--help",)
     capabilities = ("--print", "--output-format", '"stream-json"', "--verbose", "--model", "--permission-mode",
                     '"auto"', "--permission-prompts", "--strict-mcp-config", "--settings", "--effort")
-    models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-5", "coding": "claude-sonnet-5-5",
+    models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-5", "coding": "claude-opus-5-5",
               "efficient": "claude-haiku-5-5"}
     transcript = ClaudeTranscript
 
