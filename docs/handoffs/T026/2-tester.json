@@ -1,0 +1,10 @@
+{
+  "version": "0.1.0",
+  "task": "T026",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_overlapping_validity_of_one_model_is_refused",
+    "cause": "ImportError: cannot import name 'prices' from 'runner'"
+  }
+}

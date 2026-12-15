@@ -24,7 +24,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Estimar cota da assinatura, definir orçamento, consultar a tabela oficial sem rede autorizada e preços do Codex.
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: teste RED.
+**Estado atual.** Plano registrado. Teste RED em `tests/runner/test_prices.py`: a carga da tabela aceita uma vigência por período e recusa vigência sobreposta do mesmo modelo. Os dois casos falham hoje porque `runner/prices.py` não existe. Bloqueios: nenhum. Próximo passo: developer implementa `runner/prices.py`, a tabela e o schema, conforme o plano.
 
 ## T032 · uso de ferramentas e leituras repetidas
 
