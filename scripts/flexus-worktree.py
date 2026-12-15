@@ -35,6 +35,7 @@ EXECUTION = (
     "runner/scheduler.py",
     "schemas/execution-0.1.0.schema.json",
     "schemas/handoff-0.1.0.schema.json",
+    "schemas/handoff-0.2.0.schema.json",
     "providers/__init__.py",
     "providers/contract.py",
     "providers/codex.py",

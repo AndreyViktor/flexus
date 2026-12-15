@@ -26,7 +26,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Conhecimento reutilizável no handoff (T033) e relatório de qualidade (T031).
 
-**Estado atual.** RED registrado em `tests/runner/test_delivery.py`: `test_reviewer_0_2_0_refuses_a_finding_without_severity` falha com `AssertionError: "severity" does not match "reviewer 0.2.0: campo desconhecido."`, porque o Runner ainda não lê a versão `0.2.0`. Bloqueios: nenhum. Próximo passo: implementação pelo developer, com o schema `0.2.0` e as conferências de `read_handoff`.
+**Estado atual.** Developer entregou o schema `0.2.0` e a leitura por versão em `read_handoff`; o RED passa. Conferências no fluxo, evento `review`, numeração na retomada e exemplos das instruções seguem pendentes, conforme os limites da [evidência](evidence/T027.md). Bloqueios: nenhum. Próximo passo: revisão.
 
 ## T025 · eventos essenciais do ciclo
 

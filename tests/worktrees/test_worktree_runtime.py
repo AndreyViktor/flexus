@@ -31,7 +31,7 @@ ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
                 "runner/delivery.py", "runner/telemetry.py", "runner/prices.py", "prices/api.json",
                 "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
-                "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
+                "schemas/handoff-0.1.0.schema.json", "schemas/handoff-0.2.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
                 "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/tools.py", "providers/codex.py",
                 "providers/claude_code.py", "flexus_config/__init__.py", "flexus_config/configuration.py",

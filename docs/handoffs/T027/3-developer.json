@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T027",
+  "role": "developer",
+  "summary": "Cria schemas/handoff-0.2.0.schema.json com critérios numerados, parecer por critério e achados com gravidade, categoria, origem, critério e causa; read_handoff escolhe o schema pela versão, confere IDs e nomeia o campo obrigatório ausente. Entrega parcial: conferências no fluxo, evento review, retomada e exemplos ficam nos limites da evidência.",
+  "evidence": ["docs/evidence/T027.md"],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "inclui schemas/handoff-0.2.0.schema.json na lista de arquivos do runtime, que o plano manda instalar junto com o 0.1.0"
+    }
+  ]
+}

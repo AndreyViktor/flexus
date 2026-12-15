@@ -26,7 +26,8 @@ from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Ex
 
 git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
-SCHEMA = Path(__file__).resolve().parents[1] / "schemas/handoff-0.1.0.schema.json"
+SCHEMAS = {version: Path(__file__).resolve().parents[1] / f"schemas/handoff-{version}.schema.json"
+           for version in ("0.1.0", "0.2.0")}
 HANDOFFS = "docs/handoffs"
 BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")
@@ -142,11 +143,34 @@ def read_handoff(text: str, role: str, task_id: str, label: str) -> dict:
         handoff = json.loads(text, object_pairs_hook=unique_json_object)
     except (ValueError, RecursionError):
         raise ConfigError(f"{label}: JSON inválido ou com chaves duplicadas.") from None
-    definitions = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]
-    validate(handoff, Draft202012Validator({"$ref": f"#/$defs/{role}", "$defs": definitions}), label)
+    version = handoff.get("version") if isinstance(handoff, dict) else None
+    schema = SCHEMAS.get(version, SCHEMAS["0.1.0"]) if isinstance(version, str) else SCHEMAS["0.1.0"]
+    definitions = json.loads(schema.read_text(encoding="utf-8"))["$defs"]
+    validator = Draft202012Validator({"$ref": f"#/$defs/{role}", "$defs": definitions})
+    error = next(validator.iter_errors(handoff), None)
+    if error is not None and error.validator == "required":
+        missing = next(name for name in error.validator_value if name not in error.instance)
+        field = ".".join(map(str, error.absolute_path))
+        raise ConfigError(f"{label}{'.' + field if field else ''}: campo obrigatório ausente: {missing}.")
+    validate(handoff, validator, label)
     if handoff["task"] != task_id:
         raise ConfigError(f"{label}: handoff de {handoff['task']} em vez de {task_id}.")
+    if version == "0.2.0":
+        check_ids(handoff, role, label)
     return handoff
+
+
+def check_ids(handoff: dict, role: str, label: str) -> None:
+    """Plan criteria are numbered C1, C2... in order, and a review names each criterion and finding once."""
+    if role == PLANNER:
+        ids = [item["id"] for item in handoff["criteria"]]
+        if ids != [f"C{number}" for number in range(1, len(ids) + 1)]:
+            raise ConfigError(f"{label}: numere os critérios em sequência a partir de C1 ({', '.join(ids)}).")
+    elif role == REVIEWER:
+        for field, key in (("criteria", "criterion"), ("findings", "id"), ("previous_findings", "finding")):
+            ids = [item[key] for item in handoff.get(field, [])]
+            if len(set(ids)) != len(ids):
+                raise ConfigError(f"{label}: {field} repete um identificador ({', '.join(ids)}).")
 
 
 def changes(root: Path, before: str, after: str) -> dict[str, str]:
