@@ -1,6 +1,30 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json).
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está em andamento.
+
+## T026 · preços versionados e custo estimado
+
+**Objetivo.** Cada registro de sessão traz o custo equivalente de API calculado a partir dos tokens por uma tabela de preços versionada, ao lado do custo que o harness informa, ou `null` com o motivo. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T026/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t026).
+
+**Decisões do plano.**
+
+- A tabela é dado em `prices/api.json`, validada por `schemas/prices-0.1.0.schema.json` e por `runner/prices.py`, que recusa vigência sobreposta do mesmo modelo. Cada entrada tem provedor, modelo, vigência, moeda, origem e preços por milhão de entrada, escrita no cache de 5 min e de 1 h, leitura e saída, com faixas opcionais por tamanho do contexto.
+- As entradas de Opus 5.5 e Haiku 5.5 são `inferred`, com as tarifas do [relatório de 2026-12-11](metrics/2026-12-11-uso-de-tokens.md). A entrada sem cache não consta dele: US$ 4 por milhão reproduz as oito sessões Opus com diferença de até US$ 0,00004. A escrita de 5 min também não consta e é inferida, com o critério documentado.
+- O registro passa à versão `0.5.0`, com `responses`, o consumo por resposta, e `estimated_cost`, com valor, versão da tabela, aproximações e motivo do `null`. `cost_usd` continua sendo o custo informado.
+- A faixa de contexto é escolhida pela entrada de cada resposta. Sem o consumo por resposta, ou com ele divergente do total, o custo usa a faixa base e fica marcado como aproximado.
+
+**Etapas.**
+
+1. RED em `tests/runner/` e `tests/providers/`: validação da tabela, as oito sessões, `null` por campo, faixas de contexto e o registro com os dois custos.
+2. Tabela, schema e cálculo em `runner/prices.py`.
+3. `responses` em `Metrics`, campo `estimated_cost` no registro `0.5.0` e inclusão dos arquivos novos no runtime.
+4. Guia de operação, com o procedimento para atualizar preços, e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Estimar cota da assinatura, definir orçamento, consultar a tabela oficial sem rede autorizada e preços do Codex.
+
+**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: teste RED.
 
 ## T032 · uso de ferramentas e leituras repetidas
 

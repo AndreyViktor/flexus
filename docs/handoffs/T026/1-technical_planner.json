@@ -1,0 +1,68 @@
+{
+  "version": "0.1.0",
+  "task": "T026",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Uma tabela versionada traz provedor, modelo, vigência, moeda, origem (official ou inferred) e preços de entrada, escrita por validade do cache, leitura, saída e faixas por tamanho do contexto.",
+      "verification": "Em tests/runner/test_prices.py, runner.prices.load_table aceita prices/api.json e uma tabela mínima válida com uma entrada com context_tiers, e recusa com ValueError e mensagem clara: duas entradas do mesmo modelo com vigências sobrepostas (inclusive uma sem valid_until depois de outra aberta), entrada sem cada um dos preços input, cache_write_5m, cache_write_1h, cache_read e output, preço negativo, origem fora de official e inferred, tabela sem version e faixa sem above_input_tokens. Hoje falha porque runner/prices.py não existe."
+    },
+    {
+      "criterion": "O custo calculado informa a versão da tabela e fica separado do custo informado pelo harness.",
+      "verification": "Em tests/runner/test_telemetry.py, a linha gravada por Telemetry com uma tabela de teste tem version 0.5.0, cost_usd igual ao informado pelo harness e estimated_cost com usd, prices igual à versão da tabela, approximate e reason. Três casos: os dois valores presentes e diferentes, cost_usd null com estimated_cost.usd calculado, e cost_usd informado com estimated_cost.usd null por modelo sem preço. normalize lê 0.4.0 e formatos anteriores com responses e estimated_cost null. Hoje falha porque o registro não tem estimated_cost."
+    },
+    {
+      "criterion": "O cálculo reproduz as oito sessões Opus do relatório de 2026-12-11 com diferença de até US$ 0,001.",
+      "verification": "Fixture tests/runner/fixtures/2026-12-11-opus.json com source apontando para docs/metrics/2026-12-11-uso-de-tokens.json e, para T004, T005, T006, os três papéis Opus de T007 e os dois planners de T008, os tokens por categoria, a data da sessão e cost_usd da CLI, com as escritas no cache atribuídas a 1 h conforme a tarifa do relatório. Em tests/runner/test_prices.py, runner.prices.estimate com prices/api.json fica a até 0.001 de cost_usd em cada uma, approximate vazio. Hoje falha porque estimate não existe."
+    },
+    {
+      "criterion": "Modelo sem preço ou token ausente resulta em custo null, com motivo.",
+      "verification": "Em tests/runner/test_prices.py, um caso por campo: modelo fora da tabela (no_price), data da sessão fora de toda vigência (no_price), started_at e ended_at null (missing_date), models null (missing_tokens) e cada categoria uncached_input_tokens, cache_write_tokens, cache_read_tokens e output_tokens ausente em um modelo (missing_tokens). Em todos, usd null, reason igual ao valor esperado e prices igual à versão da tabela. Sessão com dois modelos em que só um tem preço também fica null."
+    },
+    {
+      "criterion": "Preço que depende do contexto usa o consumo por resposta. Sem ele, o valor é marcado como aproximado.",
+      "verification": "Em tests/runner/test_prices.py, tabela de teste com um modelo de faixa acima de 1000 tokens de entrada: sessão com todas as respostas abaixo da faixa usa o preço base, sessão com uma resposta abaixo e uma acima cobra a segunda pela faixa, com valores conferidos à mão e approximate vazio; a mesma sessão sem responses, ou com responses cuja soma diverge do total por modelo, usa o preço base e traz approximate com context. Modelo sem faixa e sem responses não é aproximado. Em tests/providers/test_adapters.py, a sessão Claude simulada registra Metrics.responses com modelo e as quatro categorias de cada message.id, da sessão principal e de subagente, e a sessão Codex fica com responses null. Hoje falha porque Metrics não tem responses."
+    },
+    {
+      "criterion": "A tabela e seu schema, carregados pelo ciclo, fazem parte do runtime (regra comum 4).",
+      "verification": "Em tests/worktrees/test_worktree_runtime.py, RUNTIME_CODE inclui runner/prices.py, prices/api.json e schemas/prices-0.1.0.schema.json, e a promoção de um candidato sem prices/api.json é recusada, como já ocorre para runner/telemetry.py."
+    }
+  ],
+  "steps": [
+    "Criar schemas/prices-0.1.0.schema.json (Draft 2020-12, additionalProperties false): version (string, por exemplo 2026-12-15, trocada a cada mudança de preço), currency_unit per_million_tokens e entries. Cada entrada: provider, model, valid_from e valid_until (data ISO, valid_until opcional e exclusivo), currency (USD), source (enum official, inferred), basis (texto curto da origem dos números), prices com input, cache_write_5m, cache_write_1h, cache_read e output obrigatórios e não negativos, e context_tiers opcional, lista de {above_input_tokens, prices com as mesmas cinco chaves}.",
+    "Criar prices/api.json, version 2026-12-15, com claude-opus-5-5 (input 4, cache_write_1h 8, cache_read 0.2, output 20) e claude-haiku-5-5 (cache_write_1h 0.2, cache_read 0.01, output 0.5, input e cache_write_5m inferidos pela mesma razão do Opus), ambas source inferred, provider anthropic, valid_from igual à primeira data das sessões do relatório, sem valid_until e sem faixas. A base registra que input vem dos resíduos das oito sessões e que cache_write_5m segue a razão 1,25 sobre input, sem confirmação oficial.",
+    "Criar runner/prices.py: load_table(path=None) lê o padrão ao lado do runtime (Path(__file__).resolve().parents[1] / 'prices/api.json', como SCHEMA em runner/state.py), valida com Draft202012Validator, como runner/state.py e runner/gates.py, e recusa vigências sobrepostas do mesmo modelo.",
+    "Em runner/prices.py, estimate(record, table) recebe um registro normalizado (dict de load ou asdict) e devolve {usd, prices, approximate, reason}: data de started_at, senão ended_at, senão missing_date; busca cada modelo de models pela data; sem entrada, no_price; categoria ausente, missing_tokens; usd arredondado a 6 casas. A escrita no cache usa cache_write_5m_tokens e cache_write_1h_tokens quando um único modelo tem escrita e o par soma cache_write_tokens; caso contrário cobra cache_write_1h e acrescenta cache_validity a approximate. Com context_tiers, usa responses quando a soma por modelo coincide com models, escolhendo a faixa pela entrada de cada resposta (sem cache, escrita e leitura); sem isso, usa a base e acrescenta context. approximate é a lista ordenada de context e cache_validity.",
+    "Em providers/contract.py, acrescentar ao fim de Metrics responses: lista de [modelo, uncached, cache_write, cache_read, output] por message.id, na ordem de chegada, de self.usage, que já existe; measure inclui só modelos válidos por model_name e inteiros. Sem self.usage, como no Codex, fica null.",
+    "Em runner/telemetry.py, VERSION 0.5.0, ADDED com 0.4.0 sem responses e estimated_cost e as versões anteriores somando os dois, Record com estimated_cost: dict | None = None e KEYS com o campo depois de cost_usd ou no fim, de forma estável. Telemetry ganha prices=None, carregando load_table() no construtor, e progress calcula estimated_cost com estimate sobre os valores da linha antes de gravar. describe e o resumo do terminal ficam como estão.",
+    "Em scripts/flexus-worktree.py, acrescentar runner/prices.py, prices/api.json e schemas/prices-0.1.0.schema.json a EXECUTION, e em tests/worktrees/test_worktree_runtime.py a RUNTIME_CODE.",
+    "Em docs/DOGFOODING.md, Métricas e logs: campos da versão 0.5.0, diferença entre cost_usd (informado) e estimated_cost (calculado, equivalente de API, não cobrança nem cota), motivos e aproximações, e subseção com o procedimento para atualizar preços: nova entrada com valid_from e valid_until na anterior, sem editar preço vigente, nova version, origem official só com a tabela oficial consultada em rede autorizada, gates e promoção. Gravar docs/evidence/T026.md com as oito diferenças e o cálculo dos registros locais por load e estimate."
+  ],
+  "files": [
+    "prices/api.json",
+    "schemas/prices-0.1.0.schema.json",
+    "runner/prices.py",
+    "runner/telemetry.py",
+    "providers/contract.py",
+    "scripts/flexus-worktree.py",
+    "tests/runner/test_prices.py",
+    "tests/runner/fixtures/2026-12-11-opus.json",
+    "tests/runner/test_telemetry.py",
+    "tests/runner/test_recovery.py",
+    "tests/providers/test_adapters.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T026.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "O relatório não traz o preço de entrada sem cache nem o de escrita de 5 min. Os resíduos das oito sessões limitam a entrada a algo entre US$ 3,9 e 4,8 por milhão, e US$ 4 as reproduz com diferença de até US$ 0,00004. A escrita de 5 min não aparece em nenhum registro local e fica inferida por razão, declarada em basis e no guia. Confirmar exige a tabela oficial, com rede autorizada por uma pessoa.",
+    "O relatório não separa a validade da escrita no cache. A fixture atribui tudo a 1 h porque a tarifa inferida é a de 1 h, e indica isso no campo source.",
+    "Nenhum preço do Codex é conhecido, então suas sessões ficam com custo null e motivo no_price até que uma pessoa autorize a consulta da tabela oficial. A comparação entre provedores, motivação da tarefa, depende disso e fica para T031 ou para uma atualização de preços.",
+    "test_records_sum_sessions_by_role_without_free_text e test_summary_is_shown_when_the_cycle_stops, em tests/runner/test_recovery.py, e o teste de versão em tests/runner/test_telemetry.py comparam o conjunto de chaves e a versão 0.4.0. Mudam por exigência do aceite e devem ser justificados em test_changes, assim como RUNTIME_CODE em tests/worktrees/test_worktree_runtime.py.",
+    "Telemetry() passa a ler prices/api.json no construtor. Uma tabela inválida no runtime impede o ciclo de começar, o que é intencional, mas os testes que criam Telemetry() dependem de a tabela do repositório ser válida.",
+    "responses cresce com o número de respostas e é regravado em cada linha parcial. Com 10 a 50 respostas por sessão, fica em poucos KB por linha.",
+    "providers/tools.py, de T032, não consta de EXECUTION em scripts/flexus-worktree.py, embora esteja em RUNTIME_CODE. É lacuna anterior e fica fora desta entrega."
+  ]
+}
