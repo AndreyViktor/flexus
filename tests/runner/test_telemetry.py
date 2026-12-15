@@ -21,6 +21,13 @@ VERSION_020 = {**WITH_CAUSE, "version": "0.2.0", "cycle": "c", "stage": 1, "sess
 # Exact keys of version 0.3.0, from T024.
 VERSION_030 = {**VERSION_020, "version": "0.3.0", "calls": 2, "initial_context_tokens": 5, "max_context_tokens": 9,
                "incremental_divergence": {}, "partial": False}
+# Exact keys of version 0.4.0, from T032.
+VERSION_040 = {**VERSION_030, "version": "0.4.0", "tool_output": {}, "reads": {}}
+# One model at USD 1, 2, 4, 0.5 and 10 per million tokens, valid in 2026.
+PRICES = {"version": "teste-1", "currency_unit": "per_million_tokens", "entries": [
+    {"provider": "anthropic", "model": "claude-opus-5-5", "valid_from": "2026-01-01", "currency": "USD",
+     "source": "inferred", "basis": "teste",
+     "prices": {"input": 1, "cache_write_5m": 2, "cache_write_1h": 4, "cache_read": 0.5, "output": 10}}]}
 
 
 class ReadTests(unittest.TestCase):
@@ -42,7 +49,7 @@ class ReadTests(unittest.TestCase):
     def test_every_format_gives_the_same_keys_without_deriving_values(self):
         path, _ = self.written()
         current = json.loads(path.read_text())
-        for record in (BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, VERSION_020, VERSION_030, current):
+        for record in (BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, VERSION_020, VERSION_030, VERSION_040, current):
             with self.subTest(keys=len(record)):
                 read = telemetry.normalize(record)
                 self.assertEqual(list(read), list(telemetry.KEYS))
@@ -56,7 +63,32 @@ class ReadTests(unittest.TestCase):
         [record] = telemetry.load(path)
         self.assertEqual((record["version"], record["cycle"], record["stage"], record["session"], record["alias"],
                           record["observed_model"], record["applied_effort"], record["uncached_input_tokens"]),
-                         ("0.4.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
+                         ("0.5.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
+
+    def estimated(self, metrics, model="claude-opus-5-5"):
+        with telemetry.Telemetry(self.directory, prices=PRICES) as records:
+            records.record(telemetry.Record("T001", "developer", 1, "claude-code", model, None, metrics, "accepted",
+                                            session=1, started_at="2026-12-14T10:00:00Z"))
+        [record] = telemetry.load(next(self.directory.glob("*.jsonl")))
+        for path in self.directory.glob("*.jsonl"):
+            path.unlink()
+        return record
+
+    def test_estimated_cost_is_written_apart_from_the_reported_cost(self):
+        tokens = {"claude-opus-5-5": {"uncached_input_tokens": 1000, "cache_write_tokens": 0, "cache_read_tokens": 2000,
+                                      "output_tokens": 100}}
+        both = self.estimated(Metrics(cost_usd=0.5, models=tokens))
+        self.assertEqual((both["version"], both["cost_usd"], both["estimated_cost"]),
+                         ("0.5.0", 0.5, {"usd": 0.003, "prices": "teste-1", "approximate": [], "reason": None}))
+        computed = self.estimated(Metrics(models=tokens))
+        self.assertEqual((computed["cost_usd"], computed["estimated_cost"]["usd"]), (None, 0.003))
+        unpriced = self.estimated(Metrics(cost_usd=0.5, models={"outro-modelo": tokens["claude-opus-5-5"]}))
+        self.assertEqual((unpriced["cost_usd"], unpriced["estimated_cost"]),
+                         (0.5, {"usd": None, "prices": "teste-1", "approximate": [], "reason": "no_price"}))
+
+    def test_version_040_reads_responses_and_estimated_cost_as_none(self):
+        read = telemetry.normalize(VERSION_040)
+        self.assertEqual((read["responses"], read["estimated_cost"]), (None, None))
 
     def test_versions_020_and_030_read_tool_output_and_reads_as_none(self):
         for record in (VERSION_020, VERSION_030):
@@ -70,7 +102,7 @@ class ReadTests(unittest.TestCase):
                                                     reads={"a.md": ["0" * 40]}), "accepted", session=1))
         [record] = telemetry.load(next(self.directory.glob("*.jsonl")))
         self.assertEqual((record["version"], record["tool_output"], record["reads"]),
-                         ("0.4.0", {"git": {"calls": 1, "chars": 3}}, {"a.md": ["0" * 40]}))
+                         ("0.5.0", {"git": {"calls": 1, "chars": 3}}, {"a.md": ["0" * 40]}))
 
     def test_repeated_reads_within_the_session_and_across_roles_of_the_task(self):
         same, other, changed = "a" * 40, "b" * 40, "c" * 40

@@ -24,7 +24,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Estimar cota da assinatura, definir orçamento, consultar a tabela oficial sem rede autorizada e preços do Codex.
 
-**Estado atual.** Plano registrado. Teste RED em `tests/runner/test_prices.py`: a carga da tabela aceita uma vigência por período e recusa vigência sobreposta do mesmo modelo. Os dois casos falham hoje porque `runner/prices.py` não existe. Bloqueios: nenhum. Próximo passo: developer implementa `runner/prices.py`, a tabela e o schema, conforme o plano.
+**Estado atual.** Implementação entregue: `prices/api.json`, `schemas/prices-0.1.0.schema.json`, `runner/prices.py`, `Metrics.responses`, registro `0.5.0` com `estimated_cost` e os três arquivos no runtime. As oito sessões Opus do relatório ficam a até US$ 0,00005 do custo da CLI. Gates aprovados. [Evidências](evidence/T026.md). Bloqueios: nenhum. Próximo passo: revisão.
 
 ## T032 · uso de ferramentas e leituras repetidas
 

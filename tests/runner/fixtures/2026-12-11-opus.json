@@ -1,0 +1,134 @@
+{
+  "source": "docs/metrics/2026-12-11-uso-de-tokens.json",
+  "note": "Sessões Opus do relatório com cost_usd da CLI. A sessão pausada de T008, sem custo informado, fica de fora. O relatório não separa a validade da escrita no cache e a tarifa inferida é a de 1 h, então toda escrita conta como 1 h. A data é a do relatório.",
+  "sessions": [
+    {
+      "task": "T004",
+      "role": "única",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 1.7737,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 112356,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 24,
+          "cache_write_tokens": 112356,
+          "cache_read_tokens": 869801,
+          "output_tokens": 35039
+        }
+      }
+    },
+    {
+      "task": "T005",
+      "role": "única",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 2.681,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 146507,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 34,
+          "cache_write_tokens": 146507,
+          "cache_read_tokens": 1843139,
+          "output_tokens": 57007
+        }
+      }
+    },
+    {
+      "task": "T006",
+      "role": "única",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 4.0077,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 192833,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 66,
+          "cache_write_tokens": 192833,
+          "cache_read_tokens": 4957946,
+          "output_tokens": 73657
+        }
+      }
+    },
+    {
+      "task": "T007",
+      "role": "technical_planner",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 1.3926,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 107972,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 20,
+          "cache_write_tokens": 107972,
+          "cache_read_tokens": 757162,
+          "output_tokens": 18866
+        }
+      }
+    },
+    {
+      "task": "T007",
+      "role": "developer",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 3.6251,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 188324,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 48,
+          "cache_write_tokens": 188324,
+          "cache_read_tokens": 3470340,
+          "output_tokens": 71213
+        }
+      }
+    },
+    {
+      "task": "T007",
+      "role": "reviewer",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 1.3473,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 113537,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 20,
+          "cache_write_tokens": 113537,
+          "cache_read_tokens": 868417,
+          "output_tokens": 13262
+        }
+      }
+    },
+    {
+      "task": "T008 tentativa 1",
+      "role": "technical_planner",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 1.8164,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 141456,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 28,
+          "cache_write_tokens": 141456,
+          "cache_read_tokens": 1430653,
+          "output_tokens": 19924
+        }
+      }
+    },
+    {
+      "task": "T008 tentativa 2",
+      "role": "technical_planner",
+      "started_at": "2026-12-11T12:00:00Z",
+      "cost_usd": 0.9269,
+      "cache_write_5m_tokens": 0,
+      "cache_write_1h_tokens": 79041,
+      "models": {
+        "claude-opus-5-5": {
+          "uncached_input_tokens": 20,
+          "cache_write_tokens": 79041,
+          "cache_read_tokens": 642223,
+          "output_tokens": 8303
+        }
+      }
+    }
+  ]
+}

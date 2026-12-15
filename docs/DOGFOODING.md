@@ -198,7 +198,25 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 `runner.telemetry.repeated_reads` recebe os registros devolvidos por `load` e conta, por sessão, as releituras na mesma sessão com conteúdo igual e alterado (`session_same`, `session_changed`) e as leituras de arquivos já lidos por sessões anteriores da mesma tarefa (`task_same`, `task_changed`), comparadas com a última leitura. Registros sem `reads` ficam com as quatro contagens `null`.
 
-`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0` e `0.4.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0` e `0.5.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+
+Desde a versão `0.5.0`, o registro também traz:
+
+- `responses`: o consumo de cada resposta do modelo, da sessão principal e de subagentes, na ordem de chegada, como `[modelo, entrada sem cache, escrita no cache, leitura do cache, saída]`. O Codex não informa respostas, então o campo fica `null`.
+- `estimated_cost`: o custo equivalente de API calculado por `runner/prices.py` com a tabela `prices/api.json`, com `usd`, `prices`, a versão da tabela, `approximate` e `reason`. É uma estimativa, não cobrança nem cota da assinatura. `cost_usd` continua sendo o custo informado pelo harness, e os dois podem divergir ou faltar de forma independente.
+
+`reason` explica um `usd` `null`: `no_price`, quando algum modelo da sessão não tem entrada vigente na data de `started_at`, ou de `ended_at` sem início; `missing_date`, sem nenhuma das datas; e `missing_tokens`, sem `models` ou sem alguma das quatro categorias em um modelo. Sessão com dois modelos em que só um tem preço fica `null`. `approximate` lista `context`, quando o modelo tem faixas por tamanho do contexto e o consumo por resposta falta ou não soma o total do modelo, caso em que vale a faixa base, e `cache_validity`, quando a validade da escrita no cache não se separa por modelo, caso em que toda escrita é cobrada pela tarifa de 1 h. Os registros anteriores trazem os dois campos `null`.
+
+### Tabela de preços
+
+`prices/api.json`, validada por `schemas/prices-0.1.0.schema.json`, traz preços em dólares por milhão de tokens: entrada sem cache, escrita no cache de 5 min e de 1 h, leitura do cache e saída, com faixas opcionais `context_tiers` acima de um número de tokens de entrada por resposta. Cada entrada informa provedor, modelo, vigência (`valid_from`, inclusive, e `valid_until`, exclusivo e opcional), moeda, origem (`official` ou `inferred`) e `basis`, a base dos números. As entradas atuais são `inferred` a partir do [relatório de 2026-12-11](metrics/2026-12-11-uso-de-tokens.md). O Codex não tem preço, então suas sessões ficam com `no_price`. A tabela é carregada ao abrir o ciclo, e uma tabela inválida impede o início.
+
+Para atualizar preços:
+
+1. Não edite o preço de uma entrada vigente. Feche-a com `valid_until` na data da mudança e acrescente uma entrada nova com `valid_from` igual a essa data. A carga recusa vigências sobrepostas do mesmo modelo.
+2. Troque `version`, por exemplo pela data da atualização, para que os registros indiquem a tabela usada.
+3. Use `official` somente com a tabela oficial do provedor consultada em rede autorizada por uma pessoa, e registre a fonte em `basis`. Sem essa consulta, a origem continua `inferred`.
+4. Rode os gates da etapa task e promova o runtime, porque a tabela faz parte dele.
 
 | `result` | Significado |
 | --- | --- |

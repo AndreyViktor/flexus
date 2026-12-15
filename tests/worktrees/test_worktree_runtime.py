@@ -29,7 +29,8 @@ BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
-                "runner/delivery.py", "runner/telemetry.py", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
+                "runner/delivery.py", "runner/telemetry.py", "runner/prices.py", "prices/api.json",
+                "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
                 "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
                 "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/tools.py", "providers/codex.py",
@@ -312,7 +313,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                          {("claude-code", "efficient", "claude-haiku-5-5", "claude-haiku-5-5", "max", None),
                           ("codex", "efficient", "gpt-6-luna", None, "max", None),
                           ("codex", "reasoning", "gpt-6.2-astra", None, None, None)})
-        self.assertEqual({record["version"] for record in records}, {"0.4.0"})
+        self.assertEqual({record["version"] for record in records}, {"0.5.0"})
         self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
@@ -1692,6 +1693,13 @@ prompt = sys.stdin.read()""")
         self.init()
         self.git(self.dev, "rm", "-q", "runner/telemetry.py")
         self.commit("candidato incompleto")
+        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_without_the_price_table_is_refused(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "prices/api.json")
+        self.commit("candidato sem tabela de preços")
         self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 

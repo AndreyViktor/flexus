@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T026",
+  "role": "developer",
+  "summary": "Tabela prices/api.json com schema, runner/prices.py com load_table e estimate, Metrics.responses e registro 0.5.0 com estimated_cost separado de cost_usd, e os três arquivos no runtime. As oito sessões Opus do relatório ficam a até US$ 0,00005 do custo da CLI. Guia de operação com o procedimento para atualizar preços.",
+  "evidence": ["docs/evidence/T026.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_prices.py", "reason": "Acrescenta, sem alterar os dois testes do RED, os casos do plano: validação da tabela, oito sessões, null por campo e faixas de contexto."},
+    {"path": "tests/runner/test_telemetry.py", "reason": "O aceite muda o registro para 0.5.0: versão esperada atualizada, formato 0.4.0 incluído na leitura e casos de estimated_cost ao lado de cost_usd."},
+    {"path": "tests/runner/test_recovery.py", "reason": "O conjunto exato de chaves e a versão do registro passam a incluir responses e estimated_cost na versão 0.5.0, exigidos pelo aceite."},
+    {"path": "tests/providers/test_adapters.py", "reason": "Acrescenta asserções de Metrics.responses na sessão Claude com subagente e null no Codex, conforme a verificação do critério de faixas."},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "RUNTIME_CODE inclui os três arquivos novos do runtime e um caso recusa a promoção sem prices/api.json. A versão esperada dos registros do ciclo simulado passa a 0.5.0, exigida pelo aceite."}
+  ]
+}

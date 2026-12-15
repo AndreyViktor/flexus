@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flexus.local/schemas/prices-0.1.0.schema.json",
+  "title": "Tabela de preços de API do Flexus",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "currency_unit", "entries"],
+  "properties": {
+    "version": {"type": "string", "minLength": 1},
+    "currency_unit": {"const": "per_million_tokens"},
+    "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}}
+  },
+  "$defs": {
+    "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "prices": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "cache_write_5m", "cache_write_1h", "cache_read", "output"],
+      "properties": {
+        "input": {"type": "number", "minimum": 0},
+        "cache_write_5m": {"type": "number", "minimum": 0},
+        "cache_write_1h": {"type": "number", "minimum": 0},
+        "cache_read": {"type": "number", "minimum": 0},
+        "output": {"type": "number", "minimum": 0}
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "model", "valid_from", "currency", "source", "basis", "prices"],
+      "properties": {
+        "provider": {"type": "string", "minLength": 1},
+        "model": {"type": "string", "minLength": 1},
+        "valid_from": {"$ref": "#/$defs/date"},
+        "valid_until": {"$ref": "#/$defs/date"},
+        "currency": {"const": "USD"},
+        "source": {"enum": ["official", "inferred"]},
+        "basis": {"type": "string", "minLength": 1},
+        "prices": {"$ref": "#/$defs/prices"},
+        "context_tiers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["above_input_tokens", "prices"],
+            "properties": {
+              "above_input_tokens": {"type": "integer", "minimum": 0},
+              "prices": {"$ref": "#/$defs/prices"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

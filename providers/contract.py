@@ -55,6 +55,8 @@ class Metrics:
     tool_output: dict[str, dict[str, int]] | None = None
     # Tracked file read, relative to the project, to the blob ID of each read, in order.
     reads: dict[str, list[str]] | None = None
+    # Each response once, in order of arrival: [model, uncached, cache write, cache read, output]. None without them.
+    responses: list[list] | None = None
 
 
 # Token categories of each model in Metrics.models.
@@ -178,7 +180,7 @@ class Transcript:
     def measure(self, duration: float) -> Metrics:
         """Keep only numbers, so that no text of a session reaches the metrics."""
         known = {field.name for field in fields(Metrics)} - {"models", "incremental_divergence", "partial",
-                                                              "tool_output", "reads"}
+                                                              "tool_output", "reads", "responses"}
         values = {name: value for name, value in self.metrics.items() if name in known and type(value) in (int, float)}
         models = self.metrics.get("models")
         if isinstance(models, dict):
@@ -209,6 +211,10 @@ class Transcript:
         values["reads"] = {path: list(blobs) for path, blobs in self.files.reads.items()
                            if not Path(path).is_absolute() and ".." not in Path(path).parts
                            and all(tools.BLOB.fullmatch(blob) for blob in blobs)}
+        if self.usage:
+            values["responses"] = [[model, *(usage[key] for key in TOKEN_CATEGORIES)]
+                                   for model, usage, _ in self.usage.values()
+                                   if model_name(model) and all(type(usage[key]) is int for key in TOKEN_CATEGORIES)]
         values["partial"] = False if reported else True if self.usage else None
         return Metrics(duration, **values)
 
