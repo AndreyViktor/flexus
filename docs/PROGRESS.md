@@ -2,6 +2,31 @@
 
 T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap.
 
+## T023 · identidade, configuração e tokens da sessão
+
+**Objetivo.** Cada registro de sessão em `.git/flexus-runs/*.jsonl` passa a trazer identificação, configuração pedida e observada e tokens por categoria e por modelo. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T023/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t023).
+
+**Decisões do plano.**
+
+- O registro novo tem `version` `0.2.0`. `cycle` é o nome da execução, o mesmo do arquivo. `stage` é a posição da etapa na tarefa, e `session` é o número do handoff. `session_id`, `started_at` e `ended_at` completam a identidade, com horários em UTC.
+- `model` e `effort` mantêm o significado: modelo solicitado e esforço configurado. Entram `alias`, `observed_model` e `applied_effort`. Nenhum dos dois harnesses confirma o esforço, então `applied_effort` fica `null`, e o Codex deixa `observed_model` em `null`.
+- `Metrics` ganha, ao final dos campos atuais, `uncached_input_tokens`, `cache_write_tokens`, `cache_read_tokens`, a validade da escrita no cache (`cache_write_5m_tokens` e `cache_write_1h_tokens`) e `models`, com as quatro categorias de cada modelo. `input_tokens` e `cached_input_tokens` não mudam.
+- O adaptador extrai os números e o modelo observado. O Runner grava a identidade e os horários. Uma única função de `runner/telemetry.py` lê os três formatos e deixa `null` o que não existia, sem derivar valores.
+
+**Etapas.**
+
+1. RED em `tests/providers/` e `tests/runner/`: sessão Claude simulada com dois modelos e as chaves exatas do registro novo.
+2. Categorias, validade do cache e modelo observado nos adaptadores.
+3. Identidade, configuração e horários no registro gravado pelo Runner.
+4. Leitura dos três formatos.
+5. Guia de operação, em Métricas e logs, e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Medição durante a sessão, cálculo de custo, mudança no estado da execução e ligação entre ciclos retomados.
+
+**Estado atual.** Planejamento concluído. Bloqueios: nenhum. Próximo passo: teste RED.
+
 ## T021 · agendador do sistema
 
 **Objetivo.** Um comando imprime as definições de launchd e cron que chamam `tick` e verifica se elas podem funcionar sem pessoa. Nada é instalado. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T021/1-technical_planner.json), e o aceite, na [especificação](specs/fase-g-resiliencia.md#t021).

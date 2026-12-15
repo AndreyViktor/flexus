@@ -1,0 +1,58 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "O registro versionado traz ciclo, tarefa, tentativa, etapa, número e ID da sessão, início e fim em UTC.",
+      "verification": "RED sugerido em tests/runner/test_recovery.py: test_records_sum_sessions_by_role_without_free_text passa a exigir o conjunto exato de chaves novo, com version \"0.2.0\", cycle, stage, session, session_id, started_at, ended_at, alias, observed_model, applied_effort e as categorias de tokens. Hoje falha porque as chaves não existem. No mesmo fluxo, com recuperação do developer, conferir stage [1, 2, 3, 3, 4], session [1, 2, 3, 4, 5], attempt [1, 1, 1, 2, 1], cycle igual ao nome do arquivo em todas as linhas, session_id igual ao informado pelo harness simulado e started_at <= ended_at no formato AAAA-MM-DDTHH:MM:SSZ. Na parada, em test_summary_is_shown_when_the_cycle_stops ou em sessão com HarnessError, a linha gravada tem as mesmas chaves, com session_id do evento started e ended_at preenchido. Em tests/worktrees, o fluxo completo pela CLI grava as mesmas chaves."
+    },
+    {
+      "criterion": "Alias, modelo solicitado e modelo observado são campos distintos. O mesmo vale para esforço configurado e aplicado. O que o harness não confirma fica null.",
+      "verification": "Em tests/providers/test_adapters.py, a sessão Claude simulada devolve o modelo do evento init como observado, e a Codex devolve null. Em tests/worktrees/test_worktree_runtime.py, no teste que já roda Claude e Codex pela CLI com esforço max no developer, conferir por registro (harness, alias, model, observed_model, effort, applied_effort): Claude com observed_model igual ao modelo do init simulado, Codex com observed_model null, e applied_effort null nos dois, inclusive com effort max."
+    },
+    {
+      "criterion": "Entrada sem cache, escrita no cache, leitura do cache e saída ficam separadas, por modelo. A validade do cache é registrada quando informada.",
+      "verification": "Em tests/providers/test_adapters.py, evento result do Claude com dois modelos em modelUsage e usage.cache_creation com ephemeral_5m_input_tokens e ephemeral_1h_input_tokens: models traz as quatro categorias de cada modelo; a soma de uncached, cache_write e cache_read de todos os modelos é igual a input_tokens, a de cache_read é igual a cached_input_tokens e a de output é igual a output_tokens; as categorias do topo são essas somas; cache_write_5m_tokens e cache_write_1h_tokens vêm do evento. Sem cache_creation, a validade fica null. No Codex, uncached = input - cached, cache_read = cached, e cache_write, validade e models ficam null."
+    },
+    {
+      "criterion": "input_tokens e cached_input_tokens mantêm o significado atual.",
+      "verification": "test_events_and_metrics_share_one_contract, test_failed_session_keeps_the_metrics_that_it_reported e test_metrics_accept_only_reported_numbers passam sem mudança de asserção, assim como o resumo de test_records_sum_sessions_by_role_without_free_text. Metrics continua aceitando a construção posicional atual, porque os campos novos entram no fim e com padrão null."
+    },
+    {
+      "criterion": "Os formatos sem esforço, com esforço e novo são lidos por uma única função.",
+      "verification": "Novo tests/runner/test_telemetry.py com uma linha de cada formato: o formato anterior a 4fd0d6c, sem effort; o atual, com effort; e o 0.2.0. A mesma função de runner/telemetry.py devolve o mesmo conjunto de chaves para os três. Campos ausentes ficam null, sem derivar uncached_input_tokens de input_tokens - cached_input_tokens no formato antigo e sem copiar model para observed_model. Os valores presentes ficam iguais. Uma versão desconhecida é recusada com erro claro. Um arquivo .jsonl gravado pelo próprio Telemetry é lido de volta pela função."
+    }
+  ],
+  "steps": [
+    "Em providers/contract.py, acrescentar a Metrics, depois dos campos atuais e com padrão None, uncached_input_tokens, cache_write_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens e models (mapa de modelo para as quatro categorias). Transcript.measure hoje só aceita int e float: estender para o mapa, validando nomes de modelo e mantendo só números. Acrescentar o modelo observado a Session e a HarnessError, como já se faz com overage, além do ID da sessão que falhou.",
+    "Em providers/claude_code.py, no evento result, preencher as categorias a partir de modelUsage (inputTokens, cacheCreationInputTokens, cacheReadInputTokens, outputTokens), mantendo o cálculo atual de input_tokens e cached_input_tokens, e a validade a partir de usage.cache_creation quando houver. O modelo observado vem do evento init, que _verify já lê.",
+    "Em providers/codex.py, no turn.completed, derivar uncached e cache_read de input_tokens e cached_input_tokens. Escrita no cache, validade, models e modelo observado ficam None.",
+    "Em providers/__init__.py, guardar o alias em Agent, com padrão None, a partir de resolve_agent.",
+    "Em runner/telemetry.py, ampliar Record com version, cycle (Telemetry.name), stage, session, session_id, started_at, ended_at, alias, observed_model e applied_effort, mantendo model e effort. Acrescentar a função única de leitura dos três formatos.",
+    "Em runner/delivery.py, _session já grava o Record no finally: passar stage = len(self.stages) + 1, que a retomada restaura, session = self.sessions, o ID informado pelo evento started, que já passa por Execution.identify, e os horários de runner.state.now() antes e depois de open_session.",
+    "Atualizar a seção Métricas e logs de docs/DOGFOODING.md com os campos novos e a função de leitura, e gravar docs/evidence/T023.md."
+  ],
+  "files": [
+    "providers/contract.py",
+    "providers/claude_code.py",
+    "providers/codex.py",
+    "providers/__init__.py",
+    "runner/telemetry.py",
+    "runner/delivery.py",
+    "tests/providers/test_adapters.py",
+    "tests/runner/test_recovery.py",
+    "tests/runner/test_telemetry.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T023.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "test_records_sum_sessions_by_role_without_free_text compara o conjunto exato de chaves e precisa mudar. A mudança é exigida pelo aceite e deve ser justificada em test_changes. As asserções de valores e do resumo continuam.",
+    "cycle usa o nome da execução, que muda quando um ciclo é retomado por outro processo. Ligar execuções da mesma tarefa fica para T030. Um identificador persistente exigiria mudar o schema do estado da execução, o que o aceite não pede.",
+    "Nomes de modelo vêm do harness. Pela regra 8 das especificações, só entram no registro se tiverem formato de identificador. Um nome fora do formato faz o modelo ficar fora do mapa, e o teste deve cobrir isso.",
+    "A posição da validade do cache no evento result do Claude Code (usage.cache_creation) vem do formato conhecido do CLI. Se faltar, os campos ficam null, sem falhar a sessão."
+  ]
+}
