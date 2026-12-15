@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T032",
+  "role": "tester",
+  "red": {
+    "gate": "providers",
+    "test": "test_tool_output_counts_the_characters_of_each_class_in_the_main_session",
+    "cause": "AttributeError: 'Metrics' object has no attribute 'tool_output'"
+  },
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "acrescenta test_tool_output_counts_the_characters_of_each_class_in_the_main_session, com sessão Claude simulada de uma leitura (Read) e um git status (Bash) com tool_result de texto, para falhar pela ausência de Metrics.tool_output; nenhum teste existente foi alterado nem removido"
+    }
+  ]
+}

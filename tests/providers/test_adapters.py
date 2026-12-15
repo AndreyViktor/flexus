@@ -360,6 +360,21 @@ class AdapterTests(unittest.TestCase):
         self.scenario("codex", CODEX_EVENTS[:-1] + [{"type": "turn.completed", "usage": {"input_tokens": "texto"}}])
         self.assertIsNone(self.launch("codex").metrics.input_tokens)
 
+    def test_tool_output_counts_the_characters_of_each_class_in_the_main_session(self):
+        self.scenario("claude-code", [
+            claude_init(),
+            {"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "tool_use", "id": "read-1", "name": "Read", "input": {"file_path": "$CWD/a.md"}},
+                {"type": "tool_use", "id": "git-1", "name": "Bash", "input": {"command": "git status"}}]}},
+            {"type": "user", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "read-1", "content": "abcd"},
+                {"type": "tool_result", "tool_use_id": "git-1", "content": "xy"}]}},
+            claude_result(),
+        ])
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual((metrics.tool_output["read"], metrics.tool_output["git"]),
+                         ({"calls": 1, "chars": 4}, {"calls": 1, "chars": 2}))
+
     def test_tokens_are_split_by_category_and_by_model(self):
         usage = {"claude-opus-5-5": {"inputTokens": 10, "cacheReadInputTokens": 4, "cacheCreationInputTokens": 3,
                                      "outputTokens": 2},

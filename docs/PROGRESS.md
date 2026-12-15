@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Mudar o prompt, estimar tokens por ferramenta e o relatório por papel (T031).
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: teste RED.
+**Estado atual.** Teste RED registrado em `tests/providers/test_adapters.py`: a classe de saída da sessão principal do Claude Code falha porque `Metrics` ainda não tem `tool_output`. Bloqueios: nenhum. Próximo passo: implementação.
 
 ## T024 · métricas incrementais e contexto
 
