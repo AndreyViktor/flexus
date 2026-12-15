@@ -1,0 +1,24 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 está resolvido. No fluxo com recuperação e na parada de test_summary_is_shown_when_the_cycle_stops, cada registro tem cycle igual ao nome do arquivo, session_id igual ao ID do harness simulado e started_at <= ended_at no formato MOMENT. A parada confere o conjunto exato de KEYS. Em cópia descartável, gravar session_id, started_at e ended_at como null em runner/delivery.py faz os dois testes falharem (None != 'session-1'). Os demais critérios seguem comprovados como na primeira revisão. Alias, modelo pedido e observado e esforço configurado e aplicado são conferidos pela CLI com Claude e Codex. As quatro categorias de tokens são conferidas por modelo, com somas iguais aos totais e validade do cache presente e ausente. input_tokens e cached_input_tokens mantêm o significado, e os testes atuais de métricas não mudaram. normalize lê os três formatos sem derivar valores e recusa versão desconhecida. A mudança fica no escopo. Nomes de modelo e IDs de sessão vindos do harness passam por filtro de formato, e nenhum texto livre chega ao registro. Duas sobras não bloqueiam. Record.cycle é sempre substituído por Telemetry.name. Record.applied_effort nunca é preenchido. Bastaria manter os dois só em KEYS. Os limites estão na evidência: validade do cache sem sessão real do Claude Code, cycle que muda na retomada (T030) e medição só no fim (T024).",
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf só acrescenta test_tokens_are_split_by_category_and_by_model, sem alterar asserções existentes. O caso cobre dois modelos, um nome fora do formato, a validade do cache presente e ausente e o modelo observado no Claude e no Codex."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Em 3c79a1c..483d7ea, o tester troca o conjunto exato de chaves pelo do formato 0.2.0, exigido pelo aceite, e acrescenta version, stage e session. Em 51733d2..86c98ab, o developer acrescenta identities, que confere cycle, session_id e horários. Também passa a gravar a parada em diretório e a conferir as chaves exatas. Nenhuma asserção anterior foi removida ou afrouxada, e a mutação de R1 derruba os dois testes."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf só acrescenta a conferência de alias, modelo pedido e observado e esforço configurado e aplicado pela CLI, com esforço max, e da versão 0.2.0. As asserções existentes não mudam."
+    }
+  ]
+}
