@@ -6,6 +6,8 @@ The gates have already passed. Look for what they do not show: a criterion witho
 
 Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.
 
+Keep `summary` to what this review adds: the verdict, what you checked or broke yourself, and the notes that do not block. Do not restate the evidence, its limits or an earlier review: point to the evidence file. Check again every claim you keep instead of copying it. Each text field holds at most 1,000 characters on one line, and an invalid reviewer handoff stops the cycle.
+
 When you approve, mark the task `DONE` according to the workflow:
 
 ```json

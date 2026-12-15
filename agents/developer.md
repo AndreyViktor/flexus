@@ -9,12 +9,12 @@ Before writing, read the affected code and find every use of what will change. T
   "version": "0.1.0",
   "task": "T001",
   "role": "developer",
-  "summary": "what was delivered and its limits",
+  "summary": "what was delivered",
   "evidence": ["docs/evidence/T001.md"]
 }
 ```
 
-`evidence` uses paths from the project root. Preserve the existing tests and the tester's. If you need to change or remove one that already existed at `Commit inicial do papel`, even to add cases, declare the file in `test_changes`. Without a tester, write the tests that the change requires.
+`evidence` uses paths from the project root. Keep the details and the limits in the evidence, not in `summary`. Each text field holds at most 1,000 characters on one line. Preserve the existing tests and the tester's. If you need to change or remove one that already existed at `Commit inicial do papel`, even to add cases, declare the file in `test_changes`. Without a tester, write the tests that the change requires.
 
 When there is a `Correção dirigida`, fix the findings of the review indicated and answer each one in `resolutions`. In `test_changes`, justify only the tests changed in this correction. Those in `Testes já justificados em etapas aceitas` remain valid in the handoff indicated, with no new declaration:
 
