@@ -1,0 +1,29 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R2 está resolvido. EARLIER tem as chaves exatas que Record e Telemetry.record gravavam em 5148094, 4fd0d6c e 8c8ef0c, conferidas no código desses commits, e o conjunto não mudou até bd1021a. As amostras de tests/runner/test_telemetry.py usam essas chaves, e uma causa sem esforço, nunca gravada, é recusada. runner.telemetry.load lê os 73 registros dos 18 arquivos locais de .git/flexus-runs sem erro. R1 segue comprovado, assim como configuração pedida e observada, tokens por categoria e por modelo e o significado de input_tokens e cached_input_tokens. As suítes runner (240) e providers (21) passam. A espera de held_at por session_id é endurecimento de uma corrida anterior à tarefa e não afrouxa asserções. Sem bloqueio: Record.cycle é sempre substituído por Telemetry.name, Record.applied_effort nunca é preenchido, e DOGFOODING.md cita só sem e com esforço, sem o formato com cause.",
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf, o developer só acrescenta test_tokens_are_split_by_category_and_by_model (32 linhas, nenhuma removida). O caso cobre dois modelos, um nome fora do formato, a validade do cache presente e ausente e o modelo observado no Claude e no Codex."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Em 3c79a1c..483d7ea, o tester troca o conjunto exato de chaves pelo do formato 0.2.0, exigido pelo aceite, e acrescenta version, stage e session. Em 51733d2..86c98ab, o developer acrescenta identities, com cycle, session_id e horários, e confere as chaves exatas na parada. Nenhuma asserção anterior foi afrouxada, e o arquivo não mudou depois."
+    },
+    {
+      "path": "tests/runner/test_telemetry.py",
+      "approved": true,
+      "reason": "Em 95eaf46..c81a931, BEFORE_EFFORT passa a ter as chaves exatas de 5148094, WITH_CAUSE cobre o formato de 8c8ef0c, e a causa sem esforço entra nos casos recusados. A mudança corrige uma amostra que não correspondia a nenhum formato gravado e reforça o teste."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf, só acrescenta a conferência pela CLI de alias, modelo pedido e observado e esforço configurado e aplicado, com esforço max, e da versão 0.2.0. Em 95eaf46..c81a931, held_at também espera o ID da sessão no estado antes do retrato, o que elimina a corrida sem remover nem afrouxar asserções."
+    }
+  ]
+}
