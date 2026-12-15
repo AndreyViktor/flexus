@@ -235,12 +235,19 @@ class RecoveryTests(DeliveryCase):
         self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
         records = [json.loads(line) for line in path.read_text().splitlines()]
         for record in records:
-            self.assertEqual(set(record), {"task", "role", "attempt", "harness", "model", "effort", "duration_seconds",
-                                           "input_tokens", "cached_input_tokens", "output_tokens", "cost_usd", "denials", "result",
-                                           "cause", "renews_at", "limit", "overage"})
+            self.assertEqual(set(record), {"version", "cycle", "task", "role", "stage", "session", "session_id", "attempt",
+                                           "harness", "alias", "model", "observed_model", "effort", "applied_effort",
+                                           "started_at", "ended_at", "duration_seconds", "input_tokens",
+                                           "cached_input_tokens", "uncached_input_tokens", "cache_write_tokens",
+                                           "cache_read_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens",
+                                           "output_tokens", "cost_usd", "denials", "models", "result", "cause",
+                                           "renews_at", "limit", "overage"})
+            self.assertEqual(record["version"], "0.2.0")
         self.assertEqual([(item["role"], item["attempt"], item["result"]) for item in records],
                          [(PLANNER, 1, "accepted"), (TESTER, 1, "accepted"), (DEVELOPER, 1, "rejected"),
                           (DEVELOPER, 2, "accepted"), (REVIEWER, 1, "accepted")])
+        self.assertEqual([item["stage"] for item in records], [1, 2, 3, 3, 4])
+        self.assertEqual([item["session"] for item in records], [1, 2, 3, 4, 5])
         self.assertEqual((records[0]["input_tokens"], records[2]["input_tokens"], records[3]["cost_usd"]), (None, 10, None))
         self.assertIn("T001 · developer · sessões 2 · recuperações 1 · 5.0s · tokens de entrada 30 · "
                       "em cache 4 (1 de 2 sessões) · de saída 5 · recusas 0 (1 de 2 sessões) · "

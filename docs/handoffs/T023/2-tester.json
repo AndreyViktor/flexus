@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_records_sum_sessions_by_role_without_free_text",
+    "cause": "AssertionError: Items in the second set but not the first:"
+  },
+  "test_changes": [
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "exige o conjunto exato de chaves do registro 0.2.0, com version, ciclo, etapa, número da sessão, ID, horários, alias, modelo observado, esforço aplicado e as categorias de tokens por modelo, além de etapa [1, 2, 3, 3, 4] e sessão [1, 2, 3, 4, 5]"
+    }
+  ]
+}
