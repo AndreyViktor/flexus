@@ -1,6 +1,31 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json).
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json). T025 está em andamento.
+
+## T025 · eventos essenciais do ciclo
+
+**Objetivo.** Gates, RED, recuperações, correções, interrupções e o resultado final da tarefa e do ciclo ficam em eventos versionados, suficientes para reconstruir tentativas e retrabalho sem transcrições. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T025/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t025).
+
+**Decisões do plano.**
+
+- Os eventos ficam em `.git/flexus-runs/{ciclo}.events.ndjson`, versão `0.1.0`, com chaves fixas por evento: `gate`, `red`, `recovery`, `correction`, `interruption`, `task_end` e `cycle_end`. A extensão mantém `*.jsonl` restrito aos registros de sessão.
+- `Result`, em `runner/gates.py`, ganha duração e `same_as`, e `execute` e `confirm_failure` informam cada resultado por callback. Nenhum evento traz saída de gate, motivo da exceção ou mensagem de erro.
+- Como o estado da execução, nada é gravado antes de o ciclo abrir ou adotar uma tarefa. Os eventos anteriores ficam em memória até lá, então um comando recusado continua sem gravar.
+- `cycle_end` é `finished`, com o código de saída, ou `stopped`, com a causa de T014. Uma tarefa sem `task_end` termina com `interruption`.
+- `load` e o novo `load_events` ignoram a última linha incompleta e avisam em stderr.
+
+**Etapas.**
+
+1. RED em `tests/runner/` e `tests/worktrees/`: resultados de gate, reconstrução de um ciclo simulado, todas as causas, linha truncada e eventos sem texto.
+2. Duração, `same_as` e callbacks em `runner/gates.py`.
+3. Eventos e leitor em `runner/telemetry.py`, ligados em `runner/cycle.py`, `runner/delivery.py` e `scripts/flexus-worktree.py`.
+4. Guia de operação, em Métricas e logs, e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Exibição e relatório (T031). Espera, retomada, pausa, cancelamento, troca de configuração e intervenção humana (T044).
+
+**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: RED do tester.
 
 ## T026 · preços versionados e custo estimado
 

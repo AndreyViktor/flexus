@@ -1,0 +1,61 @@
+{
+  "version": "0.1.0",
+  "task": "T025",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Gates e RED registram ID, etapa, resultado, duração, exceção e deduplicação.",
+      "verification": "Em tests/runner/test_gates.py, gates.execute com o callback report, em catálogo com dois gates de mesma execução, um gate reprovado com exceção válida, um fora da etapa e um diagnóstico, informa cada Result com gate.id, status, duration numérica nos executados e None no deduplicado e no NOT_APPLICABLE, same_as com o ID do gate reaproveitado e excused. gates.confirm_failure informa o RED confirmado e o não confirmado (gate que passa), com status, duração e confirmed. Em tests/runner/test_telemetry.py, as linhas gate e red gravadas por Telemetry têm version 0.1.0, as chaves exatas de cada evento, gate_stage, waiver_expires e same_as. Hoje falha porque Result não tem duration nem same_as e execute não aceita report."
+    },
+    {
+      "criterion": "Recuperação, correção e interrupção têm eventos próprios, e gates, tentativas, recuperações e correções de um ciclo simulado são reconstruídos só pelos eventos.",
+      "verification": "Em tests/runner/test_events.py (novo), com DeliveryCase e Telemetry em diretório temporário: planner recuperável, RED confirmado, developer com gate reprovado e recuperado, revisão com changes_requested, correção e aprovação, com recoveries 2. Uma função do teste lê somente telemetry.load_events e reconstrói, por papel, as tentativas, as recuperações (papel, tentativa, causa delivery), a rodada de correção, os resultados de gate por commit e o RED, e o resultado coincide com self.roles() e com os commits do repositório. Em tests/worktrees/test_worktree_runtime.py, o ciclo real com flaky-gate e --recoveries 1 grava gate, red, recovery, task_end e cycle_end no arquivo de eventos. Hoje falha porque não há eventos."
+    },
+    {
+      "criterion": "O resultado final da tarefa e do ciclo é registrado, inclusive após erro, para todas as causas de T014.",
+      "verification": "Em tests/runner/test_causes.py, um teste parametrizado por providers.contract.CAUSES, reaproveitando as paradas de test_every_stop_has_a_cause_of_the_list, com Telemetry em diretório: cada causa termina com interruption com essa cause e cycle_end com result stopped e a mesma cause; human termina com task_end human_wait e cycle_end finished com code 2; a entrega aprovada termina com task_end done, o commit aprovado e cycle_end finished com code 0. KeyboardInterrupt resulta em interrupted, e cota e provedor, em quota e provider. Hoje falha porque nada é gravado."
+    },
+    {
+      "criterion": "Uma linha final incompleta é ignorada e informada pelo leitor.",
+      "verification": "Em tests/runner/test_telemetry.py, para telemetry.load e telemetry.load_events, um arquivo com duas linhas válidas truncado em cada posição da última linha devolve só a primeira e escreve em stderr um aviso com o caminho. A linha completa sem quebra final é aceita sem aviso. Uma linha inválida no meio, versão desconhecida, evento desconhecido e chaves diferentes das do evento continuam recusados com ValueError. Hoje falha porque load levanta erro na linha truncada e load_events não existe."
+    },
+    {
+      "criterion": "Nenhum evento traz saída de gate nem mensagem de erro, e um comando recusado antes de abrir ou adotar uma tarefa continua sem gravar nada.",
+      "verification": "Em tests/worktrees/test_worktree_runtime.py, no ciclo com gate que imprime SAIDA-DO-GATE e o segredo fictício e com erro de API, o arquivo de eventos tem modo 0600 e não contém o segredo, SAIDA-DO-GATE, ERRO-DA-API nem MASCARADO. Os testes existentes de footprint, como test_resume_refuses_each_divergence_without_writing e test_resume_dry_run_writes_nothing_and_needs_no_harness, continuam aprovados sem alteração."
+    }
+  ],
+  "steps": [
+    "Em runner/gates.py, acrescentar a Result duration: float | None = None e same_as: str | None = None. execute mede a duração com o time.monotonic que já existe, deixa None no deduplicado (same_as = previous.gate.id) e no NOT_APPLICABLE, e aceita report: Callable[[Result], None] | None, chamado para cada resultado já com excuse aplicado. confirm_failure aceita report: Callable[[Result, bool], None] | None, chamado depois da conferência de alteração do projeto e antes de retornar ou levantar, com confirmed. Sem saída nem reason no evento.",
+    "Em runner/telemetry.py, EVENT_VERSION 0.1.0, EVENT_KEYS com as chaves comuns (version, event, at, cycle, task, role, stage, session, attempt) e as próprias de gate (commit, gate, gate_stage, scope, required, status, duration_seconds, excused, waiver_expires, same_as), red (commit, gate, gate_stage, status, confirmed, duration_seconds), recovery (cause, used, limit), correction (round, findings, review), interruption (cause), task_end (result, commit) e cycle_end (result, code, cause). at em UTC com runner.state.now. Os eventos vão para {cycle}.events.ndjson pelo _open existente, 0600 e uma escrita por linha, para não entrar no glob *.jsonl dos registros de sessão.",
+    "Em Telemetry: begin(task_id) marca a tarefa aberta e grava os eventos acumulados até ali, como os gates da conferência do commit inicial; antes disso os eventos ficam em memória e são descartados se nenhuma tarefa abrir, como o estado da execução, para que um comando recusado não grave nada. session(role, stage, session, attempt) atualiza o contexto dos eventos seguintes. gate(stage, result) e red(stage, result, confirmed) usam o HEAD informado pelo chamador. finish(code) guarda o código. __exit__ grava interruption, se a tarefa aberta não terminou, e cycle_end: finished com code, ou stopped com providers.contract.cause_of do erro. Falha de escrita em __exit__ vira aviso e não substitui o erro original, como em Execution.__exit__.",
+    "Em runner/cycle.py, run aceita records: Telemetry | None = None: begin ao lado de execution.begin e da adoção em finish, task_end done ou human_wait com o commit em finish e finish(code) antes de cada retorno sem dry-run. Em runner/delivery.py, Flow._session chama records.session ao abrir a sessão, Flow._reopen chama records.begin após execution.adopt, o ramo de recuperação de Flow._stage grava recovery com cause_of(exc), self.recoveries e o limite, e Flow.run grava correction apenas quando outra rodada abre, com a rodada, o número de achados e o handoff da revisão.",
+    "Em scripts/flexus-worktree.py, run_gates aceita report e o repassa a gates.execute. check_with_gates e check_base passam records.gate com o estágio task, confirm_red passa records.red, e run_cycle passa records a cycle.run e chama records.finish(result). A promoção não grava eventos. No fixture DeliveryCase de tests/runner/test_delivery.py, check_gates e confirm_red passam os mesmos callbacks e run_task passa records a cycle.run.",
+    "Em runner/telemetry.py, um leitor comum de linhas para load e load_events: a última linha que não termina em quebra e não é JSON válido é ignorada, com aviso em stderr com o caminho; qualquer outra linha inválida levanta ValueError. load_events valida versão, evento e chaves exatas. Documentar em docs/DOGFOODING.md, Métricas e logs, a lista de eventos com campos, o arquivo, a gravação só depois de abrir uma tarefa, a ausência de cycle_end após SIGKILL e o aviso de linha incompleta. Gravar docs/evidence/T025.md com a reconstrução e as causas."
+  ],
+  "files": [
+    "runner/gates.py",
+    "runner/telemetry.py",
+    "runner/cycle.py",
+    "runner/delivery.py",
+    "scripts/flexus-worktree.py",
+    "tests/runner/test_events.py",
+    "tests/runner/test_gates.py",
+    "tests/runner/test_telemetry.py",
+    "tests/runner/test_causes.py",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_recovery.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T025.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "Testes existentes mudam por consequência do arquivo novo de eventos e devem ser justificados em test_changes: test_records_sum_sessions_by_role_without_free_text e test_summary_is_shown_when_the_cycle_stops, em tests/runner/test_recovery.py, e test_raw_output_needs_a_request_and_secrets_are_always_masked, em tests/worktrees/test_worktree_runtime.py, esperam um único arquivo em flexus-runs e passam a selecionar *.jsonl. O fixture DeliveryCase de tests/runner/test_delivery.py passa os callbacks de gate e records, sem mudar asserções.",
+    "A extensão .events.ndjson evita alterar cerca de dez testes que leem flexus-runs/*.jsonl como registros de sessão. T031 precisa ler os dois padrões, e o guia deve dizer isso.",
+    "Gates e RED são atribuídos à última sessão aberta na tarefa, que produziu o commit conferido. Na retomada, antes da primeira sessão, papel e sessão ficam null.",
+    "Um Runner encerrado por SIGKILL não grava interruption nem cycle_end. A ausência de cycle_end indica a queda, e espera, retomada, pausa e cancelamento ficam para T044.",
+    "Uma alteração do projeto por um gate descarta os resultados daquela execução, então ela não gera evento de gate; a parada aparece em interruption com security.",
+    "A cota e o provedor terminam como cycle_end stopped com a causa da espera. A duração da espera fica para T044."
+  ]
+}
