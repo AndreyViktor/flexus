@@ -1,0 +1,32 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "R1 está resolvido: no fluxo com recuperação e na parada, cada registro confere cycle, session_id e started_at <= ended_at em MOMENT, e a parada confere as chaves exatas. Configuração pedida e observada, tokens por categoria e por modelo e o significado de input_tokens e cached_input_tokens seguem comprovados. O último critério não está. A amostra sem esforço de tests/runner/test_telemetry.py traz cause, renews_at, limit e overage, que só surgiram em 8c8ef0c, depois do esforço. normalize aceita só esse formato inventado e o com esforço posterior a 8c8ef0c. Os formatos reais de 5148094 e de 4fd0d6c são recusados: lendo os registros locais em .git/flexus-runs, 34 de 70 linhas dão ValueError, 5 sem esforço e 29 com esforço e sem causa. Sem bloqueio: Record.cycle é sempre substituído por Telemetry.name e Record.applied_effort nunca é preenchido.",
+  "findings": [
+    {
+      "id": "R2",
+      "file": "runner/telemetry.py",
+      "problem": "EARLIER define o formato sem esforço com cause, renews_at, limit e overage, campos que Record só ganhou em 8c8ef0c (T014), depois do esforço em 4fd0d6c. O formato real anterior a 4fd0d6c, que o plano cita, tem apenas task, role, attempt, harness, model, as seis métricas e result, e o de 4fd0d6c acrescenta só effort. normalize recusa os dois com 'Formato de registro de sessão desconhecido', e load falha no arquivo inteiro. Em .git/flexus-runs, 34 de 70 registros locais são recusados. A amostra BEFORE_EFFORT de tests/runner/test_telemetry.py reproduz o formato inventado, por isso o teste passa.",
+      "correction": "normalize lê os conjuntos de chaves gravados em 5148094, em 4fd0d6c e a partir de 8c8ef0c, além do 0.2.0, com os campos ausentes em null. Os testes usam amostras com as chaves exatas de cada um desses commits, e uma linha sem esforço e sem cause é lida sem erro. A evidência registra os formatos aceitos."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf, o developer só acrescenta test_tokens_are_split_by_category_and_by_model, sem alterar asserções existentes. O caso cobre dois modelos, um nome fora do formato, a validade do cache presente e ausente e o modelo observado no Claude e no Codex."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Em 3c79a1c..483d7ea, o tester troca o conjunto exato de chaves pelo do formato 0.2.0, exigido pelo aceite, e acrescenta version, stage e session. Em 51733d2..86c98ab, o developer acrescenta identities, com cycle, session_id e horários, grava a parada em diretório e confere suas chaves exatas. Nenhuma asserção anterior foi removida ou afrouxada."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf, o developer só acrescenta a conferência pela CLI de alias, modelo pedido e observado e esforço configurado e aplicado, com esforço max, e da versão 0.2.0. As asserções existentes não mudam."
+    }
+  ]
+}
