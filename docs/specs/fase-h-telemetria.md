@@ -177,8 +177,12 @@
 | O indicador principal inclui todas as tentativas da tarefa e separa `DONE`, aceite pendente, aceite registrado e defeito posterior. | Tarefa com reinício, correção e defeito descoberto depois. |
 | Qualidade mostra aprovação na primeira revisão, cobertura ausente, teste defeituoso, regressão e retrabalho, por origem. | Achados de T027 em fixture. Handoffs antigos aparecem como não classificados. |
 | Comparação com amostra abaixo do mínimo definido mostra "amostra insuficiente" em vez de percentual. | Um, mínimo e mínimo mais um. |
+| O tamanho da entrega vem dos commits da tarefa no Git local, com linhas adicionadas e removidas em três categorias: produto, testes e documentação. O relatório lista os commits usados. | Repositório de fixture com commits de planejamento, RED, implementação e aprovação. |
+| Uma tabela versionada classifica cada caminho. `tests/` é teste. `docs/`, `methodology/` e Markdown da raiz são documentação. Código, esquemas, gates, padrões, modelos e prompts de papel em `agents/` são produto. Caminho sem regra aparece como não classificado. Arquivo binário fica de fora com contagem própria, e renomeação sem mudança não conta linhas. | Um caminho de cada regra, um sem regra, um binário e uma renomeação. |
+| Tokens por categoria e custo estimado aparecem por mil linhas adicionadas de produto e testes. Documentação e não classificados ficam fora do denominador. Abaixo de 20 linhas adicionadas de produto e testes, o valor é "amostra insuficiente". | Entrega só com documentação, com zero, 19 e 20 linhas de código. |
+| Cada agrupamento por modelo e esforço mostra, ao lado do custo por mil linhas, a aprovação na primeira revisão, as rodadas de correção e o retrabalho. | Fixture com duas configurações e resultados de revisão diferentes. |
 | Para T008, os números coincidem com os registros brutos existentes. | Comparação registrada na evidência. |
 
-- **Restrições.** Sem rede, modelo ou transcrição. Tarefas diferentes não viram prova de causa, e o relatório diz isso.
+- **Restrições.** Sem rede, modelo ou transcrição. O histórico Git local entra como entrada. Tarefas diferentes não viram prova de causa, e o relatório diz isso. Linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade. O relatório diz isso e não ordena configurações apenas pelo custo por linha.
 - **Documentação.** Guia de operação. O relatório manual deixa de ser o procedimento.
 - **Fora do escopo.** Benchmark repetido e recomendação de modelo.
