@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T026",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Os seis critérios do plano têm teste com asserção exata, e o RED de 4a59bf5 corresponde à tabela ausente. Conferi que a fixture copia tokens e cost_usd das oito sessões Opus de docs/metrics/2026-12-11-uso-de-tokens.json e recalculei as diferenças, iguais às da evidência (máximo US$ 0,000043). Refiz à mão os valores das faixas e do registro e provei por fora: faixa com escrita 5 min/1 h exata, dois modelos com escrita (cache_validity), token booleano (missing_tokens) e data com fuso. Uma tabela inválida chega ao main do CLI como ValueError tratado. Sem bloqueio: com faixas, a escrita 5 min/1 h é rateada entre respostas pela proporção da sessão sem marcar approximate, e _entry ignora o provedor, embora a carga separe vigências por provedor; nenhum dos dois afeta a tabela atual, sem faixas e com modelos únicos. LoadTableValidationTests herda de LoadTableTests e roda os dois testes do RED duas vezes; herdar só o setUp bastaria. Detalhes em docs/evidence/T026.md.",
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "approved": true, "reason": "Em 4a59bf5..c6a4f25 só há acréscimos: responses exato da sessão Claude com subagente e responses null no Codex, somado à tupla já exata. Nada é removido nem afrouxado."},
+    {"path": "tests/runner/test_prices.py", "approved": true, "reason": "Em 4a59bf5..c6a4f25 os dois testes do RED ficam intactos e os casos do plano são acrescentados com asserções exatas: cada tabela inválida, as oito sessões com delta 0,001 e approximate vazio, null por campo com o dicionário completo e faixas com valores conferidos à mão."},
+    {"path": "tests/runner/test_recovery.py", "approved": true, "reason": "Em 4a59bf5..c6a4f25 o conjunto exato de chaves recebe responses e estimated_cost e a versão passa a 0.5.0, como o aceite exige. A asserção continua exata."},
+    {"path": "tests/runner/test_telemetry.py", "approved": true, "reason": "Em 4a59bf5..c6a4f25 a versão gravada passa a 0.5.0 e a amostra 0.4.0 entra no teste de formatos. O resto são acréscimos: os três casos de cost_usd e estimated_cost, com valores exatos, e a leitura de 0.4.0 com null."},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "approved": true, "reason": "Em 4a59bf5..c6a4f25 RUNTIME_CODE recebe os três arquivos do runtime, a versão esperada passa a 0.5.0 e um caso novo recusa a promoção sem prices/api.json. Nada é afrouxado."}
+  ]
+}
