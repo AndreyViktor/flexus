@@ -1,4 +1,6 @@
 """Read every known format of the session record with one function."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -145,6 +147,23 @@ class ReadTests(unittest.TestCase):
         path = next(self.directory.glob("*.jsonl"))
         self.assertEqual([(item["task"], item["output_tokens"], item["result"]) for item in telemetry.load(path)],
                          [("T001", 7, "accepted"), ("T002", 6, "accepted")])
+
+    def test_a_last_line_cut_short_is_skipped_and_reported(self):
+        first, second = json.dumps(BEFORE_EFFORT), json.dumps(WITH_EFFORT)
+        path = self.directory / "cut.jsonl"
+        for cut in range(1, len(second)):
+            with self.subTest(cut=cut):
+                path.write_text(first + "\n" + second[:cut])
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    records = telemetry.load(path)
+                self.assertEqual(len(records), 1)
+                self.assertIn(str(path), stderr.getvalue())
+        path.write_text(first + "\n" + second)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(len(telemetry.load(path)), 2)
+        self.assertEqual(stderr.getvalue(), "")
 
     def test_unknown_format_is_refused(self):
         for record in ({**WITH_EFFORT, "version": "9.0.0"}, {**WITH_EFFORT, "extra": 1},

@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Exibição e relatório (T031). Espera, retomada, pausa, cancelamento, troca de configuração e intervenção humana (T044).
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: RED do tester.
+**Estado atual.** Plano registrado e RED gravado. Em `tests/runner/test_gates.py`, resultados com duração, `same_as` e `report`, e a confirmação do RED. Em `tests/runner/test_telemetry.py`, a linha final incompleta ignorada com aviso. Os testes falham por ausência do comportamento. Ainda sem teste RED: eventos de gate e RED no arquivo `.events.ndjson`, reconstrução do ciclo, causas de parada e o ciclo real com `--recoveries`. O developer deve cobri-los antes do commit final. Bloqueios: nenhum. Próximo passo: implementação do developer.
 
 ## T026 · preços versionados e custo estimado
 

@@ -313,6 +313,41 @@ with open({str(self.log)!r}, "a") as log:
             self.assertEqual(executed, ["short"])
             self.assertResult(output, "FAIL", "short", "código 7")
 
+    def test_results_report_duration_and_the_gate_they_reuse(self):
+        self.commit()
+        shared = self.gate("shared", "pass")
+        catalog = gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [
+            shared, {**shared, "id": "reused"}, {**shared, "id": "release", "stages": ["release"]}]}), CATALOG,
+            gates.PROJECT)
+        context = gates.Context(self.root, "HEAD", frozenset())
+        reported = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            results = gates.execute(context, "task", catalog, report=reported.append)
+        executed, reused, release = results
+        self.assertEqual(reported, results)
+        self.assertEqual((executed.status, executed.gate.id, executed.same_as), (gates.PASS, "shared", None))
+        self.assertIsInstance(executed.duration, float)
+        self.assertEqual((reused.status, reused.duration, reused.same_as), (gates.PASS, None, "shared"))
+        self.assertEqual((release.status, release.duration, release.same_as),
+                         (gates.NOT_APPLICABLE, None, None))
+
+    def test_red_reports_each_check_with_whether_it_was_confirmed(self):
+        self.commit()
+        catalog = gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [
+            self.gate("unit", "raise SystemExit('causa esperada')"), self.gate("passing", "pass")]}), CATALOG,
+            gates.PROJECT)
+        context = gates.Context(self.root, "HEAD", frozenset())
+        reported = []
+
+        def record(result, confirmed):
+            reported.append((result.gate.id, result.status, isinstance(result.duration, float), confirmed))
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates.confirm_failure(context, "task", catalog, "unit", ("causa esperada",), report=record)
+            with self.assertRaisesRegex(gates.GateFailure, "não confirmado"):
+                gates.confirm_failure(context, "task", catalog, "passing", ("causa esperada",), report=record)
+        self.assertEqual(reported, [("unit", gates.FAIL, True, True), ("passing", gates.PASS, True, False)])
+
     def test_red_needs_a_binding_gate_that_leaves_the_project_unchanged(self):
         self.commit()
         failing = "raise SystemExit('causa esperada')"
