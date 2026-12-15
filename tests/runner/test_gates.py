@@ -331,6 +331,21 @@ with open({str(self.log)!r}, "a") as log:
         self.assertEqual((release.status, release.duration, release.same_as),
                          (gates.NOT_APPLICABLE, None, None))
 
+    def test_reported_results_carry_the_waiver_and_the_mode(self):
+        self.commit()
+        catalog = gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [
+            self.gate("flaky", "raise SystemExit(5)", exceptions="allowed"),
+            self.gate("advisory", "raise SystemExit(6)", mode="diagnostic")],
+            "exceptions": [{"gate": "flaky", "reason": "fornecedor fora do ar", "expires": day(1)}]}), CATALOG,
+            gates.PROJECT)
+        context = gates.Context(self.root, "HEAD", frozenset())
+        reported = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates.execute(context, "task", catalog, report=reported.append)
+        self.assertEqual([(result.gate.id, result.status, result.excused, result.gate.required)
+                          for result in reported],
+                         [("flaky", gates.FAIL, True, True), ("advisory", gates.FAIL, False, False)])
+
     def test_red_reports_each_check_with_whether_it_was_confirmed(self):
         self.commit()
         catalog = gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [

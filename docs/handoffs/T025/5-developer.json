@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T025",
+  "role": "developer",
+  "summary": "Correção de R1: testes provam exceção de gate e modo diagnóstico nos resultados informados por execute e nos eventos gravados pelo ciclo real; código de produção sem mudança.",
+  "evidence": ["docs/evidence/T025.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_gates.py", "reason": "acrescenta test_reported_results_carry_the_waiver_and_the_mode, pedido em R1; nenhum caso existente muda"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "acrescenta test_gate_events_record_the_waiver_and_the_diagnostic_mode, pedido em R1, e importa date; nenhum caso existente muda"}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "test_reported_results_carry_the_waiver_and_the_mode exige em execute excused true no gate reprovado com exceção válida e required false no diagnóstico; test_gate_events_record_the_waiver_and_the_diagnostic_mode exige no evento gate do ciclo real excused true, waiver_expires igual à data do catálogo e required false. Conferi que report(result) em execute e getattr(..., \"expiry\") em report_gate fazem os testes falharem."}
+  ]
+}

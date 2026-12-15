@@ -4,7 +4,7 @@ import json
 import os
 import plistlib
 from contextlib import contextmanager, suppress
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from shlex import quote as shlex_quote
 import shutil
@@ -1659,6 +1659,27 @@ prompt = sys.stdin.read()""")
         self.assertNotIn(secret, (self.root / "prompts.jsonl").read_text())
         for checkout in (self.dev, self.runtime):
             self.assertEqual(self.git(checkout, "status", "--porcelain", "--ignored"), "")
+
+    def test_gate_events_record_the_waiver_and_the_diagnostic_mode(self):
+        expires = (date.today() + timedelta(days=30)).isoformat()
+        failing = ["-c", "raise SystemExit(5)"]
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [
+            {"id": "stable", "python": ["-c", GATE]},
+            {"id": "flaky", "python": failing, "exceptions": "allowed"},
+            {"id": "advisory", "python": failing + ["# diagnóstico"], "mode": "diagnostic"}],
+            "exceptions": [{"gate": "flaky", "reason": "fornecedor fora do ar", "expires": expires}]}))
+        self.first = self.commit("gates com exceção e diagnóstico")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        events, = (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
+        gate_events = [event for event in telemetry.load_events(events)
+                       if event["event"] == "gate" and event["gate"] in ("flaky", "advisory")]
+        self.assertTrue(gate_events)
+        for event in gate_events:
+            expected = ((True, expires, True) if event["gate"] == "flaky" else (False, None, False))
+            self.assertEqual((event["excused"], event["waiver_expires"], event["required"]), expected)
+        self.assertEqual({event["gate"] for event in gate_events}, {"flaky", "advisory"})
 
     def test_missing_evidence_stops_before_next_session(self):
         self.init()
