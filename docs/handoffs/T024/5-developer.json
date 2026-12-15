@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T024",
+  "role": "developer",
+  "summary": "runner.telemetry.load passa a identificar a sessão por cycle, task e session, e um ciclo com várias tarefas preserva o registro final de cada uma. Guia, handoff do projeto e evidências descrevem a chave nova. Limites do handoff anterior mantidos.",
+  "evidence": ["docs/evidence/T024.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_telemetry.py", "reason": "acrescenta test_sessions_of_different_tasks_in_one_cycle_are_kept, com sessões 1 finais e parciais de T001 e T002 no mesmo ciclo, pedido em R1; nenhum caso existente muda"}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "load agrupa por (cycle, task, session); o novo teste mostra as duas finais devolvidas; DOGFOODING.md, PROGRESS.md e a evidência citam a chave nova"}
+  ]
+}

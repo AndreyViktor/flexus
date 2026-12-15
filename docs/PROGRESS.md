@@ -10,7 +10,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 - O Claude Code informa `message.usage` em cada evento `assistant`. O adaptador guarda o último uso de cada `message.id`, então os eventos repetidos da mesma mensagem substituem e não somam. Mensagem sem `id` e erro sintético de API (`is_api_error_message`) ficam fora.
 - `calls` conta as mensagens distintas, da sessão principal e de subagentes. O contexto de uma resposta é a soma das três categorias de entrada, e `initial_context_tokens` e `max_context_tokens` usam só a sessão principal (`parent_tool_use_id` nulo). Os tokens de subagentes entram nas somas.
-- A cada mudança da soma, o adaptador avisa o Runner, que acrescenta ao `.jsonl` uma linha da sessão com `partial` `true`. A linha final vem depois. `runner.telemetry.load` devolve uma linha por sessão, a última de cada par `cycle` e `session`.
+- A cada mudança da soma, o adaptador avisa o Runner, que acrescenta ao `.jsonl` uma linha da sessão com `partial` `true`. A linha final vem depois. `runner.telemetry.load` devolve uma linha por sessão, a última de cada trio `cycle`, `task` e `session`.
 - No fim com `modelUsage` preenchido, o total do harness prevalece, `partial` é `false` e `incremental_divergence` traz, por categoria, o total menos a soma incremental, vazio quando coincidem. Sem esse total, os tokens vêm da soma, com `partial` `true`. Sem nenhum número, `partial` fica `null`.
 - O Codex só informa o total, então chamadas, contexto e divergência ficam `null`.
 - O registro passa à versão `0.3.0`. `load` continua lendo os formatos anteriores, com os campos novos `null`.
@@ -27,7 +27,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Limitar ou interromper a sessão por consumo, custo, uso de ferramentas e linha final truncada (T025).
 
-**Estado atual.** Implementação entregue pelo [handoff do developer](handoffs/T024/3-developer.json), com as [evidências](evidence/T024.md) e os gates da etapa task aprovados. A [revisão](handoffs/T024/4-reviewer.json) pediu correção: `load` agrupa por `cycle` e `session`, e `session` recomeça em cada tarefa, então um ciclo com várias tarefas perde os registros finais das anteriores (R1). Bloqueios: nenhum. Próximo passo: correção dirigida pelo developer.
+**Estado atual.** Implementação entregue pelo [handoff do developer](handoffs/T024/3-developer.json), com as [evidências](evidence/T024.md) e os gates da etapa task aprovados. A [revisão](handoffs/T024/4-reviewer.json) pediu correção: `load` agrupa por `cycle` e `session`, e `session` recomeça em cada tarefa, então um ciclo com várias tarefas perde os registros finais das anteriores (R1). Bloqueios: nenhum. A correção dirigida passou a agrupar por `cycle`, `task` e `session`, com teste de duas tarefas no mesmo ciclo. Próximo passo: nova revisão.
 
 ## T023 · identidade, configuração e tokens da sessão
 

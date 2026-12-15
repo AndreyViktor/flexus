@@ -129,13 +129,14 @@ def normalize(record: dict) -> dict:
 
 
 def load(path: Path) -> list[dict]:
-    """Read every record of a metrics file. Of the partial lines of a session, only the last one counts."""
+    """Read every record of a metrics file. Of the lines of a session, identified by cycle, task and number, only the last one counts."""
     with open(path, encoding="utf-8") as file:
         records = [normalize(json.loads(line)) for line in file if line.strip()]
-    last = {(record["cycle"], record["session"]): index for index, record in enumerate(records)
+    def key(record: dict) -> tuple:
+        return record["cycle"], record["task"], record["session"]
+    last = {key(record): index for index, record in enumerate(records)
             if record["cycle"] is not None and record["session"] is not None}
-    return [record for index, record in enumerate(records)
-            if last.get((record["cycle"], record["session"]), index) == index]
+    return [record for index, record in enumerate(records) if last.get(key(record), index) == index]
 
 
 def describe(sessions: Sequence[Metrics]) -> str:

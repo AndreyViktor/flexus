@@ -73,6 +73,17 @@ class ReadTests(unittest.TestCase):
         self.assertEqual([(item["session"], item["output_tokens"], item["partial"], item["result"])
                           for item in telemetry.load(path)], [(2, 3, True, None), (1, 12, False, "accepted")])
 
+    def test_sessions_of_different_tasks_in_one_cycle_are_kept(self):
+        with telemetry.Telemetry(self.directory) as records:
+            for task, tokens, result in (("T001", 4, None), ("T001", 7, "accepted"),
+                                         ("T002", 2, None), ("T002", 6, "accepted")):
+                line = telemetry.Record(task, "developer", 1, "claude-code", "m", None,
+                                        Metrics(output_tokens=tokens, partial=result is None), result, session=1)
+                (records.record if result else records.progress)(line)
+        path = next(self.directory.glob("*.jsonl"))
+        self.assertEqual([(item["task"], item["output_tokens"], item["result"]) for item in telemetry.load(path)],
+                         [("T001", 7, "accepted"), ("T002", 6, "accepted")])
+
     def test_unknown_format_is_refused(self):
         for record in ({**WITH_EFFORT, "version": "9.0.0"}, {**WITH_EFFORT, "extra": 1},
                        {**BEFORE_EFFORT, "cause": None}, [], {"version": "0.2.0"}):
