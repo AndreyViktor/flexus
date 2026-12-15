@@ -1,5 +1,6 @@
 """Rehearse authorized recoveries, stops and session records on the fixture of the role flow."""
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -13,6 +14,8 @@ from unittest.mock import patch
 from providers import HarnessError
 from providers.contract import Metrics
 from runner import gates
+from runner.state import MOMENT
+from runner import telemetry
 from runner.telemetry import MASK, Telemetry, mask
 from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, TESTER, DeliveryCase,
                            case, declare, judge)
@@ -37,6 +40,16 @@ class RecoveryTests(DeliveryCase):
     def weaken(self, **fields):
         self.implement(**fields)
         self.write(RED_TEST, WEAK)
+
+    def identities(self, path):
+        """Check cycle, session ID and UTC times of every record and return the records."""
+        records = [json.loads(line) for line in path.read_text().splitlines()]
+        for record in records:
+            self.assertEqual(record["cycle"], path.stem)
+            self.assertEqual(record["session_id"], f"session-{record['session']}")
+            started, ended = (datetime.datetime.strptime(record[key], MOMENT) for key in ("started_at", "ended_at"))
+            self.assertLessEqual(started, ended)
+        return records
 
     def results(self):
         return [(record.role, record.attempt, record.result) for record in self.records.records]
@@ -233,7 +246,7 @@ class RecoveryTests(DeliveryCase):
         path, = (directory / "runs").iterdir()
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
-        records = [json.loads(line) for line in path.read_text().splitlines()]
+        records = self.identities(path)
         for record in records:
             self.assertEqual(set(record), {"version", "cycle", "task", "role", "stage", "session", "session_id", "attempt",
                                            "harness", "alias", "model", "observed_model", "effort", "applied_effort",
@@ -264,9 +277,17 @@ class RecoveryTests(DeliveryCase):
             self.state("BLOCKED")
             self.replace(BACKLOG, "total soma a lista", "[AGUARDA_HUMANO] autorizar captura")
 
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-records-")
+        self.addCleanup(temporary.cleanup)
+        self.records = Telemetry(Path(temporary.name))
         output = io.StringIO()
         with patch("contextlib.redirect_stdout", lambda _: redirect(output)), self.assertRaises(RuntimeError):
             self.run_task(developer=[self.returning("0")] * 2)
+        path, = Path(temporary.name).iterdir()
+        records = self.identities(path)
+        self.assertEqual([(item["role"], item["result"]) for item in records][-1], (DEVELOPER, "rejected"))
+        for record in records:
+            self.assertEqual(set(record), set(telemetry.KEYS))
         self.assertIn("T001 · developer · sessões 2 · recuperações 1", output.getvalue())
         self.assertIn("Paradas que exigem uma pessoa: 1", output.getvalue())
         self.git("reset", "-q", "--hard", self.sessions[0]["before"])

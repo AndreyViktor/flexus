@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "developer",
+  "summary": "Correção de R1: os testes de registro passam a conferir cycle, session_id, started_at e ended_at no fluxo com recuperação e numa parada, com o conjunto exato de chaves. Sem mudança no código de produção. A mutação que grava os três campos como null derruba os dois testes. Record.cycle, apontado sem bloqueio, foi mantido.",
+  "evidence": ["docs/evidence/T023.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_recovery.py", "reason": "R1: acrescenta identities, que confere cycle igual ao nome do arquivo, session_id igual ao ID do harness simulado e started_at <= ended_at no formato MOMENT, usada no fluxo com recuperação e na parada de test_summary_is_shown_when_the_cycle_stops, que passa a gravar em diretório e conferir o conjunto exato de chaves. Nenhuma asserção existente foi removida."}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "Testes de identidade e horários no fluxo com recuperação e na parada; a mutação descrita na revisão faz os dois falharem."}
+  ]
+}
