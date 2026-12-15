@@ -1,0 +1,49 @@
+{
+  "version": "0.1.0",
+  "task": "T032",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "O registro da sessão traz o volume de saída por classe: leitura de arquivo, busca, Git, teste ou gate, edição e outros.",
+      "verification": "Em tests/providers/test_adapters.py, sessão Claude simulada com tool_use da sessão principal e os tool_result correspondentes em eventos user: Read, Grep, Glob, Bash com git status, Bash com .venv/bin/python -m runner.gates, Bash com pytest, Edit, Agent e Bash com um comando não reconhecido. Metrics.tool_output traz, por classe read, search, git, test, edit e other, calls e chars iguais à soma dos caracteres de texto dos tool_result; o desconhecido e o Agent ficam em other; tool_use e tool_result com parent_tool_use_id preenchido não contam. Sessão Codex simulada com item.completed command_execution em forma /bin/zsh -lc '...' (cat, rg, git diff, python -m pytest, comando não reconhecido), com chars de aggregated_output, e file_change em edit com chars 0. Hoje falha porque Metrics não tem tool_output."
+    },
+    {
+      "criterion": "Leituras repetidas do mesmo arquivo rastreado são contadas na sessão e entre papéis da tarefa.",
+      "verification": "Em tests/providers/test_adapters.py, com o projeto do teste num repositório Git e um arquivo rastreado lido por Read e por Bash cat na mesma sessão Claude, e o arquivo alterado entre as duas leituras por uma ação do agente simulado: Metrics.reads mapeia o caminho relativo para a lista dos dois IDs de blob, iguais a git hash-object do conteúdo em cada momento. Em tests/runner/test_telemetry.py, repeated_reads sobre registros da mesma tarefa: planner lê a.md duas vezes com o mesmo blob, developer lê a.md com o mesmo blob e b.md com blob diferente do lido pelo planner; o resultado por sessão traz releituras na sessão iguais e alteradas e leituras entre sessões iguais e alteradas, 1/0/0/0 no planner e 0/0/1/1 no developer; registros de outra tarefa e de formatos anteriores não contam. Hoje falha porque repeated_reads não existe."
+    },
+    {
+      "criterion": "Somente caminhos rastreados pelo Git aparecem. Conteúdo, comando completo e caminho externo ficam fora.",
+      "verification": "Em tests/providers/test_adapters.py, sessão Claude e sessão Codex que leem um arquivo ignorado .env com um segredo fictício no conteúdo, um arquivo não rastreado, um caminho absoluto externo ao projeto e um arquivo rastreado pelo caminho absoluto dentro do projeto, com o segredo fictício também no texto de um comando Bash: reads tem só o caminho rastreado, relativo; a serialização JSON de Metrics não contém o segredo, o texto do comando, .env, o caminho externo nem o conteúdo lido. Em tests/runner/test_telemetry.py, a linha gravada por Telemetry tem tool_output e reads, versão 0.4.0, e normalize lê 0.2.0 e 0.3.0 com os dois campos null."
+    }
+  ],
+  "steps": [
+    "Criar providers/tools.py, comum aos adaptadores: classify(command) separa a linha com shlex (punctuation_chars), desembrulha sh/bash/zsh -c e -lc, ignora segmentos cd e atribuições de ambiente, e classifica o primeiro programa: git em git; cat, head, tail, sed, nl, less, more e bat em read; grep, rg, find, fd, ls e tree em search; pytest, python -m pytest, unittest ou runner.gates, make test, npm test, cargo test, go test e swift test em test; apply_patch em edit; o resto em other. Linha que shlex não separa fica em other. Também devolve os argumentos dos segmentos de leitura e o diretório do cd, para achar os caminhos.",
+    "Em providers/tools.py, blob(cwd, path) resolve o caminho a partir de cwd, recusa o que sair de cwd.resolve() ou não for arquivo regular, confirma o rastreamento com git ls-files --error-unmatch, guardado por caminho na sessão, e devolve o caminho relativo e o ID de blob (sha1 de 'blob <tamanho>\\0' mais os bytes, igual a git hash-object --no-filters). Cada argumento que for arquivo rastreado conta como leitura, então '1,40p' e '-n 40' caem sozinhos.",
+    "Em providers/contract.py, acrescentar ao fim de Metrics tool_output (classe para calls e chars) e reads (caminho para lista de IDs de blob), com padrão None. Transcript ganha os acumuladores, que measure valida como já faz com models: só classes da lista, inteiros, caminhos relativos e IDs hexadecimais. Com o adaptador ativo, os dois começam vazios, então uma sessão sem ferramenta registra {} e não null.",
+    "Em providers/claude_code.py, no evento assistant da sessão principal, guardar por id cada bloco tool_use com a classe pelo name e os caminhos candidatos (input.file_path do Read, command do Bash). No evento user da sessão principal, para cada bloco tool_result conhecido, somar os caracteres do content, texto ou lista de blocos text, e registrar as leituras. tool_use_result e blocos de imagem ficam fora.",
+    "Em providers/codex.py, em item.completed: command_execution com classify(command) e chars de aggregated_output, mais as leituras; file_change em edit com chars 0; mcp_tool_call e web_search em other. item.started não conta.",
+    "Em runner/telemetry.py, VERSION 0.4.0, ADDED com 0.3.0 sem tool_output e reads e 0.2.0 sem esses e os de T024, KEYS com os campos novos pela ordem de Metrics. Acrescentar repeated_reads(records), que ordena por task e session e devolve, por registro, session_same, session_changed, task_same e task_changed, comparando cada leitura com a anterior do mesmo caminho; registro com reads null fica com as quatro contagens null. Reutilizar load para ler os registros.",
+    "Atualizar Métricas e logs em docs/DOGFOODING.md com tool_output, reads, repeated_reads, a classificação aproximada por comando, a sessão principal apenas e o filtro de caminhos. Gravar docs/evidence/T032.md, com a leitura dos registros locais por load e repeated_reads."
+  ],
+  "files": [
+    "providers/tools.py",
+    "providers/contract.py",
+    "providers/claude_code.py",
+    "providers/codex.py",
+    "runner/telemetry.py",
+    "tests/providers/test_adapters.py",
+    "tests/runner/test_telemetry.py",
+    "tests/runner/test_recovery.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T032.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "O agente simulado de tests/providers/test_adapters.py só imprime eventos. Para alterar o arquivo entre duas leituras na mesma sessão, o tester precisa estender FAKE_CLI, por exemplo com uma entrada do cenário que grava um arquivo antes do próximo evento. A mudança fica no próprio teste e deve ser justificada em test_changes.",
+    "test_records_sum_sessions_by_role_without_free_text e test_summary_is_shown_when_the_cycle_stops, em tests/runner/test_recovery.py, comparam o conjunto exato de chaves e a versão 0.3.0, e tests/runner/test_telemetry.py confere a versão gravada. Mudam por exigência do aceite e devem ser justificados em test_changes. O 0.3.0 passa a ser amostra fixa no teste de formatos.",
+    "A forma dos eventos user com tool_result do Claude Code e de command_execution do Codex vem da documentação dos dois CLIs e não foi conferida em sessão real nesta tarefa. Evento fora dessa forma não pode falhar a sessão: fica fora da contagem.",
+    "O ID de blob é calculado quando o resultado chega ao adaptador, não no instante da leitura. Uma edição entre os dois aparece como conteúdo alterado. O guia declara a aproximação.",
+    "Uma chamada de git ls-files por caminho novo acrescenta alguns milissegundos por arquivo. O cache por sessão limita o custo."
+  ]
+}

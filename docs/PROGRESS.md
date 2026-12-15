@@ -1,6 +1,31 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json).
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está em andamento.
+
+## T032 · uso de ferramentas e leituras repetidas
+
+**Objetivo.** O registro de sessão traz o volume de saída das ferramentas por classe e as leituras de arquivos rastreados, e uma função conta as leituras repetidas na sessão e entre sessões da tarefa. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T032/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t032).
+
+**Decisões do plano.**
+
+- As classes são `read`, `search`, `git`, `test`, `edit` e `other`. `tool_output` guarda, por classe, `calls` e `chars`, os caracteres de saída que entram no contexto. Só a sessão principal conta, e o resultado de um subagente entra em `other`.
+- No Claude Code, `Read` é leitura, `Grep` e `Glob` são busca, `Edit`, `Write`, `MultiEdit` e `NotebookEdit` são edição, e `Bash` passa pela classificação de comandos. No Codex, `command_execution` passa pela mesma classificação, e `file_change` é edição. A classificação usa o primeiro comando da linha, depois de `cd` e de variáveis de ambiente, e é aproximada. Comando não reconhecido fica em `other`.
+- `reads` mapeia cada caminho rastreado lido, relativo à raiz, para a lista dos IDs de blob do Git do arquivo no momento de cada leitura. Caminho fora da raiz, ignorado, não rastreado ou inexistente fica fora. O comando e o conteúdo nunca entram no registro.
+- `runner.telemetry.repeated_reads` recebe os registros e conta, em cada sessão, as releituras na própria sessão e as leituras de arquivos já lidos em sessão anterior da tarefa, separando conteúdo igual e alterado.
+- O registro passa à versão `0.4.0`, e os formatos anteriores leem os campos novos como `null`.
+
+**Etapas.**
+
+1. RED em `tests/providers/` e `tests/runner/`: classes e volumes dos dois harnesses, caminhos filtrados e leituras repetidas por dois papéis.
+2. Classificação de comandos e extração das leituras em módulo comum dos adaptadores.
+3. Campos novos em `Metrics`, registro `0.4.0` e contagem das leituras repetidas.
+4. Guia de operação, em Métricas e logs, e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Mudar o prompt, estimar tokens por ferramenta e o relatório por papel (T031).
+
+**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: teste RED.
 
 ## T024 · métricas incrementais e contexto
 
@@ -27,7 +52,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Limitar ou interromper a sessão por consumo, custo, uso de ferramentas e linha final truncada (T025).
 
-**Estado atual.** Concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). R1 foi corrigido: `runner.telemetry.load` agrupa as linhas por `cycle`, `task` e `session`, e um ciclo com várias tarefas preserva o registro final de cada uma. A saída incremental do Claude Code segue sem conferência em sessão real, e a linha final truncada fica para T025. [Evidências](evidence/T024.md). Bloqueios: nenhum. Próximo passo: T032, uso de ferramentas e leituras repetidas.
+**Estado atual.** Concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). R1 foi corrigido: `runner.telemetry.load` agrupa as linhas por `cycle`, `task` e `session`, e um ciclo com várias tarefas preserva o registro final de cada uma. A saída incremental do Claude Code segue sem conferência em sessão real, e a linha final truncada fica para T025. [Evidências](evidence/T024.md). Bloqueios: nenhum.
 
 ## T023 · identidade, configuração e tokens da sessão
 
