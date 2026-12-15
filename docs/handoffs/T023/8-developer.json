@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "developer",
+  "summary": "Corrige R2: runner.telemetry.normalize lê os conjuntos de chaves exatos gravados em 5148094 (sem esforço), em 4fd0d6c (com effort) e a partir de 8c8ef0c (com cause, renews_at, limit e overage), além do 0.2.0, com os campos ausentes em null. Os 71 registros locais em .git/flexus-runs são lidos sem erro. Limite: events.jsonl não é arquivo de métricas e continua fora de load.",
+  "evidence": ["docs/evidence/T023.md"],
+  "test_changes": [{"path": "tests/runner/test_telemetry.py", "reason": "R2: as amostras passam a usar as chaves exatas de 5148094, 4fd0d6c e 8c8ef0c, a lida sem esforço e sem cause entra no teste de formatos, e uma causa sem esforço, que nunca foi gravada, é recusada."}],
+  "resolutions": [{"finding": "R2", "action": "EARLIER passa a ter os três formatos reais, e os testes usam amostras com as chaves exatas de cada commit. A evidência registra os formatos aceitos e a leitura dos registros locais."}]
+}

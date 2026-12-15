@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Medição durante a sessão, cálculo de custo, mudança no estado da execução e ligação entre ciclos retomados.
 
-**Estado atual.** R1 foi resolvido, mas a [revisão retomada](handoffs/T023/7-reviewer.json) pede a correção de R2: `runner.telemetry.normalize` recusa os formatos reais sem esforço e com esforço sem `cause`, `renews_at`, `limit` e `overage`, que são 34 dos 70 registros locais. A [revisão anterior](handoffs/T023/6-reviewer.json) não foi aceita pelo Runner. [Evidências](evidence/T023.md). Bloqueios: nenhum. Próximo passo: correção de R2 pelo developer.
+**Estado atual.** R1 e R2 foram corrigidos. `runner.telemetry.normalize` lê as chaves exatas gravadas em `5148094`, em `4fd0d6c` e a partir de `8c8ef0c`, além do `0.2.0`, e os 71 registros locais são lidos sem erro. [Evidências](evidence/T023.md). Bloqueios: nenhum. Próximo passo: nova revisão.
 
 ## T021 · agendador do sistema
 

@@ -7,11 +7,12 @@ import unittest
 from providers.contract import Metrics
 from runner import telemetry
 
+# Exact keys written in 5148094, 4fd0d6c and from 8c8ef0c on.
 BEFORE_EFFORT = {"task": "T001", "role": "developer", "attempt": 1, "harness": "codex", "model": "gpt-6.2-sol",
                  "duration_seconds": 2.0, "input_tokens": 17, "cached_input_tokens": 4, "output_tokens": 2,
-                 "cost_usd": None, "denials": None, "result": "accepted", "cause": None, "renews_at": None,
-                 "limit": None, "overage": None}
+                 "cost_usd": None, "denials": None, "result": "accepted"}
 WITH_EFFORT = {**BEFORE_EFFORT, "effort": "max"}
+WITH_CAUSE = {**WITH_EFFORT, "cause": None, "renews_at": None, "limit": None, "overage": None}
 
 
 class ReadTests(unittest.TestCase):
@@ -33,7 +34,7 @@ class ReadTests(unittest.TestCase):
     def test_every_format_gives_the_same_keys_without_deriving_values(self):
         path, _ = self.written()
         current = json.loads(path.read_text())
-        for record in (BEFORE_EFFORT, WITH_EFFORT, current):
+        for record in (BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, current):
             with self.subTest(keys=len(record)):
                 read = telemetry.normalize(record)
                 self.assertEqual(list(read), list(telemetry.KEYS))
@@ -50,7 +51,8 @@ class ReadTests(unittest.TestCase):
                          ("0.2.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
 
     def test_unknown_format_is_refused(self):
-        for record in ({**WITH_EFFORT, "version": "9.0.0"}, {**WITH_EFFORT, "extra": 1}, [], {"version": "0.2.0"}):
+        for record in ({**WITH_EFFORT, "version": "9.0.0"}, {**WITH_EFFORT, "extra": 1},
+                       {**BEFORE_EFFORT, "cause": None}, [], {"version": "0.2.0"}):
             with self.subTest(record=record), self.assertRaisesRegex(ValueError, "registro de sessão"):
                 telemetry.normalize(record)
 
