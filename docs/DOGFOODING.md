@@ -176,7 +176,13 @@ rm ~/Library/LaunchAgents/NOME.plist
 
 ## Métricas e logs
 
-Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, exceto `events.jsonl`, que traz os [eventos da retomada agendada](#retomada-agendada). O registro contém tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas, resultado, [causa](#causa-da-parada), horário de renovação em UTC (`renews_at`), limite atingido (`limit`) e uso excedente (`overage`). `cause` fica `null` em sessão aceita ou com correção pedida, e um valor que o harness não informou também fica `null`. Se a mesma falha se repete, o registro traz `delivery`, e o estado, `no_progress`. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, exceto `events.jsonl`, que traz os [eventos da retomada agendada](#retomada-agendada). O registro contém tarefa, papel, tentativa, harness, modelo, esforço configurado, duração, tokens, custo, recusas, resultado, [causa](#causa-da-parada), horário de renovação em UTC (`renews_at`), limite atingido (`limit`) e uso excedente (`overage`). `cause` fica `null` em sessão aceita ou com correção pedida, e um valor que o harness não informou também fica `null`. Se a mesma falha se repete, o registro traz `delivery`, e o estado, `no_progress`. Desde a versão `0.2.0` (`version`), o registro também traz:
+
+- Identidade: `cycle`, igual ao nome do arquivo, `stage`, posição da etapa na tarefa, `session`, número do handoff, `session_id`, informado pelo harness, e `started_at` e `ended_at`, em UTC.
+- Configuração pedida e confirmada: `alias`, `model` e `effort` vêm da configuração. `observed_model` e `applied_effort` só são preenchidos quando o harness confirma. O Claude Code confirma o modelo no início da sessão. Nenhum dos harnesses confirma o esforço.
+- Tokens por categoria: `uncached_input_tokens`, `cache_write_tokens`, `cache_read_tokens` e `output_tokens`, também por modelo em `models`. As três categorias de entrada somam `input_tokens`, e `cached_input_tokens` é igual a `cache_read_tokens`. `cache_write_5m_tokens` e `cache_write_1h_tokens` trazem a validade da escrita no cache quando informada. O Codex não informa escrita no cache nem modelos.
+
+`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço e `0.2.0`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
 | `result` | Significado |
 | --- | --- |

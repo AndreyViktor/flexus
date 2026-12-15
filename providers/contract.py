@@ -8,6 +8,7 @@ import errno
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -29,6 +30,25 @@ class Metrics:
     output_tokens: int | None = None
     cost_usd: float | None = None
     denials: int | None = None
+    # Input split by category. Uncached, cache write and cache read add up to input_tokens.
+    uncached_input_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    # Cache writes by validity, when the harness reports it.
+    cache_write_5m_tokens: int | None = None
+    cache_write_1h_tokens: int | None = None
+    # Model name to its TOKEN_CATEGORIES, as the harness reported them.
+    models: dict[str, dict[str, int]] | None = None
+
+
+# Token categories of each model in Metrics.models.
+TOKEN_CATEGORIES = ("uncached_input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
+# A model name comes from the harness. Any other form stays out of the records.
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,127}")
+
+
+def model_name(value: object) -> str | None:
+    return value if isinstance(value, str) and MODEL.fullmatch(value) else None
 
 
 # Why a cycle stopped. The list is closed, and the schema of the execution state repeats it.
@@ -59,6 +79,7 @@ class HarnessError(RuntimeError):
     # What is known about a session that started and failed.
     metrics = Metrics()
     overage: bool | None = None
+    observed_model: str | None = None
 
     def __init__(self, message: str, cause: str = UNKNOWN, *, renews_at: str | None = None, limit: str | None = None):
         super().__init__(message)
@@ -88,6 +109,8 @@ class Session:
     id: str
     metrics: Metrics
     overage: bool | None = None
+    # The model that the harness confirmed. None means that it did not.
+    observed_model: str | None = None
 
 
 def now() -> datetime.datetime:
@@ -112,6 +135,7 @@ class Transcript:
         self.error: str | None = None
         self.metrics: dict = {}
         self.overage: bool | None = None
+        self.observed_model: str | None = None
 
     def start(self, session_id: str) -> None:
         if self.session_id is None:
@@ -127,9 +151,13 @@ class Transcript:
 
     def measure(self, duration: float) -> Metrics:
         """Keep only numbers, so that no text of a session reaches the metrics."""
-        known = {field.name for field in fields(Metrics)}
-        return Metrics(duration, **{name: value for name, value in self.metrics.items()
-                                    if name in known and type(value) in (int, float)})
+        known = {field.name for field in fields(Metrics)} - {"models"}
+        values = {name: value for name, value in self.metrics.items() if name in known and type(value) in (int, float)}
+        models = self.metrics.get("models")
+        if isinstance(models, dict):
+            values["models"] = {name: {key: usage[key] for key in TOKEN_CATEGORIES if type(usage.get(key)) is int}
+                                for name, usage in models.items() if model_name(name) and isinstance(usage, dict)}
+        return Metrics(duration, **values)
 
 
 class Harness:
@@ -171,8 +199,10 @@ class Harness:
         except HarnessError as exc:
             exc.metrics = transcript.measure(time.monotonic() - started)
             exc.overage = transcript.overage
+            exc.observed_model = transcript.observed_model
             raise
-        return Session(transcript.session_id, transcript.measure(time.monotonic() - started), transcript.overage)
+        return Session(transcript.session_id, transcript.measure(time.monotonic() - started), transcript.overage,
+                       transcript.observed_model)
 
     def _run(self, prompt: str, transcript: Transcript, effort: str | None, lease: int | None,
              identify: Callable[[int], None] | None) -> None:

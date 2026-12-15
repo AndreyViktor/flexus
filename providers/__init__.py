@@ -15,6 +15,8 @@ class Agent:
     harness: Harness
     model: str
     effort: str | None = None
+    # The alias of the configuration. None when the agent was not resolved from one.
+    alias: str | None = None
 
     def __str__(self) -> str:
         return " · ".join(filter(None, (self.harness.label, self.model, self.effort)))
@@ -33,4 +35,4 @@ def resolve_agent(settings: dict, role: str, harness: str | None) -> Agent:
     model = HARNESSES[name].models.get(alias)
     if model is None:
         raise HarnessError(f"O alias {alias} do papel {role} não está disponível em {name}.", CONFIGURATION)
-    return Agent(HARNESSES[name], model, configured.get("effort"))
+    return Agent(HARNESSES[name], model, configured.get("effort"), alias)

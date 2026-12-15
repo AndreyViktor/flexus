@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "developer",
+  "summary": "O registro de sessão passa à versão 0.2.0, com ciclo, etapa, número e ID da sessão, início e fim em UTC, alias, modelo observado e esforço aplicado, e tokens de entrada sem cache, escrita e leitura do cache e saída, no topo e por modelo, com a validade da escrita quando informada. input_tokens e cached_input_tokens mantêm o significado. runner.telemetry.normalize e load leem os formatos sem esforço, com esforço e 0.2.0, sem derivar valores, e recusam versão desconhecida. Limites: a validade do cache do Claude Code segue o formato conhecido da CLI, sem sessão real; nenhum harness confirma o esforço; cycle muda numa retomada por outro processo (T030).",
+  "evidence": ["docs/evidence/T023.md"],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "reason": "acrescenta test_tokens_are_split_by_category_and_by_model, para categorias por modelo, validade do cache, nome de modelo fora do formato e modelo observado no Claude e no Codex; os testes existentes não mudam"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "em test_harness_switch_keeps_adapters_pinned_and_yaml_unchanged, acrescenta a conferência de alias, modelo solicitado e observado e esforço configurado e aplicado pela CLI, com esforço max, e da versão 0.2.0; as asserções existentes não mudam"}
+  ]
+}

@@ -300,6 +300,13 @@ class WorktreeRuntimeTests(unittest.TestCase):
                    for line in path.read_text().splitlines()]
         self.assertEqual({(record["role"], record["effort"]) for record in records},
                          {("technical_planner", None), ("tester", None), ("developer", "max"), ("reviewer", None)})
+        self.assertEqual({(record["harness"], record["alias"], record["model"], record["observed_model"],
+                           record["effort"], record["applied_effort"]) for record in records if record["role"] in (
+                               "developer", "reviewer")},
+                         {("claude-code", "efficient", "claude-haiku-5-5", "claude-haiku-5-5", "max", None),
+                          ("codex", "efficient", "gpt-6-luna", None, "max", None),
+                          ("codex", "reasoning", "gpt-6.2-astra", None, None, None)})
+        self.assertEqual({record["version"] for record in records}, {"0.2.0"})
         self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 

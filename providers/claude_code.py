@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from .contract import (CONFIGURATION, PROVIDER, QUOTA, SECURITY, UNKNOWN, Harness, HarnessError, Interruption, Transcript,
-                       renewal)
+                       model_name, renewal)
 
 PERMISSION_MODE = "auto"
 # Auto mode would otherwise accept a push to the working repository.
@@ -41,6 +41,7 @@ class ClaudeTranscript(Transcript):
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
             self._verify(event)
+            self.observed_model = model_name(event["model"])
             self.start(event["session_id"])
         elif kind == "assistant" and event.get("parent_tool_use_id") is None:
             if event.get("is_api_error_message") is True:
@@ -59,13 +60,20 @@ class ClaudeTranscript(Transcript):
                 self.category = self.refused = None
             causes = (event["subtype"] if event["subtype"] != "success" else None, event.get("result"))
             self.error = None if self.completed else ": ".join(filter(None, causes))
-            usage = event["modelUsage"].values()
-            cached = sum(item["cacheReadInputTokens"] for item in usage)
+            models = {name: {"uncached_input_tokens": item["inputTokens"],
+                             "cache_write_tokens": item["cacheCreationInputTokens"],
+                             "cache_read_tokens": item["cacheReadInputTokens"], "output_tokens": item["outputTokens"]}
+                      for name, item in event["modelUsage"].items()}
             self.metrics = {"cost_usd": event["total_cost_usd"], "denials": len(event["permission_denials"])}
-            if usage:
-                self.metrics.update(
-                    input_tokens=cached + sum(item["inputTokens"] + item["cacheCreationInputTokens"] for item in usage),
-                    cached_input_tokens=cached, output_tokens=sum(item["outputTokens"] for item in usage))
+            if models:
+                totals = {key: sum(item[key] for item in models.values()) for key in next(iter(models.values()))}
+                self.metrics.update(totals, models=models, cached_input_tokens=totals["cache_read_tokens"],
+                                    input_tokens=sum(totals[key] for key in (
+                                        "uncached_input_tokens", "cache_write_tokens", "cache_read_tokens")))
+            validity = (event.get("usage") or {}).get("cache_creation")
+            if isinstance(validity, dict):
+                self.metrics.update(cache_write_5m_tokens=validity.get("ephemeral_5m_input_tokens"),
+                                    cache_write_1h_tokens=validity.get("ephemeral_1h_input_tokens"))
 
     def _limit(self, info: object) -> None:
         """Read a limit notice. It also arrives in sessions that work, so an unexpected form is ignored."""

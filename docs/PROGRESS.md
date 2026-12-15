@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Medição durante a sessão, cálculo de custo, mudança no estado da execução e ligação entre ciclos retomados.
 
-**Estado atual.** Planejamento concluído. Teste RED no [handoff do tester](handoffs/T023/2-tester.json): o registro de sessão ainda não traz as chaves 0.2.0. Bloqueios: nenhum. Próximo passo: implementação dos critérios, com os testes de adaptadores, de leitura e de CLI que o developer escrever.
+**Estado atual.** Implementação concluída, com [evidências](evidence/T023.md) e o [handoff do developer](handoffs/T023/3-developer.json). Bloqueios: nenhum. Próximo passo: revisão.
 
 ## T021 · agendador do sistema
 

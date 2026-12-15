@@ -360,6 +360,38 @@ class AdapterTests(unittest.TestCase):
         self.scenario("codex", CODEX_EVENTS[:-1] + [{"type": "turn.completed", "usage": {"input_tokens": "texto"}}])
         self.assertIsNone(self.launch("codex").metrics.input_tokens)
 
+    def test_tokens_are_split_by_category_and_by_model(self):
+        usage = {"claude-opus-5-5": {"inputTokens": 10, "cacheReadInputTokens": 4, "cacheCreationInputTokens": 3,
+                                     "outputTokens": 2},
+                 "claude-haiku-5-5": {"inputTokens": 5, "cacheReadInputTokens": 1, "cacheCreationInputTokens": 6,
+                                      "outputTokens": 7},
+                 "modelo com espaço": {"inputTokens": 1, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0,
+                                       "outputTokens": 0}}
+        cache = {"ephemeral_5m_input_tokens": 8, "ephemeral_1h_input_tokens": 1}
+        self.scenario("claude-code", [claude_init(), claude_result(modelUsage=usage, usage={"cache_creation": cache})])
+        session = self.launch("claude-code")
+        metrics = session.metrics
+        self.assertEqual(session.observed_model, "claude-opus-5-5")
+        self.assertEqual(metrics.models, {
+            "claude-opus-5-5": {"uncached_input_tokens": 10, "cache_write_tokens": 3, "cache_read_tokens": 4,
+                                "output_tokens": 2},
+            "claude-haiku-5-5": {"uncached_input_tokens": 5, "cache_write_tokens": 6, "cache_read_tokens": 1,
+                                 "output_tokens": 7}})
+        self.assertEqual((metrics.uncached_input_tokens, metrics.cache_write_tokens, metrics.cache_read_tokens,
+                          metrics.output_tokens), (16, 9, 5, 9))
+        self.assertEqual((metrics.input_tokens, metrics.cached_input_tokens), (30, 5))
+        self.assertEqual((metrics.cache_write_5m_tokens, metrics.cache_write_1h_tokens), (8, 1))
+        self.scenario("claude-code")
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual((metrics.cache_write_5m_tokens, metrics.cache_write_1h_tokens), (None, None))
+        self.scenario("codex")
+        session = self.launch("codex")
+        metrics = session.metrics
+        self.assertIsNone(session.observed_model)
+        self.assertEqual((metrics.uncached_input_tokens, metrics.cache_read_tokens), (13, 4))
+        self.assertEqual((metrics.cache_write_tokens, metrics.cache_write_5m_tokens, metrics.cache_write_1h_tokens,
+                          metrics.models), (None, None, None, None))
+
     def test_stderr_is_reported_and_explains_a_failure_without_events(self):
         reported = []
         self.scenario("codex", stderr="aviso\ndiagnóstico")

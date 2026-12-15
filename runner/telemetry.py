@@ -4,7 +4,7 @@ Records live in the shared Git directory, outside every working tree.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 import datetime
 import json
 import os
@@ -16,6 +16,8 @@ from typing import IO, Sequence
 from providers.contract import Metrics, Waiting
 
 DIRECTORY = "flexus-runs"
+# Version of the session record. Records without one predate it.
+VERSION = "0.2.0"
 EVENTS = "events.jsonl"
 # Every value that `result` can have in a record.
 ACCEPTED = "accepted"
@@ -85,6 +87,46 @@ class Record:
     renews_at: str | None = None
     limit: str | None = None
     overage: bool | None = None
+    # Identity of the session. Cycle is the name of the file, stage the position of the stage in the task and session
+    # the number of the handoff. Times are in UTC.
+    cycle: str | None = None
+    stage: int | None = None
+    session: int | None = None
+    session_id: str | None = None
+    started_at: str | None = None
+    ended_at: str | None = None
+    # Configured alias and what the harness confirmed. None means that it did not.
+    alias: str | None = None
+    observed_model: str | None = None
+    applied_effort: str | None = None
+
+
+# Every key of a record, in the order written.
+KEYS = ("version", "cycle", "task", "role", "stage", "session", "session_id", "attempt", "harness", "alias", "model",
+        "observed_model", "effort", "applied_effort", "started_at", "ended_at",
+        *(field.name for field in fields(Metrics)), "result", "cause", "renews_at", "limit", "overage")
+# Keys of each earlier format, without version. Effort came in the second one.
+EARLIER = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
+            "output_tokens", "cost_usd", "denials", "result", "cause", "renews_at", "limit", "overage"},)
+EARLIER += (EARLIER[0] | {"effort"},)
+
+
+def normalize(record: dict) -> dict:
+    """Read a record of any known format. What a format lacks is None, never derived from other fields."""
+    if not isinstance(record, dict):
+        raise ValueError("O registro de sessão não é um objeto JSON.")
+    version = record.get("version")
+    if version is None and set(record) in EARLIER:
+        return {**dict.fromkeys(KEYS), **record}
+    if version == VERSION and set(record) == set(KEYS):
+        return {key: record[key] for key in KEYS}
+    raise ValueError(f"Formato de registro de sessão desconhecido: versão {version!r}.")
+
+
+def load(path: Path) -> list[dict]:
+    """Read every record of a metrics file."""
+    with open(path, encoding="utf-8") as file:
+        return [normalize(json.loads(line)) for line in file if line.strip()]
 
 
 def describe(sessions: Sequence[Metrics]) -> str:
@@ -129,9 +171,9 @@ class Telemetry:
         self.records.append(record)
         if self.directory:
             self._metrics = self._metrics or self._open("jsonl")
-            fields = asdict(record)
-            result = fields.pop("result")
-            json.dump({**fields.pop("metrics"), **fields, "result": result}, self._metrics)
+            values = asdict(record)
+            values.update(values.pop("metrics"), version=VERSION, cycle=self.name)
+            json.dump({key: values[key] for key in KEYS}, self._metrics)
             self._metrics.write("\n")
             self._metrics.flush()
 

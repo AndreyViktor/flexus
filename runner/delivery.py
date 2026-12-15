@@ -22,7 +22,7 @@ from providers.contract import (DELIVERY, HUMAN, INTERRUPTED, NO_PROGRESS, PERMI
 from runner import telemetry
 from runner.backlog import BASELINE, Task, parse_tasks
 from runner.gates import GateFailure, fingerprint, versionable
-from runner.state import DONE, HUMAN_WAIT, VERIFICATION, WAITING, Execution, later
+from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Execution, later, now
 
 git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
@@ -701,30 +701,40 @@ class Flow:
         """Run one session and record its numbers, whatever the outcome."""
         agent = self.delivery.agents[role]
         metrics, overage, reported = Metrics(), None, {}
-        result = cause = None
+        result = cause = observed = identity = None
 
         def charge() -> None:
             nonlocal overage
             overage = True
             self.delivery.charge()
 
+        def identify(session: str) -> None:
+            nonlocal identity
+            # The ID comes from outside, so an unexpected format is left out, as in the execution state.
+            if identity is None and SESSION_ID.fullmatch(session) and telemetry.mask(session) == session:
+                identity = session
+            self.delivery.execution.identify(session)
+
         prompt = self.delivery.make_prompt(self.task, role, [
             f"Commit inicial da tarefa: {self.base}", f"Handoff a gravar: {own}",
             f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}", *details])
         before = git(self.root, "rev-parse", "HEAD")
+        started_at = ended_at = None
         try:
             try:
+                started_at = now()
                 session = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log,
-                                       self.delivery.execution.identify, charge, lease=self.delivery.lease,
+                                       identify, charge, lease=self.delivery.lease,
                                        identify_process=self.delivery.execution.identify_process)
-                metrics, overage = session.metrics, overage or session.overage
+                metrics, overage, observed = session.metrics, overage or session.overage, session.observed_model
             except HarnessError as exc:
                 # A refused permission replaces the cause, not what the harness reported.
-                metrics, overage = exc.metrics, overage or exc.overage
+                metrics, overage, observed = exc.metrics, overage or exc.overage, exc.observed_model
                 reported = {"renews_at": exc.renews_at, "limit": exc.limit}
                 self._check_denials(role, metrics, f" {exc}")
                 raise
             finally:
+                ended_at = now()
                 if overage:
                     self.delivery.charge()
             self._check_denials(role, metrics)
@@ -739,7 +749,9 @@ class Flow:
         finally:
             self.delivery.records.record(telemetry.Record(
                 self.task.id, role, attempt, agent.harness.name, agent.model, agent.effort, metrics, result,
-                cause, overage=overage, **reported))
+                cause, overage=overage, stage=len(self.stages) + 1, session=self.sessions, session_id=identity,
+                started_at=started_at, ended_at=ended_at, alias=agent.alias,
+                observed_model=observed, **reported))
 
     def _check_denials(self, role: str, metrics: Metrics, detail: str = "") -> None:
         if metrics.denials:

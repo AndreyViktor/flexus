@@ -61,6 +61,9 @@ class CodexTranscript(Transcript):
             self.completed = True
             self.failure = None
             self.metrics.update({key: usage.get(key) for key in ("input_tokens", "cached_input_tokens", "output_tokens")})
+            total, cached = usage.get("input_tokens"), usage.get("cached_input_tokens")
+            if type(total) is int and type(cached) is int:
+                self.metrics.update(uncached_input_tokens=total - cached, cache_read_tokens=cached)
         elif kind == "turn.failed":
             self.completed = False
             self.error = self.failure = event["error"]["message"]
