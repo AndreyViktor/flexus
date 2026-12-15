@@ -1,0 +1,32 @@
+{
+  "version": "0.1.0",
+  "task": "T023",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Configuração pedida e observada, tokens por categoria e por modelo, significado de input_tokens e cached_input_tokens e leitura dos três formatos estão comprovados. O primeiro critério não está: nenhum teste confere o valor de session_id, started_at e ended_at, nem cycle num ciclo real, nem as chaves do registro numa parada, que a especificação exige. Uma mutação em cópia que grava esses três campos sempre como null passa nas suítes runner (240 testes) e worktrees (86 testes). Sem bloqueio: Record.cycle é sempre substituído por Telemetry.name, e o teste chega a passar cycle=\"ignorado\". A versão menor tira o campo de Record e mantém cycle só em KEYS.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "tests/runner/test_recovery.py",
+      "problem": "O aceite pede ciclo, ID da sessão, início e fim em UTC conferidos em fluxo completo, recuperação e parada, e o plano detalha cycle igual ao nome do arquivo, session_id igual ao do harness simulado, started_at <= ended_at no formato AAAA-MM-DDTHH:MM:SSZ e, na parada, as mesmas chaves com session_id e ended_at preenchidos. test_records_sum_sessions_by_role_without_free_text só confere as chaves, version, stage e session. test_summary_is_shown_when_the_cycle_stops e o fluxo da CLI não olham esses campos. Trocar session_id=identity, started_at=started_at e ended_at=ended_at por None em runner/delivery.py não derruba nenhum teste.",
+      "correction": "No fluxo com recuperação, conferir em cada linha cycle igual ao nome do arquivo, session_id igual ao ID devolvido pelo harness simulado e started_at <= ended_at no formato de runner.state.MOMENT. Numa parada, como a de test_summary_is_shown_when_the_cycle_stops ou uma sessão com HarnessError depois do evento started, conferir o conjunto exato de chaves, com session_id e ended_at preenchidos. A mutação descrita deve fazer esses testes falharem."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf só acrescenta test_tokens_are_split_by_category_and_by_model; nenhuma asserção existente muda. O caso cobre dois modelos, o nome fora do formato, a validade do cache e o modelo observado no Claude e no Codex."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Em 3c79a1c..483d7ea troca o conjunto exato de chaves pelo do formato 0.2.0, exigido pelo aceite, e acrescenta version, stage e session. As asserções de papel, tentativa, resultado, tokens e resumo continuam, e o developer não alterou o arquivo."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "Em 483d7ea..8b81bcf só acrescenta a conferência de alias, modelo pedido e observado e esforço configurado e aplicado pela CLI, com esforço max, e da versão 0.2.0; as asserções existentes não mudam."
+    }
+  ]
+}

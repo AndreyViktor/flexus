@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Medição durante a sessão, cálculo de custo, mudança no estado da execução e ligação entre ciclos retomados.
 
-**Estado atual.** Implementação concluída, com [evidências](evidence/T023.md) e o [handoff do developer](handoffs/T023/3-developer.json). Bloqueios: nenhum. Próximo passo: revisão.
+**Estado atual.** Implementação concluída, com [evidências](evidence/T023.md) e o [handoff do developer](handoffs/T023/3-developer.json). A [revisão](handoffs/T023/4-reviewer.json) pediu correção: falta prova do valor de `session_id`, `started_at`, `ended_at` e `cycle` no ciclo e das chaves do registro numa parada (R1). Bloqueios: nenhum. Próximo passo: correção dirigida pelo developer.
 
 ## T021 · agendador do sistema
 
