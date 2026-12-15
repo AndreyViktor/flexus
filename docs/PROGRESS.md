@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Exibição e relatório (T031). Espera, retomada, pausa, cancelamento, troca de configuração e intervenção humana (T044).
 
-**Estado atual.** Implementação entregue pelo developer, aguardando revisão. Eventos em `.events.ndjson` com `session`, `gate`, `red`, `recovery`, `correction`, `interruption`, `task_end` e `cycle_end`. O evento `session`, fora do plano, permite reconstruir as tentativas aceitas que não geram gate nem RED. Testes acrescentados: reconstrução do ciclo (`tests/runner/test_events.py`), fins por causa (`tests/runner/test_causes.py`), leitor de eventos e ciclo real com `--recoveries`. [Evidências](evidence/T025.md). Bloqueios: nenhum. Próximo passo: revisão.
+**Estado atual.** Revisão pediu correção em [R1](handoffs/T025/4-reviewer.json): a exceção de gate (`excused`, `waiver_expires`) e o gate diagnóstico (`required`) não têm prova nos eventos. Implementação entregue pelo developer. Eventos em `.events.ndjson` com `session`, `gate`, `red`, `recovery`, `correction`, `interruption`, `task_end` e `cycle_end`. O evento `session`, fora do plano, permite reconstruir as tentativas aceitas que não geram gate nem RED. Testes acrescentados: reconstrução do ciclo (`tests/runner/test_events.py`), fins por causa (`tests/runner/test_causes.py`), leitor de eventos e ciclo real com `--recoveries`. [Evidências](evidence/T025.md). Bloqueios: nenhum. Próximo passo: correção dirigida de R1.
 
 ## T026 · preços versionados e custo estimado
 

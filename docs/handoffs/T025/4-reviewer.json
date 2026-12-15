@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "task": "T025",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Bloqueia o critério 1 na parte de exceção: nenhum teste prova excused nem waiver_expires nos eventos, nem required de um gate diagnóstico, que o plano exigia. Quebrei por conta própria: report(result) no lugar de report(results[-1]) em gates.execute e getattr(..., \"expiry\") em report_gate de flexus-worktree; a suíte runner inteira (264 testes) e test_raw_output_needs_a_request_and_secrets_are_always_masked continuaram aprovados. Conferi o restante: RED ligado ao requisito, reconstrução em test_events.py, fins por causa, linha cortada, ausência de texto e modo 0600 no ciclo real. Não bloqueia: waiver_expires é gravado sempre que o gate tem exceção no catálogo, mesmo aprovado; o guia pode dizer que só excused indica uso. O evento session fora do plano é justificado e documentado.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "tests/runner/test_gates.py",
+      "problem": "O critério 'Gates e RED registram ... exceção' não tem prova. O plano pedia em execute um gate reprovado com exceção válida e um diagnóstico, e em test_telemetry as linhas gate com waiver_expires; nada disso existe. Cenário: report recebe o resultado antes de excuse, ou report_gate lê o atributo errado da exceção, e os eventos gravam excused false e waiver_expires null sem nenhum teste falhar, como verifiquei por mutação.",
+      "correction": "Um teste de execute com report cobre um gate reprovado com exceção válida (excused true no resultado informado) e um diagnóstico (required false), e um teste do evento gate gravado pelo caminho do Runner, com exceção no catálogo, exige excused true, waiver_expires igual à data do catálogo e required false no diagnóstico, falhando nas duas mutações acima."
+    }
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_causes.py", "approved": true, "reason": "só acrescenta test_every_end_of_task_and_cycle_is_recorded e o auxiliar ends; nenhum caso existente muda"},
+    {"path": "tests/runner/test_delivery.py", "approved": true, "reason": "o fixture passa os callbacks de gate e RED e records a cycle.run; nenhuma asserção muda"},
+    {"path": "tests/runner/test_gates.py", "approved": true, "reason": "o tester só acrescentou dois casos de duração, same_as e report; o developer não alterou o arquivo"},
+    {"path": "tests/runner/test_recovery.py", "approved": true, "reason": "iterdir passa a glob *.jsonl porque o diretório agora tem o arquivo de eventos; modo e conteúdo do registro continuam exigidos"},
+    {"path": "tests/runner/test_telemetry.py", "approved": true, "reason": "tester e developer só acrescentam casos de linha cortada e de eventos recusados; os casos existentes ficam iguais"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "approved": true, "reason": "glob *.jsonl pelo mesmo motivo; o modo 0600 e a ausência do segredo seguem verificados em todos os arquivos, e os eventos ganham asserções"}
+  ]
+}
