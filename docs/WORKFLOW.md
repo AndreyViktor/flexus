@@ -5,12 +5,16 @@
 Esta seção vale para uma sessão única, manual ou da CLI da fase A. No ciclo de dogfooding, as mesmas responsabilidades se dividem entre os [papéis](#entrega-por-papéis).
 
 1. Abra uma sessão por tarefa. Confira Git, dependências e critérios de aceite. Antes de editar código ou testes, marque `IN_PROGRESS` no [backlog](TASKS.md) e registre no [handoff](PROGRESS.md) o objetivo, etapas, arquivos previstos, gates e possíveis bloqueios. Mantenha o plano atualizado conforme o escopo e prossiga com o trabalho já autorizado.
-2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog com `[Evidências](caminho)`, relativo a `docs/`. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local com o ID da tarefa no título e encerre a sessão.
+2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog com `[Evidências](caminho)`, relativo a `docs/`. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local conforme as [regras de commit](#commits) e encerre a sessão.
 3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Se a aprovação for recusada ou estiver indisponível, registre o bloqueio e encerre. A autorização para assinar commits fora da sandbox, quando existir, fica nos padrões locais do projeto, em `docs/ENGINEERING-STANDARDS.md`.
+
+### Commits
+
+O título segue `tipo(Txxx): descrição`, com o ID da tarefa no escopo e a descrição em português, no infinitivo. O tipo é `docs` para planejamento, handoff, aprovação e documentação, `test` para testes e RED, `feat` para funcionalidade nova, `fix` para correção e `chore` para configuração e manutenção. Um commit sem tarefa usa a área no escopo, por exemplo `chore(config): ...`.
 
 ### Entrega por papéis
 
-O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando o Runner aceita o resultado. Cada sessão faz commit local com o ID da tarefa.
+O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando o Runner aceita o resultado. Cada sessão faz commit local conforme as [regras de commit](#commits).
 
 | Ordem | Papel | Entrega | O Runner exige |
 | --- | --- | --- | --- |
