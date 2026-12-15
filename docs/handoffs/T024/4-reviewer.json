@@ -1,0 +1,21 @@
+{
+  "version": "0.1.0",
+  "task": "T024",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Os adaptadores, as linhas parciais e os testes de parada cumprem o aceite, mas runner.telemetry.load agrupa as linhas pelo par cycle e session, e session é o número do handoff, que recomeça em cada tarefa. Num ciclo com mais de uma tarefa, como --tasks T001 T002 ou --max-tasks 2, load descarta o registro final das tarefas anteriores. Reproduzido com dois Record finais de T001 e T002, ambos com session 1, no mesmo Telemetry: o arquivo tem 2 linhas e load devolve só T002. O mesmo vale para arquivos 0.2.0 já gravados, que têm cycle e session. A leitura por load, base de T026 e T028, perde sessões inteiras sem erro.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "runner/telemetry.py",
+      "problem": "load deduplica por (cycle, session). Em Flow, self.sessions começa em 0 por tarefa, e Telemetry.name é um por processo do Runner, então sessões de tarefas diferentes do mesmo ciclo colidem e só a última linha do par sobrevive. test_partial_lines_give_way_to_the_last_one_of_each_session usa só T001 e não detecta. O guia em docs/DOGFOODING.md e o handoff do projeto descrevem a mesma chave.",
+      "correction": "A chave de load identifica a sessão dentro do ciclo, incluindo a tarefa: (cycle, task, session). Um teste com o mesmo Telemetry gravando sessões finais de T001 e T002 com session 1, mais linhas parciais de uma delas, mostra que load devolve as duas finais. Ajustar o guia e o handoff do projeto para a chave nova."
+    }
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "approved": true, "reason": "Nas duas faixas só há acréscimos: o RED do tester, sem mudança pelo developer, e casos novos de divergência, substituição por id, subagente, progresso e harness sem uso por resposta. Nenhum caso existente muda."},
+    {"path": "tests/runner/test_recovery.py", "approved": true, "reason": "O conjunto exato de chaves ganha os cinco campos novos e a versão passa a 0.3.0, como o aceite exige. A asserção continua exata."},
+    {"path": "tests/runner/test_telemetry.py", "approved": true, "reason": "O arquivo gravado passa a 0.3.0, e a amostra fixa 0.2.0 entra no teste de formatos. Acrescenta a leitura de linhas parciais, que precisa cobrir mais de uma tarefa (R1)."},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "approved": true, "reason": "Só a versão esperada muda para 0.3.0. Acrescenta os casos de SIGKILL no Runner e no harness e de cota, com processos reais e asserções exatas da soma e de partial."}
+  ]
+}

@@ -27,7 +27,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Limitar ou interromper a sessão por consumo, custo, uso de ferramentas e linha final truncada (T025).
 
-**Estado atual.** Implementação entregue pelo [handoff do developer](handoffs/T024/3-developer.json), com as [evidências](evidence/T024.md) e os gates da etapa task aprovados. Bloqueios: nenhum. Próximo passo: revisão.
+**Estado atual.** Implementação entregue pelo [handoff do developer](handoffs/T024/3-developer.json), com as [evidências](evidence/T024.md) e os gates da etapa task aprovados. A [revisão](handoffs/T024/4-reviewer.json) pediu correção: `load` agrupa por `cycle` e `session`, e `session` recomeça em cada tarefa, então um ciclo com várias tarefas perde os registros finais das anteriores (R1). Bloqueios: nenhum. Próximo passo: correção dirigida pelo developer.
 
 ## T023 · identidade, configuração e tokens da sessão
 
