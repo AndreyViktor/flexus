@@ -1732,8 +1732,10 @@ prompt = sys.stdin.read()""")
         with self.start_held_cycle() as controller:
             try:
                 deadline = time.monotonic() + 20
+                # The harness session ID arrives after the process, so a snapshot taken earlier would miss it.
                 while not ((self.root / "prompts.jsonl").exists() and self.prompts()
-                           and self.prompts()[-1]["role"] == role and self.execution()["task"].get("process")):
+                           and self.prompts()[-1]["role"] == role and self.execution()["task"].get("process")
+                           and self.execution()["task"].get("session")):
                     self.assertLess(time.monotonic(), deadline, "a sessão não foi aberta")
                     time.sleep(0.02)
                 yield controller, self.execution()["task"]["process"]

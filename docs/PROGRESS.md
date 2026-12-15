@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Medição durante a sessão, cálculo de custo, mudança no estado da execução e ligação entre ciclos retomados.
 
-**Estado atual.** R1 e R2 foram corrigidos. `runner.telemetry.normalize` lê as chaves exatas gravadas em `5148094`, em `4fd0d6c` e a partir de `8c8ef0c`, além do `0.2.0`, e os 71 registros locais são lidos sem erro. [Evidências](evidence/T023.md). Bloqueios: nenhum. Próximo passo: nova revisão.
+**Estado atual.** R1 e R2 foram corrigidos. `runner.telemetry.normalize` lê as chaves exatas gravadas em `5148094`, em `4fd0d6c` e a partir de `8c8ef0c`, além do `0.2.0`, e os 71 registros locais são lidos sem erro. A espera de `held_at` no teste de worktrees inclui o ID da sessão, eliminando uma corrida. [Evidências](evidence/T023.md). Bloqueios: nenhum. Próximo passo: nova revisão.
 
 ## T021 · agendador do sistema
 
