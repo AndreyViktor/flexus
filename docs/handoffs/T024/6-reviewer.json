@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T024",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 está corrigido: runner.telemetry.load agrupa as linhas por cycle, task e session. A retomada continua a numeração das sessões da tarefa, então a chave identifica cada sessão do ciclo. test_sessions_of_different_tasks_in_one_cycle_are_kept grava sessões 1, finais e parciais, de T001 e T002 no mesmo Telemetry e exige as duas finais na ordem do arquivo. Sem a correção, esse teste falharia. Os critérios seguem comprovados como na primeira revisão. Nos adaptadores, há uma contagem por message.id com substituição, subagente fora do contexto, divergência com o total do harness e campos null sem uso por resposta. Nos testes de worktrees, processos reais sofrem SIGKILL no Runner e no harness e atingem a cota, e o registro mantém a soma com partial true. Guia, handoff do projeto e evidência descrevem a chave nova e os limites: a saída incremental não foi conferida em sessão real, e a linha truncada fica para T025.",
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "approved": true, "reason": "Nas faixas b77b6af..94e7005 e 94e7005..0a87501 só há acréscimos: o RED do tester, mantido pelo developer, e os casos de divergência, substituição por id, subagente, progresso e harness sem uso por resposta. Nenhuma linha existente é removida."},
+    {"path": "tests/runner/test_recovery.py", "approved": true, "reason": "Em 94e7005..0a87501, o conjunto exato de chaves recebe os cinco campos novos e a versão passa a 0.3.0, como o aceite exige. A asserção continua exata."},
+    {"path": "tests/runner/test_telemetry.py", "approved": true, "reason": "Em 94e7005..0a87501, o arquivo gravado passa a 0.3.0 e a amostra fixa 0.2.0 entra no teste de formatos. Em ad69d13..8789175 só há o acréscimo do caso de duas tarefas no mesmo ciclo, que cobre R1 com asserção exata."},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "approved": true, "reason": "Em 94e7005..0a87501, só a versão esperada muda para 0.3.0. Acrescenta os casos de SIGKILL no Runner e no harness e de cota, com asserções exatas da soma e de partial."}
+  ]
+}
