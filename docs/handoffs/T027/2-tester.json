@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T027",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_reviewer_0_2_0_refuses_a_finding_without_severity",
+    "cause": "AssertionError: \"severity\" does not match \"reviewer 0.2.0: campo desconhecido.\""
+  },
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta o caso RED de read_handoff para um parecer 0.2.0 com achado sem severity e importa ConfigError; nenhum teste existente foi alterado ou removido"
+    }
+  ]
+}

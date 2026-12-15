@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from flexus_config.configuration import ConfigError
 from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
 from runner import cycle, gates
@@ -451,6 +452,17 @@ class DeliveryTests(DeliveryCase):
         for path in paths:
             role = path.stem.split("-", 1)[1]
             self.assertEqual(read_handoff(path.read_text(encoding="utf-8"), role, path.parent.name, str(path))["role"], role)
+
+    def test_reviewer_0_2_0_refuses_a_finding_without_severity(self):
+        finding = {"id": "R1", "file": "product.py", "problem": "caso vazio", "correction": "tratar",
+                   "category": "implementation_defect", "origin": "implementation", "criterion": "C1",
+                   "cause": {"description": "soma ignora a lista vazia", "basis": "confirmed"}}
+        handoff = {"version": "0.2.0", "task": "T001", "role": REVIEWER, "verdict": "changes_requested",
+                   "summary": "falta tratar a lista vazia",
+                   "criteria": [{"criterion": "C1", "status": "not_proven", "evidence": "docs/evidence/T001.md"}],
+                   "findings": [finding]}
+        with self.assertRaisesRegex(ConfigError, "severity"):
+            read_handoff(json.dumps(handoff), REVIEWER, "T001", "reviewer 0.2.0")
 
     def test_justified_exception_skips_red_and_needs_a_verdict(self):
         planner = [lambda: self.plan(exception="mudança sem comportamento testável")]
