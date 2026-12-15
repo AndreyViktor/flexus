@@ -1626,10 +1626,13 @@ prompt = sys.stdin.read()""")
         markers = ("MENSAGEM-DO-AGENTE", "STDERR-DO-AGENTE", "SAIDA-DO-GATE")
 
         output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "1")
-        metrics, = records.iterdir()
+        metrics, = records.glob("*.jsonl")
         for marker in (*markers, secret):
             self.assertNotIn(marker, output + metrics.read_text())
         self.assertEqual(len(metrics.read_text().splitlines()), 5)
+        events, = records.glob("*.events.ndjson")
+        self.assertLessEqual({"gate", "red", "recovery", "task_end", "cycle_end"},
+                             {event["event"] for event in telemetry.load_events(events)})
 
         output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002", "--logs")
         log, = records.glob("*.log")
@@ -1648,6 +1651,10 @@ prompt = sys.stdin.read()""")
         for path in records.iterdir():
             self.assertNotIn(secret, path.read_text())
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        for path in records.glob("*.events.ndjson"):
+            for absent in ("SAIDA-DO-GATE", "ERRO-DA-API", "MASCARADO"):
+                self.assertNotIn(absent, path.read_text())
+            self.assertEqual(telemetry.load_events(path)[-1]["event"], "cycle_end")
         self.assertEqual(records.stat().st_mode & 0o777, 0o700)
         self.assertNotIn(secret, (self.root / "prompts.jsonl").read_text())
         for checkout in (self.dev, self.runtime):

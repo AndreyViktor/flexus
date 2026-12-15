@@ -243,7 +243,7 @@ class RecoveryTests(DeliveryCase):
         self.records = Telemetry(directory / "runs")
         self.metrics = {3: Metrics(2.0, 10, 4, 2, 0.5, 0), 4: Metrics(3.0, 20, None, 3)}
         _, output = self.run_task(developer=[self.returning("0")])
-        path, = (directory / "runs").iterdir()
+        path, = (directory / "runs").glob("*.jsonl")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
         records = self.identities(path)
@@ -285,7 +285,7 @@ class RecoveryTests(DeliveryCase):
         output = io.StringIO()
         with patch("contextlib.redirect_stdout", lambda _: redirect(output)), self.assertRaises(RuntimeError):
             self.run_task(developer=[self.returning("0")] * 2)
-        path, = Path(temporary.name).iterdir()
+        path, = Path(temporary.name).glob("*.jsonl")
         records = self.identities(path)
         self.assertEqual([(item["role"], item["result"]) for item in records][-1], (DEVELOPER, "rejected"))
         for record in records:

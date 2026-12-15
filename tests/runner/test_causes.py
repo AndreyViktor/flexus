@@ -7,7 +7,7 @@ import unittest
 from providers import HarnessError
 from providers.contract import CAUSES, Metrics, cause_of
 from runner import state
-from runner.telemetry import Telemetry
+from runner.telemetry import Telemetry, load_events
 from test_delivery import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, ROOT, TESTER, DeliveryCase
 from test_state import CYCLE, Recorder
 
@@ -99,6 +99,40 @@ class CauseTests(DeliveryCase):
             with self.subTest(gate=gate["id"]):
                 self.extra_gates = [gate]
                 self.assertEqual(self.stop(recoveries=3), (("stopped", cause, DEVELOPER), [None, None, cause]))
+
+    def ends(self, *, recoveries=0, **overrides):
+        """Run until the stop and return the final events: interruption, task_end and cycle_end."""
+        self.sessions.clear()
+        self.recoveries = recoveries
+        runs = Path(tempfile.mkdtemp(dir=self.directory))
+        self.records = Telemetry(runs)
+        self.execution = Recorder(self.directory / state.DIRECTORY, CYCLE)
+        start = self.git("rev-parse", "HEAD")
+        try:
+            self.run_task(**overrides)
+        except (Exception, KeyboardInterrupt):
+            pass
+        self.git("reset", "-q", "--hard", start)
+        self.git("clean", "-fdq")
+        path, = runs.glob("*.events.ndjson")
+        return [(event["event"], event.get("result"), event.get("code"), event.get("cause"))
+                for event in load_events(path) if event["event"] in ("interruption", "task_end", "cycle_end")]
+
+    def test_every_end_of_task_and_cycle_is_recorded(self):
+        for cause in CAUSES:
+            with self.subTest(cause=cause):
+                self.assertEqual(self.ends(technical_planner=[self.failing(HarnessError("x", cause))]),
+                                 [("interruption", None, None, cause), ("cycle_end", "stopped", None, cause)])
+        self.assertEqual(self.ends(technical_planner=[self.failing(KeyboardInterrupt())]),
+                         [("interruption", None, None, "interrupted"), ("cycle_end", "stopped", None, "interrupted")])
+        self.assertEqual(self.ends(technical_planner=[self.failing(RuntimeError("ERRO-DA-API"))]),
+                         [("interruption", None, None, "unknown"), ("cycle_end", "stopped", None, "unknown")])
+        wait = self.edit(lambda: self.state("BLOCKED"), "total soma a lista", "[AGUARDA_HUMANO] decidir")
+        self.assertEqual(self.ends(technical_planner=[wait]),
+                         [("task_end", "human_wait", None, None), ("cycle_end", "finished", 2, None)])
+        self.assertEqual(self.ends(), [("task_end", "done", None, None), ("cycle_end", "finished", 0, None)])
+        self.assertEqual(self.ends(developer=[self.ungreen]),
+                         [("interruption", None, None, "delivery"), ("cycle_end", "stopped", None, "delivery")])
 
     def test_unknown_cause_stops_and_is_never_a_wait(self):
         for error in (HarnessError("x"), HarnessError("x", "nova_causa"), HarnessError("x", ["quota"]), RuntimeError("x"),

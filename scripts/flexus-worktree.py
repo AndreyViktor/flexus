@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import time
+from typing import Callable
 
 ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
@@ -249,13 +250,13 @@ def gate_context(root: Path, trusted: str | None, previous: str | None) -> gates
 
 def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
               *, trusted: str | None = None, previous: str | None = None,
-              capture: gates.Capture | None = None) -> None:
+              capture: gates.Capture | None = None, report: Callable | None = None) -> None:
     from runner import gates
 
     require_commit(root, revision)
     context = gate_context(root, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
-    gates.conclude(gates.execute(context, stage, selected, capture), stage)
+    gates.conclude(gates.execute(context, stage, selected, capture, report), stage)
     require_commit(root, revision)
 
 
@@ -396,9 +397,15 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
 
     def confirm_red(red: dict) -> None:
         worktrees.require_active(revision)
+        head = git(target.root, "rev-parse", "HEAD")
         gates.confirm_failure(gate_context(target.root, target.base, verified_head), "task", pinned,
-                              red["gate"], (red["test"], red["cause"]), records.log)
+                              red["gate"], (red["test"], red["cause"]), records.log,
+                              lambda result, confirmed: records.red("task", head, result, confirmed))
         worktrees.require_active(revision)
+
+    def report_gate(commit: str):
+        return lambda result: records.gate("task", commit, result, getattr(pinned.waivers.get(result.gate.id),
+                                                                           "expires", None))
 
     def check_with_gates(root: Path) -> None:
         nonlocal verified_head
@@ -408,7 +415,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         require_commit(root, head)
         if head != verified_head:
             run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
-                      capture=records.log)
+                      capture=records.log, report=report_gate(head))
             worktrees.require_active(revision)
             verified_head = head
 
@@ -480,12 +487,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
         run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
-                  capture=records.log)
+                  capture=records.log, report=report_gate(target.base))
 
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,
-                           check_base=check_base if target.consumer else None, prepare_resume=prepare_resume)
+                           check_base=check_base if target.consumer else None, prepare_resume=prepare_resume,
+                           records=records)
     worktrees.require_active(revision)
     return result
 

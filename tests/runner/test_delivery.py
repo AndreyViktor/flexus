@@ -149,11 +149,14 @@ class DeliveryCase(unittest.TestCase):
             cycle.BASELINE["check_clean_git"](root)
             head = self.git("rev-parse", "HEAD")
             if head != verified[-1]:
-                gates.conclude(gates.execute(context, "task", catalog, self.records.log), "task")
+                gates.conclude(gates.execute(context, "task", catalog, self.records.log,
+                                             lambda result: self.records.gate("task", head, result)), "task")
                 verified.append(head)
 
         def confirm_red(red):
-            gates.confirm_failure(context, "task", catalog, red["gate"], (red["test"], red["cause"]), self.records.log)
+            head = self.git("rev-parse", "HEAD")
+            gates.confirm_failure(context, "task", catalog, red["gate"], (red["test"], red["cause"]), self.records.log,
+                                  lambda result, confirmed: self.records.red("task", head, result, confirmed))
 
         def make_prompt(task, role, details):
             return "\n".join([f"Papel: {role}", *details])
@@ -176,7 +179,7 @@ class DeliveryCase(unittest.TestCase):
         with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
                 contextlib.redirect_stdout(io.StringIO()) as output, self.records, self.execution:
             result = cycle.run(self.root, limit, False, selected, check_clean_git=check_gates, execution=self.execution,
-                               resume=resume,
+                               resume=resume, records=self.records,
                                delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red,
                                                  recoveries=self.recoveries, allow_overage=self.allow_overage, records=self.records,
                                                  execution=self.execution))

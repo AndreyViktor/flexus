@@ -11,9 +11,10 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 from typing import IO, Sequence
 
-from providers.contract import Metrics, Waiting
+from providers.contract import Metrics, Waiting, cause_of
 from runner import prices as price_table
 
 DIRECTORY = "flexus-runs"
@@ -25,6 +26,27 @@ ADDED["0.3.0"] = ("tool_output", "reads", *ADDED["0.4.0"])
 ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial",
                   *ADDED["0.3.0"])
 EVENTS = "events.jsonl"
+# Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
+CYCLE_EVENTS = "events.ndjson"
+EVENT_VERSION = "0.1.0"
+EVENT_COMMON = ("version", "event", "at", "cycle", "task", "role", "stage", "session", "attempt")
+# Keys of each event besides the common ones. No event carries the output of a gate or an error message.
+EVENT_KEYS = {
+    # A session opened. Its role, stage, number and attempt are the common keys.
+    "session": (),
+    "gate": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
+             "waiver_expires", "same_as"),
+    "red": ("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),
+    "recovery": ("cause", "used", "limit"),
+    "correction": ("round", "findings", "review"),
+    "interruption": ("cause",),
+    "task_end": ("result", "commit"),
+    "cycle_end": ("result", "code", "cause"),
+}
+# Values of result in task_end and cycle_end.
+DONE = "done"
+FINISHED = "finished"
+STOPPED = "stopped"
 # Every value that `result` can have in a record.
 ACCEPTED = "accepted"
 CHANGES_REQUESTED = "changes_requested"
@@ -135,15 +157,38 @@ def normalize(record: dict) -> dict:
     raise ValueError(f"Formato de registro de sessão desconhecido: versão {version!r}.")
 
 
+def read_lines(path: Path) -> list:
+    """Parse each line. A last line without its line break and not valid JSON was cut by a stop: it is skipped and reported."""
+    *lines, last = path.read_text(encoding="utf-8").split("\n")
+    values = [json.loads(line) for line in lines if line.strip()]
+    if last.strip():
+        try:
+            values.append(json.loads(last))
+        except ValueError:
+            print(f"Aviso: linha final incompleta ignorada em {path}.", file=sys.stderr, flush=True)
+    return values
+
+
 def load(path: Path) -> list[dict]:
     """Read every record of a metrics file. Of the lines of a session, identified by cycle, task and number, only the last one counts."""
-    with open(path, encoding="utf-8") as file:
-        records = [normalize(json.loads(line)) for line in file if line.strip()]
+    records = [normalize(record) for record in read_lines(path)]
     def key(record: dict) -> tuple:
         return record["cycle"], record["task"], record["session"]
     last = {key(record): index for index, record in enumerate(records)
             if record["cycle"] is not None and record["session"] is not None}
     return [record for index, record in enumerate(records) if last.get(key(record), index) == index]
+
+
+def load_events(path: Path) -> list[dict]:
+    """Read the events of a cycle, refusing an unknown version, event or set of keys."""
+    events = read_lines(path)
+    for event in events:
+        name = event.get("event") if isinstance(event, dict) else None
+        if (name not in EVENT_KEYS or event.get("version") != EVENT_VERSION
+                or set(event) != {*EVENT_COMMON, *EVENT_KEYS[name]}):
+            raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão "
+                             f"{event.get('version') if isinstance(event, dict) else None!r}.")
+    return events
 
 
 def repeated_reads(records: Sequence[dict]) -> list[dict]:
@@ -197,6 +242,14 @@ class Telemetry:
         self.records: list[Record] = []
         self._metrics: IO[str] | None = None
         self._log: IO[str] | None = None
+        self._events: IO[str] | None = None
+        # Events stay in memory until a task opens, so that a refused command writes nothing.
+        self.events: list[dict] = []
+        self._written = 0
+        self._context = dict.fromkeys(EVENT_COMMON[3:])
+        self._open_task = False
+        self._ended = True
+        self._code: int | None = None
         if logs and directory:
             self._log = self._open("log")
             print(f"Logs: {self._log.name}", flush=True)
@@ -228,13 +281,74 @@ class Telemetry:
             self._metrics.write(json.dumps({key: values[key] for key in KEYS}) + "\n")
             self._metrics.flush()
 
+    def begin(self, task: str) -> None:
+        """Open or adopt a task. Events kept so far, such as the gates of the initial commit, are written now."""
+        self._context = {**dict.fromkeys(EVENT_COMMON[3:]), "cycle": self.name, "task": task}
+        self._open_task, self._ended = True, False
+        self._flush()
+
+    def session(self, role: str, stage: int, session: int, attempt: int) -> None:
+        """Record that a session opened and attribute the events that follow to it."""
+        self._context.update(role=role, stage=stage, session=session, attempt=attempt)
+        self._event("session")
+
+    def gate(self, stage: str, commit: str, result, waiver_expires: datetime.date | None = None) -> None:
+        self._event("gate", commit=commit, gate=result.gate.id, gate_stage=stage, scope=result.gate.scope,
+                    required=result.gate.required, status=result.status, duration_seconds=result.duration,
+                    excused=result.excused, waiver_expires=waiver_expires and waiver_expires.isoformat(),
+                    same_as=result.same_as)
+
+    def red(self, stage: str, commit: str, result, confirmed: bool) -> None:
+        self._event("red", commit=commit, gate=result.gate.id, gate_stage=stage, status=result.status,
+                    confirmed=confirmed, duration_seconds=result.duration)
+
+    def recovery(self, cause: str, used: int, limit: int) -> None:
+        self._event("recovery", cause=cause, used=used, limit=limit)
+
+    def correction(self, round: int, findings: int, review: str) -> None:
+        self._event("correction", round=round, findings=findings, review=review)
+
+    def task_end(self, result: str, commit: str) -> None:
+        self._event("task_end", result=result, commit=commit)
+        self._ended = True
+
+    def finish(self, code: int) -> None:
+        self._code = code
+
+    def _event(self, name: str, **values) -> None:
+        from runner.state import now
+        self.events.append({"version": EVENT_VERSION, "event": name, "at": now(), **self._context,
+                            "cycle": self.name, **values})
+        if self._open_task:
+            self._flush()
+
+    def _flush(self) -> None:
+        if self.directory:
+            self._events = self._events or self._open(CYCLE_EVENTS)
+            for event in self.events[self._written:]:
+                # One write per line, so that a stop leaves at most the last line cut.
+                self._events.write(json.dumps(event) + "\n")
+            self._events.flush()
+        self._written = len(self.events)
+
     def __enter__(self) -> Telemetry:
         return self
 
-    def __exit__(self, kind, *_) -> None:
+    def __exit__(self, kind, error=None, *_) -> None:
+        if self._open_task:
+            try:
+                if kind is not None and not self._ended:
+                    self._event("interruption", cause=cause_of(error))
+                if kind is None:
+                    self._event("cycle_end", result=FINISHED, code=self._code, cause=None)
+                else:
+                    self._event("cycle_end", result=STOPPED, code=None, cause=cause_of(error))
+            except OSError as exc:
+                # The original error matters more than its record.
+                print(f"Aviso: falha ao registrar o fim do ciclo: {exc.strerror}.", file=sys.stderr, flush=True)
         if self.records:
             self._summarize(stopped=kind is not None and not issubclass(kind, Waiting))
-        for file in (self._metrics, self._log):
+        for file in (self._metrics, self._log, self._events):
             if file:
                 file.close()
 
@@ -249,7 +363,7 @@ class Telemetry:
                       f"{describe([record.metrics for record in records])}")
         waits = sum(record.result == HUMAN_WAIT for record in self.records) + stopped
         print(f"Recuperações: {recoveries(self.records)} · Paradas que exigem uma pessoa: {waits}")
-        for file in (self._metrics, self._log):
+        for file in (self._metrics, self._log, self._events):
             if file:
                 print(f"Registro: {file.name}")
 

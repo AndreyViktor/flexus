@@ -133,6 +133,9 @@ class Result:
     reason: str
     excused: bool = False
     fingerprint: str = ""
+    # Seconds of the run. None when the gate did not run: not applicable or sharing the run of same_as.
+    duration: float | None = None
+    same_as: str | None = None
 
     @property
     def impedes(self) -> bool:
@@ -306,8 +309,9 @@ def captured(run: Callable[[IO[bytes]], tuple[str, str]]) -> tuple[str, str, str
         return status, reason, output.read().decode("utf-8", errors="replace")
 
 
-def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None) -> list[Result]:
-    """Run every applicable gate, sharing a run only between identical executions."""
+def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
+            report: Callable[[Result], None] | None = None) -> list[Result]:
+    """Run every applicable gate, sharing a run only between identical executions. Report receives each result."""
     def run(gate: Gate, output: IO[bytes] | None = None) -> tuple[str, str]:
         if gate.verifier:
             problem = VERIFIERS[gate.verifier](context, output)
@@ -324,7 +328,8 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
             result = Result(gate, NOT_APPLICABLE, reason)
         elif previous:
             note = f"mesma execução de {previous.gate.id}"
-            result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}")
+            result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}", duration=None,
+                             same_as=previous.gate.id)
         else:
             print(f"Gate {gate.id} · {stage}", flush=True)
             started = time.monotonic()
@@ -337,15 +342,21 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
                 mark = fingerprint(text)
             if snapshot(context.root) != before:
                 raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
-            result = Result(gate, status, reason or f"{time.monotonic() - started:.1f}s", fingerprint=mark)
+            duration = time.monotonic() - started
+            result = Result(gate, status, reason or f"{duration:.1f}s", fingerprint=mark, duration=duration)
             finished[gate.execution] = result
         results.append(excuse(result, catalog.waivers.get(gate.id)))
+        if report:
+            report(results[-1])
     return results
 
 
 def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],
-                    capture: Capture | None = None) -> None:
-    """Prove that a mandatory project gate fails with every expected text in its output."""
+                    capture: Capture | None = None, report: Callable[[Result, bool], None] | None = None) -> None:
+    """Prove that a mandatory project gate fails with every expected text in its output.
+
+    Report receives the result and whether it confirmed RED, after the project is found unchanged.
+    """
     gate = next((gate for gate in catalog.gates if gate.id == gate_id and gate.scope == PROJECT and gate.required
                  and gate.command and gate.id not in catalog.waivers
                  and not applicability(gate, stage, context.profiles)), None)
@@ -354,12 +365,16 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
                           f"{gate_id} não atende.")
     print(f"RED · gate {gate.id}", flush=True)
     before = snapshot(context.root)
+    started = time.monotonic()
     status, reason, text = captured(lambda output: run_command(gate, context.root, output))
+    duration = time.monotonic() - started
     if capture:
         capture(f"RED · gate {gate.id}", text)
     if snapshot(context.root) != before:
         raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
     missing = [item for item in expected if item not in text]
+    if report:
+        report(Result(gate, status, reason, duration=duration), status == FAIL and not missing)
     if status == FAIL and not missing:
         print(f"RED confirmado · {gate.id} {reason} · {' · '.join(expected)}", flush=True)
         return

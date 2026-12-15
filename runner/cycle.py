@@ -16,6 +16,7 @@ from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLA
                              discard_confirmations, ref_at, task_base_ref)
 from runner import state
 from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
+from runner import telemetry
 from runner.telemetry import Events
 
 eligible_task = BASELINE["eligible_task"]
@@ -184,13 +185,15 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         delivery: Executor | None, check_clean_git: Callable[[Path], None],
         execution: Execution | None = None, resume: dict | None = None,
         check_base: Callable[[], None] | None = None,
-        prepare_resume: Callable[[str | None], None] | None = None) -> int:
+        prepare_resume: Callable[[str | None], None] | None = None,
+        records: telemetry.Telemetry | None = None) -> int:
     """check_clean_git also applies the gates to a HEAD that has not passed them yet.
 
     Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
     Check_base judges the initial commit of a new cycle, after its backlog is accepted and before any session.
     """
     execution = execution or Execution()
+    records = records or telemetry.Telemetry()
     task_file = root / BACKLOG
     if not resume and not task_file.is_file():
         raise RuntimeError(f"docs/TASKS.md não encontrado em {root}")
@@ -298,13 +301,16 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if current.state == "BLOCKED":
             if document and not execution.document:
                 execution.adopt(document)
+                records.begin(task_id)
                 execution.wait()
             execution.conclude(HUMAN_WAIT, after)
+            records.task_end(telemetry.HUMAN_WAIT, after)
             print(f"{task_id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
             return
         if execution.document:
             git(root, "update-ref", completed_ref(task_id), after)
         execution.conclude(DONE, after)
+        records.task_end(telemetry.DONE, after)
         print(f"{task_id}: DONE, commit local {after[:8]} verificado. Contexto encerrado.", flush=True)
 
     concluded_head = None
@@ -366,6 +372,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         execution.begin(task.id, before, DEVELOPER if task.trivial else PLANNER, selection=selected,
                         queue=None if selected is None else list(queue),
                         limit=maximum, started=index, corrections=MAX_CORRECTIONS)
+        records.begin(task.id)
         delivery(task)
         finish(task.id, tasks, before)
     if concluded_head is not None:
@@ -373,6 +380,8 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     if waiting or skipped:
         print(f"Pendências: aguardam ação humana: {', '.join(waiting) or 'nenhuma'}; "
               f"dependências: {', '.join(skipped) or 'nenhuma'}.")
+        records.finish(2)
         return 2
     print("Ciclo concluído. Revise os commits antes de continuar.")
+    records.finish(0)
     return 0

@@ -558,6 +558,9 @@ class Flow:
             if review["verdict"] == "approved":
                 return
             findings = [item["id"] for item in review["findings"]]
+            if self.corrections_left:
+                self.delivery.records.correction(MAX_CORRECTIONS - self.corrections_left + 1, len(findings),
+                                                 self.stages[-1]["handoff"])
             correction = [f"Correção dirigida: {self.stages[-1]['handoff']}"]
         raise NoProgress(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
 
@@ -623,6 +626,7 @@ class Flow:
                 failures.add(failure)
                 self.recoveries += 1
                 self.delivery.execution.recover(limit - self.recoveries)
+                self.delivery.records.recovery(cause_of(exc), self.recoveries, limit)
                 print(f"{self.task.id}: recuperação {self.recoveries} de {limit} · {role} · {exc}", flush=True)
                 rejected = own if changes(self.root, start, "HEAD").get(own) in ("A", "M") else "nenhum"
                 # One line per field, so a reason cannot introduce another field in the prompt.
@@ -677,6 +681,7 @@ class Flow:
         elif evidence == GATE_EVIDENCE:
             self.delivery.check_gates(self.root)
         self.delivery.execution.adopt(resumption.document)
+        self.delivery.records.begin(self.task.id)
         start = pending["base"] if pending else git(self.root, "rev-parse", "HEAD")
         notes = [f"Retomada do ciclo: {resumption.cause}",
                  f"Commits não aceitos: {', '.join(resumption.commits) or 'nenhum'}",
@@ -722,6 +727,7 @@ class Flow:
             f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}", *details])
         before = git(self.root, "rev-parse", "HEAD")
         started_at = ended_at = None
+        self.delivery.records.session(role, len(self.stages) + 1, self.sessions, attempt)
 
         def record(metrics: Metrics, result: str | None, cause: str | None = None, **reported) -> telemetry.Record:
             return telemetry.Record(

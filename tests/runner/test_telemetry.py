@@ -165,6 +165,33 @@ class ReadTests(unittest.TestCase):
             self.assertEqual(len(telemetry.load(path)), 2)
         self.assertEqual(stderr.getvalue(), "")
 
+    def test_events_skip_a_cut_last_line_and_refuse_unknown_ones(self):
+        records = telemetry.Telemetry(self.directory / "runs")
+        with contextlib.redirect_stdout(io.StringIO()):
+            with records:
+                records.begin("T001")
+                records.recovery("delivery", 1, 2)
+                records.task_end(telemetry.DONE, "abc")
+                records.finish(0)
+        path, = (self.directory / "runs").glob("*.events.ndjson")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        first, second, *_ = path.read_text().splitlines()
+        for cut in range(1, len(second)):
+            with self.subTest(cut=cut):
+                path.write_text(first + "\n" + second[:cut])
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    self.assertEqual(len(telemetry.load_events(path)), 1)
+                self.assertIn(str(path), stderr.getvalue())
+        event = json.loads(second)
+        for wrong in ({**event, "version": "9.0.0"}, {**event, "event": "outro"}, {**event, "extra": 1}):
+            path.write_text(first + "\n" + json.dumps(wrong) + "\n")
+            with self.assertRaises(ValueError):
+                telemetry.load_events(path)
+        path.write_text("{\n" + first + "\n")
+        with self.assertRaises(ValueError):
+            telemetry.load_events(path)
+
     def test_unknown_format_is_refused(self):
         for record in ({**WITH_EFFORT, "version": "9.0.0"}, {**WITH_EFFORT, "extra": 1},
                        {**BEFORE_EFFORT, "cause": None}, [], {"version": "0.2.0"}):

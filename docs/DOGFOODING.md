@@ -200,6 +200,25 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 `runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0` e `0.5.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
+### Eventos do ciclo
+
+Cada ciclo que abre ou adota uma tarefa grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Antes de a primeira tarefa abrir, os eventos ficam em memória, então um comando recusado não grava nada, e os gates do commit inicial só aparecem com a tarefa. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
+
+Todos os eventos têm `version` (`0.1.0`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+
+| Evento | Campos próprios |
+| --- | --- |
+| `session` | nenhum: uma sessão abriu |
+| `gate` | `commit`, `gate`, `gate_stage`, `scope`, `required`, `status`, `duration_seconds` (`null` fora da etapa ou na execução reaproveitada), `excused`, `waiver_expires`, `same_as` (gate cuja execução foi reaproveitada) |
+| `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
+| `recovery` | `cause`, `used`, `limit`, da sessão recusada |
+| `correction` | `round`, `findings` (quantidade), `review` (handoff do parecer) |
+| `interruption` | `cause`: a tarefa aberta parou sem `task_end` |
+| `task_end` | `result` (`done` ou `human_wait`), `commit` |
+| `cycle_end` | `result` (`finished` com `code`, ou `stopped` com `cause` de T014) |
+
+Um gate que altera o projeto descarta os resultados daquela execução e não gera evento de gate: a parada aparece em `interruption` com `security`. Um Runner encerrado por `SIGKILL` não grava `interruption` nem `cycle_end`, e a ausência de `cycle_end` indica a queda. `runner.telemetry.load_events` recusa versão, evento ou chaves desconhecidos. Ele e `load` ignoram a última linha sem quebra final que não seja JSON válido, cortada por uma parada, e avisam em stderr com o caminho. Qualquer outra linha inválida é recusada.
+
 Desde a versão `0.5.0`, o registro também traz:
 
 - `responses`: o consumo de cada resposta do modelo, da sessão principal e de subagentes, na ordem de chegada, como `[modelo, entrada sem cache, escrita no cache, leitura do cache, saída]`. O Codex não informa respostas, então o campo fica `null`.

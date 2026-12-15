@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "task": "T025",
+  "role": "developer",
+  "summary": "Eventos 0.1.0 do ciclo em .events.ndjson (session, gate, red, recovery, correction, interruption, task_end, cycle_end), duração e same_as nos resultados de gate, callbacks em execute e confirm_failure, leitor que ignora a última linha incompleta com aviso, ligações em cycle, delivery e flexus-worktree, guia e evidência. O evento session, fora do plano, permite reconstruir as tentativas aceitas.",
+  "evidence": ["docs/evidence/T025.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_delivery.py", "reason": "o fixture DeliveryCase passa os callbacks de gate e RED e records a cycle.run, sem mudar asserções"},
+    {"path": "tests/runner/test_recovery.py", "reason": "dois testes passam a selecionar *.jsonl, porque o diretório de registros agora também tem o arquivo de eventos"},
+    {"path": "tests/runner/test_causes.py", "reason": "acrescenta o teste do fim da tarefa e do ciclo para cada causa de T014, do critério de resultado final"},
+    {"path": "tests/runner/test_telemetry.py", "reason": "acrescenta o teste de load_events com linha final cortada e eventos desconhecidos recusados"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "o teste de saída bruta seleciona *.jsonl e passa a exigir os eventos do ciclo real e a ausência de texto de gate e de erro neles"}
+  ]
+}
