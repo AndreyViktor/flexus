@@ -190,7 +190,15 @@ Desde a versão `0.3.0`, o registro também traz o consumo medido durante a sess
 
 A saída incremental do Claude Code não foi confirmada em sessão real e pode ser menor que a final.
 
-`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0` e `0.3.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão principal:
+
+- `tool_output` traz, por classe, `calls` e `chars`, a soma dos caracteres de texto devolvidos. As classes são `read`, `search`, `git`, `test`, `edit` e `other`. Ferramentas de leitura, busca e edição do Claude Code têm classe própria, e `Bash` e os comandos do Codex são classificados pelo primeiro programa da linha, depois de `cd` e atribuições, inclusive dentro de `sh`, `bash` ou `zsh -c`. A classificação é aproximada: um comando não reconhecido ou que não se separa fica em `other`. Alterações de arquivo do Codex contam em `edit` com `chars` 0. Ferramentas de subagentes ficam fora.
+- `reads` mapeia cada arquivo rastreado pelo Git que a sessão leu, pelo caminho relativo ao projeto, para a lista dos IDs de blob de cada leitura, iguais a `git hash-object --no-filters`. Contam `Read` e os argumentos de `cat`, `head`, `tail`, `sed`, `nl`, `less`, `more` e `bat`. Arquivos ignorados, não rastreados ou fora do projeto não aparecem, e o registro não guarda conteúdo nem comando. O blob é calculado quando o resultado chega ao Runner, então uma edição logo depois da leitura pode aparecer como conteúdo alterado.
+- Uma sessão sem ferramentas registra `{}`. Os formatos anteriores trazem os dois campos `null`.
+
+`runner.telemetry.repeated_reads` recebe os registros devolvidos por `load` e conta, por sessão, as releituras na mesma sessão com conteúdo igual e alterado (`session_same`, `session_changed`) e as leituras de arquivos já lidos por sessões anteriores da mesma tarefa (`task_same`, `task_changed`), comparadas com a última leitura. Registros sem `reads` ficam com as quatro contagens `null`.
+
+`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0` e `0.4.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
 | `result` | Significado |
 | --- | --- |

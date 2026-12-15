@@ -17,9 +17,11 @@ from providers.contract import Metrics, Waiting
 
 DIRECTORY = "flexus-runs"
 # Version of the session record. Records without one predate it.
-VERSION = "0.3.0"
-# Keys added by each version, so that a record of an earlier version is read with them as None.
-ADDED = {"0.2.0": ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial")}
+VERSION = "0.4.0"
+# Keys missing from each earlier version, so that a record of that version is read with them as None.
+ADDED = {"0.3.0": ("tool_output", "reads")}
+ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial",
+                  *ADDED["0.3.0"])
 EVENTS = "events.jsonl"
 # Every value that `result` can have in a record.
 ACCEPTED = "accepted"
@@ -137,6 +139,34 @@ def load(path: Path) -> list[dict]:
     last = {key(record): index for index, record in enumerate(records)
             if record["cycle"] is not None and record["session"] is not None}
     return [record for index, record in enumerate(records) if last.get(key(record), index) == index]
+
+
+def repeated_reads(records: Sequence[dict]) -> list[dict]:
+    """Count, for each record, reads of a path already read with the same or another blob.
+
+    Session counts compare with earlier reads of the same session, and task counts with sessions before it in the same
+    task. Records are ordered by task and session. A record without reads has the four counts as None.
+    """
+    ordered = sorted(records, key=lambda record: (record["task"] or "", record["session"] or 0))
+    last_of_task: dict[str, dict[str, str]] = {}
+    result = []
+    for record in ordered:
+        counts = dict.fromkeys(("session_same", "session_changed", "task_same", "task_changed"))
+        reads = record.get("reads")
+        if isinstance(reads, dict):
+            counts = dict.fromkeys(counts, 0)
+            earlier = last_of_task.setdefault(record["task"], {})
+            for path, blobs in reads.items():
+                for index, blob in enumerate(blobs):
+                    if index:
+                        counts["session_same" if blob == blobs[index - 1] else "session_changed"] += 1
+                    elif path in earlier:
+                        counts["task_same" if blob == earlier[path] else "task_changed"] += 1
+            for path, blobs in reads.items():
+                if blobs:
+                    earlier[path] = blobs[-1]
+        result.append({"task": record["task"], "role": record["role"], "session": record["session"], **counts})
+    return result
 
 
 def describe(sessions: Sequence[Metrics]) -> str:

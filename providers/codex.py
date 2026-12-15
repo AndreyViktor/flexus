@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime
 import re
 
-from . import contract
+from . import contract, tools
 from .contract import CONFIGURATION, PROVIDER, QUOTA, Harness, Interruption, Transcript, renewal
 
 # The CLI only explains a failure in text. Each pattern matches the start of its own error message, with a straight
@@ -56,6 +56,16 @@ class CodexTranscript(Transcript):
                 self.report("message", item["text"])
             elif item["type"] == "error":
                 self.report("warning", item["message"])
+            elif item["type"] == "command_execution" and isinstance(item.get("command"), str):
+                kind, directory, paths = tools.classify(item["command"])
+                output = item.get("aggregated_output")
+                self.tool(kind, len(output) if isinstance(output, str) else 0)
+                for path in paths:
+                    self.files.add(path, directory)
+            elif item["type"] == "file_change":
+                self.tool(tools.EDIT, 0)
+            elif item["type"] in ("mcp_tool_call", "web_search"):
+                self.tool(tools.OTHER, 0)
         elif kind == "turn.completed":
             usage = event.get("usage") or {}
             self.completed = True

@@ -32,7 +32,7 @@ RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "r
                 "runner/delivery.py", "runner/telemetry.py", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
                 "schemas/handoff-0.1.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
-                "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/codex.py",
+                "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/tools.py", "providers/codex.py",
                 "providers/claude_code.py", "flexus_config/__init__.py", "flexus_config/configuration.py",
                 "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
 ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
@@ -312,7 +312,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                          {("claude-code", "efficient", "claude-haiku-5-5", "claude-haiku-5-5", "max", None),
                           ("codex", "efficient", "gpt-6-luna", None, "max", None),
                           ("codex", "reasoning", "gpt-6.2-astra", None, None, None)})
-        self.assertEqual({record["version"] for record in records}, {"0.3.0"})
+        self.assertEqual({record["version"] for record in records}, {"0.4.0"})
         self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 

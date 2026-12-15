@@ -2,8 +2,10 @@
 
 Event samples follow the output of codex-cli 0.166.0 and Claude Code 2.1.345 against a local fake API.
 """
+import dataclasses
 import datetime
 import json
+import subprocess
 import os
 from pathlib import Path
 import sys
@@ -28,6 +30,12 @@ with (home / "launches.jsonl").open("a") as log:
                       "env": dict(os.environ)}), file=log)
 number = len((home / "launches.jsonl").read_text().splitlines())
 for event in scenario["events"]:
+    if isinstance(event, dict) and "write" in event:
+        # Gives the adapter time to read the result before the change.
+        import time
+        time.sleep(0.5)
+        Path(event["write"]).write_text(event["text"])
+        continue
     text = event if isinstance(event, str) else json.dumps(event)
     print(text.replace("$CWD", os.getcwd()).replace("$SESSION", f"session-{number}"), flush=True)
 if scenario.get("hang"):
@@ -374,6 +382,107 @@ class AdapterTests(unittest.TestCase):
         metrics = self.launch("claude-code").metrics
         self.assertEqual((metrics.tool_output["read"], metrics.tool_output["git"]),
                          ({"calls": 1, "chars": 4}, {"calls": 1, "chars": 2}))
+
+    def tracked(self, files, ignored=()):
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.project, check=True, capture_output=True)
+        git("init", "-q")
+        (self.project / ".gitignore").write_text("".join(f"{name}\n" for name in ignored))
+        for name, text in files.items():
+            (self.project / name).write_text(text)
+        git("add", ".gitignore", *(name for name in files if name not in ignored))
+
+    def blob(self, name):
+        return subprocess.run(["git", "hash-object", "--no-filters", name], cwd=self.project, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_claude_tool_output_by_class_ignores_subagents(self):
+        calls = [("r", "Read", {"file_path": "x"}), ("g", "Grep", {"pattern": "a"}), ("o", "Glob", {"pattern": "*"}),
+                 ("s", "Bash", {"command": "git status"}),
+                 ("t", "Bash", {"command": ".venv/bin/python -m runner.gates --stage task"}),
+                 ("p", "Bash", {"command": "cd sub && pytest -q"}), ("e", "Edit", {"file_path": "x"}),
+                 ("a", "Agent", {"prompt": "p"}), ("u", "Bash", {"command": "make-magic now"})]
+        self.scenario("claude-code", [
+            claude_init(),
+            {"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "tool_use", "id": identity, "name": name, "input": arguments}
+                for identity, name, arguments in calls]}},
+            {"type": "assistant", "parent_tool_use_id": "a", "message": {"content": [
+                {"type": "tool_use", "id": "sub", "name": "Read", "input": {"file_path": "x"}}]}},
+            {"type": "user", "parent_tool_use_id": "a", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "sub", "content": "subagente"}]}},
+            {"type": "user", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": identity, "content": [{"type": "text", "text": "x" * size}]}
+                for size, (identity, *_) in enumerate(calls, 1)]}},
+            claude_result(),
+        ])
+        self.assertEqual(self.launch("claude-code").metrics.tool_output, {
+            "read": {"calls": 1, "chars": 1}, "search": {"calls": 2, "chars": 5}, "git": {"calls": 1, "chars": 4},
+            "test": {"calls": 2, "chars": 11}, "edit": {"calls": 1, "chars": 7}, "other": {"calls": 2, "chars": 17}})
+
+    def test_codex_tool_output_by_class(self):
+        def command(text, output):
+            return {"type": "item.completed", "item": {"type": "command_execution", "command": f"/bin/zsh -lc '{text}'",
+                                                       "aggregated_output": output, "status": "completed"}}
+        self.scenario("codex", [CODEX_EVENTS[0], command("cat a.md", "abc"), command("rg foo", "ab"),
+                                command("git diff", "abcd"), command("python -m pytest", "a"),
+                                command("frobnicate", "abcde"),
+                                {"type": "item.started", "item": {"type": "command_execution", "command": "cat a"}},
+                                {"type": "item.completed", "item": {"type": "file_change", "changes": []}},
+                                *CODEX_EVENTS[2:]])
+        self.assertEqual(self.launch("codex").metrics.tool_output, {
+            "read": {"calls": 1, "chars": 3}, "search": {"calls": 1, "chars": 2}, "git": {"calls": 1, "chars": 4},
+            "test": {"calls": 1, "chars": 1}, "other": {"calls": 1, "chars": 5}, "edit": {"calls": 1, "chars": 0}})
+
+    def test_session_without_tools_records_empty_maps(self):
+        for name in HARNESSES:
+            with self.subTest(harness=name):
+                self.scenario(name)
+                metrics = self.launch(name).metrics
+                self.assertEqual((metrics.tool_output, metrics.reads), ({}, {}))
+
+    def test_repeated_reads_of_a_tracked_file_keep_each_blob(self):
+        self.tracked({"a.md": "um\n"})
+        first = self.blob("a.md")
+        def read(identity, name, arguments):
+            return [{"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                        {"type": "tool_use", "id": identity, "name": name, "input": arguments}]}},
+                    {"type": "user", "parent_tool_use_id": None, "message": {"content": [
+                        {"type": "tool_result", "tool_use_id": identity, "content": "texto"}]}}]
+        self.scenario("claude-code", [claude_init(), *read("1", "Read", {"file_path": "$CWD/a.md"}),
+                                      {"write": str(self.project / "a.md"), "text": "dois\n"},
+                                      *read("2", "Bash", {"command": "cat a.md"}), claude_result()])
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual(metrics.reads, {"a.md": [first, self.blob("a.md")]})
+        self.assertNotEqual(first, self.blob("a.md"))
+
+    def test_only_tracked_paths_are_kept_without_text_or_commands(self):
+        secret = "segredo-ficticio-123"
+        self.tracked({"a.md": "rastreado\n", ".env": f"KEY={secret}\n", "solto.md": "x\n"}, ignored=(".env", "solto.md"))
+        outside = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False)
+        outside.write("fora")
+        outside.close()
+        self.addCleanup(os.unlink, outside.name)
+        command = f'cat .env solto.md {outside.name} "$CWD/a.md" # {secret}'
+        claude = [claude_init(),
+                  {"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                      {"type": "tool_use", "id": "1", "name": "Bash", "input": {"command": command}},
+                      {"type": "tool_use", "id": "2", "name": "Read", "input": {"file_path": outside.name}}]}},
+                  {"type": "user", "parent_tool_use_id": None, "message": {"content": [
+                      {"type": "tool_result", "tool_use_id": "1", "content": f"KEY={secret}"},
+                      {"type": "tool_result", "tool_use_id": "2", "content": "fora"}]}},
+                  claude_result()]
+        codex = [CODEX_EVENTS[0], {"type": "item.completed", "item": {
+                     "type": "command_execution", "command": f"/bin/zsh -lc '{command}'",
+                     "aggregated_output": f"KEY={secret}", "status": "completed"}}, *CODEX_EVENTS[2:]]
+        for name, events in (("claude-code", claude), ("codex", codex)):
+            with self.subTest(harness=name):
+                self.scenario(name, events)
+                metrics = self.launch(name).metrics
+                self.assertEqual(metrics.reads, {"a.md": [self.blob("a.md")]})
+                text = json.dumps(dataclasses.asdict(metrics))
+                for forbidden in (secret, ".env", "solto", outside.name, "rastreado", "cat "):
+                    self.assertNotIn(forbidden, text)
 
     def test_tokens_are_split_by_category_and_by_model(self):
         usage = {"claude-opus-5-5": {"inputTokens": 10, "cacheReadInputTokens": 4, "cacheCreationInputTokens": 3,

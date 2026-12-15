@@ -1,0 +1,27 @@
+{
+  "version": "0.1.0",
+  "task": "T032",
+  "role": "developer",
+  "summary": "Metrics ganha tool_output (calls e chars por classe read, search, git, test, edit e other, só da sessão principal) e reads (caminho rastreado relativo para os IDs de blob de cada leitura), preenchidos pelos adaptadores Claude Code e Codex com a classificação comum de providers/tools.py. O registro passa a 0.4.0, 0.2.0 e 0.3.0 leem os campos como null, e runner.telemetry.repeated_reads conta releituras na sessão e entre sessões da tarefa, com conteúdo igual e alterado. Limites: eventos simulados, classificação aproximada pelo primeiro programa, blob calculado quando o resultado chega e registros locais existentes sem leituras por serem de formatos anteriores.",
+  "evidence": [
+    "docs/evidence/T032.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "o agente simulado aceita um evento write que altera um arquivo entre duas leituras, como previsto nos riscos do plano; acrescenta testes das classes no Claude e no Codex, mapas vazios sem ferramentas, leituras repetidas com blob e filtro de caminhos sem segredo, comando ou conteúdo; nenhum caso existente foi alterado"
+    },
+    {
+      "path": "tests/runner/test_telemetry.py",
+      "reason": "a versão gravada passa de 0.3.0 a 0.4.0 por exigência do aceite; acrescenta a amostra 0.3.0 ao teste de formatos e testes da linha gravada com os campos novos, da leitura de 0.2.0 e 0.3.0 com null e de repeated_reads"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "o conjunto exato de chaves ganha tool_output e reads e a versão esperada passa a 0.4.0, por exigência do aceite"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "o runtime simulado passa a copiar providers/tools.py, módulo novo importado pelos adaptadores, e a versão esperada dos registros passa de 0.3.0 a 0.4.0, por exigência do aceite"
+    }
+  ]
+}

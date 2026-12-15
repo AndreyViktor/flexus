@@ -18,6 +18,9 @@ VERSION_020 = {**WITH_CAUSE, "version": "0.2.0", "cycle": "c", "stage": 1, "sess
                "alias": None, "observed_model": None, "applied_effort": None, "started_at": None, "ended_at": None,
                "uncached_input_tokens": 13, "cache_write_tokens": 0, "cache_read_tokens": 4,
                "cache_write_5m_tokens": None, "cache_write_1h_tokens": None, "models": None}
+# Exact keys of version 0.3.0, from T024.
+VERSION_030 = {**VERSION_020, "version": "0.3.0", "calls": 2, "initial_context_tokens": 5, "max_context_tokens": 9,
+               "incremental_divergence": {}, "partial": False}
 
 
 class ReadTests(unittest.TestCase):
@@ -39,7 +42,7 @@ class ReadTests(unittest.TestCase):
     def test_every_format_gives_the_same_keys_without_deriving_values(self):
         path, _ = self.written()
         current = json.loads(path.read_text())
-        for record in (BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, VERSION_020, current):
+        for record in (BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, VERSION_020, VERSION_030, current):
             with self.subTest(keys=len(record)):
                 read = telemetry.normalize(record)
                 self.assertEqual(list(read), list(telemetry.KEYS))
@@ -53,7 +56,34 @@ class ReadTests(unittest.TestCase):
         [record] = telemetry.load(path)
         self.assertEqual((record["version"], record["cycle"], record["stage"], record["session"], record["alias"],
                           record["observed_model"], record["applied_effort"], record["uncached_input_tokens"]),
-                         ("0.3.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
+                         ("0.4.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
+
+    def test_versions_020_and_030_read_tool_output_and_reads_as_none(self):
+        for record in (VERSION_020, VERSION_030):
+            read = telemetry.normalize(record)
+            self.assertEqual((read["tool_output"], read["reads"]), (None, None))
+
+    def test_written_line_has_tool_output_and_reads(self):
+        with telemetry.Telemetry(self.directory) as records:
+            records.record(telemetry.Record("T001", "developer", 1, "codex", "m", None,
+                                            Metrics(tool_output={"git": {"calls": 1, "chars": 3}},
+                                                    reads={"a.md": ["0" * 40]}), "accepted", session=1))
+        [record] = telemetry.load(next(self.directory.glob("*.jsonl")))
+        self.assertEqual((record["version"], record["tool_output"], record["reads"]),
+                         ("0.4.0", {"git": {"calls": 1, "chars": 3}}, {"a.md": ["0" * 40]}))
+
+    def test_repeated_reads_within_the_session_and_across_roles_of_the_task(self):
+        same, other, changed = "a" * 40, "b" * 40, "c" * 40
+        def line(task, role, session, reads):
+            return {**dict.fromkeys(telemetry.KEYS), "task": task, "role": role, "session": session, "reads": reads}
+        records = [line("T001", "developer", 2, {"a.md": [same], "b.md": [changed]}),
+                   line("T001", "technical_planner", 1, {"a.md": [same, same], "b.md": [other]}),
+                   line("T002", "developer", 1, {"a.md": [same, same]}),
+                   line("T001", "reviewer", 3, None)]
+        counts = [(item["task"], item["role"], item["session_same"], item["session_changed"], item["task_same"],
+                   item["task_changed"]) for item in telemetry.repeated_reads(records)]
+        self.assertEqual(counts, [("T001", "technical_planner", 1, 0, 0, 0), ("T001", "developer", 0, 0, 1, 1),
+                                  ("T001", "reviewer", None, None, None, None), ("T002", "developer", 1, 0, 0, 0)])
 
     def test_version_020_reads_new_fields_as_none(self):
         read = telemetry.normalize(VERSION_020)

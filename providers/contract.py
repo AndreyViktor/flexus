@@ -17,6 +17,8 @@ import tempfile
 import time
 from typing import Callable
 
+from . import tools
+
 # Receives the metrics known so far, whenever the incremental sum changes.
 Progress = Callable[["Metrics"], None]
 # Receives the event kind ("started", "message", "warning", "stderr" or "overage") and its text, if any.
@@ -49,6 +51,10 @@ class Metrics:
     incremental_divergence: dict[str, int] | None = None
     # True when the tokens are the incremental sum, without the total of the harness. None without any token.
     partial: bool | None = None
+    # Tool output of the main session by class of providers.tools.CLASSES: {"calls": n, "chars": n}.
+    tool_output: dict[str, dict[str, int]] | None = None
+    # Tracked file read, relative to the project, to the blob ID of each read, in order.
+    reads: dict[str, list[str]] | None = None
 
 
 # Token categories of each model in Metrics.models.
@@ -149,6 +155,13 @@ class Transcript:
         # Last usage of each response by message ID: model, TOKEN_CATEGORIES and whether it is of the main session.
         self.usage: dict[str, tuple[str | None, dict[str, int], bool]] = {}
         self.progress: Callable[[], None] = lambda: None
+        self.tools: dict[str, dict[str, int]] = {}
+        self.files = tools.Reads(cwd)
+
+    def tool(self, kind: str, chars: int) -> None:
+        total = self.tools.setdefault(kind if kind in tools.CLASSES else tools.OTHER, {"calls": 0, "chars": 0})
+        total["calls"] += 1
+        total["chars"] += chars
 
     def start(self, session_id: str) -> None:
         if self.session_id is None:
@@ -164,7 +177,8 @@ class Transcript:
 
     def measure(self, duration: float) -> Metrics:
         """Keep only numbers, so that no text of a session reaches the metrics."""
-        known = {field.name for field in fields(Metrics)} - {"models", "incremental_divergence", "partial"}
+        known = {field.name for field in fields(Metrics)} - {"models", "incremental_divergence", "partial",
+                                                              "tool_output", "reads"}
         values = {name: value for name, value in self.metrics.items() if name in known and type(value) in (int, float)}
         models = self.metrics.get("models")
         if isinstance(models, dict):
@@ -189,6 +203,12 @@ class Transcript:
                             total[key] += usage[key]
                 values.update(sums, models=by_model, cached_input_tokens=sums["cache_read_tokens"],
                               input_tokens=sum(sums[key] for key in TOKEN_CATEGORIES[:3]))
+        values["tool_output"] = {kind: {key: total[key] for key in ("calls", "chars")}
+                                 for kind, total in self.tools.items() if kind in tools.CLASSES
+                                 and all(type(total.get(key)) is int for key in ("calls", "chars"))}
+        values["reads"] = {path: list(blobs) for path, blobs in self.files.reads.items()
+                           if not Path(path).is_absolute() and ".." not in Path(path).parts
+                           and all(tools.BLOB.fullmatch(blob) for blob in blobs)}
         values["partial"] = False if reported else True if self.usage else None
         return Metrics(duration, **values)
 

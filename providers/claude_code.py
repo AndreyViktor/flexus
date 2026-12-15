@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+from . import tools
 from .contract import (CONFIGURATION, PROVIDER, QUOTA, SECURITY, TOKEN_CATEGORIES, UNKNOWN, Harness, HarnessError,
                        Interruption, Transcript, model_name, renewal)
 
@@ -31,6 +32,9 @@ CATEGORIES = {
                      "account_on_hold", "verification_required", "billing_error"), CONFIGURATION)}
 # Fields of the usage of one response, in the order of TOKEN_CATEGORIES.
 USAGE = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+# Class of each tool of Claude Code. Bash is classified by its command, and any other tool is other.
+TOOLS = {"Read": tools.READ, "Grep": tools.SEARCH, "Glob": tools.SEARCH, "Edit": tools.EDIT, "MultiEdit": tools.EDIT,
+         "Write": tools.EDIT, "NotebookEdit": tools.EDIT}
 LIMITS = ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage")
 
 
@@ -38,6 +42,8 @@ class ClaudeTranscript(Transcript):
     # Category of the last API error and details of the last refused limit, until the session answers again.
     category: object = None
     refused: dict | None = None
+    # Tool calls of the main session waiting for their result: class, directory and candidate paths.
+    pending: dict | None = None
 
     def read(self, event: dict) -> None:
         kind = event.get("type")
@@ -55,6 +61,10 @@ class ClaudeTranscript(Transcript):
             for block in event["message"]["content"]:
                 if block["type"] == "text":
                     self.report("message", block["text"])
+                elif block["type"] == "tool_use":
+                    self._call(block)
+        elif kind == "user" and event.get("parent_tool_use_id") is None:
+            self._results(event.get("message"))
         elif kind == "rate_limit_event":
             self._limit(event.get("rate_limit_info"))
         elif kind == "result":
@@ -95,6 +105,43 @@ class ClaudeTranscript(Transcript):
         if self.usage.get(identity) != current:
             self.usage[identity] = current
             self.progress()
+
+    def _call(self, block: dict) -> None:
+        identity, name, arguments = block.get("id"), block.get("name"), block.get("input")
+        if not isinstance(identity, str) or not isinstance(arguments, dict):
+            return
+        kind, directory, paths = TOOLS.get(name, tools.OTHER), None, []
+        if name == "Read" and isinstance(arguments.get("file_path"), str):
+            paths = [arguments["file_path"]]
+        elif name == "Bash" and isinstance(arguments.get("command"), str):
+            kind, directory, paths = tools.classify(arguments["command"])
+        if self.pending is None:
+            self.pending = {}
+        self.pending[identity] = (kind, directory, paths)
+
+    def _results(self, message: object) -> None:
+        """Count each result of a known call once. A result in another form stays out."""
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list) or not self.pending:
+            return
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_result":
+                continue
+            call = self.pending.pop(block.get("tool_use_id"), None) if isinstance(block.get("tool_use_id"), str) else None
+            if call is None:
+                continue
+            output = block.get("content")
+            if isinstance(output, str):
+                chars = len(output)
+            elif isinstance(output, list):
+                chars = sum(len(item["text"]) for item in output
+                            if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str))
+            else:
+                chars = 0
+            kind, directory, paths = call
+            self.tool(kind, chars)
+            for path in paths:
+                self.files.add(path, directory)
 
     def _limit(self, info: object) -> None:
         """Read a limit notice. It also arrives in sessions that work, so an unexpected form is ignored."""
