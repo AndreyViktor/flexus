@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Exibição e relatório (T031). Espera, retomada, pausa, cancelamento, troca de configuração e intervenção humana (T044).
 
-**Estado atual.** [R1](handoffs/T025/4-reviewer.json) corrigido pelo [developer](handoffs/T025/5-developer.json): testes de `execute` e do ciclo real provam `excused`, `waiver_expires` e `required` nos eventos de gate e falham nas duas mutações da revisão. Implementação entregue pelo developer. Eventos em `.events.ndjson` com `session`, `gate`, `red`, `recovery`, `correction`, `interruption`, `task_end` e `cycle_end`. O evento `session`, fora do plano, permite reconstruir as tentativas aceitas que não geram gate nem RED. Testes acrescentados: reconstrução do ciclo (`tests/runner/test_events.py`), fins por causa (`tests/runner/test_causes.py`), leitor de eventos e ciclo real com `--recoveries`. [Evidências](evidence/T025.md). Bloqueios: nenhum. Próximo passo: nova revisão.
+**Estado atual.** Concluída e aprovada na [segunda revisão](handoffs/T025/6-reviewer.json), após a correção de [R1](handoffs/T025/4-reviewer.json) pelo [developer](handoffs/T025/5-developer.json). Eventos em `.events.ndjson` com `session`, `gate`, `red`, `recovery`, `correction`, `interruption`, `task_end` e `cycle_end`. [Evidências](evidence/T025.md). Bloqueios: nenhum. Próximo passo: tarefas liberadas por T025, como T044.
 
 ## T026 · preços versionados e custo estimado
 

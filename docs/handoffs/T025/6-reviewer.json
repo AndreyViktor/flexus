@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "task": "T025",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 resolvido. Reapliquei as duas mutações da revisão anterior: report(result) em gates.execute faz falhar test_reported_results_carry_the_waiver_and_the_mode e test_gate_events_record_the_waiver_and_the_diagnostic_mode; getattr(..., \"expiry\") em report_gate faz falhar o segundo. Ambos passam no HEAD. O gate diagnóstico usa uma execução distinta para não ser deduplicado com o gate com exceção, e o teste exige os dois IDs nos eventos, então não passa vazio. A correção só acrescenta testes; nenhum código de produção mudou. Rodei os gates da etapa task contra o commit inicial f906951 e todos aprovaram. Os demais critérios seguem cobertos conforme docs/evidence/T025.md. Não bloqueia: waiver_expires é gravado sempre que o catálogo tem exceção para o gate, mesmo quando ele passa; só excused indica uso da exceção, e o guia poderia dizer isso.",
+  "test_changes": [
+    {"path": "tests/runner/test_causes.py", "approved": true, "reason": "a50fc1c..adf69f1 acrescenta test_every_end_of_task_and_cycle_is_recorded; a única linha removida é um import substituído; nenhum caso existente muda"},
+    {"path": "tests/runner/test_delivery.py", "approved": true, "reason": "a50fc1c..adf69f1 só passa os callbacks de gate e RED e records a cycle.run no fixture; nenhuma asserção muda"},
+    {"path": "tests/runner/test_gates.py", "approved": true, "reason": "o tester acrescentou os casos de duração, same_as e report; o developer acrescentou em a136edf..3dd264d o caso de exceção e diagnóstico pedido em R1, que falha na mutação de execute; nada removido"},
+    {"path": "tests/runner/test_recovery.py", "approved": true, "reason": "iterdir passa a glob *.jsonl porque o diretório também tem o arquivo de eventos; modo e conteúdo do registro continuam exigidos"},
+    {"path": "tests/runner/test_telemetry.py", "approved": true, "reason": "tester e developer só acrescentam casos de linha final cortada e de eventos recusados; os casos existentes ficam iguais"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "approved": true, "reason": "glob *.jsonl pelo mesmo motivo, com asserções novas sobre os eventos; em a136edf..3dd264d acrescenta o teste do ciclo real com exceção e diagnóstico, que falha nas duas mutações; modo 0600 e ausência do segredo seguem exigidos"}
+  ]
+}
