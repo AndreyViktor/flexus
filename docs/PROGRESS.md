@@ -1,6 +1,32 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json). T025 está em andamento.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json). T025 está concluída e aprovada na [segunda revisão](handoffs/T025/6-reviewer.json). T027 está em andamento.
+
+## T027 · achados estruturados e avaliação por critério
+
+**Objetivo.** O parecer classifica cada achado e avalia cada critério numerado do plano, e um critério não comprovado impede a aprovação. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T027/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t027).
+
+**Decisões do plano.**
+
+- Os handoffs passam à versão `0.2.0`, em `schemas/handoff-0.2.0.schema.json`, para os quatro papéis. Sessões novas precisam gravar `0.2.0`. Handoffs `0.1.0` já aceitos e os do histórico continuam lidos pelo schema `0.1.0`, escolhido pelo campo `version`.
+- O planner numera os critérios com `id` `C1`, `C2`... em sequência. Um plano `0.1.0` aceito antes da troca recebe os números pela posição. Na tarefa trivial, o reviewer numera os critérios da linha do backlog a partir de `C1`.
+- Cada achado traz `severity` (`high`, `medium`, `low`, `note`), `category`, `origin`, `criterion` (um ID do plano ou `null`), `file`, `problem`, `correction` e `cause`, com `description` e `basis` (`confirmed` ou `assessed`). As categorias incluem `missing_coverage`, `defective_test`, `regression`, `implementation_defect` e `unproven_acceptance`.
+- O parecer avalia cada critério em `criteria` como `proven`, `not_proven` ou `manual_acceptance`, com a evidência. A aprovação exige nenhum `not_proven` e admite somente achados `note`, conforme a recomendação da especificação. Um pedido de correção exige ao menos um achado acima de `note`.
+- Na revisão seguinte, `previous_findings` traz exatamente os achados da revisão anterior, com `resolved`, `persists` ou `withdrawn`. Um achado `persists` reaparece em `findings` com o mesmo ID.
+- Um evento `review`, com versão de eventos `0.2.0`, guarda só contagens por veredito, estado do critério, gravidade, categoria, origem, base da causa e situação dos achados anteriores. Parecer inválido continua parando o ciclo sem nova sessão de revisão.
+
+**Etapas.**
+
+1. RED em `tests/runner/`: validação do schema `0.2.0`, conferências do parecer no fluxo, achados anteriores, evento sem texto e leitura de T007 e T008.
+2. Schema `0.2.0`, leitura por versão e conferências em `runner/delivery.py`, com os critérios e os achados anteriores no prompt do reviewer.
+3. Evento `review` em `runner/telemetry.py` e o schema novo no runtime.
+4. Instruções dos papéis, workflow, guia de operação, ADR sobre a versão do handoff e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Conhecimento reutilizável no handoff (T033) e relatório de qualidade (T031).
+
+**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: RED pelo tester.
 
 ## T025 · eventos essenciais do ciclo
 

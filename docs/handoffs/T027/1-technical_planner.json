@@ -1,0 +1,67 @@
+{
+  "version": "0.1.0",
+  "task": "T027",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "C1. Cada achado traz gravidade, categoria, origem (planning, testing, implementation, documentation, context, infrastructure ou configuration), critério afetado, correção exigida e causa provável, que indica se foi confirmada ou se é avaliação. O Runner recusa campo ausente ou valor fora da lista, e os exemplos das instruções passam pelo mesmo validador.",
+      "verification": "Em tests/runner/test_delivery.py, read_handoff de um reviewer 0.2.0 com changes_requested recusa com ConfigError um achado sem cada um de severity, category, origin, criterion, correction, cause e cause.basis, e com valor fora da lista em severity, category, origin e cause.basis. No fluxo, um achado com criterion fora dos IDs do plano para o ciclo com DeliveryError, sem segunda sessão de revisão. test_role_instructions_show_valid_handoffs exige exemplos 0.2.0 e um exemplo de reviewer com findings, criteria e previous_findings. Hoje falha porque schemas/handoff-0.2.0.schema.json não existe."
+    },
+    {
+      "criterion": "C2. As categorias distinguem cobertura ausente, teste defeituoso, regressão, defeito de implementação e aceite não comprovado.",
+      "verification": "Em tests/runner/test_delivery.py, read_handoff aceita um achado com cada uma das categorias missing_coverage, defective_test, regression, implementation_defect e unproven_acceptance, e o enum de category no schema 0.2.0 contém as cinco. As instruções do reviewer definem cada categoria. Hoje falha pelo schema ausente."
+    },
+    {
+      "criterion": "C3. O planner numera os critérios. O parecer avalia cada um como comprovado, não comprovado ou dependente de aceite manual, com a evidência. A aprovação exige que nenhum esteja não comprovado.",
+      "verification": "Em tests/runner/test_delivery.py: plano 0.2.0 sem id, com id repetido ou fora da sequência C1, C2... é recusado com RecoverableError. No fluxo, parecer sem um critério do plano, com critério inexistente, com critério repetido e aprovado com not_proven param o ciclo com DeliveryError e uma única sessão de revisão. Aprovado com manual_acceptance é aceito. Aprovado com achado acima de note é recusado, aprovado com achado note é aceito e changes_requested só com note é recusado. O prompt do reviewer traz 'Critérios do plano: C1'. Na tarefa trivial, critérios fora da sequência a partir de C1 são recusados. Hoje falha porque o parecer não tem criteria."
+    },
+    {
+      "criterion": "C4. Na revisão seguinte, cada achado anterior recebe resolved, persists ou withdrawn. Parecer que omite um achado anterior é recusado.",
+      "verification": "Em tests/runner/test_delivery.py, fluxo com primeira revisão changes_requested com R1 e R2 e correção do developer: a segunda revisão que omite R2 em previous_findings, que cita um ID inexistente ou que marca R1 persists sem repeti-lo em findings para o ciclo com DeliveryError. A primeira revisão com previous_findings não vazio é recusada. A segunda revisão com R1 resolved e R2 withdrawn é aceita, e seu prompt traz 'Achados da revisão anterior: R1, R2' com o handoff. Hoje falha porque previous_findings não existe."
+    },
+    {
+      "criterion": "C5. A telemetria recebe apenas contagens e valores das listas.",
+      "verification": "Em tests/runner/test_events.py, um ciclo simulado com revisão changes_requested e aprovação grava em .events.ndjson um evento review por parecer, versão de eventos 0.2.0, com round, verdict e contagens por estado do critério, gravidade, categoria, origem, base da causa e situação dos achados anteriores, com zero para valores ausentes. Um texto fictício único em summary, problem, correction, cause.description, evidence e reason não aparece em .events.ndjson nem no .jsonl. load_events lê um arquivo 0.1.0 sem review. Hoje falha porque o evento review não existe."
+    },
+    {
+      "criterion": "C6. Handoffs da versão 0.1.0 no histórico continuam legíveis.",
+      "verification": "Em tests/runner/test_delivery.py, read_handoff lê todos os arquivos de docs/handoffs/T007 e docs/handoffs/T008 pela versão declarada. Uma sessão nova que grava 0.1.0 é recusada. Em tests/runner/test_resume.py, uma retomada com plano 0.1.0 já aceito numera os critérios pela posição e o prompt do reviewer traz 'Critérios do plano: C1'. Hoje falha porque só existe o schema 0.1.0 e a sessão nova não exige 0.2.0."
+    }
+  ],
+  "steps": [
+    "RED em tests/runner/test_delivery.py, test_events.py e test_resume.py. Reutilizar DeliveryCase, hand, plan, red, implement e o fluxo de correção de test_directed_correction_answers_findings_and_is_reviewed_again. hand passa a gravar 0.2.0, com id nos critérios do plano e criteria no parecer padrão. Reutilizar test_role_instructions_show_valid_handoffs e rebuild de test_events.py.",
+    "Criar schemas/handoff-0.2.0.schema.json a partir do 0.1.0, sem alterar o 0.1.0: planner com id ^C[1-9][0-9]*$; reviewer com criteria (criterion, status proven, not_proven ou manual_acceptance, evidence), findings (id, severity high, medium, low ou note, category, origin, criterion ID ou null, file, problem, correction, cause com description e basis confirmed ou assessed) e previous_findings (finding, status resolved, persists ou withdrawn, reason). No if/then da aprovação: nenhum not_proven, nenhum persists e somente achados note. Categorias: as cinco do aceite mais security, scope, unnecessary_code e incorrect_documentation, que cobrem o que agents/reviewer.md já manda procurar.",
+    "Em runner/delivery.py, read_handoff escolhe o schema pelo campo version entre 0.1.0 e 0.2.0 e confere IDs únicos e sequenciais nos critérios do plano e IDs únicos em findings e criteria. _read_result exige 0.2.0 da sessão nova, como RecoverableError para planner, tester e developer e erro que para o ciclo para reviewer, preservando a regra da decisão 0009. check_record continua aceitando 0.1.0.",
+    "Em Flow, guardar os IDs dos critérios do plano aceito, inclusive retomado, com C1..Cn pela posição em plano 0.1.0, e os IDs da revisão anterior, já calculados em run. Passar ao reviewer 'Critérios do plano' e 'Achados da revisão anterior' com o handoff. Em _check_review, conferir criteria igual aos IDs do plano, ou sequência a partir de C1 na tarefa trivial, criterion dos achados entre esses IDs ou null, previous_findings igual aos achados anteriores, persists repetido em findings e resolved ou withdrawn ausentes de findings, e changes_requested com algum achado acima de note.",
+    "Em runner/telemetry.py, evento review com round, verdict, criteria, findings e previous, só contagens com chaves fixas das listas; EVENT_VERSION 0.2.0 e load_events aceitando 0.1.0 sem review. Registrar por Records após cada parecer aceito em Flow.run. Incluir schemas/handoff-0.2.0.schema.json na lista de scripts/flexus-worktree.py e em tests/worktrees/test_worktree_runtime.py.",
+    "Documentação: exemplos 0.2.0 em agents/technical_planner.md, tester.md, developer.md e reviewer.md, com a definição das categorias, da base da causa e de quando usar manual_acceptance; link do schema em docs/WORKFLOW.md; evento review e versão do handoff em docs/DOGFOODING.md; ADR 0019 sobre a versão do handoff e a gravidade note, com índice em docs/DECISIONS.md e a decisão em aberto da especificação marcada como decidida; evidência em docs/evidence/T027.md."
+  ],
+  "files": [
+    "schemas/handoff-0.2.0.schema.json",
+    "runner/delivery.py",
+    "runner/telemetry.py",
+    "scripts/flexus-worktree.py",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_events.py",
+    "tests/runner/test_resume.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "agents/technical_planner.md",
+    "agents/tester.md",
+    "agents/developer.md",
+    "agents/reviewer.md",
+    "docs/WORKFLOW.md",
+    "docs/DOGFOODING.md",
+    "docs/adr/0019-versao-do-handoff.md",
+    "docs/DECISIONS.md",
+    "docs/specs/fase-h-telemetria.md",
+    "docs/evidence/T027.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "Mudar o padrão de hand em DeliveryCase para 0.2.0 altera um teste existente usado por recovery, resume e events. Tester e developer declaram tests/runner/test_delivery.py e os demais arquivos tocados em test_changes.",
+    "Esta tarefa roda no runtime atual, que valida handoffs 0.1.0. Os handoffs de T027 seguem 0.1.0, e a versão 0.2.0 só vale após a promoção de um runtime com esta entrega.",
+    "Uma tarefa em andamento na promoção chega à revisão com plano 0.1.0. A numeração pela posição cobre esse caso, e a retomada não é recusada pela versão.",
+    "O reviewer pode classificar mal um achado. O Runner valida forma e coerência com o plano, não o mérito da classificação, que continua com a revisão e a pessoa responsável."
+  ]
+}
