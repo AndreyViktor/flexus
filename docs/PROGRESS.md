@@ -1,6 +1,33 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap.
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está em andamento.
+
+## T024 · métricas incrementais e contexto
+
+**Objetivo.** O registro de sessão guarda o consumo medido durante a sessão, com chamadas ao modelo, contexto inicial e maior contexto, e mantém o último consumo conhecido, marcado como parcial, quando a sessão não termina. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T024/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t024).
+
+**Decisões do plano.**
+
+- O Claude Code informa `message.usage` em cada evento `assistant`. O adaptador guarda o último uso de cada `message.id`, então os eventos repetidos da mesma mensagem substituem e não somam. Mensagem sem `id` e erro sintético de API (`is_api_error_message`) ficam fora.
+- `calls` conta as mensagens distintas, da sessão principal e de subagentes. O contexto de uma resposta é a soma das três categorias de entrada, e `initial_context_tokens` e `max_context_tokens` usam só a sessão principal (`parent_tool_use_id` nulo). Os tokens de subagentes entram nas somas.
+- A cada mudança da soma, o adaptador avisa o Runner, que acrescenta ao `.jsonl` uma linha da sessão com `partial` `true`. A linha final vem depois. `runner.telemetry.load` devolve uma linha por sessão, a última de cada par `cycle` e `session`.
+- No fim com `modelUsage` preenchido, o total do harness prevalece, `partial` é `false` e `incremental_divergence` traz, por categoria, o total menos a soma incremental, vazio quando coincidem. Sem esse total, os tokens vêm da soma, com `partial` `true`. Sem nenhum número, `partial` fica `null`.
+- O Codex só informa o total, então chamadas, contexto e divergência ficam `null`.
+- O registro passa à versão `0.3.0`. `load` continua lendo os formatos anteriores, com os campos novos `null`.
+- A sandbox recusa porta local, então a CLI real com API simulada não roda aqui. A saída incremental fica declarada como parcial no guia, e a divergência mede a diferença nas sessões reais.
+
+**Etapas.**
+
+1. RED em `tests/providers/` e `tests/worktrees/`: mensagens repetidas, subagente e divergência no adaptador; Runner e harness encerrados com `SIGKILL` no meio da sessão simulada.
+2. Soma incremental, contexto e aviso de progresso nos adaptadores.
+3. Linhas parciais no registro e leitura de uma linha por sessão.
+4. Guia de operação, em Métricas e logs, e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Limitar ou interromper a sessão por consumo, custo, uso de ferramentas e linha final truncada (T025).
+
+**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: teste RED.
 
 ## T023 · identidade, configuração e tokens da sessão
 
@@ -25,7 +52,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Medição durante a sessão, cálculo de custo, mudança no estado da execução e ligação entre ciclos retomados.
 
-**Estado atual.** Concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). R1 e R2 foram corrigidos: o registro confere identidade e horários no fluxo e na parada, e `runner.telemetry.load` lê os 73 registros locais dos três formatos anteriores sem erro. [Evidências](evidence/T023.md). Bloqueios: nenhum. Próximo passo: T024, métricas incrementais e contexto.
+**Estado atual.** Concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). R1 e R2 foram corrigidos: o registro confere identidade e horários no fluxo e na parada, e `runner.telemetry.load` lê os 73 registros locais dos três formatos anteriores sem erro. [Evidências](evidence/T023.md). Bloqueios: nenhum.
 
 ## T021 · agendador do sistema
 

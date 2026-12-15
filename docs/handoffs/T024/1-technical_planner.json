@@ -1,0 +1,58 @@
+{
+  "version": "0.1.0",
+  "task": "T024",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "Número de chamadas ao modelo, contexto inicial e maior contexto vêm do uso por resposta, contado uma vez por mensagem.",
+      "verification": "Em tests/providers/test_adapters.py, sessão Claude simulada com três eventos assistant da sessão principal, dois deles com o mesmo message.id e o mesmo usage (um por bloco de conteúdo), e um terceiro com outro id e contexto maior, mais um erro sintético com is_api_error_message: calls é 2; initial_context_tokens é a soma de input_tokens, cache_creation_input_tokens e cache_read_input_tokens do primeiro id; max_context_tokens é a do maior; as categorias incrementais somam cada id uma vez. Hoje falha porque Metrics não tem esses campos. Repetir o evento do mesmo id com usage maior substitui o valor anterior, sem somar."
+    },
+    {
+      "criterion": "Após SIGKILL no harness, cota esgotada ou queda do Runner, o último consumo conhecido permanece e fica marcado como parcial.",
+      "verification": "Em tests/worktrees/test_worktree_runtime.py, com held_at e o agente simulado emitindo eventos assistant com usage antes de segurar a sessão Claude: (a) SIGKILL no grupo do Runner por kill_held_cycle e (b) SIGKILL só no processo do harness, com o Runner vivo. Nos dois, runner.telemetry.load do .jsonl devolve a sessão do papel retido com partial true, as categorias, input_tokens, cached_input_tokens, models e calls iguais à soma dos eventos emitidos. (c) Cota: eventos com usage, depois o limite e result com modelUsage vazio; o registro final da sessão tem os tokens da soma e partial true. Hoje (a) não tem linha da sessão e (b) e (c) gravam tokens null."
+    },
+    {
+      "criterion": "No fim normal, o total do harness prevalece. Uma diferença em relação à soma incremental é registrada.",
+      "verification": "Em tests/providers/test_adapters.py, sessão Claude com usage por mensagem e result com modelUsage: quando as somas coincidem, as categorias são as do result, partial false e incremental_divergence {}; quando o result traz output_tokens e cache_read_tokens maiores, os tokens são os do result e incremental_divergence traz só essas duas categorias, com o total do harness menos a soma incremental. Em tests/runner/test_telemetry.py, load de um arquivo com linhas parciais e a final da mesma sessão devolve uma linha, a final, e linhas de sessões diferentes continuam separadas."
+    },
+    {
+      "criterion": "Harness sem uso por resposta deixa os campos null.",
+      "verification": "Em tests/providers/test_adapters.py, Codex simulado com só turn.completed: calls, initial_context_tokens, max_context_tokens e incremental_divergence ficam null, partial false, e os tokens continuam os de T023. Codex que falha antes de turn.completed: tokens null e partial null. Claude simulado sem usage nos eventos assistant: os mesmos campos null, e os tokens do result prevalecem."
+    },
+    {
+      "criterion": "Consumo de subagentes entra no total e não no contexto da sessão principal.",
+      "verification": "Em tests/providers/test_adapters.py, evento assistant com parent_tool_use_id preenchido, outro message.id e contexto maior que o da sessão principal: entra em calls, nas categorias incrementais e em models, e initial_context_tokens e max_context_tokens não mudam. No caso de parada da verificação anterior, o subagente também entra nos tokens parciais."
+    }
+  ],
+  "steps": [
+    "Em providers/contract.py, acrescentar ao fim de Metrics, com padrão None: calls, initial_context_tokens, max_context_tokens, incremental_divergence (categoria de TOKEN_CATEGORIES para total do harness menos soma incremental) e partial. Transcript.measure já trata models como mapa: estender para a divergência e para o booleano, mantendo só números e nomes de modelo válidos por model_name. Quando não houver total do harness, measure usa a soma incremental, com partial true. Sem nenhum número, partial fica None.",
+    "Em providers/contract.py, dar a Harness.launch um parâmetro opcional de progresso, chamado com o Metrics parcial sempre que a soma incremental mudar. Report continua só com texto, como no aviso de overage.",
+    "Em providers/claude_code.py, em todo evento assistant com message.id e message.usage, inclusive de subagente, guardar o último uso por id, com message.model para models. Ignorar is_api_error_message. Contexto inicial e maior só com parent_tool_use_id None. No result, manter o cálculo de T023 e comparar com a soma para a divergência.",
+    "Em providers/codex.py, nada muda além de partial false com turn.completed: o Codex não informa uso por resposta.",
+    "Em runner/telemetry.py, VERSION 0.3.0, KEYS com os campos novos de Metrics, normalize aceitando também 0.2.0, com os campos novos null, e um método de Telemetry que grava a linha parcial só no arquivo, sem entrar em records nem no resumo. A linha é montada inteira e escrita com um write e flush. load devolve a última linha de cada par cycle e session, e linhas sem esse par ficam como estão.",
+    "Em runner/delivery.py, open_session repassa o progresso, e _session grava a linha parcial com a mesma identidade do Record final, que já usa stage, session, session_id e started_at.",
+    "Atualizar Métricas e logs em docs/DOGFOODING.md com os campos novos, as linhas parciais, a leitura por sessão e o aviso de que a saída incremental do Claude Code não foi confirmada em sessão real e pode ser menor que a final. Gravar docs/evidence/T024.md, incluindo a leitura dos registros locais por load."
+  ],
+  "files": [
+    "providers/contract.py",
+    "providers/claude_code.py",
+    "providers/codex.py",
+    "runner/telemetry.py",
+    "runner/delivery.py",
+    "tests/providers/test_adapters.py",
+    "tests/runner/test_telemetry.py",
+    "tests/runner/test_recovery.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T024.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "A restrição pede confirmar com a CLI real e API simulada se usage em stream-json traz a saída completa de cada resposta. A sandbox recusou abrir porta local nesta sessão, como em T014. Não pedir escalada: aplicar o que a especificação prevê, declarar a saída incremental como parcial no guia e na evidência. A divergência registrada no fim normal mede a diferença em sessões reais.",
+    "test_records_sum_sessions_by_role_without_free_text, em tests/runner/test_recovery.py, compara o conjunto exato de chaves e a versão 0.2.0, e tests/runner/test_telemetry.py lê o arquivo gravado como formato atual. Os dois mudam por exigência do aceite e devem ser justificados em test_changes. O 0.2.0 passa a ser amostra fixa no teste de formatos.",
+    "Uma linha por mudança de consumo aumenta o arquivo, cerca de 1 kB por resposta. O aceite pede o último consumo conhecido, então não há limitação por tempo. Se o volume incomodar, a decisão fica para T031.",
+    "Um SIGKILL no Runner durante a escrita pode deixar a última linha incompleta, e load hoje recusa o arquivo. Uma única escrita por linha reduz o risco. Ignorar e informar a linha truncada é aceite de T025.",
+    "Os campos de usage por mensagem (id, model, input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens) seguem a API Messages. Evento sem id ou sem usage fica fora da soma sem falhar a sessão."
+  ]
+}
