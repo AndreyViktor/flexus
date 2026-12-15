@@ -5,9 +5,9 @@ Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exe
 | Fase | Marco | Especificação |
 | --- | --- | --- |
 | G | 1 · Resiliência operacional | [fase-g-resiliencia.md](fase-g-resiliencia.md) |
-| H | 2 · Telemetria e supervisão determinística | [fase-h-telemetria.md](fase-h-telemetria.md) |
+| H | 2 · Linha de base de telemetria (H1) e 4 · Observabilidade avançada (H2) | [fase-h-telemetria.md](fase-h-telemetria.md) |
 | I | 3 · Engenharia de contexto | [fase-i-contexto.md](fase-i-contexto.md) |
-| J | 4 · Perfis de workflow | [fase-j-perfis.md](fase-j-perfis.md) |
+| J | 5 · Perfis de workflow | [fase-j-perfis.md](fase-j-perfis.md) |
 
 ## Onde fica cada informação
 

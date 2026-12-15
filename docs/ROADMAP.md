@@ -18,12 +18,24 @@ O [backlog](TASKS.md) contém dependências e aceites verificáveis.
 
 | Fase | Marco | Tarefas | Saída |
 | --- | --- | --- | --- |
-| G | 1 · [Resiliência operacional](specs/fase-g-resiliencia.md) | T013 a T022 e T043 | Estado persistente, declaração de testes por etapa, retomada por etapa, espera de cota e agendador determinístico. |
-| H | 2 · [Telemetria e supervisão](specs/fase-h-telemetria.md) | T023 a T031 | Métricas incrementais, eventos, custo estimado, qualidade da revisão, acompanhamento e relatórios. |
-| I | 3 · [Engenharia de contexto](specs/fase-i-contexto.md) | T032 a T037 | Linha de base, handoffs reutilizáveis, pacote por papel e decisão com dados. |
-| J | 4 · [Perfis de workflow](specs/fase-j-perfis.md) | T038 a T042 | Perfis declarativos, seleção auditável, verificação adicional e escalonamento. |
+| G | 1 · [Resiliência operacional](specs/fase-g-resiliencia.md) | T013 a T022 e T043 | Estado persistente, declaração de testes por etapa, retomada por etapa, espera de cota e agendador determinístico. T017 e T022 ficam para depois da fase I. |
+| H1 | 2 · [Linha de base de telemetria](specs/fase-h-telemetria.md#h1--linha-de-base) | T023 a T027 e T030 a T032 | Identidade da sessão, tokens por categoria, consumo incremental, contexto, uso de ferramentas, leituras repetidas, custo estimado, eventos essenciais, achados estruturados e relatório da linha de base. |
+| I | 3 · [Engenharia de contexto](specs/fase-i-contexto.md) | T033 a T037, T047 e T048 | Protocolo do experimento, handoffs reutilizáveis, fatos do Runner, pacote por papel, validade do contexto, execução controlada e decisão com dados. |
+| H2 | 4 · [Observabilidade avançada](specs/fase-h-telemetria.md#h2--observabilidade-avançada) | T028, T029 e T044 a T046 | Acompanhamento pela CLI, notificações, eventos detalhados, supervisão e relatório ampliado. |
+| J | 5 · [Perfis de workflow](specs/fase-j-perfis.md) | T038 a T042 | Perfis declarativos, seleção auditável, verificação adicional e escalonamento. |
 
-A prioridade é a retomada automática após o fim da cota: T013, T014, T043, T015, T016, T018, T019, T020 e T021, nesta ordem. T043 entra antes da retomada porque T015 precisa reconstruir o histórico de testes alterados. Por decisão de uma pessoa em 2026-12-12, as fases G a J não esperam a conclusão de T008. Elas partem do código de T008 já presente em `main`. A conclusão do piloto no Meeting Copilot (T012) e T009 dependem dela e de suas próprias autorizações. Cada especificação define quando a fase está concluída.
+Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base de consumo, contexto e execução dos agentes, depois implementar as melhorias de contexto e usar os dados para comprovar se houve ganho. A observabilidade avançada vem depois. Por decisão de 2026-12-12, as fases G a J não esperam a conclusão de T008. Elas partem do código de T008 já presente em `main`. A conclusão do piloto no Meeting Copilot (T012) e T009 dependem dela e de suas próprias autorizações. Cada especificação define quando a fase está concluída.
+
+### Ordem de execução
+
+1. **H1:** T023, T024, T032, T026, T025, T027, T030 e T031.
+2. **I:** T047, T033, T034, T035, T036 e T048.
+3. **Experimento:** com o runtime promovido após T048 e o custo autorizado, uma pessoa executa as tarefas do protocolo de T047 nas condições A e B.
+4. **Avaliação:** T037. Com amostra insuficiente, o pacote continua desligado.
+5. **Depois:** T017, T022 e H2.
+6. **J:** T038 a T042.
+
+A linha de base são as execuções feitas entre a promoção após T030 e a promoção após T048. Ela valida a telemetria e descreve o comportamento atual, mas não entra na amostra que comprova ganho. Essa amostra vem só do experimento, com as mesmas tarefas nas duas condições e configurações equivalentes. Enquanto T037 espera o experimento, o Runner pode avançar as tarefas seguintes, mas o runtime não é promovido até o fim do experimento.
 
 ```mermaid
 flowchart LR
@@ -36,19 +48,24 @@ flowchart LR
   T018 --> T022
   T019 --> T020 --> T021
   T013 --> T023 --> T024 --> T026 --> T031
+  T024 --> T032 --> T031
   T020 --> T025
-  T023 --> T025
-  T024 --> T028
-  T025 --> T028
-  T025 --> T029
+  T023 --> T025 --> T031
   T019 --> T030
   T023 --> T030 --> T031
-  T025 --> T031
   T007 --> T027 --> T031
-  T024 --> T032 --> T037
-  T027 --> T033 --> T034 --> T035 --> T036 --> T037
+  T031 --> T047 --> T037
+  T027 --> T033 --> T034 --> T035 --> T036 --> T048 --> T037
+  T030 --> T048
   T025 --> T034
-  T031 --> T037
+  T025 --> T044
+  T024 --> T028
+  T044 --> T028
+  T044 --> T029
+  T030 --> T045
+  T031 --> T046
+  T044 --> T046
+  T045 --> T046
   T019 --> T038 --> T039 --> T040 --> T042
   T025 --> T039 --> T041 --> T042
   T031 --> T042
@@ -63,7 +80,7 @@ Uma pessoa promove o runtime entre tarefas, com o HEAD limpo e aprovado. Até a 
 | T008 | Uso no consumidor. |
 | T016 | Retomada explícita e declaração de testes por etapa. Antes disso, execute uma ou duas tarefas por ciclo, porque uma interrupção ainda recomeça a tarefa. |
 | T020 | Espera de cota e `tick`. Pré-requisito do aceite manual de T021. |
-| T025 | Métricas incrementais e eventos. A partir daqui as execuções servem de dados para as fases seguintes. |
-| T031 | Parecer por critério e relatório. |
-| T036 | Pacote de contexto, ainda desligado. Necessário para coletar os dados de T037. |
+| T030 | Registro completo da linha de base, com parecer por critério. A partir daqui as execuções formam a linha de base com o contexto atual. |
+| T031 | Relatório da linha de base. Não muda o que os papéis recebem. Nenhuma outra promoção até T048. |
+| T048 | Handoffs, fatos do Runner, pacote de contexto, ainda desligado, e execução controlada. Pré-requisito do experimento. |
 | T041 | Perfis e escalonamento. Necessário para coletar os dados de T042. |

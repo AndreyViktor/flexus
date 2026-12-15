@@ -1,6 +1,6 @@
 # Fase H · Telemetria e supervisão determinística
 
-**Resultado.** Custo, qualidade e andamento saem dos registros do Runner, inclusive em sessões interrompidas, sem uma LLM para interpretar eventos rotineiros. Valem as [regras comuns](README.md#regras-comuns).
+**Resultado.** Custo, contexto, qualidade e andamento saem dos registros do Runner, inclusive em sessões interrompidas, sem uma LLM para interpretar eventos rotineiros. A fase tem duas entregas: H1 forma a linha de base antes da [engenharia de contexto](fase-i-contexto.md), e H2 completa a observabilidade depois dela. Valem as [regras comuns](README.md#regras-comuns).
 
 ## Ponto de partida
 
@@ -29,15 +29,28 @@
 | Decisão | Recomendação | Decide |
 | --- | --- | --- |
 | Achado que não impede a aprovação | Permitir na aprovação somente a gravidade `note`, para registrar sem abrir outra rodada. | T027 |
-| Defeito descoberto após a conclusão | Marcador na tarefa que corrige, escrito no planejamento, por exemplo `[CORRIGE:Txxx]`. | T031 |
+| Defeito descoberto após a conclusão | Marcador na tarefa que corrige, escrito no planejamento, por exemplo `[CORRIGE:Txxx]`. | T046 |
 | Canal de notificação | Comando local definido pelo operador fora do repositório, porque um comando em `flexus.yaml` permitiria que uma entrega executasse algo pelo Runner. | T029 |
 
-## Conclusão da fase
+## H1 · Linha de base
+
+**Escopo.** Identidade da sessão, tokens por categoria, consumo incremental, contexto, uso de ferramentas, leituras repetidas, duração, tentativas, recuperações, custo equivalente de API e a qualidade mínima da revisão. As tarefas e a ordem estão no [roadmap](../ROADMAP.md#ordem-de-execução). A linha de base valida a telemetria e descreve o comportamento atual. Ela não é a amostra que comprova ganhos de contexto, que vem do [experimento da fase I](fase-i-contexto.md#t047).
+
+**Conclusão.**
 
 1. Uma sessão encerrada à força mantém os tokens medidos até ali, marcados como parciais.
-2. Um comando gera o relatório de qualquer tarefa executada com os registros novos, sem ler transcrições.
-3. Uma pessoa acompanha o ciclo pela CLI e recebe os avisos escolhidos sem nenhuma chamada extra a modelo.
-4. O relatório separa implementação, preparação, experimento e supervisão, e distingue reinício deliberado de falha de qualidade.
+2. Cada sessão registra tokens por categoria e por modelo, contexto, chamadas, uso de ferramentas, leituras repetidas e custo estimado, com a origem de cada número.
+3. Um comando gera o relatório de qualquer tarefa executada com os registros novos, sem ler transcrições, com comparação por tarefa, papel e tentativa.
+4. O relatório separa implementação, preparação e experimento, e distingue reinício deliberado de falha de qualidade.
+
+## H2 · Observabilidade avançada
+
+**Escopo.** O que não é necessário para a linha de base: acompanhamento pela CLI, notificações, eventos detalhados, supervisão e relatório ampliado. Métricas de CPU, memória e processos também ficam para H2 e ainda não têm especificação.
+
+**Conclusão.**
+
+1. Uma pessoa acompanha o ciclo pela CLI e recebe os avisos escolhidos sem nenhuma chamada extra a modelo.
+2. O relatório inclui supervisão, esperas, intervenções e defeitos descobertos depois da conclusão.
 
 ## T023
 
@@ -73,19 +86,17 @@
 
 ## T025
 
-**Eventos do ciclo.** Registrar o que acontece entre as sessões.
+**Eventos essenciais do ciclo.** Registrar o que a linha de base precisa sobre o que acontece entre as sessões.
 
 | Aceite | Verificação |
 | --- | --- |
-| Gates e RED registram ID, etapa, resultado, duração, exceção e deduplicação. Recuperação, correção, interrupção, espera, retomada, pausa, cancelamento e troca de configuração têm eventos próprios. | Um ciclo simulado com todos esses casos é reconstruído só pelos eventos. |
-| A espera por cota tem início, fim e duração, separada do tempo de sessão. | Relógio simulado em duas esperas. |
-| A intervenção humana é contada por tipo. `DONE + ACEITE_PENDENTE` entra na contagem, e espera de cota não entra. | Casos por tipo. Corrige o total atual, que conta qualquer erro como parada humana e omite o aceite pendente. |
+| Gates e RED registram ID, etapa, resultado, duração, exceção e deduplicação. Recuperação, correção e interrupção têm eventos próprios. | Gates, tentativas, recuperações e correções de um ciclo simulado com esses casos são reconstruídos só pelos eventos. |
 | O resultado final da tarefa e do ciclo é registrado, inclusive após erro. | Todas as causas de [T014](fase-g-resiliencia.md#t014). |
 | Uma linha final incompleta é ignorada e informada pelo leitor. | Arquivo truncado em cada posição da última linha. |
 
 - **Restrições.** Sem saída de gate nem mensagem de erro no evento. O [T007](../evidence/T007.md) define o que já é protegido.
 - **Documentação.** Lista de eventos no guia de operação.
-- **Fora do escopo.** Exibição e relatório.
+- **Fora do escopo.** Exibição e relatório. Espera, retomada, pausa, cancelamento, troca de configuração e intervenção humana, em [T044](#t044).
 
 ## T026
 
@@ -159,23 +170,22 @@
 | --- | --- |
 | Cada ciclo registra a finalidade `implementation`, `preparation` ou `experiment`. O padrão é `implementation`. | Registro por opção e valor inválido recusado. |
 | O cancelamento registra um motivo de lista fechada, e a tentativa seguinte aponta para a anterior. Experimento e troca de configuração não contam como falha de qualidade. | Duas tentativas por motivo, com a classificação conferida. |
-| Um comando importa o consumo de uma sessão supervisora indicada pela pessoa, com tarefa e intervalo informados. Somente uso, modelo e horário são lidos. | Transcrição fictícia com texto marcado, que não aparece na saída. Importar duas vezes não duplica. |
-| Anotações sobre registros antigos ficam em arquivo próprio e não alteram os originais. | Classificação das tentativas de T008 em uma cópia dos registros. |
 
-- **Restrições.** O Runner não procura transcrições por conta própria.
 - **Documentação.** Guia de operação.
-- **Fora do escopo.** Custo de ferramentas externas ao Runner e aos dois harnesses.
+- **Fora do escopo.** Importação da supervisão e anotações sobre registros antigos, em [T045](#t045). Custo de ferramentas externas ao Runner e aos dois harnesses.
 
 ## T031
 
-**Coletor e relatórios reproduzíveis.** Gerar o relatório de desempenho a partir dos registros.
+**Coletor e relatório da linha de base.** Gerar o relatório de desempenho a partir dos registros.
 
 | Aceite | Verificação |
 | --- | --- |
 | A mesma entrada gera os mesmos bytes, em Markdown e JSON. | Duas execuções e entrada em outra ordem. |
-| O relatório agrupa por tarefa, papel, modelo, esforço, workflow, tentativa e finalidade, e informa a quantidade de registros e de valores ausentes. | Fixture com todos os agrupamentos. |
-| O indicador principal inclui todas as tentativas da tarefa e separa `DONE`, aceite pendente, aceite registrado e defeito posterior. | Tarefa com reinício, correção e defeito descoberto depois. |
-| Qualidade mostra aprovação na primeira revisão, cobertura ausente, teste defeituoso, regressão e retrabalho, por origem. | Achados de T027 em fixture. Handoffs antigos aparecem como não classificados. |
+| O relatório agrupa por tarefa, papel, tentativa, modelo, esforço e finalidade, e informa a quantidade de registros e de valores ausentes. | Fixture com todos os agrupamentos. |
+| Cada sessão e cada grupo mostram tokens por categoria, chamadas, contexto inicial e maior contexto, duração, custo estimado e informado, recuperações, volume de saída por classe de ferramenta e leituras repetidas. Cada valor mantém a origem. | Fixture com registros de T023 a T026, T030 e T032, inclusive valores ausentes. |
+| A linha de base por papel traz o número de sessões e o período dos registros. | Registros disponíveis na data da entrega. |
+| O indicador principal inclui todas as tentativas da tarefa e separa `DONE`, aceite pendente e aceite registrado. | Tarefa com reinício e correção. |
+| Qualidade mostra aprovação na primeira revisão, rodadas de correção, reinícios por motivo e achados por origem e categoria, inclusive cobertura ausente, teste defeituoso e regressão. | Achados de T027 em fixture. Handoffs antigos aparecem como não classificados. |
 | Comparação com amostra abaixo do mínimo definido mostra "amostra insuficiente" em vez de percentual. | Um, mínimo e mínimo mais um. |
 | O tamanho da entrega vem dos commits da tarefa no Git local, com linhas adicionadas e removidas em três categorias: produto, testes e documentação. O relatório lista os commits usados. | Repositório de fixture com commits de planejamento, RED, implementação e aprovação. |
 | Uma tabela versionada classifica cada caminho. `tests/` é teste. `docs/`, `methodology/` e Markdown da raiz são documentação. Código, esquemas, gates, padrões, modelos e prompts de papel em `agents/` são produto. Caminho sem regra aparece como não classificado. Arquivo binário fica de fora com contagem própria, e renomeação sem mudança não conta linhas. | Um caminho de cada regra, um sem regra, um binário e uma renomeação. |
@@ -185,4 +195,60 @@
 
 - **Restrições.** Sem rede, modelo ou transcrição. O histórico Git local entra como entrada. Tarefas diferentes não viram prova de causa, e o relatório diz isso. Linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade. O relatório diz isso e não ordena configurações apenas pelo custo por linha.
 - **Documentação.** Guia de operação. O relatório manual deixa de ser o procedimento.
+- **Fora do escopo.** Benchmark repetido e recomendação de modelo. Agrupamento por perfil, em [T039](fase-j-perfis.md#t039). Defeito posterior, supervisão, esperas e intervenções, em [T046](#t046).
+
+## T032
+
+**Medição do que ocupa o contexto.** Saber o que cada papel lê antes de otimizar.
+
+| Aceite | Verificação |
+| --- | --- |
+| O registro da sessão traz o volume de saída por classe: leitura de arquivo, busca, Git, teste ou gate, edição e outros. | Eventos simulados dos dois harnesses, com classificação conferida. Comando não reconhecido fica em outros. |
+| Leituras repetidas do mesmo arquivo rastreado são contadas na sessão e entre papéis da tarefa. | Mesmo arquivo lido por dois papéis, com e sem mudança de conteúdo. |
+| Somente caminhos rastreados pelo Git aparecem. Conteúdo, comando completo e caminho externo ficam fora. | Arquivo ignorado, caminho absoluto externo e segredo fictício. |
+
+- **Restrições.** A extração de ferramentas pertence ao adaptador. A maior parte das leituras passa por Bash, então a classificação de comandos é aproximada e precisa dizer isso.
+- **Documentação.** Métricas no guia de operação.
+- **Fora do escopo.** Mudar o prompt. A linha de base por papel é apresentada pelo relatório de [T031](#t031).
+
+## T044
+
+**Eventos detalhados do ciclo.** Completar o histórico além do que a linha de base precisa.
+
+| Aceite | Verificação |
+| --- | --- |
+| Espera, retomada, pausa, cancelamento e troca de configuração têm eventos próprios. | Um ciclo simulado com todos esses casos é reconstruído só pelos eventos. |
+| A espera por cota tem início, fim e duração, separada do tempo de sessão. | Relógio simulado em duas esperas. |
+| A intervenção humana é contada por tipo. `DONE + ACEITE_PENDENTE` entra na contagem, e espera de cota não entra. | Casos por tipo. Corrige o total atual, que conta qualquer erro como parada humana e omite o aceite pendente. |
+
+- **Restrições.** As de [T025](#t025), que define o formato dos eventos.
+- **Documentação.** Lista de eventos no guia de operação.
+- **Fora do escopo.** Exibição, em [T028](#t028), e relatório, em [T046](#t046).
+
+## T045
+
+**Supervisão e registros antigos.** Pôr na conta o custo da supervisão sem alterar os registros originais.
+
+| Aceite | Verificação |
+| --- | --- |
+| Um comando importa o consumo de uma sessão supervisora indicada pela pessoa, com tarefa e intervalo informados. Somente uso, modelo e horário são lidos. | Transcrição fictícia com texto marcado, que não aparece na saída. Importar duas vezes não duplica. |
+| Anotações sobre registros antigos ficam em arquivo próprio e não alteram os originais. | Classificação das tentativas de T008 em uma cópia dos registros. |
+
+- **Restrições.** O Runner não procura transcrições por conta própria.
+- **Documentação.** Guia de operação.
+- **Fora do escopo.** Custo de ferramentas externas ao Runner e aos dois harnesses.
+
+## T046
+
+**Relatório ampliado.** Acrescentar ao relatório de [T031](#t031) o que H2 registra.
+
+| Aceite | Verificação |
+| --- | --- |
+| O indicador principal separa o defeito descoberto depois da conclusão, pelo marcador da tarefa que corrige. | Tarefa com defeito descoberto depois. |
+| O custo da supervisão importada aparece separado, por tarefa e intervalo. | Supervisão importada em fixture. |
+| Esperas, pausas, cancelamentos e intervenções humanas aparecem por tarefa e por tipo, com o tempo de espera separado do tempo de sessão. | Eventos de T044 em fixture. |
+| A mesma entrada continua gerando os mesmos bytes. | Duas execuções e entrada em outra ordem. |
+
+- **Restrições.** As de T031.
+- **Documentação.** Guia de operação.
 - **Fora do escopo.** Benchmark repetido e recomendação de modelo.

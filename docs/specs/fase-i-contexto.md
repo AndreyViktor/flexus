@@ -1,6 +1,6 @@
 # Fase I · Engenharia de contexto
 
-**Resultado.** Cada papel recebe, de forma determinística, o que precisa para começar, e o efeito sobre o custo total é medido. Valem as [regras comuns](README.md#regras-comuns).
+**Resultado.** Cada papel recebe, de forma determinística, o que precisa para começar, e o ganho é comprovado por um experimento controlado, com as mesmas tarefas executadas com e sem o Context Builder. Valem as [regras comuns](README.md#regras-comuns).
 
 ## Ponto de partida
 
@@ -18,10 +18,12 @@ O prompt do Runner não é o problema. Medição de 2026-12-12 nas 14 sessões p
 - `docs/WORKFLOW.md` vai inteiro a todos os papéis. São 8,4 KB, cerca de US$ 0,02 por sessão Opus na tarifa inferida. Dividi-lo por papel economiza pouco e arrisca omitir uma regra, então não há tarefa para isso.
 - O Runner já informa RED confirmado, commit com gates aprovados e testes existentes alterados. Não informa arquivos alterados por papel nem mudança no critério da própria tarefa.
 - O handoff e o `PROGRESS.md` da terceira tentativa de T008 citam o código abandonado da segunda. Isso influencia uma comparação entre modelos.
+- A medição do que ocupa o contexto, [T032](fase-h-telemetria.md#t032), foi antecipada para H1, porque faz parte da linha de base.
 
 ## Contratos da fase
 
-- **Medir antes e depois.** Um pacote inicial menor só é ganho se o custo total por tarefa aceita cair sem piorar a primeira revisão.
+- **Ganho com qualidade.** Um pacote inicial menor só é ganho se o custo total por tarefa aceita cair sem a qualidade ficar abaixo do mínimo. Reduzir tokens não basta.
+- **Linha de base não é prova.** A [linha de base de H1](fase-h-telemetria.md#h1--linha-de-base) e as execuções da fase I validam a telemetria e descrevem o comportamento atual. A prova de ganho vem só do experimento definido em [T047](#t047) e executado com [T048](#t048).
 - **Fato e conclusão.** O que o Runner verificou aparece separado do que um papel concluiu.
 - **Revisão independente.** O reviewer parte do requisito original e de evidência verificável. Conclusões anteriores são alegações a conferir.
 - **Regras sempre presentes.** AGENTS, metodologia, autorizações e papel não competem por espaço com o restante do pacote.
@@ -33,30 +35,18 @@ O prompt do Runner não é o problema. Medição de 2026-12-12 nas 14 sessões p
 | Decisão | Recomendação | Decide |
 | --- | --- | --- |
 | Conteúdo ou referência no pacote | Incluir trechos curtos e citados pelo plano. O restante vai como caminho, símbolo e intervalo. | T035 |
+| Desenho da amostra | Pelo menos cinco tarefas aceitas, de tamanhos diferentes, com duas execuções por condição na ordem A, B, B, A. | T047 |
+| Qualidade sem viés da condição | Uma revisão adicional de cada execução, com o Context Builder desligado e sem saber a condição. | T047 |
+| Efeito de T033 e T034 | Fica fora do experimento, porque essas mudanças valem nas duas condições. Comparar com o runtime anterior a T033 mudaria o runtime e exigiria registrar essa diferença. | T047 |
 | Ativar o pacote por padrão | Somente com amostra mínima e custo menor por tarefa aceita. | T037 |
 | Reuso entre tarefas | Não implementar sem medir repetição real entre tarefas relacionadas. | T037 |
 
 ## Conclusão da fase
 
-1. Há uma linha de base por papel, gerada antes de ativar o pacote.
+1. O protocolo de T047 está registrado antes da primeira execução da condição B.
 2. Mudança em arquivo, critério ou runtime nunca entrega conteúdo antigo em silêncio.
 3. O reviewer recebe o requisito original mesmo que a entrega o altere.
-4. A decisão sobre o padrão está registrada com dados reais ou com a amostra que falta.
-
-## T032
-
-**Medição do que ocupa o contexto.** Saber o que cada papel lê antes de otimizar.
-
-| Aceite | Verificação |
-| --- | --- |
-| O registro da sessão traz o volume de saída por classe: leitura de arquivo, busca, Git, teste ou gate, edição e outros. | Eventos simulados dos dois harnesses, com classificação conferida. Comando não reconhecido fica em outros. |
-| Leituras repetidas do mesmo arquivo rastreado são contadas na sessão e entre papéis da tarefa. | Mesmo arquivo lido por dois papéis, com e sem mudança de conteúdo. |
-| Somente caminhos rastreados pelo Git aparecem. Conteúdo, comando completo e caminho externo ficam fora. | Arquivo ignorado, caminho absoluto externo e segredo fictício. |
-| O relatório de T031 ou a própria evidência apresenta a linha de base por papel, com o número de sessões. | Registros disponíveis na data da entrega. |
-
-- **Restrições.** A extração de ferramentas pertence ao adaptador. A maior parte das leituras passa por Bash, então a classificação de comandos é aproximada e precisa dizer isso.
-- **Documentação.** Métricas no guia de operação.
-- **Fora do escopo.** Mudar o prompt.
+4. A decisão sobre o padrão está registrada com os dados do experimento ou com a amostra que falta.
 
 ## T033
 
@@ -124,15 +114,50 @@ O prompt do Runner não é o problema. Medição de 2026-12-12 nas 14 sessões p
 
 ## T037
 
-**Avaliação do contexto.** Decidir com dados do backlog se o pacote vira padrão.
+**Avaliação do contexto.** Decidir com os dados do experimento se o pacote vira padrão.
 
 | Aceite | Verificação |
 | --- | --- |
-| O relatório compara tarefas com e sem o pacote: contexto novo, chamadas, custo total por tarefa aceita, aprovação na primeira revisão e achados de origem `context`. | Saída do coletor, com a lista de tarefas e exclusões. |
-| O critério de ativação e a amostra mínima são definidos antes de ler o resultado. | Commit do critério anterior ao do resultado. |
-| Com amostra insuficiente, o recurso continua desligado, e a evidência informa quantas tarefas faltam. | Evidência. |
+| O relatório compara as condições A e B só com as execuções do experimento, pareadas por tarefa: custo total por tarefa aceita, tokens por categoria, contexto inicial e maior contexto, chamadas, leituras repetidas, duração, aprovação na primeira revisão, rodadas de correção, reinícios, achados de origem `context` e resultado da revisão adicional. | Saída do coletor, com a lista de execuções, exclusões e diferenças registradas. |
+| A linha de base aparece só como referência descritiva e não entra na decisão. | Relatório com registros da linha de base e do experimento. |
+| A decisão aplica o critério do ADR de T047, em commit anterior à primeira execução da condição B. Custo menor com qualidade abaixo do mínimo é reprovação. | Ordem dos commits e dos registros. Caso com custo menor e qualidade pior. |
+| Com amostra insuficiente, o recurso continua desligado, e a evidência informa quantas execuções faltam. | Evidência. |
 | A repetição de itens entre tarefas relacionadas é medida. O reuso entre tarefas só é proposto se ela justificar. | Contagem por hash nos manifestos. |
 
-- **Restrições.** Somente execuções reais do backlog. Nenhuma tarefa é repetida só para medir sem autorização.
-- **Documentação.** ADR quando houver decisão.
+- **Restrições.** O experimento depende da autorização de custo de uma pessoa. Sem ela, o recurso continua desligado.
+- **Documentação.** ADR com a decisão.
 - **Fora do escopo.** Implementar reuso entre tarefas.
+
+## T047
+
+**Protocolo do experimento de contexto.** Fixar como o ganho será julgado antes da primeira execução da condição B.
+
+| Aceite | Verificação |
+| --- | --- |
+| Um ADR define a comparação: as mesmas tarefas nas condições A, com o Context Builder desligado, e B, com ele ligado, no mesmo runtime. A linha de base e as execuções da fase I não entram na amostra. | Revisão. |
+| O ADR fixa as métricas, todas presentes no relatório de [T031](fase-h-telemetria.md#t031): custo total por tarefa aceita, tokens por categoria, contexto inicial e maior contexto, chamadas, leituras repetidas, duração, aprovação na primeira revisão, rodadas de correção e reinícios. | Cada métrica conferida no relatório. |
+| O ADR fixa o critério de sucesso: a redução mínima do custo por tarefa aceita, que precisa superar a variação entre execuções repetidas da mesma tarefa e condição. Fixa também a qualidade mínima: aprovação na primeira revisão, rodadas de correção, reinícios e revisão adicional sem piora além do limite. Redução de tokens sem a qualidade mínima não é ganho. | Revisão. |
+| O ADR lista as tarefas, escolhidas antes da execução entre as já aceitas, e fixa o número de execuções por condição e a ordem. | Lista no ADR. |
+| O ADR fixa a comparabilidade: mesmo runtime, harness, modelo e esforço por papel, gates, commit inicial da tarefa e finalidade `experiment`, intervalo maior que a validade do cache entre execuções da mesma tarefa, tratamento de interrupções e diferenças inevitáveis a registrar. | Revisão. |
+| O ADR estima o custo do experimento, a partir da linha de base, para a autorização. | Estimativa com a origem dos números. |
+
+- **Restrições.** Sem código e sem modelo real. A linha de base serve para estimar custo e duração, não para escolher o critério.
+- **Documentação.** ADR do protocolo.
+- **Fora do escopo.** Executar o experimento, em [T048](#t048), e decidir, em [T037](#t037).
+
+## T048
+
+**Execução controlada do experimento.** Executar a mesma tarefa nas condições A e B, isolada do backlog.
+
+| Aceite | Verificação |
+| --- | --- |
+| Um comando executa uma tarefa aceita a partir do commit inicial dela, em worktree próprio e descartável, na condição indicada e com finalidade `experiment`. Backlog, handoffs e branches do projeto não mudam. | Git real e harness simulado, com árvore e refs comparadas antes e depois. |
+| A condição muda só o Context Builder. Runtime, harness, modelo, esforço, gates e commit inicial são os mesmos nas duas, e o registro guarda os valores efetivos. Uma divergência recusa a execução, salvo se a pessoa a aceitar, e então fica registrada como diferença. | Configuração divergente recusada e aceita. |
+| Cada execução registra tarefa de origem, condição, repetição e horário. Ela não recebe refs, handoffs nem registros de outras execuções. | Segunda execução com a primeira presente. |
+| Execuções da mesma tarefa respeitam o intervalo informado. | Relógio simulado. |
+| Quando o protocolo prevê revisão adicional, ela usa o Context Builder desligado e não recebe a condição da execução. | Prompt conferido nas duas condições. |
+| Sem autorização de custo, o comando só mostra o plano: tarefas, condições, ordem e estimativa. | Execução sem a opção. |
+
+- **Restrições.** Usa o ciclo, o lock e os registros existentes. Modelo real só com autorização.
+- **Documentação.** Guia de operação.
+- **Fora do escopo.** Escolher tarefas e critério, em [T047](#t047), e decidir, em [T037](#t037).
