@@ -411,6 +411,63 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(metrics.initial_context_tokens, 17)
         self.assertEqual(metrics.max_context_tokens, 50)
 
+    def test_harness_total_prevails_and_the_difference_is_recorded(self):
+        usage = {"input_tokens": 10, "cache_creation_input_tokens": 3, "cache_read_input_tokens": 4, "output_tokens": 2}
+        events = [claude_init(), {"type": "assistant", "parent_tool_use_id": None, "message": {
+            "id": "msg-1", "model": "claude-opus-5-5", "usage": usage, "content": []}}]
+        self.scenario("claude-code", [*events, claude_result()])
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual((metrics.partial, metrics.incremental_divergence, metrics.calls), (False, {}, 1))
+        larger = claude_result(modelUsage={"claude-opus-5-5": {"inputTokens": 10, "cacheReadInputTokens": 9,
+                                                               "cacheCreationInputTokens": 3, "outputTokens": 7}})
+        self.scenario("claude-code", [*events, larger])
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual((metrics.output_tokens, metrics.cache_read_tokens, metrics.partial),
+                         (7, 9, False))
+        self.assertEqual(metrics.incremental_divergence, {"cache_read_tokens": 5, "output_tokens": 5})
+
+    def test_repeated_message_replaces_its_usage_and_subagents_stay_out_of_context(self):
+        small = {"input_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 1}
+        grown = {**small, "output_tokens": 6}
+        sub = {"input_tokens": 500, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 3}
+        events = [claude_init(),
+                  {"type": "assistant", "parent_tool_use_id": None, "message": {
+                      "id": "m1", "model": "claude-opus-5-5", "usage": small, "content": []}},
+                  {"type": "assistant", "parent_tool_use_id": None, "message": {
+                      "id": "m1", "model": "claude-opus-5-5", "usage": grown, "content": []}},
+                  {"type": "assistant", "parent_tool_use_id": "tool", "message": {
+                      "id": "s1", "model": "claude-haiku-5-5", "usage": sub, "content": []}},
+                  claude_limit(), claude_result(subtype="success", is_error=True, modelUsage={}, result="limite")]
+        progress = []
+        self.scenario("claude-code", events, code=1)
+        with self.assertRaises(HarnessError) as raised:
+            HARNESSES["claude-code"].launch("prompt", self.project, MODELS["claude-code"], lambda *_: None,
+                                            progress=progress.append)
+        metrics = raised.exception.metrics
+        self.assertEqual((metrics.calls, metrics.output_tokens, metrics.uncached_input_tokens, metrics.input_tokens,
+                          metrics.initial_context_tokens, metrics.max_context_tokens, metrics.partial),
+                         (2, 9, 501, 501, 1, 1, True))
+        self.assertEqual(metrics.models, {
+            "claude-opus-5-5": {"uncached_input_tokens": 1, "cache_write_tokens": 0, "cache_read_tokens": 0,
+                                "output_tokens": 6},
+            "claude-haiku-5-5": {"uncached_input_tokens": 500, "cache_write_tokens": 0, "cache_read_tokens": 0,
+                                 "output_tokens": 3}})
+        self.assertEqual([item.output_tokens for item in progress], [1, 6, 9])
+        self.assertTrue(all(item.partial for item in progress))
+
+    def test_without_usage_per_response_the_new_fields_stay_none(self):
+        self.scenario("codex")
+        metrics = self.launch("codex").metrics
+        self.assertEqual((metrics.calls, metrics.initial_context_tokens, metrics.max_context_tokens,
+                          metrics.incremental_divergence, metrics.partial), (None, None, None, None, False))
+        self.assertIsNotNone(metrics.input_tokens)
+        error = self.failure("codex", codex_failure("falhou"))
+        self.assertEqual((error.metrics.input_tokens, error.metrics.partial), (None, None))
+        self.scenario("claude-code")
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual((metrics.calls, metrics.max_context_tokens, metrics.incremental_divergence, metrics.partial,
+                          metrics.output_tokens), (None, None, None, False, 2))
+
     def test_stderr_is_reported_and_explains_a_failure_without_events(self):
         reported = []
         self.scenario("codex", stderr="aviso\ndiagnóstico")

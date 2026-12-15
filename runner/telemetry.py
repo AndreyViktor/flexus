@@ -17,7 +17,9 @@ from providers.contract import Metrics, Waiting
 
 DIRECTORY = "flexus-runs"
 # Version of the session record. Records without one predate it.
-VERSION = "0.2.0"
+VERSION = "0.3.0"
+# Keys added by each version, so that a record of an earlier version is read with them as None.
+ADDED = {"0.2.0": ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial")}
 EVENTS = "events.jsonl"
 # Every value that `result` can have in a record.
 ACCEPTED = "accepted"
@@ -121,13 +123,19 @@ def normalize(record: dict) -> dict:
         return {**dict.fromkeys(KEYS), **record}
     if version == VERSION and set(record) == set(KEYS):
         return {key: record[key] for key in KEYS}
+    if version in ADDED and set(record) == set(KEYS) - set(ADDED[version]):
+        return {**dict.fromkeys(KEYS), **record}
     raise ValueError(f"Formato de registro de sessão desconhecido: versão {version!r}.")
 
 
 def load(path: Path) -> list[dict]:
-    """Read every record of a metrics file."""
+    """Read every record of a metrics file. Of the partial lines of a session, only the last one counts."""
     with open(path, encoding="utf-8") as file:
-        return [normalize(json.loads(line)) for line in file if line.strip()]
+        records = [normalize(json.loads(line)) for line in file if line.strip()]
+    last = {(record["cycle"], record["session"]): index for index, record in enumerate(records)
+            if record["cycle"] is not None and record["session"] is not None}
+    return [record for index, record in enumerate(records)
+            if last.get((record["cycle"], record["session"]), index) == index]
 
 
 def describe(sessions: Sequence[Metrics]) -> str:
@@ -170,12 +178,16 @@ class Telemetry:
 
     def record(self, record: Record) -> None:
         self.records.append(record)
+        self.progress(record)
+
+    def progress(self, record: Record) -> None:
+        """Write the consumption known so far, only to the file. A later line of the same session replaces it."""
         if self.directory:
             self._metrics = self._metrics or self._open("jsonl")
             values = asdict(record)
             values.update(values.pop("metrics"), version=VERSION, cycle=self.name)
-            json.dump({key: values[key] for key in KEYS}, self._metrics)
-            self._metrics.write("\n")
+            # One write per line, so that a stop leaves at most the last line cut.
+            self._metrics.write(json.dumps({key: values[key] for key in KEYS}) + "\n")
             self._metrics.flush()
 
     def __enter__(self) -> Telemetry:

@@ -182,7 +182,15 @@ Cada execução grava um registro por sessão em `.git/flexus-runs/*.jsonl`, exc
 - Configuração pedida e confirmada: `alias`, `model` e `effort` vêm da configuração. `observed_model` e `applied_effort` só são preenchidos quando o harness confirma. O Claude Code confirma o modelo no início da sessão. Nenhum dos harnesses confirma o esforço.
 - Tokens por categoria: `uncached_input_tokens`, `cache_write_tokens`, `cache_read_tokens` e `output_tokens`, também por modelo em `models`. As três categorias de entrada somam `input_tokens`, e `cached_input_tokens` é igual a `cache_read_tokens`. `cache_write_5m_tokens` e `cache_write_1h_tokens` trazem a validade da escrita no cache quando informada. O Codex não informa escrita no cache nem modelos.
 
-`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço e `0.2.0`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+Desde a versão `0.3.0`, o registro também traz o consumo medido durante a sessão:
+
+- `calls` conta as respostas do modelo, da sessão principal e de subagentes, cada `message.id` uma vez. `initial_context_tokens` e `max_context_tokens` somam as três categorias de entrada da primeira e da maior resposta da sessão principal.
+- A cada mudança do consumo, o Runner acrescenta uma linha parcial da sessão, com `result` `null`. Se a sessão termina sem total do harness, por `SIGKILL`, cota ou queda do Runner, fica a soma incremental, com `partial` `true`. No fim normal, o total do harness prevalece, com `partial` `false`, e `incremental_divergence` traz, por categoria, o total menos a soma incremental, vazio quando coincidem.
+- O Codex só informa o total, então `calls`, contexto e divergência ficam `null`. Sem nenhum token, `partial` fica `null`.
+
+A saída incremental do Claude Code não foi confirmada em sessão real e pode ser menor que a final.
+
+`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0` e `0.3.0`, e devolve só a última linha de cada par `cycle` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
 | `result` | Significado |
 | --- | --- |

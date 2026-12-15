@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T024",
+  "role": "developer",
+  "summary": "Metrics ganha calls, initial_context_tokens, max_context_tokens, incremental_divergence e partial. O adaptador Claude guarda o último usage de cada message.id, inclusive de subagentes, fora erros sintéticos, e avisa o progresso a cada mudança; o Runner grava uma linha parcial por mudança e a final depois, e load devolve a última de cada sessão. Sem total do harness, os tokens são a soma incremental com partial true; com total, ele prevalece e a diferença vai para incremental_divergence. Registro na versão 0.3.0, lendo o 0.2.0 com os campos novos null. Limites: saída incremental não conferida em sessão real; linha final truncada continua para T025.",
+  "evidence": ["docs/evidence/T024.md"],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "reason": "acrescenta casos de divergência com o total do harness, mensagem repetida com uso maior, subagente fora do contexto, progresso parcial e harness sem uso por resposta; nenhum caso existente muda"},
+    {"path": "tests/runner/test_telemetry.py", "reason": "o arquivo gravado passa à versão 0.3.0; acrescenta a amostra fixa do 0.2.0 e a leitura de linhas parciais por sessão"},
+    {"path": "tests/runner/test_recovery.py", "reason": "test_records_sum_sessions_by_role_without_free_text compara o conjunto exato de chaves e a versão, que passam a incluir os campos novos e 0.3.0 por exigência do aceite"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "acrescenta os casos de SIGKILL no Runner e no harness e de cota após consumo, com o agente simulado emitindo usage; test_harness_switch_keeps_adapters_pinned_and_yaml_unchanged passa a esperar a versão 0.3.0 do registro, por exigência do aceite"}
+  ]
+}

@@ -17,7 +17,7 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
 from providers import Agent, HarnessError
-from providers.contract import (DELIVERY, HUMAN, INTERRUPTED, NO_PROGRESS, PERMISSION, PROVIDER, SECURITY, Metrics,
+from providers.contract import (DELIVERY, HUMAN, INTERRUPTED, NO_PROGRESS, PERMISSION, PROVIDER, SECURITY, Metrics, Progress,
                                 Session, Waiting, cause_of)
 from runner import telemetry
 from runner.backlog import BASELINE, Task, parse_tasks
@@ -109,7 +109,8 @@ def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
                  log: Callable[[str, str], None] = lambda title, text: None,
                  identify: Callable[[str], None] = lambda session: None,
                  charge: Callable[[], None] = lambda: None, *,
-                 lease: int | None = None, identify_process: Callable[[int], None] | None = None) -> Session:
+                 lease: int | None = None, identify_process: Callable[[int], None] | None = None,
+                 progress: Progress | None = None) -> Session:
     """Run one session. What the agent says goes to the log and never to the terminal."""
     def report(kind: str, text: str) -> None:
         if kind == "started":
@@ -125,7 +126,8 @@ def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
     print(f"Nova sessão {agent.harness.label} para {task_id} · {role} · "
           + " · ".join(filter(None, (agent.model, agent.effort))), flush=True)
     try:
-        process = {"lease": lease, "identify": identify_process} if lease is not None else {}
+        # Only the Runner of a working tree holds a lease, and its harness also takes the progress.
+        process = {"lease": lease, "identify": identify_process, "progress": progress} if lease is not None else {}
         session = agent.harness.launch(prompt, root, agent.model, report, agent.effort, **process)
     except HarnessError as exc:
         # The same error keeps its cause and everything else that the adapter reported.
@@ -720,12 +722,23 @@ class Flow:
             f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}", *details])
         before = git(self.root, "rev-parse", "HEAD")
         started_at = ended_at = None
+
+        def record(metrics: Metrics, result: str | None, cause: str | None = None, **reported) -> telemetry.Record:
+            return telemetry.Record(
+                self.task.id, role, attempt, agent.harness.name, agent.model, agent.effort, metrics, result,
+                cause, overage=overage, stage=len(self.stages) + 1, session=self.sessions, session_id=identity,
+                started_at=started_at, ended_at=ended_at, alias=agent.alias, observed_model=observed, **reported)
+
+        def progress(known: Metrics) -> None:
+            # The last known consumption stays on disk if the harness or the Runner stops without a result.
+            self.delivery.records.progress(record(known, None))
+
         try:
             try:
                 started_at = now()
                 session = open_session(agent, role, self.task.id, prompt, self.root, self.delivery.records.log,
                                        identify, charge, lease=self.delivery.lease,
-                                       identify_process=self.delivery.execution.identify_process)
+                                       identify_process=self.delivery.execution.identify_process, progress=progress)
                 metrics, overage, observed = session.metrics, overage or session.overage, session.observed_model
             except HarnessError as exc:
                 # A refused permission replaces the cause, not what the harness reported.
@@ -747,11 +760,7 @@ class Flow:
             result, cause = outcome(exc), cause_of(exc)
             raise
         finally:
-            self.delivery.records.record(telemetry.Record(
-                self.task.id, role, attempt, agent.harness.name, agent.model, agent.effort, metrics, result,
-                cause, overage=overage, stage=len(self.stages) + 1, session=self.sessions, session_id=identity,
-                started_at=started_at, ended_at=ended_at, alias=agent.alias,
-                observed_model=observed, **reported))
+            self.delivery.records.record(record(metrics, result, cause, **reported))
 
     def _check_denials(self, role: str, metrics: Metrics, detail: str = "") -> None:
         if metrics.denials:

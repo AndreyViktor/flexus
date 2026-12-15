@@ -16,6 +16,7 @@ import tempfile
 import time
 import unittest
 
+from runner import telemetry
 from runner.delivery import completed_ref
 from runner.state import process_identity
 
@@ -36,6 +37,11 @@ RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "r
                 "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
 ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
                   "docs/history/EXTRACTION.md", "docs/evidence/T001.md")
+# Usage of two responses of a simulated session: one of the main session and one of a subagent.
+USAGE = [("m1", None, "claude-opus-5-5",
+          {"input_tokens": 10, "cache_creation_input_tokens": 1, "cache_read_input_tokens": 4, "output_tokens": 2}),
+         ("s1", "tool", "claude-haiku-5-5",
+          {"input_tokens": 100, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 7})]
 ROLES = ["technical_planner", "tester", "developer", "reviewer"]
 # Every file in tests/ needs its counterpart in done/, so a tester alone makes the gate fail.
 GATE = ("from pathlib import Path; assert not Path('fail-gate').exists(); "
@@ -306,7 +312,7 @@ class WorktreeRuntimeTests(unittest.TestCase):
                          {("claude-code", "efficient", "claude-haiku-5-5", "claude-haiku-5-5", "max", None),
                           ("codex", "efficient", "gpt-6-luna", None, "max", None),
                           ("codex", "reasoning", "gpt-6.2-astra", None, None, None)})
-        self.assertEqual({record["version"] for record in records}, {"0.2.0"})
+        self.assertEqual({record["version"] for record in records}, {"0.3.0"})
         self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
@@ -1262,6 +1268,66 @@ prompt = sys.stdin.read()""")
         self.assertEqual(self.footprint(), before)
         self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--allow-overage"))
         self.assertTrue(self.execution()["cycle"]["authorizations"]["overage"])
+
+    def emit_usage(self):
+        """Make the simulated Claude Code report the usage of two responses, one of them from a subagent."""
+        started = "print(json.dumps(events[0]), flush=True)"
+        self.change_agent(started, started + "\nif (fixture / \"usage\").exists():\n"
+                          "    for identity, parent, model, usage in USAGE:\n"
+                          "        print(json.dumps({\"type\": \"assistant\", \"parent_tool_use_id\": parent, \"message\": {\n"
+                          "            \"id\": identity, \"model\": model, \"usage\": usage, \"content\": []}}), flush=True)")
+        self.change_agent("fixture = Path(", f"USAGE = {USAGE!r}\nfixture = Path(")
+        (self.root / "usage").touch()
+
+    def assert_partial_usage(self, record):
+        self.assertEqual((record["role"], record["partial"], record["calls"], record["input_tokens"],
+                          record["cached_input_tokens"], record["uncached_input_tokens"], record["cache_write_tokens"],
+                          record["cache_read_tokens"], record["output_tokens"], record["max_context_tokens"]),
+                         ("technical_planner", True, 2, 115, 4, 110, 1, 4, 9, 15))
+        self.assertEqual(record["models"], {
+            "claude-opus-5-5": {"uncached_input_tokens": 10, "cache_write_tokens": 1, "cache_read_tokens": 4,
+                                "output_tokens": 2},
+            "claude-haiku-5-5": {"uncached_input_tokens": 100, "cache_write_tokens": 0, "cache_read_tokens": 0,
+                                 "output_tokens": 7}})
+
+    def test_stopped_session_keeps_its_last_known_usage_as_partial(self):
+        self.init()
+        self.emit_usage()
+        path = self.dev / ".git/flexus-state/current.json"
+        runs = self.dev / ".git/flexus-runs"
+        for target in ("runner", "harness"):
+            with self.subTest(target=target):
+                self.fresh()
+                (self.root / "hold").touch()
+                command = self.command(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001")
+                with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL, start_new_session=True) as running:
+                    try:
+                        deadline = time.monotonic() + 20
+                        while not any(len(file.read_text().splitlines()) >= 2 for file in runs.glob("*.jsonl")):
+                            self.assertLess(time.monotonic(), deadline, "o consumo parcial não foi gravado")
+                            time.sleep(0.02)
+                        if target == "harness":
+                            process = json.loads(path.read_text())["task"]["process"]
+                            os.killpg(process["pid"], signal.SIGKILL)
+                            running.wait(timeout=20)
+                    finally:
+                        self.kill_held_cycle(running, path)
+                (self.root / "hold").unlink()
+                file, = runs.glob("*.jsonl")
+                record, = telemetry.load(file)
+                self.assert_partial_usage(record)
+                self.assertEqual(record["result"], None if target == "runner" else "failed")
+                file.unlink()
+
+    def test_quota_after_usage_keeps_the_incremental_sum_as_partial(self):
+        self.init()
+        self.emit_usage()
+        (self.root / "quota").touch()
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=3)
+        record, = telemetry.load(next((self.dev / ".git/flexus-runs").glob("*.jsonl")))
+        self.assert_partial_usage(record)
+        self.assertEqual((record["result"], record["cause"]), ("failed", "quota"))
 
     def test_resume_finishes_the_cycle_with_its_original_selection_and_limit(self):
         self.init()

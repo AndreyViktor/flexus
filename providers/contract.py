@@ -17,6 +17,8 @@ import tempfile
 import time
 from typing import Callable
 
+# Receives the metrics known so far, whenever the incremental sum changes.
+Progress = Callable[["Metrics"], None]
 # Receives the event kind ("started", "message", "warning", "stderr" or "overage") and its text, if any.
 Report = Callable[[str, str], None]
 
@@ -39,6 +41,14 @@ class Metrics:
     cache_write_1h_tokens: int | None = None
     # Model name to its TOKEN_CATEGORIES, as the harness reported them.
     models: dict[str, dict[str, int]] | None = None
+    # Responses of the model, each counted once, and the context of the main session, from the usage of each response.
+    calls: int | None = None
+    initial_context_tokens: int | None = None
+    max_context_tokens: int | None = None
+    # Total of the harness minus the incremental sum, by token category, for the categories that differ.
+    incremental_divergence: dict[str, int] | None = None
+    # True when the tokens are the incremental sum, without the total of the harness. None without any token.
+    partial: bool | None = None
 
 
 # Token categories of each model in Metrics.models.
@@ -136,6 +146,9 @@ class Transcript:
         self.metrics: dict = {}
         self.overage: bool | None = None
         self.observed_model: str | None = None
+        # Last usage of each response by message ID: model, TOKEN_CATEGORIES and whether it is of the main session.
+        self.usage: dict[str, tuple[str | None, dict[str, int], bool]] = {}
+        self.progress: Callable[[], None] = lambda: None
 
     def start(self, session_id: str) -> None:
         if self.session_id is None:
@@ -151,12 +164,32 @@ class Transcript:
 
     def measure(self, duration: float) -> Metrics:
         """Keep only numbers, so that no text of a session reaches the metrics."""
-        known = {field.name for field in fields(Metrics)} - {"models"}
+        known = {field.name for field in fields(Metrics)} - {"models", "incremental_divergence", "partial"}
         values = {name: value for name, value in self.metrics.items() if name in known and type(value) in (int, float)}
         models = self.metrics.get("models")
         if isinstance(models, dict):
             values["models"] = {name: {key: usage[key] for key in TOKEN_CATEGORIES if type(usage.get(key)) is int}
                                 for name, usage in models.items() if model_name(name) and isinstance(usage, dict)}
+        reported = any(type(values.get(key)) is int for key in TOKEN_CATEGORIES)
+        if self.usage:
+            sums = {key: sum(usage[key] for _, usage, _ in self.usage.values()) for key in TOKEN_CATEGORIES}
+            contexts = [sum(usage[key] for key in TOKEN_CATEGORIES[:3]) for _, usage, main in self.usage.values()
+                        if main]
+            values.update(calls=len(self.usage), initial_context_tokens=contexts[0] if contexts else None,
+                          max_context_tokens=max(contexts) if contexts else None)
+            if reported:
+                values["incremental_divergence"] = {key: values[key] - sums[key] for key in TOKEN_CATEGORIES
+                                                    if type(values.get(key)) is int and values[key] != sums[key]}
+            else:
+                by_model: dict[str, dict[str, int]] = {}
+                for model, usage, _ in self.usage.values():
+                    if model_name(model):
+                        total = by_model.setdefault(model, dict.fromkeys(TOKEN_CATEGORIES, 0))
+                        for key in TOKEN_CATEGORIES:
+                            total[key] += usage[key]
+                values.update(sums, models=by_model, cached_input_tokens=sums["cache_read_tokens"],
+                              input_tokens=sum(sums[key] for key in TOKEN_CATEGORIES[:3]))
+        values["partial"] = False if reported else True if self.usage else None
         return Metrics(duration, **values)
 
 
@@ -191,9 +224,12 @@ class Harness:
             )
 
     def launch(self, prompt: str, cwd: Path, model: str, report: Report, effort: str | None = None, *,
-               lease: int | None = None, identify: Callable[[int], None] | None = None) -> Session:
+               lease: int | None = None, identify: Callable[[int], None] | None = None,
+               progress: Progress | None = None) -> Session:
         transcript = self.transcript(cwd, model, report)
         started = time.monotonic()
+        if progress is not None:
+            transcript.progress = lambda: progress(transcript.measure(time.monotonic() - started))
         try:
             self._run(prompt, transcript, effort, lease, identify)
         except HarnessError as exc:

@@ -13,6 +13,11 @@ BEFORE_EFFORT = {"task": "T001", "role": "developer", "attempt": 1, "harness": "
                  "cost_usd": None, "denials": None, "result": "accepted"}
 WITH_EFFORT = {**BEFORE_EFFORT, "effort": "max"}
 WITH_CAUSE = {**WITH_EFFORT, "cause": None, "renews_at": None, "limit": None, "overage": None}
+# Exact keys of version 0.2.0, from T023.
+VERSION_020 = {**WITH_CAUSE, "version": "0.2.0", "cycle": "c", "stage": 1, "session": 1, "session_id": None,
+               "alias": None, "observed_model": None, "applied_effort": None, "started_at": None, "ended_at": None,
+               "uncached_input_tokens": 13, "cache_write_tokens": 0, "cache_read_tokens": 4,
+               "cache_write_5m_tokens": None, "cache_write_1h_tokens": None, "models": None}
 
 
 class ReadTests(unittest.TestCase):
@@ -34,7 +39,7 @@ class ReadTests(unittest.TestCase):
     def test_every_format_gives_the_same_keys_without_deriving_values(self):
         path, _ = self.written()
         current = json.loads(path.read_text())
-        for record in (BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, current):
+        for record in (BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, VERSION_020, current):
             with self.subTest(keys=len(record)):
                 read = telemetry.normalize(record)
                 self.assertEqual(list(read), list(telemetry.KEYS))
@@ -48,7 +53,25 @@ class ReadTests(unittest.TestCase):
         [record] = telemetry.load(path)
         self.assertEqual((record["version"], record["cycle"], record["stage"], record["session"], record["alias"],
                           record["observed_model"], record["applied_effort"], record["uncached_input_tokens"]),
-                         ("0.2.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
+                         ("0.3.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
+
+    def test_version_020_reads_new_fields_as_none(self):
+        read = telemetry.normalize(VERSION_020)
+        self.assertEqual((read["version"], read["calls"], read["partial"], read["incremental_divergence"],
+                          read["uncached_input_tokens"]), ("0.2.0", None, None, None, 13))
+
+    def test_partial_lines_give_way_to_the_last_one_of_each_session(self):
+        with telemetry.Telemetry(self.directory) as records:
+            for session, tokens, result in ((1, 5, None), (1, 9, None), (2, 3, None), (1, 12, "accepted")):
+                line = telemetry.Record("T001", "developer", 1, "claude-code", "m", None,
+                                        Metrics(output_tokens=tokens, partial=result is None), result,
+                                        session=session)
+                (records.record if result else records.progress)(line)
+            self.assertEqual(len(records.records), 1)
+        path = next(self.directory.glob("*.jsonl"))
+        self.assertEqual(len(path.read_text().splitlines()), 4)
+        self.assertEqual([(item["session"], item["output_tokens"], item["partial"], item["result"])
+                          for item in telemetry.load(path)], [(2, 3, True, None), (1, 12, False, "accepted")])
 
     def test_unknown_format_is_refused(self):
         for record in ({**WITH_EFFORT, "version": "9.0.0"}, {**WITH_EFFORT, "extra": 1},

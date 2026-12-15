@@ -6,8 +6,8 @@ import json
 import os
 from pathlib import Path
 
-from .contract import (CONFIGURATION, PROVIDER, QUOTA, SECURITY, UNKNOWN, Harness, HarnessError, Interruption, Transcript,
-                       model_name, renewal)
+from .contract import (CONFIGURATION, PROVIDER, QUOTA, SECURITY, TOKEN_CATEGORIES, UNKNOWN, Harness, HarnessError,
+                       Interruption, Transcript, model_name, renewal)
 
 PERMISSION_MODE = "auto"
 # Auto mode would otherwise accept a push to the working repository.
@@ -29,6 +29,8 @@ CATEGORIES = {
     "rate_limit": QUOTA, "overloaded": PROVIDER, "server_error": PROVIDER,
     **dict.fromkeys(("model_not_found", "authentication_failed", "oauth_org_not_allowed", "cloud_credential_error",
                      "account_on_hold", "verification_required", "billing_error"), CONFIGURATION)}
+# Fields of the usage of one response, in the order of TOKEN_CATEGORIES.
+USAGE = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 LIMITS = ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage")
 
 
@@ -43,7 +45,9 @@ class ClaudeTranscript(Transcript):
             self._verify(event)
             self.observed_model = model_name(event["model"])
             self.start(event["session_id"])
-        elif kind == "assistant" and event.get("parent_tool_use_id") is None:
+        if kind == "assistant":
+            self._count(event)
+        if kind == "assistant" and event.get("parent_tool_use_id") is None:
             if event.get("is_api_error_message") is True:
                 self.category = event.get("error") or UNKNOWN
             else:
@@ -74,6 +78,23 @@ class ClaudeTranscript(Transcript):
             if isinstance(validity, dict):
                 self.metrics.update(cache_write_5m_tokens=validity.get("ephemeral_5m_input_tokens"),
                                     cache_write_1h_tokens=validity.get("ephemeral_1h_input_tokens"))
+
+    def _count(self, event: dict) -> None:
+        """Keep the last usage of each response. Synthetic errors and responses without ID or usage stay out."""
+        message = event.get("message")
+        if event.get("is_api_error_message") is True or not isinstance(message, dict):
+            return
+        usage, identity = message.get("usage"), message.get("id")
+        if not isinstance(usage, dict) or not isinstance(identity, str):
+            return
+        values = [usage.get(key) for key in USAGE]
+        if not all(type(value) is int for value in values):
+            return
+        model = model_name(message.get("model", event.get("model")))
+        current = (model, dict(zip(TOKEN_CATEGORIES, values)), event.get("parent_tool_use_id") is None)
+        if self.usage.get(identity) != current:
+            self.usage[identity] = current
+            self.progress()
 
     def _limit(self, info: object) -> None:
         """Read a limit notice. It also arrives in sessions that work, so an unexpected form is ignored."""
