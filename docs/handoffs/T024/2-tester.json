@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T024",
+  "role": "tester",
+  "red": {
+    "gate": "providers",
+    "test": "test_calls_and_context_count_each_message_once",
+    "cause": "AttributeError: 'Metrics' object has no attribute 'calls'"
+  },
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "acrescenta test_calls_and_context_count_each_message_once, com sessão Claude simulada de duas mensagens repetidas, uma mensagem maior e um erro sintético de API; nenhum teste existente foi alterado nem removido"
+    }
+  ]
+}

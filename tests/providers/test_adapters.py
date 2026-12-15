@@ -392,6 +392,25 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual((metrics.cache_write_tokens, metrics.cache_write_5m_tokens, metrics.cache_write_1h_tokens,
                           metrics.models), (None, None, None, None))
 
+    def test_calls_and_context_count_each_message_once(self):
+        usage = {"input_tokens": 10, "cache_creation_input_tokens": 3, "cache_read_input_tokens": 4, "output_tokens": 2}
+        later = {"input_tokens": 20, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 30, "output_tokens": 5}
+        message = {"model": "claude-opus-5-5", "parent_tool_use_id": None}
+        events = [claude_init(),
+                  {**message, "type": "assistant", "message": {"id": "msg-1", "usage": usage, "content": [
+                      {"type": "text", "text": "primeiro"}]}},
+                  {**message, "type": "assistant", "message": {"id": "msg-1", "usage": usage, "content": [
+                      {"type": "text", "text": "segundo"}]}},
+                  {**message, "type": "assistant", "message": {"id": "msg-2", "usage": later, "content": [
+                      {"type": "text", "text": "terceiro"}]}},
+                  claude_error("rate_limit"),
+                  claude_result()]
+        self.scenario("claude-code", events)
+        metrics = self.launch("claude-code").metrics
+        self.assertEqual(metrics.calls, 2)
+        self.assertEqual(metrics.initial_context_tokens, 17)
+        self.assertEqual(metrics.max_context_tokens, 50)
+
     def test_stderr_is_reported_and_explains_a_failure_without_events(self):
         reported = []
         self.scenario("codex", stderr="aviso\ndiagnóstico")

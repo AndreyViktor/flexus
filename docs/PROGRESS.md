@@ -27,7 +27,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Limitar ou interromper a sessão por consumo, custo, uso de ferramentas e linha final truncada (T025).
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: teste RED.
+**Estado atual.** Teste RED registrado em `tests/providers/test_adapters.py`, com `calls`, contexto inicial e maior contexto ausentes em `Metrics`, pelo [handoff do tester](handoffs/T024/2-tester.json). Bloqueios: nenhum. Próximo passo: implementação das somas por mensagem.
 
 ## T023 · identidade, configuração e tokens da sessão
 
