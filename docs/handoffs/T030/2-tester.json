@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "task": "T030",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_new_attempt_points_to_the_cancelled_one",
+    "cause": "AssertionError: None != {'attempt': 1, 'state': 'cancelled', 'reason': None}"
+  },
+  "test_changes": [
+    {"path": "tests/runner/test_state.py", "reason": "acrescenta test_cycle_purpose_is_recorded_and_outside_the_list_is_refused, que exige cycle.purpose, e test_new_attempt_points_to_the_cancelled_one, que exige task.previous na tentativa seguinte"},
+    {"path": "tests/runner/test_requests.py", "reason": "acrescenta test_cancellation_needs_a_listed_reason e test_cancellation_reason_outside_the_list_is_refused, que exigem motivo de lista fechada no pedido de cancelamento"},
+    {"path": "tests/runner/test_events.py", "reason": "acrescenta test_task_start_is_a_0_3_0_event e test_each_reason_has_one_fixed_quality_classification, que exigem a versão 0.3.0 com task_start e a tabela motivo -> classificação"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "test_cancel_closes_a_stopped_execution passa a informar --reason configuration e confere o motivo gravado no estado; as demais chamadas de cancel do arquivo seguem como estão e serão ajustadas na implementação, se a exigência do motivo as afetar"}
+  ]
+}

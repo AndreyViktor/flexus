@@ -420,6 +420,20 @@ class AttemptTests(StateCase):
         self.assertEqual(self.load()["task"]["attempt"], 3)
         self.assertEqual(sorted(self.files()), ["T001-1.json", "T001-2.json", "T002-1.json", state.CURRENT])
 
+    def test_cycle_purpose_is_recorded_and_outside_the_list_is_refused(self):
+        with self.assertRaises(StateError):
+            self.begin(execution=Recorder(self.directory, cycle={**CYCLE, "purpose": "outro"}))
+        self.assertEqual(self.files(), {})
+        self.begin(execution=Recorder(self.directory, cycle={**CYCLE, "purpose": "experiment"}))
+        self.assertEqual(self.load()["cycle"]["purpose"], "experiment")
+
+    def test_new_attempt_points_to_the_cancelled_one(self):
+        self.begin()
+        self.assertTrue(Execution(self.directory).apply(state.CANCEL))
+        self.begin()
+        self.assertEqual(self.load()["task"]["attempt"], 2)
+        self.assertEqual(self.load()["task"].get("previous"), {"attempt": 1, "state": "cancelled", "reason": None})
+
     def test_failure_between_archiving_and_writing_skips_no_number(self):
         self.begin()
         first = self.current.read_bytes()

@@ -1947,9 +1947,10 @@ prompt = sys.stdin.read()""")
         self.assertIn("Não há execução", self.cli(self.runtime, "cancel", code=1))
         self.stop_at_gate()
         before = self.kept()
-        self.assertIn("Alterações locais: nenhum registro", self.cli(self.runtime, "cancel"))
+        self.assertIn("Alterações locais: nenhum registro", self.cli(self.runtime, "cancel", "--reason", "configuration"))
         self.assertEqual(self.kept(), before)
         self.assertEqual((self.execution()["state"], self.execution()["cause"]), ("cancelled", "delivery"))
+        self.assertEqual(self.execution()["reason"], "configuration")
         self.assert_cancelled_for_good()
 
     def test_status_describes_a_held_cycle_without_writing(self):

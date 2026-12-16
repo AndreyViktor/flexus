@@ -99,6 +99,14 @@ class EventTests(DeliveryCase):
             if written.suffix in (".ndjson", ".jsonl"):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
+    def test_task_start_is_a_0_3_0_event(self):
+        self.assertEqual(telemetry.EVENT_VERSION, "0.3.0")
+        self.assertIn("task_start", telemetry.EVENT_KEYS)
+
+    def test_each_reason_has_one_fixed_quality_classification(self):
+        self.assertEqual(telemetry.REASONS, {"quality": True, "configuration": False, "experiment": False,
+                                             "scope": False, "infrastructure": False})
+
     def test_events_0_1_0_remain_readable_without_review(self):
         directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
         self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())

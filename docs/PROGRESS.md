@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Evento próprio de cancelamento, pausa e troca de configuração (T044), exibição (T028), relatório (T031), importação da supervisão e anotações sobre registros antigos (T045).
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: RED do tester.
+**Estado atual.** Plano registrado. RED do tester no [handoff](handoffs/T030/2-tester.json): testes novos em `tests/runner/` e `tests/worktrees/`, a falha esperada de `test_new_attempt_points_to_the_cancelled_one` e os arquivos de teste declarados. Bloqueios: nenhum. Próximo passo: implementação do developer.
 
 ## T027 · achados estruturados e avaliação por critério
 

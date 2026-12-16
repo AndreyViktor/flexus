@@ -96,6 +96,16 @@ class RequestTests(StateCase):
         execution.apply_request()
         self.assertEqual(self.files(), {})
 
+    def test_cancellation_needs_a_listed_reason(self):
+        with self.assertRaises(StateError):
+            Execution(self.directory).request(CANCEL)
+        self.assertFalse(self.path.exists())
+
+    def test_cancellation_reason_outside_the_list_is_refused(self):
+        with self.assertRaises(StateError):
+            Execution(self.directory).request(CANCEL, "outro")
+        self.assertFalse(self.path.exists())
+
 
 class AttendanceTests(ResumeCase):
     def after(self, deliver, prepare):
