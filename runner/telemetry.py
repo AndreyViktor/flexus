@@ -28,7 +28,9 @@ ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incr
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.1.0"
+EVENT_VERSION = "0.2.0"
+# Earlier versions that load_events still reads, with the events that each one lacks.
+EVENT_EARLIER = {"0.1.0": ("review",)}
 EVENT_COMMON = ("version", "event", "at", "cycle", "task", "role", "stage", "session", "attempt")
 # Keys of each event besides the common ones. No event carries the output of a gate or an error message.
 EVENT_KEYS = {
@@ -39,6 +41,8 @@ EVENT_KEYS = {
     "red": ("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),
     "recovery": ("cause", "used", "limit"),
     "correction": ("round", "findings", "review"),
+    # One accepted review. Each count maps every value of a list of the handoff schema, never a free text.
+    "review": ("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),
     "interruption": ("cause",),
     "task_end": ("result", "commit"),
     "cycle_end": ("result", "code", "cause"),
@@ -184,7 +188,10 @@ def load_events(path: Path) -> list[dict]:
     events = read_lines(path)
     for event in events:
         name = event.get("event") if isinstance(event, dict) else None
-        if (name not in EVENT_KEYS or event.get("version") != EVENT_VERSION
+        version = event.get("version") if isinstance(event, dict) else None
+        known = version == EVENT_VERSION or (isinstance(version, str) and version in EVENT_EARLIER
+                                             and name not in EVENT_EARLIER[version])
+        if (name not in EVENT_KEYS or not known
                 or set(event) != {*EVENT_COMMON, *EVENT_KEYS[name]}):
             raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão "
                              f"{event.get('version') if isinstance(event, dict) else None!r}.")
@@ -307,6 +314,9 @@ class Telemetry:
 
     def correction(self, round: int, findings: int, review: str) -> None:
         self._event("correction", round=round, findings=findings, review=review)
+
+    def review(self, round: int, verdict: str, counts: dict[str, dict[str, int]]) -> None:
+        self._event("review", round=round, verdict=verdict, **counts)
 
     def task_end(self, result: str, commit: str) -> None:
         self._event("task_end", result=result, commit=commit)

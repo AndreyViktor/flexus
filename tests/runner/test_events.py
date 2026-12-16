@@ -1,11 +1,12 @@
 """Rebuild attempts, recoveries, corrections, gates and RED of a simulated cycle from its events alone."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from runner import telemetry
 from runner.telemetry import Telemetry
-from test_delivery import DEVELOPER, PLANNER, REVIEWER, DeliveryCase
+from test_delivery import DEVELOPER, PLANNER, REVIEWER, DeliveryCase, finding
 
 
 def rebuild(events):
@@ -64,6 +65,54 @@ class EventTests(DeliveryCase):
         self.assertEqual([(event["event"], event["result"]) for event in events[-2:]],
                          [("task_end", "done"), ("cycle_end", "finished")])
         self.assertEqual((events[-2]["commit"], events[-1]["code"]), (self.git("rev-parse", "HEAD"), 0))
+
+    def test_review_events_carry_only_counts(self):
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-events-")
+        self.addCleanup(temporary.cleanup)
+        self.records = Telemetry(Path(temporary.name))
+        secret = "texto-livre-unico-7f3a"
+        item = finding("R1", problem=secret, correction=secret, cause={"description": secret, "basis": "assessed"})
+
+        def correct():
+            self.write("product.py", self.read("product.py") + "# ajuste\n")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "ajuste"}])
+
+        code, _ = self.run_task(**{DEVELOPER: [self.implement, correct], REVIEWER: [
+            lambda: self.review(verdict="changes_requested", summary=secret, findings=[item], criteria=[
+                {"criterion": "C1", "status": "not_proven", "evidence": secret}]),
+            lambda: self.review(previous_findings=[{"finding": "R1", "status": "resolved", "reason": secret}])]})
+        self.assertEqual(code, 0)
+        path, = Path(temporary.name).glob("*.events.ndjson")
+        reviews = [event for event in telemetry.load_events(path) if event["event"] == "review"]
+        self.assertEqual({event["version"] for event in reviews}, {"0.2.0"})
+        first, second = reviews
+        self.assertEqual((first["round"], first["verdict"], second["round"], second["verdict"]),
+                         (1, "changes_requested", 2, "approved"))
+        self.assertEqual(first["criteria"], {"proven": 0, "not_proven": 1, "manual_acceptance": 0})
+        self.assertEqual(first["severity"], {"high": 0, "medium": 1, "low": 0, "note": 0})
+        self.assertEqual((first["category"]["implementation_defect"], sum(first["category"].values())), (1, 1))
+        self.assertEqual((first["origin"]["implementation"], first["basis"]), (1, {"confirmed": 0, "assessed": 1}))
+        self.assertEqual(first["previous"], {"resolved": 0, "persists": 0, "withdrawn": 0})
+        self.assertEqual(second["previous"]["resolved"], 1)
+        self.assertEqual(sum(second["severity"].values()), 0)
+        for written in Path(temporary.name).iterdir():
+            if written.suffix in (".ndjson", ".jsonl"):
+                self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
+
+    def test_events_0_1_0_remain_readable_without_review(self):
+        directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
+        self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())
+        common = dict.fromkeys(telemetry.EVENT_COMMON)
+        path = directory / "old.events.ndjson"
+        path.write_text(json.dumps({**common, "version": "0.1.0", "event": "recovery", "cause": "delivery", "used": 1,
+                                    "limit": 2}) + "\n", encoding="utf-8")
+        self.assertEqual(telemetry.load_events(path)[0]["event"], "recovery")
+        review = {**common, "version": "0.1.0", "event": "review",
+                  **dict.fromkeys(telemetry.EVENT_KEYS["review"])}
+        path.write_text(json.dumps(review) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "review"):
+            telemetry.load_events(path)
+
 
 
 if __name__ == "__main__":

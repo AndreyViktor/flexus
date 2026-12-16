@@ -35,6 +35,12 @@ def declare(*paths):
     return [{"path": path, "reason": "contrato revisto"} for path in paths]
 
 
+def finding(name, severity="medium", **fields):
+    return {"id": name, "severity": severity, "category": "implementation_defect", "origin": "implementation",
+            "criterion": "C1", "file": "product.py", "problem": "caso vazio", "correction": "tratar",
+            "cause": {"description": "soma ignora a lista vazia", "basis": "confirmed"}, **fields}
+
+
 def judge(*paths):
     return [{"path": path, "approved": True, "reason": "avaliado"} for path in paths]
 
@@ -96,13 +102,14 @@ class DeliveryCase(unittest.TestCase):
     def hand(self, author, **fields):
         """Write the handoff at the path that the Runner requested. None removes a default field."""
         defaults = {
-            PLANNER: {"criteria": [{"criterion": "total soma a lista", "verification": RED_TEST}],
+            PLANNER: {"criteria": [{"id": "C1", "criterion": "total soma a lista", "verification": RED_TEST}],
                       "steps": ["testar", "implementar"], "files": ["product.py"]},
             TESTER: {"red": {"gate": "unit", "test": "test_total", "cause": CAUSE}},
             DEVELOPER: {"summary": "total soma a lista", "evidence": ["docs/evidence/T001.md"]},
-            REVIEWER: {"verdict": "approved", "summary": "aceite comprovado"},
+            REVIEWER: {"verdict": "approved", "summary": "aceite comprovado",
+                       "criteria": [{"criterion": "C1", "status": "proven", "evidence": "docs/evidence/T001.md"}]},
         }[author]
-        handoff = {"version": "0.1.0", "task": "T001", "role": author, **defaults, **fields}
+        handoff = {"version": "0.2.0", "task": "T001", "role": author, **defaults, **fields}
         self.write(self.sessions[-1]["handoff"],
                    json.dumps({key: value for key, value in handoff.items() if value is not None}))
 
@@ -125,11 +132,17 @@ class DeliveryCase(unittest.TestCase):
     def review(self, **fields):
         if fields.get("verdict", "approved") == "approved":
             self.state("DONE")
+        if "previous_findings" not in fields:
+            # By default each earlier finding persists when it is repeated and is resolved otherwise.
+            line = re.search(r"^Achados da revisão anterior: (.*) · ", self.sessions[-1]["prompt"], re.M)
+            repeated = {item["id"] for item in fields.get("findings") or ()}
+            fields["previous_findings"] = [
+                {"finding": name, "status": "persists" if name in repeated else "resolved", "reason": "conferido"}
+                for name in (line[1].split(", ") if line else ())] or None
         self.hand(REVIEWER, **fields)
 
     def request_changes(self, *names, **fields):
-        self.review(verdict="changes_requested", findings=[
-            {"id": name, "file": "product.py", "problem": "caso vazio", "correction": "tratar"} for name in names], **fields)
+        self.review(verdict="changes_requested", findings=[finding(name) for name in names], **fields)
 
     def run_task(self, *, resume=None, selected=None, limit=1, **overrides):
         """Run the cycle, or continue the recorded one. Each override lists the actions of the sessions of a role."""
@@ -464,6 +477,138 @@ class DeliveryTests(DeliveryCase):
         with self.assertRaisesRegex(ConfigError, "severity"):
             read_handoff(json.dumps(handoff), REVIEWER, "T001", "reviewer 0.2.0")
 
+    def reviewed(self, verdict="changes_requested", **fields):
+        """A review 0.2.0 of T001 with one criterion, as read_handoff receives it."""
+        handoff = {"version": "0.2.0", "task": "T001", "role": REVIEWER, "verdict": verdict, "summary": "parecer",
+                   "criteria": [{"criterion": "C1", "status": "not_proven" if verdict != "approved" else "proven",
+                                 "evidence": "docs/evidence/T001.md"}],
+                   **({"findings": [finding("R1")]} if verdict != "approved" else {}), **fields}
+        return read_handoff(json.dumps(handoff), REVIEWER, "T001", "parecer")
+
+    def test_each_finding_field_is_required_and_listed(self):
+        for field in ("severity", "category", "origin", "criterion", "correction", "cause"):
+            item = finding("R1")
+            del item[field]
+            with self.subTest(missing=field), self.assertRaisesRegex(ConfigError, f"ausente: {field}"):
+                self.reviewed(findings=[item])
+        with self.assertRaisesRegex(ConfigError, "ausente: basis"):
+            self.reviewed(findings=[finding("R1", cause={"description": "sem base"})])
+        for field, value in (("severity", "critical"), ("category", "style"), ("origin", "review"),
+                             ("cause", {"description": "x", "basis": "guess"}), ("criterion", "R1")):
+            with self.subTest(field=field), self.assertRaisesRegex(ConfigError, f"findings.0.{field}"):
+                self.reviewed(findings=[finding("R1", **{field: value})])
+        with self.assertRaisesRegex(ConfigError, "findings repete"):
+            self.reviewed(findings=[finding("R1"), finding("R1")])
+
+    def test_categories_distinguish_the_kinds_of_finding(self):
+        categories = ("missing_coverage", "defective_test", "regression", "implementation_defect", "unproven_acceptance")
+        schema = json.loads((ROOT / "schemas/handoff-0.2.0.schema.json").read_text(encoding="utf-8"))
+        self.assertLessEqual(set(categories), set(
+            schema["$defs"][REVIEWER]["properties"]["findings"]["items"]["properties"]["category"]["enum"]))
+        for category in categories:
+            self.assertEqual(self.reviewed(findings=[finding("R1", category=category)])["findings"][0]["category"],
+                             category)
+
+    def test_plan_criteria_are_numbered_in_sequence(self):
+        def plan(*ids):
+            criteria = [{"id": item, "criterion": "c", "verification": "v"} if item else {"criterion": "c",
+                                                                                         "verification": "v"}
+                        for item in ids]
+            return json.dumps({"version": "0.2.0", "task": "T001", "role": PLANNER, "criteria": criteria,
+                               "steps": ["s"], "files": ["f"]})
+
+        self.assertEqual(read_handoff(plan("C1", "C2"), PLANNER, "T001", "plano")["criteria"][1]["id"], "C2")
+        for ids, message in (((None,), "ausente: id"), (("C1", "C1"), "sequência"), (("C2",), "sequência"),
+                             (("C1", "C3"), "sequência"), (("X1",), "criteria.0.id")):
+            with self.subTest(ids=ids), self.assertRaisesRegex(ConfigError, message):
+                read_handoff(plan(*ids), PLANNER, "T001", "plano")
+        self.assertStops("1-technical_planner.json.*sequência", [PLANNER], **{PLANNER: [
+            lambda: self.plan(criteria=[{"id": "C2", "criterion": "c", "verification": "v"}])]})
+
+    def test_approval_requires_every_criterion_proven_and_only_notes(self):
+        manual = [{"criterion": "C1", "status": "manual_acceptance", "evidence": "aguarda a pessoa"}]
+        self.assertEqual(self.reviewed("approved", criteria=manual)["verdict"], "approved")
+        self.assertEqual(self.reviewed("approved", findings=[finding("R1", "note")])["verdict"], "approved")
+        previous = [{"finding": "R1", "status": "persists", "reason": "segue"}]
+        for fields in ({"criteria": [{**manual[0], "status": "not_proven"}]}, {"findings": [finding("R1")]},
+                       {"previous_findings": previous}):
+            with self.subTest(fields=fields), self.assertRaises(ConfigError):
+                self.reviewed("approved", **fields)
+        with self.assertRaisesRegex(ConfigError, "findings"):
+            self.reviewed(findings=[finding("R1", "note")])
+
+    def test_review_judges_exactly_the_criteria_of_the_plan(self):
+        two = [{"id": f"C{number}", "criterion": "c", "verification": "v"} for number in (1, 2)]
+
+        def judged(*ids):
+            return [{"criterion": item, "status": "proven", "evidence": "e"} for item in ids]
+
+        start = self.git("rev-parse", "HEAD")
+        result, _ = self.run_task(**{PLANNER: [lambda: self.plan(criteria=two)],
+                                     REVIEWER: [lambda: self.review(criteria=judged("C2", "C1"))]})
+        self.assertEqual(result, 0)
+        self.assertEqual(self.fields("Critérios do plano"), ["C1, C2"])
+        self.git("reset", "-q", "--hard", start)
+        for review, message in (
+                (lambda: self.review(criteria=judged("C1")), "criteria precisa avaliar.*C1, C2"),
+                (lambda: self.review(criteria=judged("C1", "C2", "C3")), "criteria precisa avaliar"),
+                (lambda: self.review(criteria=judged("C1", "C1", "C2")), "criteria repete"),
+                (lambda: self.review(criteria=judged("C1", "C2"), findings=[finding("R1", "note", criterion="C9")]),
+                 "critério fora do plano: R1"),
+                (lambda: self.review(criteria=[*judged("C1"), {"criterion": "C2", "status": "not_proven",
+                                                               "evidence": "e"}]), "4-reviewer.json")):
+            with self.subTest(message=message):
+                self.assertStops(message, FULL, **{PLANNER: [lambda: self.plan(criteria=two)], REVIEWER: [review]})
+
+    def test_new_session_must_write_the_current_version(self):
+        self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.2.0", [PLANNER],
+                         **{PLANNER: [lambda: self.plan(version="0.1.0", criteria=[
+                             {"criterion": "total soma a lista", "verification": RED_TEST}])]})
+        self.assertStops("4-reviewer.json: uma sessão nova", FULL, reviewer=[lambda: self.review(
+            version="0.1.0", criteria=None)])
+        with self.assertRaisesRegex(ConfigError, r"parecer.version: versão de handoff desconhecida; use 0.2.0"):
+            self.reviewed(version="0.3.0")
+
+    def test_trivial_review_numbers_the_acceptance_from_c1(self):
+        self.backlog("T001 | TODO | — | corrigir texto | [TRIVIAL] só texto. total soma a lista")
+        accepted = {"approved": True, "reason": "procede"}
+        self.assertStops("criteria precisa avaliar.*C1", [DEVELOPER, REVIEWER], reviewer=[lambda: self.review(
+            exception=accepted, criteria=[{"criterion": "C2", "status": "proven", "evidence": "e"}])])
+        self.sessions.clear()
+        result, _ = self.run_task(reviewer=[lambda: self.review(exception=accepted)])
+        self.assertEqual(result, 0)
+        self.assertIn("sem plano", self.fields("Critérios do plano")[0])
+
+    def test_next_review_answers_each_earlier_finding(self):
+        def correct():
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "trata"}, {"finding": "R2", "action": "nada"}])
+
+        def answer(*items, findings=None):
+            previous = [{"finding": name, "status": status, "reason": "conferido"} for name, status in items]
+            return lambda: self.review(verdict="changes_requested" if findings else "approved",
+                                       previous_findings=previous, findings=findings)
+
+        flow = {DEVELOPER: [self.implement, correct]}
+        first = "docs/handoffs/T001/4-reviewer.json"
+        start = self.git("rev-parse", "HEAD")
+        result, _ = self.run_task(**flow, reviewer=[lambda: self.request_changes("R1", "R2"),
+                                                    answer(("R1", "resolved"), ("R2", "withdrawn"))])
+        self.assertEqual((result, self.roles()), (0, FULL + [DEVELOPER, REVIEWER]))
+        self.assertEqual(self.fields("Achados da revisão anterior"), [f"R1, R2 · {first}"])
+        self.assertEqual(self.fields("Achados da revisão anterior", 3), [])
+        self.git("reset", "-q", "--hard", start)
+        for review, message in (
+                (answer(("R1", "resolved")), "previous_findings precisa avaliar.*R1, R2"),
+                (answer(("R1", "resolved"), ("R2", "resolved"), ("R3", "resolved")), "previous_findings precisa"),
+                (answer(("R1", "persists"), ("R2", "resolved"), findings=[finding("R3")]), "persists"),
+                (answer(("R1", "resolved"), ("R2", "resolved"), findings=[finding("R1")]), "persists")):
+            with self.subTest(message=message):
+                self.assertStops(message, FULL + [DEVELOPER, REVIEWER], **flow,
+                                 reviewer=[lambda: self.request_changes("R1", "R2"), review])
+        self.assertStops("previous_findings precisa avaliar.*nenhum", FULL, reviewer=[
+            lambda: self.review(previous_findings=[{"finding": "R1", "status": "resolved", "reason": "x"}])])
+
     def test_justified_exception_skips_red_and_needs_a_verdict(self):
         planner = [lambda: self.plan(exception="mudança sem comportamento testável")]
         roles = [PLANNER, DEVELOPER, REVIEWER]
@@ -545,7 +690,7 @@ class DeliveryTests(DeliveryCase):
         for evidence in (["docs/evidence/ausente.md"], ["../fora.md"], []):
             self.assertStops("3-developer.json", FULL[:3], developer=[lambda: self.implement(evidence=evidence)])
         for reviewer in (lambda: self.review(verdict="changes_requested"),
-                         lambda: self.review(findings=[{"id": "R1", "file": "a", "problem": "b", "correction": "c"}])):
+                         lambda: self.review(findings=[finding("R1")])):
             self.assertStops("4-reviewer.json", FULL, reviewer=[reviewer])
 
     def test_handoff_of_an_earlier_attempt_is_not_reused(self):
@@ -581,12 +726,17 @@ class DeliveryTests(DeliveryCase):
             self.assertFalse(TEST_FILE.search(path), path)
 
     def test_role_instructions_show_valid_handoffs(self):
+        fields = {}
         for role in ROLES:
             text = (ROOT / f"agents/{role}.md").read_text(encoding="utf-8")
             examples = re.findall(r"```json\n(.*?)```", text, re.S)
             self.assertTrue(examples, role)
             for example in examples:
-                self.assertEqual(read_handoff(example, role, "T001", role)["role"], role)
+                handoff = read_handoff(example, role, "T001", role)
+                self.assertEqual((handoff["role"], handoff["version"]), (role, "0.2.0"))
+                if role == REVIEWER:
+                    fields.update(handoff)
+        self.assertLessEqual({"findings", "criteria", "previous_findings"}, set(fields))
 
 
 if __name__ == "__main__":

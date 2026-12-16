@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from providers import HARNESSES, Agent, HarnessError
-from runner import cycle, state
+from runner import cycle, delivery, state
 from runner.delivery import Delivery
 from runner.state import StateError
 from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
@@ -184,6 +184,18 @@ class InterruptionTests(ResumeCase):
 
     def test_directed_correction_reopens_at_the_pending_session(self):
         self.assertResumes(CORRECTED, (4, 5, 6), lambda: {DEVELOPER: [self.build] * 3, REVIEWER: [self.correct_once] * 3})
+
+    def test_plan_0_1_0_accepted_before_the_promotion_is_numbered_by_position(self):
+        criteria = [{"criterion": f"critério {number}", "verification": RED_TEST} for number in (1, 2)]
+        judged = [{"criterion": f"C{number}", "status": "proven", "evidence": "e"} for number in (1, 2)]
+        # The earlier runtime accepted a plan 0.1.0 and stopped before the review.
+        with patch.object(delivery, "HANDOFF_VERSION", "0.1.0"):
+            self.interrupted((4, "before"), **{PLANNER: [lambda: self.plan(version="0.1.0", criteria=criteria)],
+                                               TESTER: [lambda: self.red(version="0.1.0")],
+                                               DEVELOPER: [lambda: self.implement(version="0.1.0")]})
+        result, _ = self.resume(**{REVIEWER: [lambda: self.review(criteria=judged)]})
+        self.assertEqual((result, self.roles()), (0, [REVIEWER]))
+        self.assertEqual(self.fields("Critérios do plano"), ["C1, C2"])
 
     def test_waived_red_and_trivial_task_resume(self):
         accepted = {"approved": True, "reason": "procede"}

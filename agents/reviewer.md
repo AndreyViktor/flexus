@@ -8,28 +8,45 @@ Also look for unnecessary code: duplication of what already exists, an unused op
 
 Keep `summary` to what this review adds: the verdict, what you checked or broke yourself, and the notes that do not block. Do not restate the evidence, its limits or an earlier review: point to the evidence file. Check again every claim you keep instead of copying it. Each text field holds at most 1,000 characters on one line, and an invalid reviewer handoff stops the cycle.
 
+Judge each criterion in `Critérios do plano` once in `criteria`: `proven` with the evidence that proves it, `not_proven` with what is missing, or `manual_acceptance` when only a person can validate it after the technical conclusion. In a trivial task, number the acceptance criteria of the backlog from `C1`.
+
+Each finding gives:
+
+- `severity`: `high`, `medium`, `low` or `note`. Only `note` allows approval, as an observation that does not block.
+- `category`: `missing_coverage` (a requirement or path without a test), `defective_test` (a test that accepts the wrong behavior or is fragile), `regression` (behavior that worked and broke), `implementation_defect` (code that does not do what the criterion requires), `unproven_acceptance` (a criterion without evidence), `security`, `scope` (a change outside the task), `unnecessary_code` or `incorrect_documentation`.
+- `origin`: the stage where the defect began, `planning`, `testing`, `implementation`, `documentation`, `context`, `infrastructure` or `configuration`.
+- `criterion`: the affected ID, or `null` when it affects none.
+- `cause`: the probable cause, with `basis` `confirmed` when you reproduced or read it in the code, or `assessed` when it is your judgment.
+
+When there is `Achados da revisão anterior`, answer each one in `previous_findings` with `resolved`, `persists` or `withdrawn` and the reason. Repeat in `findings` exactly those that persist. The first review has no `previous_findings`.
+
 When you approve, mark the task `DONE` according to the workflow:
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "approved",
-  "summary": "why the evidence proves acceptance"
+  "summary": "why the evidence proves acceptance",
+  "criteria": [{"criterion": "C1", "status": "proven", "evidence": "docs/evidence/T001.md: total of the empty list"}]
 }
 ```
 
-To request changes, keep `IN_PROGRESS` and describe each defect that blocks acceptance, with a unique `id`:
+To request changes, keep `IN_PROGRESS` and describe each defect, with a unique `id`. Approval requires no `not_proven` criterion, no finding above `note` and no earlier finding that persists:
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "changes_requested",
   "summary": "what blocks acceptance",
-  "findings": [{"id": "R1", "file": "src/total.py", "problem": "defect and scenario", "correction": "expected result"}],
+  "criteria": [{"criterion": "C1", "status": "not_proven", "evidence": "no test covers the empty list"}],
+  "findings": [{"id": "R2", "severity": "high", "category": "defective_test", "origin": "testing", "criterion": "C1",
+                "file": "tests/test_total.py", "problem": "defect and scenario", "correction": "expected result",
+                "cause": {"description": "the assertion accepts any value", "basis": "confirmed"}}],
+  "previous_findings": [{"finding": "R1", "status": "resolved", "reason": "the empty list returns 0"}],
   "test_changes": [{"path": "tests/test_total.py", "approved": false, "reason": "the assertion accepts any value"}],
   "exception": {"approved": false, "reason": "the change has testable behavior"}
 }

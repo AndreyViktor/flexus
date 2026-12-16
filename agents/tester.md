@@ -6,7 +6,7 @@ Run the project gate that executes the test and check the failure. A syntax or i
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "task": "T001",
   "role": "tester",
   "red": {
@@ -21,7 +21,7 @@ The Runner repeats the gate on your commit and requires `test` and `cause` in th
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "task": "T001",
   "role": "tester",
   "red": {"gate": "unit", "test": "test_total", "cause": "AssertionError: 0 != 3"},

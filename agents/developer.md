@@ -6,7 +6,7 @@ Before writing, read the affected code and find every use of what will change. T
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "task": "T001",
   "role": "developer",
   "summary": "what was delivered",
@@ -20,7 +20,7 @@ When there is a `Correção dirigida`, fix the findings of the review indicated 
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "task": "T001",
   "role": "developer",
   "summary": "correction of the findings",

@@ -28,6 +28,8 @@ git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
 SCHEMAS = {version: Path(__file__).resolve().parents[1] / f"schemas/handoff-{version}.schema.json"
            for version in ("0.1.0", "0.2.0")}
+# A new session writes this version. The earlier ones stay readable in the history and in a resumed delivery.
+HANDOFF_VERSION = "0.2.0"
 HANDOFFS = "docs/handoffs"
 BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")
@@ -144,7 +146,9 @@ def read_handoff(text: str, role: str, task_id: str, label: str) -> dict:
     except (ValueError, RecursionError):
         raise ConfigError(f"{label}: JSON inválido ou com chaves duplicadas.") from None
     version = handoff.get("version") if isinstance(handoff, dict) else None
-    schema = SCHEMAS.get(version, SCHEMAS["0.1.0"]) if isinstance(version, str) else SCHEMAS["0.1.0"]
+    if isinstance(handoff, dict) and "version" in handoff and not (isinstance(version, str) and version in SCHEMAS):
+        raise ConfigError(f"{label}.version: versão de handoff desconhecida; use {HANDOFF_VERSION}.")
+    schema = SCHEMAS.get(version, SCHEMAS[HANDOFF_VERSION])
     definitions = json.loads(schema.read_text(encoding="utf-8"))["$defs"]
     validator = Draft202012Validator({"$ref": f"#/$defs/{role}", "$defs": definitions})
     error = next(validator.iter_errors(handoff), None)
@@ -171,6 +175,32 @@ def check_ids(handoff: dict, role: str, label: str) -> None:
             ids = [item[key] for item in handoff.get(field, [])]
             if len(set(ids)) != len(ids):
                 raise ConfigError(f"{label}: {field} repete um identificador ({', '.join(ids)}).")
+
+
+def plan_criteria(plan: dict) -> list[str]:
+    """IDs of the plan criteria. A plan 0.1.0, accepted before the promotion, is numbered by position."""
+    return [item.get("id", f"C{number}") for number, item in enumerate(plan["criteria"], 1)]
+
+
+def review_counts(review: dict) -> dict[str, dict[str, int]]:
+    """Count a review by the values of the lists of the schema, with zero for each absent value. No text leaves it."""
+    definitions = json.loads(SCHEMAS[HANDOFF_VERSION].read_text(encoding="utf-8"))["$defs"]["reviewer"]["properties"]
+    finding = definitions["findings"]["items"]["properties"]
+    lists = {"criteria": ("criteria", definitions["criteria"]["items"]["properties"]["status"], ("status",)),
+             "severity": ("findings", finding["severity"], ("severity",)),
+             "category": ("findings", finding["category"], ("category",)),
+             "origin": ("findings", finding["origin"], ("origin",)),
+             "basis": ("findings", finding["cause"]["properties"]["basis"], ("cause", "basis")),
+             "previous": ("previous_findings", definitions["previous_findings"]["items"]["properties"]["status"],
+                          ("status",))}
+    counts = {}
+    for name, (field, schema, path) in lists.items():
+        counts[name] = dict.fromkeys(schema["enum"], 0)
+        for item in review.get(field, ()):
+            for key in path:
+                item = item[key]
+            counts[name][item] += 1
+    return counts
 
 
 def changes(root: Path, before: str, after: str) -> dict[str, str]:
@@ -563,29 +593,36 @@ class Flow:
         self.resumption = resumption
         self.recorded = list(resumption.accepted) if resumption else []
         self.preview = preview
+        # IDs of the accepted plan, or None in a trivial task, whose review numbers the acceptance from C1.
+        self.criteria: list[str] | None = None
 
     def run(self) -> None:
         origin, exempt = self._prepare()
         findings: list[str] = []
         correction: list[str] = []
+        reviewed = ""
+        planned = (f"Critérios do plano: {', '.join(self.criteria)}" if self.criteria is not None
+                   else "Critérios do plano: sem plano; numere os critérios do aceite do backlog a partir de C1")
         for self.corrections_left in range(MAX_CORRECTIONS, -1, -1):
             self._stage(DEVELOPER, [origin, *correction],
                         lambda handoff, own: self._check_development(handoff, own, findings))
             history = altered_tests(self.root, self.stages)
             review = self._stage(REVIEWER, [
-                origin, f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}",
+                origin, f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}", planned,
+                *([f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"] if reviewed else []),
                 f"Testes existentes alterados: {listed(history)}",
                 *(f"Mudança em teste existente: {path} · {stage['role']} · "
                   f"{'remoção' if stage['removed'] else 'alteração'} · {stage['base']}..{stage['commit']} · "
                   f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages)],
-                lambda handoff, own: self._check_review(handoff, own, exempt, set(history)))
+                lambda handoff, own: self._check_review(handoff, own, exempt, set(history), findings))
             if review["verdict"] == "approved":
                 return
             findings = [item["id"] for item in review["findings"]]
+            reviewed = self.stages[-1]["handoff"]
             if self.corrections_left:
                 self.delivery.records.correction(MAX_CORRECTIONS - self.corrections_left + 1, len(findings),
                                                  self.stages[-1]["handoff"])
-            correction = [f"Correção dirigida: {self.stages[-1]['handoff']}"]
+            correction = [f"Correção dirigida: {reviewed}"]
         raise NoProgress(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
 
     def _prepare(self) -> tuple[str, bool]:
@@ -593,6 +630,7 @@ class Flow:
         if self.task.trivial:
             return "Exceção ao RED: tarefa marcada como trivial no backlog", True
         plan = self._stage(PLANNER)
+        self.criteria = plan_criteria(plan)
         if "exception" in plan:
             return f"Exceção ao RED: {plan['exception']}", True
         red = self._stage(TESTER, accept=lambda handoff, _: self.delivery.confirm_red(handoff["red"]))["red"]
@@ -726,6 +764,9 @@ class Flow:
         if self.delivery.execution.directory and handoff.get("verdict") != "approved":
             git(self.root, "update-ref", accepted_ref(self.task.id, own), head)
         self.delivery.execution.accept(own, head, following, **fields)
+        if role == REVIEWER:
+            self.delivery.records.review(MAX_CORRECTIONS - self.corrections_left + 1, handoff["verdict"],
+                                         review_counts(handoff))
 
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],
                  details: Sequence[str], accept: Callable[[dict, str], None]) -> dict:
@@ -816,6 +857,8 @@ class Flow:
             raise RecoverableError(str(exc)) from exc
         except UnicodeDecodeError:
             raise RecoverableError(f"{own}: o handoff precisa estar em UTF-8.") from None
+        if handoff["version"] != HANDOFF_VERSION:
+            raise RecoverableError(f"{own}: uma sessão nova grava o handoff na versão {HANDOFF_VERSION}.")
         if role == REVIEWER:
             self._check_state(role, state, "DONE" if handoff["verdict"] == "approved" else "IN_PROGRESS")
         if role != REVIEWER:
@@ -870,9 +913,30 @@ class Flow:
             raise RecoverableError(f"{own}: evidência não encontrada: {', '.join(missing)}.")
         self.delivery.check_gates(self.root)
 
-    def _check_review(self, review: dict, own: str, exempt: bool, altered: set[str]) -> None:
+    def _check_review(self, review: dict, own: str, exempt: bool, altered: set[str], previous: list[str]) -> None:
         if {item["path"] for item in review.get("test_changes", ())} != altered:
             raise DeliveryError(f"{own}: test_changes precisa avaliar exatamente os testes existentes alterados "
                                 f"({listed(altered)}).")
         if ("exception" in review) != exempt:
             raise DeliveryError(f"{own}: avalie a exceção ao RED em exception somente quando ela existir.")
+        self._check_criteria(review, own)
+        answered = {item["finding"]: item["status"] for item in review.get("previous_findings", ())}
+        if sorted(answered) != sorted(previous):
+            raise DeliveryError(f"{own}: previous_findings precisa avaliar exatamente os achados da revisão anterior "
+                                f"({', '.join(previous) or 'nenhum'}).")
+        current = {item["id"] for item in review.get("findings", ())}
+        persisting = {finding for finding, status in answered.items() if status == "persists"}
+        if persisting - current or (set(answered) - persisting) & current:
+            raise DeliveryError(f"{own}: repita em findings somente os achados anteriores marcados persists "
+                                f"({listed(persisting)}).")
+
+    def _check_criteria(self, review: dict, own: str) -> None:
+        """The review judges each criterion of the plan once, and a finding names one of them or none."""
+        judged = [item["criterion"] for item in review["criteria"]]
+        expected = self.criteria if self.criteria is not None else [f"C{number}" for number in range(1, len(judged) + 1)]
+        if sorted(judged) != sorted(expected):
+            raise DeliveryError(f"{own}: criteria precisa avaliar exatamente os critérios do plano "
+                                f"({', '.join(expected)}).")
+        unknown = [item["id"] for item in review.get("findings", ()) if item["criterion"] not in (None, *expected)]
+        if unknown:
+            raise DeliveryError(f"{own}: achados com critério fora do plano: {', '.join(unknown)}.")

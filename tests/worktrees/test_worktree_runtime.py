@@ -116,7 +116,7 @@ if (fixture / "hold").exists():
         time.sleep(0.05)
     else:
         raise SystemExit("timeout da fixture")
-handoff = {"version": "0.1.0", "task": task, "role": role}
+handoff = {"version": "0.2.0", "task": task, "role": role}
 backlog = Path("docs/TASKS.md")
 content = backlog.read_text()
 
@@ -129,14 +129,15 @@ def overwrite(path, text):
 
 if role == "technical_planner":
     content = content.replace(f"| {task} | TODO |", f"| {task} | IN_PROGRESS |")
-    handoff.update(criteria=[{"criterion": "simulated", "verification": "stable"}], steps=["x"], files=["x"])
+    handoff.update(criteria=[{"id": "C1", "criterion": "simulated", "verification": "stable"}], steps=["x"], files=["x"])
 elif role == "tester":
     Path("tests").mkdir(exist_ok=True)
     Path("tests", task).write_text("simulated\n")
     handoff["red"] = {"gate": "stable", "test": task, "cause": "AssertionError: sem implementação"}
 elif role == "reviewer":
     content = content.replace(f"| {task} | IN_PROGRESS |", f"| {task} | DONE |")
-    handoff.update(verdict="approved", summary="simulated")
+    handoff.update(verdict="approved", summary="simulated",
+                   criteria=[{"criterion": "C1", "status": "proven", "evidence": "simulated"}])
 else:
     Path("done").mkdir(exist_ok=True)
     Path("done", task).write_text("simulated\n")

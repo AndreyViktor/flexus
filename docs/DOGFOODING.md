@@ -204,7 +204,7 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 Cada ciclo que abre ou adota uma tarefa grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Antes de a primeira tarefa abrir, os eventos ficam em memória, então um comando recusado não grava nada, e os gates do commit inicial só aparecem com a tarefa. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
 
-Todos os eventos têm `version` (`0.1.0`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+Todos os eventos têm `version` (`0.2.0`; `load_events` também lê `0.1.0`, que não tem `review`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
 
 | Evento | Campos próprios |
 | --- | --- |
@@ -213,6 +213,7 @@ Todos os eventos têm `version` (`0.1.0`), `event`, `at` (UTC), `cycle`, `task`,
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
 | `recovery` | `cause`, `used`, `limit`, da sessão recusada |
 | `correction` | `round`, `findings` (quantidade), `review` (handoff do parecer) |
+| `review` | `round`, `verdict` e contagens com zero para cada valor das listas do [handoff 0.2.0](../schemas/handoff-0.2.0.schema.json): `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Nenhum texto do parecer entra |
 | `interruption` | `cause`: a tarefa aberta parou sem `task_end` |
 | `task_end` | `result` (`done` ou `human_wait`), `commit` |
 | `cycle_end` | `result` (`finished` com `code`, ou `stopped` com `cause` de T014) |

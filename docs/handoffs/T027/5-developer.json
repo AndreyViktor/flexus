@@ -1,0 +1,20 @@
+{
+  "version": "0.1.0",
+  "task": "T027",
+  "role": "developer",
+  "summary": "Correção dirigida: conferências do parecer contra o plano e a revisão anterior no fluxo, exigência de handoff 0.2.0 da sessão nova, evento review só com contagens (eventos 0.2.0), numeração pela posição de plano 0.1.0 na retomada e exemplos 0.2.0 nas instruções, com testes por critério.",
+  "evidence": ["docs/evidence/T027.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_delivery.py", "reason": "hand grava 0.2.0 com id no plano e criteria no parecer, request_changes usa achados completos e o revisor padrão responde previous_findings; acrescenta os casos de C1 a C4 e C6 pedidos em R1, R3 e R4 e estende test_role_instructions_show_valid_handoffs (R5)"},
+    {"path": "tests/runner/test_events.py", "reason": "acrescenta o evento review só com contagens e a leitura de eventos 0.1.0 pedidos em R2"},
+    {"path": "tests/runner/test_resume.py", "reason": "acrescenta a retomada com plano 0.1.0 aceito, numerado pela posição, pedida em R3"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "o harness simulado passa a gravar handoffs 0.2.0, com id no plano e criteria no parecer, porque a sessão nova em 0.1.0 agora é recusada"}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "_read_result exige 0.2.0; Flow passa Critérios do plano e Achados da revisão anterior; _check_review confere criteria, criterion dos achados, previous_findings e persists com DeliveryError e uma sessão de revisão, com testes de fluxo"},
+    {"finding": "R2", "action": "evento review com round, verdict e contagens de chaves fixas do schema, EVENT_VERSION 0.2.0, load_events lê 0.1.0 sem review, e testes em test_events.py"},
+    {"finding": "R3", "action": "plan_criteria numera pela posição um plano 0.1.0; test_resume.py prova Critérios do plano: C1, C2 na retomada"},
+    {"finding": "R4", "action": "casos de read_handoff para cada campo ausente, valor fora da lista, cinco categorias, check_ids e regras de aprovação"},
+    {"finding": "R5", "action": "exemplos 0.2.0 nos quatro papéis com definições no reviewer, teste das instruções estendido, WORKFLOW, DOGFOODING, ADR 0019 e especificação atualizados"}
+  ]
+}
