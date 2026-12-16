@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "task": "T031",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_the_same_records_give_the_same_bytes",
+    "cause": "AssertionError: 1 != 0"
+  }
+}

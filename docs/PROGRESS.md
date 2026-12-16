@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Agrupamento por perfil (T039). Defeito posterior, supervisão, esperas e intervenções (T046). Anotações sobre registros antigos (T045).
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: RED do tester.
+**Estado atual.** Plano registrado. RED registrado em [`tests/runner/test_report.py`](../tests/runner/test_report.py): a CLI `runner.report` ainda não existe, e o teste de mesmos registros, mesmos bytes falha com `AssertionError: 1 != 0`. Bloqueios: nenhum. Próximo passo: implementação do developer.
 
 ## T030 · finalidade e reinícios
 
