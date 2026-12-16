@@ -955,6 +955,30 @@ class FactsAndRequirementTests(DeliveryCase):
         for session in self.sessions:
             self.assertNotIn(marker, session["prompt"])
 
+    def test_reviewer_facts_state_result_and_duration_of_each_gate(self):
+        self.recoveries = 1
+
+        def unfinished():
+            self.implement()
+            self.write("product.py", self.read("product.py").replace("sum(values)", "0"))
+
+        result, _ = self.run_task(developer=[unfinished, self.implement])
+        self.assertEqual((result, self.roles()), (0, [PLANNER, TESTER, DEVELOPER, DEVELOPER, REVIEWER]))
+        first, verified = self.sessions[3]["before"], self.sessions[4]["before"]
+        facts, _ = self.blocks(4)
+        found = {}
+        for line in facts:
+            if line.startswith("Gate executado: "):
+                match = re.fullmatch(r"Gate executado: ([0-9a-f]{40}) · ([\w-]+) · (PASS|FAIL|SKIP|EXCUSED) · \d+\.\ds",
+                                     line)
+                self.assertIsNotNone(match, line)
+                commit, gate, status = match.groups()
+                self.assertNotIn(gate, found.setdefault(commit, {}), line)
+                found[commit][gate] = status
+        self.assertEqual(set(found), {first, verified})
+        self.assertEqual(set(found[first]), set(found[verified]))
+        self.assertEqual((found[first]["unit"], found[verified]["unit"]), ("FAIL", "PASS"))
+
     def blocks(self, session):
         """Facts and claims of a prompt, split by their headers."""
         prompt = self.sessions[session]["prompt"]

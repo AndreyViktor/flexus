@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "task": "T034",
+  "role": "developer",
+  "summary": "Correção de R3: teste novo confere o formato exato, o resultado e a duração de cada linha Gate executado do reviewer num ciclo com recuperação do developer.",
+  "evidence": [
+    "docs/evidence/T034.md"
+  ],
+  "resolutions": [
+    {
+      "finding": "R3",
+      "action": "test_reviewer_facts_state_result_and_duration_of_each_gate, num ciclo com recuperação do developer, exige cada linha Gate executado do reviewer como commit · gate · PASS|FAIL|SKIP|EXCUSED · \\d+\\.\\ds, sem gate repetido por commit, os mesmos gates nos dois commits do developer, unit FAIL no commit da primeira tentativa e PASS no verificado. Resultado fixo em PASS e duração trocada por ?, aplicados e revertidos, derrubam o teste."
+    },
+    {
+      "finding": "N4",
+      "action": "não tratado nesta correção; a nota é opcional e o teste de R3 não usa o prompt do tester."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta em FactsAndRequirementTests test_reviewer_facts_state_result_and_duration_of_each_gate (R3); nenhuma linha existente foi alterada ou removida."
+    }
+  ]
+}
