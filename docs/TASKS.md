@@ -61,3 +61,16 @@ As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j) e estão 
 | T040 | TODO | T039 | J · verificação adicional do perfil critical | O perfil `critical` exige uma segunda revisão independente e os gates de feature antes de concluir. Acrescenta controle só onde o risco justifica. [Especificação](specs/fase-j-perfis.md#t040). |
 | T041 | TODO | T039 | J · escalonamento autorizado | Depois de falhas comprovadas na entrega, permite trocar para um agente mais forte, dentro do limite já autorizado e com o motivo registrado. Evita insistir em um modelo que não está dando conta. [Especificação](specs/fase-j-perfis.md#t041). |
 | T042 | TODO + ACEITE_PENDENTE | T031,T040,T041 | J · calibração com evidência | Usa o relatório de T031 para propor os modelos e esforços padrão de cada perfil. Uma pessoa decide cada mudança. [Especificação](specs/fase-j-perfis.md#t042). |
+
+## Fase K
+
+As tarefas abaixo estão na [ordem de execução](ROADMAP.md#ordem-de-execução): T051, T049, T050 e T052 entram após T034, e T053 e T054 depois do experimento.
+
+| ID | Estado | Depende de | Entrega | Descrição |
+| --- | --- | --- | --- | --- |
+| T051 | TODO | — | K · PROGRESS só com o que está em andamento | Move as seções de tarefas concluídas para `docs/history/progress/` e mantém no PROGRESS só o que está em andamento. Cada papel deixa de ler 70 KB de histórico a cada sessão. [Especificação](specs/fase-k-eficiencia.md#t051). |
+| T049 | TODO | T025 | K · gates sem repetição | Reaproveita o `PASS` quando só mudaram arquivos de acompanhamento da tarefa, o developer roda só os testes afetados e a reprovação informa os testes que falharam. Evita rodar a mesma suíte de 13 min mais de uma vez sobre o mesmo código. [Especificação](specs/fase-k-eficiencia.md#t049). |
+| T050 | TODO | T049 | K · gates em paralelo | Roda os gates de comando ao mesmo tempo, com resultados na ordem do catálogo e tempo medido pela união dos intervalos. Reduz a rodada de gates ao tempo do gate mais longo. [Especificação](specs/fase-k-eficiencia.md#t050). |
+| T052 | TODO | T050 | K · arquivos grandes divididos por responsabilidade | Divide `test_worktree_runtime.py`, `delivery.py` e `test_delivery.py` por responsabilidade, sem mudar comportamento, e divide o gate `worktrees`. Os papéis leem só a parte necessária e a suíte roda em paralelo. [Especificação](specs/fase-k-eficiencia.md#t052). |
+| T053 | TODO | T031 | K · correções do relatório | Corrige o tempo de tentativa aberta, a soma de sessões entre tentativas, o retrabalho por modelo e o tamanho de commits com título antigo. Deixa os números confiáveis para T037 e T042. [Especificação](specs/fase-k-eficiencia.md#t053). |
+| T054 | TODO | T024,T026 | K · divergências na contagem de tokens | Usa a contagem final de saída por resposta, marca sessões interrompidas como aproximadas e investiga o custo informado do Haiku acima do estimado. [Especificação](specs/fase-k-eficiencia.md#t054). |

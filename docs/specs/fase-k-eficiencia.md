@@ -1,0 +1,109 @@
+# Fase K · eficiência do ciclo
+
+Reduz o tempo de gates repetidos e o contexto que todo papel lê, com base no relatório da linha de base.
+
+## Ponto de partida
+
+Medido nas 43 sessões completas desde a promoção após T030 e nos eventos do ciclo `20261216T010656-23429`.
+
+- Cada rodada de gates leva cerca de 13 min: `worktrees` ~465 s e `runner` ~310 s, em sequência. O ciclo roda os gates após cada sessão do developer e no commit final.
+- Em T033, o reviewer só gravou o handoff, e os gates rodaram outros 13,6 min. T047, só documentação, rodou 3 rodadas, cerca de 39 min. T031 teve 4 rodadas, 52 min.
+- O developer roda `runner.gates --stage task` dentro da sessão. Em T033, isso tomou cerca de 20 dos 35 min, contando as esperas. O Runner repete os mesmos gates logo depois. A recuperação por gate reprovado informa só "Gate X falhou com código 1", então o developer não tem como abrir mão da execução própria.
+- Do custo do Opus, 45% é escrita de cache, 29% leitura e 25% saída. A escrita acompanha tudo o que entra no contexto.
+- `docs/PROGRESS.md` (70 KB, 21 seções de tarefas concluídas) foi lido em 30 de 43 sessões. Arquivos grandes lidos com frequência:
+
+  | Arquivo | Tamanho | Sessões que leram | Observação |
+  | --- | --- | --- | --- |
+  | `tests/worktrees/test_worktree_runtime.py` | 131 KB | 14 | 92 testes em 1 classe |
+  | `runner/delivery.py` | 60 KB | 17 | |
+  | `tests/runner/test_delivery.py` | 60 KB | 15 | |
+
+- As suítes leem handoffs reais apenas de tarefas concluídas. Os arquivos de acompanhamento da tarefa atual não são entrada de nenhuma suíte.
+- Toda sessão do Claude Code registra `incremental_divergence` em `output_tokens`. O custo informado do tester Haiku em T030 e T034 é o dobro do estimado, com os mesmos tokens.
+
+## Ordem e promoção
+
+T051, T049, T050 e T052 entram logo após T034, antes de T035, e o runtime é promovido após T052. T053 e T054 ficam para depois, no início do bloco seguinte ao experimento.
+
+A promoção após T052 corta a linha de base. As sessões anteriores leem o PROGRESS completo e rodam gates repetidos, e as seguintes não. Ao comparar uma tarefa de antes com uma de depois, considere essa diferença. A comparação A/B de T048 não muda, porque as duas condições partem do mesmo commit inicial e usam o mesmo runtime.
+
+## T051
+
+**PROGRESS só com o que está em andamento.** Tarefa concluída sai do arquivo que todo papel lê.
+
+| Aceite | Verificação |
+| --- | --- |
+| `docs/PROGRESS.md` mantém o cabeçalho e só as seções de tarefas que não estão `DONE`. | Novo verificador `progress`, obrigatório na etapa task: falha se houver seção de tarefa `DONE`. |
+| Ao aprovar, o reviewer move a seção da tarefa para `docs/history/progress/{tarefa}.md`, sem alterar o texto. O escopo do reviewer passa a incluir esse caminho e só ele. | Aprovação simulada. Arquivo fora desse caminho continua sendo recusado. |
+| As seções concluídas atuais são movidas na mesma tarefa. Links e âncoras para elas continuam funcionando. | Busca por links para `PROGRESS.md#` e diff da migração, só com movimento. |
+| AGENTS.md, WORKFLOW e os prompts dos papéis dizem onde fica o histórico e que ele não deve ser lido por padrão, só para investigar uma tarefa anterior. | Teste dos prompts. |
+
+## T049
+
+**Gates sem repetição.** Uma árvore já aprovada não roda as mesmas suítes de novo.
+
+| Aceite | Verificação |
+| --- | --- |
+| Antes de um gate de comando, o Runner procura o último `PASS` do mesmo gate na mesma tentativa da tarefa, com a mesma definição e o mesmo runtime. Se todo caminho alterado desde aquele commit está nos arquivos de acompanhamento da tarefa, o resultado é reaproveitado. Os arquivos de acompanhamento são `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/history/progress/{tarefa}.md`, `docs/handoffs/{tarefa}/` e `docs/evidence/{tarefa}.md`. O evento `gate` traz `duration_seconds` `null` e `reused_from` com o commit. | Três casos. Reviewer que só altera arquivos de acompanhamento: nenhum gate de comando roda. Qualquer outro caminho alterado: tudo roda. Definição do gate alterada: tudo roda. |
+| `FAIL` e `BLOCKED` nunca são reaproveitados. Há execução nova se a árvore estiver suja, se o HEAD não descender do commit reaproveitado ou se não houver evento do `PASS`. | Um caso por condição. |
+| Verificadores sem comando, como `diff-check`, `task-evidence` e `progress`, rodam sempre. A etapa `release` nunca reaproveita. | Promoção com `PASS` recente na tarefa roda tudo. |
+| Na retomada, só vale um `PASS` registrado nos eventos da mesma tentativa e com commit existente. | Retomada após parada no reviewer. |
+| O prompt do developer manda rodar o teste do RED e os módulos de teste afetados, não `runner.gates` inteiro. A execução completa fica com o Runner. | Teste que lê `agents/developer.md`. Transcrição de uma sessão real na evidência. |
+| A recuperação por gate reprovado traz até 20 identificadores de testes que falharam: as linhas `FAIL:` e `ERROR:` do unittest, com nome do teste e classe, já mascarados. Nenhuma outra linha da saída entra. | Gate com um teste que falha e um segredo fictício na saída: a nota traz o teste e não o segredo. |
+
+- **Restrições.** Nenhuma redução de cobertura. O reaproveitamento depende só de Git e de eventos, sem confiar no handoff.
+- **Fora do escopo.** Escolher gates pelos caminhos alterados no código de produto.
+
+## T050
+
+**Gates em paralelo.** Suítes independentes rodam ao mesmo tempo.
+
+| Aceite | Verificação |
+| --- | --- |
+| Gates de comando aplicáveis rodam em paralelo, até um limite configurável no catálogo. A ordem dos resultados, dos eventos e do terminal continua a do catálogo. | Dois gates com `sleep` de duração conhecida: o tempo total fica perto do maior, não da soma. |
+| A saída de cada gate é capturada separadamente. A verificação de alteração do projeto compara a árvore antes de todos e depois de todos; uma alteração descarta todos os resultados. | Gate que altera um arquivo, rodando ao lado de outro. |
+| Tempo limite, interrupção e `SIGTERM` encerram o grupo de processos de cada gate. | Gate preso, enquanto outro termina. |
+| Execuções idênticas continuam compartilhando um único resultado (`same_as`). | Caso atual mantido. |
+| Cada evento `gate` traz o início, além do fim. O relatório calcula o tempo de gates pela união dos intervalos, sem somar os que se sobrepõem, então o restante do Runner não fica negativo. | Fixture com dois gates sobrepostos. |
+
+- **Restrições.** As suítes rodam juntas sem estado compartilhado. A evidência mostra 3 rodadas paralelas seguidas aprovadas com o catálogo do Flexus.
+
+## T052
+
+**Arquivos grandes divididos por responsabilidade.** Ler a parte necessária em vez de 60–130 KB.
+
+| Aceite | Verificação |
+| --- | --- |
+| `tests/worktrees/test_worktree_runtime.py`, `runner/delivery.py` e `tests/runner/test_delivery.py` são divididos por responsabilidade. Cada módulo de produto encapsula um comportamento, com dependências explícitas e sem lógica duplicada entre os módulos. Cada módulo de teste cobre um assunto e reutiliza fixtures compartilhadas, em vez de copiá-las. | Revisão da estrutura, com o mapa de módulo para responsabilidade na evidência. |
+| Os testes são só movidos: o conjunto de IDs é o mesmo antes e depois, e o corpo de cada teste, sem os imports, é idêntico. | Comparação da lista do `unittest` e da AST normalizada de cada teste, registrada na evidência. |
+| As importações públicas de `runner.delivery` continuam funcionando. O comportamento não muda. | Suítes inteiras sem alteração fora das importações. |
+| O catálogo do Flexus divide o gate `worktrees` pelos novos módulos, para que rodem em paralelo pela T050. | Duração da rodada antes e depois, na evidência. |
+| O handoff justifica o movimento dos testes existentes, conforme T043. | Recusa do Runner sem a justificativa. |
+
+- **Fora do escopo.** `tests/runner/test_resume.py`, `tests/providers/test_adapters.py` e `scripts/flexus-worktree.py`, com 43 a 45 KB cada. Ficam para quando uma tarefa os alterar, pela regra de estrutura das [práticas de engenharia](../../methodology/ENGINEERING-STANDARDS.md).
+
+## T053
+
+**Correções do relatório da linha de base.**
+
+| Aceite | Verificação |
+| --- | --- |
+| Uma tentativa sem `task_end` aparece como "em andamento". O total vai até o último evento ou até o fim da última linha de sessão, o que vier depois, e o restante do Runner não fica negativo. Hoje T034 mostra −373 s. | Fixture de tentativa aberta com sessão parcial. |
+| Cada sessão entra só na linha da sua tentativa. Hoje o tempo soma, em cada tentativa, todas as sessões da tarefa no ciclo. | Tarefa com duas tentativas no mesmo ciclo. |
+| Nos agrupamentos por modelo e esforço, o retrabalho conta só as sessões do grupo. Correções e primeira revisão aparecem por configuração de papel (papel, modelo, esforço). Hoje o retrabalho conta a tarefa inteira, e o Haiku aparece com 35 sessões de retrabalho para 23 registros. | Fixture com tester Haiku, developer Opus e uma correção: o grupo Haiku fica com 0 sessão de retrabalho. |
+| O tamanho da entrega aceita também o título antigo `Txxx Descrição`. Hoje T018 a T024 e T032 ficam sem tamanho, e T032 conta um único commit de 1 linha. | Repositório de fixture com os dois padrões. |
+
+## T054
+
+**Divergências na contagem de tokens.**
+
+| Aceite | Verificação |
+| --- | --- |
+| A saída por resposta vem da contagem final de cada mensagem. Hoje a soma por resposta é 1–2% do total. Em T033, o developer tem 467 de 29.821, porque o evento `assistant` do `stream-json` traz o uso do início da mensagem. Se o harness não der a contagem final, a saída por resposta fica ausente, não errada. | Stream simulado com uso inicial 3 e final 1.200: registra 1.200. Sessão real com `incremental_divergence` `{}` na evidência. |
+| Uma sessão interrompida, que fica só com a soma incremental, marca a saída e o custo estimado como aproximados. | Sessão com `SIGKILL` simulada. |
+| O registro e o relatório mostram a diferença entre custo informado e estimado acima de 5%. | Fixture com as duas sessões abaixo. |
+| A evidência investiga o custo informado do tester Haiku em T030 (US$ 0,107, estimado 0,057) e T034 (US$ 0,133, estimado 0,058). A transcrição tem os mesmos tokens do registro, um único modelo e só escrita de 1 h, e uma faixa de contexto longo não explica a diferença. O resultado é a causa, com a tabela de preços corrigida se for preço, ou "não explicada". | Cálculo registrado na evidência. |
+
+## Conclusão da fase
+
+A fase termina com T051, T049, T050 e T052 em `DONE`, com o runtime promovido e com uma rodada de gates medida no relatório abaixo de 8 min, sem repetição após aprovação. T053 e T054 concluem as correções de medição.

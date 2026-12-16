@@ -1,6 +1,7 @@
 # Práticas de engenharia compartilhadas
 
 - Preserve fronteiras claras, direção das dependências, composição explícita e uma fonte de verdade para cada estado. Extraia abstrações quando existir responsabilidade separada ou reuso comprovado.
+- Dê a cada módulo uma responsabilidade. Um arquivo ou classe que cresce a cada tarefa costuma misturar responsabilidades: ao alterá-lo, separe por assunto, encapsule e isole o comportamento atrás de uma interface pequena e elimine a duplicação. Divida pela responsabilidade, não só pelo tamanho, e dentro do escopo da tarefa.
 - Valide dados nas fronteiras de processo, arquivo e rede. Versões de contrato devem ter testes de compatibilidade e erros claros. Normalize mensagens antes de registrar evidências e trate dados privados e segredos fora dos logs.
 - Implemente a menor fatia que satisfaz o aceite. Preserve alterações humanas. Use dependências com propósito explícito e versões reprodutíveis. Mantenha testes e gates verificáveis localmente, sem depender de publicação.
 - Mapeie testes a requisitos, contratos e riscos. Reutilize casos existentes. Teste transições, fronteiras e falhas observáveis. Use fixtures e mocks determinísticos, registrando que a evidência é simulada quando aplicável. Quando aceite exige hardware, serviços ou experiência real, registre as verificações pertinentes com autorizações.

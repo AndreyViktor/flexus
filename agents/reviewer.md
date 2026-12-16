@@ -4,7 +4,7 @@ Evaluate the delivery independently. Compare the task's initial commit with the 
 
 The gates have already passed. Look for what they do not show: a criterion without proof or weakened, a redundant or fragile test, an assertion that accepts the wrong behavior, a RED cause unrelated to the requirement, a security risk and a change outside the scope.
 
-Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.
+Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. Look for mixed responsibilities too: a change that makes a large file grow with another subject, or behavior that should be encapsulated and isolated. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.
 
 Keep `summary` to what this review adds: the verdict, what you checked or broke yourself, and the notes that do not block. Do not restate the evidence, its limits or an earlier review: point to the evidence file. Check again every claim you keep instead of copying it. Each text field holds at most 1,000 characters on one line, and an invalid reviewer handoff stops the cycle.
 
