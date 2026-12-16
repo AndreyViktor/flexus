@@ -1,0 +1,50 @@
+{
+  "version": "0.1.0",
+  "task": "T030",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "criterion": "C1. Cada ciclo registra a finalidade implementation, preparation ou experiment. O padrão é implementation, e um valor inválido é recusado.",
+      "verification": "Em tests/runner/test_state.py, Execution com cycle.purpose fora da lista recusa a gravação com StateError e um estado 0.1.0 sem purpose continua legível. Em tests/runner/test_events.py, um ciclo simulado com Execution e Telemetry em diretório grava um evento task_start, versão de eventos 0.3.0, com purpose igual ao de cycle.purpose, e load_events continua lendo arquivos 0.1.0 e 0.2.0 sem task_start. Em tests/worktrees/test_worktree_runtime.py, run --purpose experiment e run --purpose preparation gravam a finalidade em cycle.purpose e no task_start, run sem a opção grava implementation, run --purpose outro sai com 2 sem criar .git/flexus-state, run --resume --purpose preparation é recusado e a retomada mantém a finalidade registrada. Hoje falha porque a opção, o campo e o evento não existem."
+    },
+    {
+      "criterion": "C2. O cancelamento registra um motivo de lista fechada (quality, configuration, experiment, scope ou infrastructure), e a tentativa seguinte da tarefa aponta para a anterior.",
+      "verification": "Em tests/runner/test_requests.py, request(CANCEL, motivo) leva o motivo ao estado cancelado pelo fechamento do ciclo e por apply_request, request(CANCEL) sem motivo e com motivo fora da lista é recusado sem gravar o pedido, e pause não aceita motivo. Em tests/runner/test_state.py, a partir de test_new_attempt_archives_the_previous_one_unchanged, a primeira tentativa tem task.previous ausente e a segunda tem previous com attempt 1, state cancelled e o motivo; com a anterior em stopped sem cancelamento, reason é null. Em tests/worktrees/test_worktree_runtime.py, cancel sem --reason e com valor fora da lista sai com 2 sem mudar o estado, cancel --reason configuration grava reason no estado e, nas variantes de test_cancel_ends_an_active_session_and_lists_what_to_decide e test_cancel_closes_a_stopped_execution, o motivo chega pelo pedido ao ciclo que detém o lock e pelo comando com o lock livre. Hoje falha porque cancel não aceita --reason e o estado não tem reason nem previous."
+    },
+    {
+      "criterion": "C3. Experimento e troca de configuração não contam como falha de qualidade. Cada motivo tem classificação fixa.",
+      "verification": "Em tests/runner/test_events.py, para cada um dos cinco motivos, duas tentativas da mesma tarefa com a primeira cancelada pelo motivo: o task_start da segunda traz task_attempt 2, previous_attempt 1, previous_state cancelled, reason igual ao motivo e quality_failure true somente para quality, false para configuration, experiment, scope e infrastructure; o task_start da primeira e o de uma segunda tentativa após stopped sem cancelamento trazem reason e quality_failure null. O enum de reason em schemas/execution-0.1.0.schema.json é igual às chaves da tabela de classificação de runner/telemetry.py. Hoje falha porque a tabela e o evento não existem."
+    }
+  ],
+  "steps": [
+    "RED em tests/runner/test_state.py, test_requests.py e test_events.py e em tests/worktrees/test_worktree_runtime.py. Reutilizar test_new_attempt_archives_the_previous_one_unchanged e os helpers de test_state.py, os casos de request e closing de test_requests.py, rebuild e DeliveryCase de test_events.py e stop_at_gate, held_at, execution e footprint de test_worktree_runtime.py. As chamadas existentes de cancel e request(CANCEL) passam a informar um motivo, declaradas em test_changes.",
+    "Em runner/telemetry.py, PURPOSES (implementation, preparation, experiment) com o padrão implementation e REASONS, um dicionário motivo → conta como falha de qualidade (quality true; configuration, experiment, scope e infrastructure false). Evento task_start com chaves fixas purpose, task_attempt, previous_attempt, previous_state, reason e quality_failure; EVENT_VERSION 0.3.0 e EVENT_EARLIER com 0.2.0 sem task_start e 0.1.0 sem review e task_start. Telemetry.begin recebe o documento da execução, quando há, e emite task_start a partir de cycle.purpose, task.attempt e task.previous, também na adoção pela retomada. Sem documento, os campos ficam null e purpose fica no padrão.",
+    "Em schemas/execution-0.1.0.schema.json, sem trocar a versão, como fizeram T019 e T020: cycle.purpose opcional com o enum, reason opcional no documento com o enum dos motivos, task.previous opcional com attempt, state e reason (enum ou null) e reason no pedido, exigido por if/then quando action é cancel e proibido em pause.",
+    "Em runner/state.py, request(action, reason=None), apply(action, reason=None) e settle(document, action, reason=None) gravam reason ao cancelar; apply_request e __exit__ repassam o motivo do pedido. Execution.begin, depois de _archive, lê o arquivo {tarefa}-{N-1}.json quando N > 1 e grava task.previous com attempt, state e reason.",
+    "Em scripts/flexus-worktree.py, run --purpose com choices e padrão None, gravado em facts['purpose'] como implementation quando ausente; --purpose entra na lista fixed recusada com --resume, e a retomada e tick usam cycle.purpose do registro. cancel --reason obrigatório com choices, repassado por control a apply e request. pause não recebe a opção. Nenhum arquivo novo entra no runtime.",
+    "Documentação em docs/DOGFOODING.md: --purpose e cancel --reason com a lista e a classificação em Pausa, cancelamento e consulta e em Estado da execução; evento task_start e versão 0.3.0 em Eventos do ciclo. Evidência em docs/evidence/T030.md com cada critério ligado aos testes."
+  ],
+  "files": [
+    "runner/telemetry.py",
+    "runner/state.py",
+    "runner/cycle.py",
+    "runner/delivery.py",
+    "schemas/execution-0.1.0.schema.json",
+    "scripts/flexus-worktree.py",
+    "tests/runner/test_state.py",
+    "tests/runner/test_requests.py",
+    "tests/runner/test_events.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T030.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "Tornar --reason obrigatório altera chamadas existentes de cancel em tests/worktrees/test_worktree_runtime.py e de request(CANCEL) em tests/runner/test_requests.py. Tester e developer declaram esses arquivos em test_changes.",
+    "Os campos novos ficam opcionais no schema 0.1.0 para manter legíveis os estados gravados pelo runtime atual. Um runtime anterior recusaria um estado gravado com eles, o que só importa num rollback com execução registrada.",
+    "A ligação usa o número da tentativa do estado, que conta por tarefa no diretório flexus-state. Registros de telemetria anteriores a esta entrega não têm task_start e ficam para as anotações de T045.",
+    "Um cancelamento sem tentativa seguinte deixa o motivo só no estado. O evento próprio de cancelamento é de T044.",
+    "Esta tarefa roda no runtime 5ce3391, anterior a T027, que valida handoffs 0.1.0. Os handoffs de T030 seguem 0.1.0, com os critérios numerados no texto."
+  ]
+}

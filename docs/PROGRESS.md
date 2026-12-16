@@ -1,6 +1,31 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json). T025 está concluída e aprovada na [segunda revisão](handoffs/T025/6-reviewer.json). T027 está concluída e aprovada na [segunda revisão](handoffs/T027/6-reviewer.json).
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json). T025 está concluída e aprovada na [segunda revisão](handoffs/T025/6-reviewer.json). T027 está concluída e aprovada na [segunda revisão](handoffs/T027/6-reviewer.json). T030 está em andamento.
+
+## T030 · finalidade e reinícios
+
+**Objetivo.** Cada ciclo registra a finalidade, e cada cancelamento, um motivo de lista fechada. A tentativa seguinte da tarefa aponta para a anterior, e um reinício por experimento ou troca de configuração não conta como falha de qualidade. Os critérios, as verificações e os arquivos estão no [handoff do planner](handoffs/T030/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t030).
+
+**Decisões do plano.**
+
+- `run --purpose` aceita `implementation`, `preparation` e `experiment`, com `implementation` como padrão. A finalidade fica em `cycle.purpose` do estado da execução, que a retomada e `tick` mantêm. `run --resume --purpose` é recusado, como as demais opções fixas.
+- `cancel --reason` é obrigatório e aceita `quality`, `configuration`, `experiment`, `scope` e `infrastructure`. Só `quality` conta como falha de qualidade. A tabela motivo → classificação fica em `runner/telemetry.py`, e o schema repete a lista, conferida por teste.
+- O motivo segue no pedido (`request.json`) quando o ciclo detém o lock e fica em `reason` no estado cancelado. Os campos novos do estado são opcionais na versão `0.1.0`, como em T019 e T020, e estados antigos continuam legíveis.
+- Ao abrir a tentativa N > 1, `Execution.begin` lê o arquivo da tentativa N − 1 e grava `task.previous` com tentativa, estado e motivo. Um evento `task_start`, versão de eventos `0.3.0`, traz finalidade, tentativa da tarefa, tentativa anterior, estado anterior, motivo e `quality_failure`, inclusive na retomada.
+- O evento de cancelamento e a exibição em `status` ficam para T044 e T028.
+
+**Etapas.**
+
+1. RED em `tests/runner/test_state.py`, `test_requests.py`, `test_events.py` e `tests/worktrees/test_worktree_runtime.py`.
+2. Listas e classificação em `runner/telemetry.py`, campos opcionais em `schemas/execution-0.1.0.schema.json` e motivo e tentativa anterior em `runner/state.py`.
+3. Evento `task_start` em `Telemetry.begin`, chamado por `runner/cycle.py` e `runner/delivery.py`, e opções `--purpose` e `--reason` em `scripts/flexus-worktree.py`.
+4. Guia de operação e evidência.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Evento próprio de cancelamento, pausa e troca de configuração (T044), exibição (T028), relatório (T031), importação da supervisão e anotações sobre registros antigos (T045).
+
+**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: RED do tester.
 
 ## T027 · achados estruturados e avaliação por critério
 
