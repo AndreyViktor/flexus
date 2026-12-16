@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "task": "T047",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Pedido de correção por C3. Conferi por conta própria no relatório JSON gerado agora: custo estimado e duração das cinco tarefas (soma 34,134581 USD e 35 892,4 s), produto mais testes adicionados (259, 532, 410, 893, 850), commit inicial de cada tarefa como pai do primeiro commit com o ID, as cinco DONE sem aceite pendente, cache_write_1h em prices/api.json e cada chave de métrica em groups.task. A conta de C6 fecha. Observações sem bloqueio: o reviewer agora soma 9,876684 USD em 10 sessões estimadas porque as sessões de T047 entraram nos registros, o que daria 19,75 USD na revisão adicional e 156,29 USD no total; a evidência fala no relatório de 596773a e o ADR no do commit do ADR. Hoje runner/report.py agrupa quality por ID de tarefa, toma a primeira revisão entre todas as execuções do mesmo ID e não tem dimensão de condição, então a leitura por execução e condição que o ADR descreve depende de T048 ou T037.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "ADR 0020, Comparação: só o Context Builder muda, mesmo runtime promovido após T048, linha de base de H1 e fase I (T033 a T036, T048) fora da amostra; linha 0020 em docs/DECISIONS.md."},
+    {"criterion": "C2", "status": "proven", "evidence": "ADR 0020, Métricas, e docs/evidence/T047.md: conferi no JSON gerado agora cost_usd, estimated_cost_usd, input_tokens, uncached_input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, initial_context_tokens, max_context_tokens, calls, repeated_reads e duration_seconds em groups.task, e corrections, first_review e restarts em quality."},
+    {"criterion": "C3", "status": "not_proven", "evidence": "O limite de reinícios com motivo quality nunca pode ser violado sob a regra de interrupções do próprio ADR (R1), e o custo por tarefa aceita não tem valor quando nenhuma das duas execuções de uma tarefa e condição termina aceita (R2)."},
+    {"criterion": "C4", "status": "proven", "evidence": "ADR 0020, Tarefas: T030, T026, T025, T027 e T031, DONE sem aceite pendente em docs/TASKS.md, tamanhos de 259 a 893 linhas conferidos no relatório, commits iniciais conferidos com git log --grep, duas execuções por condição em A, B, B, A."},
+    {"criterion": "C5", "status": "proven", "evidence": "ADR 0020, Comparabilidade: os oito itens têm regra; intervalo de 2 h contra cache_write_1h de prices/api.json; interrupções pelos motivos de REASONS em runner/telemetry.py."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/evidence/T047.md e ADR 0020, Estimativa: 34,134581 × 4 = 136,54 USD conferido no relatório gerado agora; revisão adicional e duração refeitas; a pequena deriva do reviewer está no summary."}
+  ],
+  "findings": [
+    {"id": "R1", "severity": "medium", "category": "implementation_defect", "origin": "implementation", "criterion": "C3",
+     "file": "docs/adr/0020-protocolo-do-experimento-de-contexto.md", "problem": "A qualidade mínima limita os reinícios com motivo quality (quality.restarts), mas a regra de Interrupções diz que a execução cancelada com motivo quality conta como não aceita e não se repete. Em runner/report.py, _quality só conta um reinício no task_start de uma nova tentativa com previous_attempt; sem nova tentativa, quality.restarts fica sempre sem quality nas duas condições, e o limite 'nenhum a mais' é satisfeito por construção. A especificação exige reinícios sem piora além do limite.",
+     "correction": "Definir um indicador mensurável para esse limite, por exemplo o número de execuções canceladas com motivo quality em cada condição, com a fonte do registro, ou repetir uma vez a execução cancelada por quality para que o reinício entre em quality.restarts. Atualizar a tabela de métricas e a evidência.",
+     "cause": {"description": "A regra de interrupção foi escrita sem conferir como o relatório conta reinícios.", "basis": "confirmed"}},
+    {"id": "R2", "severity": "low", "category": "implementation_defect", "origin": "implementation", "criterion": "C3",
+     "file": "docs/adr/0020-protocolo-do-experimento-de-contexto.md", "problem": "O item 1 do Critério de sucesso divide a soma do custo das duas execuções pelo número delas que terminaram aceitas. Se nenhuma terminar aceita em uma tarefa e condição, o custo por tarefa aceita e a razão custo_B / custo_A do item 3 ficam indefinidos, e T037 teria de decidir depois de ver o resultado, contra as Consequências.",
+     "correction": "Fixar o caso de zero execuções aceitas, por exemplo custo infinito: redução de −∞ para a tarefa quando falta em B, +100 % quando falta só em A, e tarefa fora da mediana ou reprovação quando falta nas duas.",
+     "cause": {"description": "A regra cobre execuções não aceitas no numerador, mas não o denominador zero.", "basis": "assessed"}}
+  ],
+  "exception": {"approved": true, "reason": "A entrega é só o ADR, a linha em DECISIONS.md e a evidência, sem código; a especificação de T047 proíbe código e modelo real, e nenhum teste falharia pela ausência do protocolo."}
+}

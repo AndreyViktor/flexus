@@ -22,7 +22,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Executar o experimento (T048) e decidir o padrão (T037).
 
-**Estado atual.** ADR 0020 e [evidências](evidence/T047.md) entregues. Bloqueios: nenhum. Próximo passo: revisão.
+**Estado atual.** ADR 0020 e [evidências](evidence/T047.md) entregues. A [revisão](handoffs/T047/3-reviewer.json) pediu correção: o limite de reinícios com motivo `quality` não é mensurável com a regra de interrupções (R1) e falta o caso de nenhuma execução aceita no custo por tarefa aceita (R2). Bloqueios: nenhum. Próximo passo: correção pelo developer.
 
 ## T031 · relatório da linha de base
 
