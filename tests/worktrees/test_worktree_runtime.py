@@ -1925,11 +1925,11 @@ prompt = sys.stdin.read()""")
             while not (self.dev / "partial.txt").exists() and time.monotonic() < deadline:
                 time.sleep(0.02)
             before = self.kept()
-            output = self.cli(self.runtime, "cancel")
+            output = self.cli(self.runtime, "cancel", "--reason", "scope")
             self.assertEqual(controller.wait(timeout=5), 130)
             self.assertIsNone(process_identity(process["pid"]))
         self.assertEqual(self.kept(), before)
-        self.assertEqual(self.execution()["state"], "cancelled")
+        self.assertEqual((self.execution()["state"], self.execution()["reason"]), ("cancelled", "scope"))
         for text in ("Execução cancelled: T001", "Estado no backlog: IN_PROGRESS", "feat(T001): simulated",
                      "?? partial.txt", "TODO"):
             self.assertIn(text, output)
@@ -1938,20 +1938,44 @@ prompt = sys.stdin.read()""")
     def assert_cancelled_for_good(self):
         before = self.footprint()
         self.assertIn("cancelled", self.cli(self.runtime, "run", "--resume", code=1))
-        self.assertIn("sem efeito", self.cli(self.runtime, "cancel", code=1))
+        self.assertIn("sem efeito", self.cli(self.runtime, "cancel", "--reason", "scope", code=1))
         self.assertIn("sem efeito", self.cli(self.runtime, "pause", code=1))
         self.assertEqual(self.footprint(), before)
 
     def test_cancel_closes_a_stopped_execution(self):
         self.init()
-        self.assertIn("Não há execução", self.cli(self.runtime, "cancel", code=1))
+        self.assertIn("Não há execução", self.cli(self.runtime, "cancel", "--reason", "scope", code=1))
         self.stop_at_gate()
+        self.assertEqual(self.execution()["cycle"]["purpose"], "implementation")
         before = self.kept()
+        refused = self.footprint()
+        for reason in ((), ("--reason", "outro")):
+            self.assertIn("--reason", self.cli(self.runtime, "cancel", *reason, code=2))
+        self.assertEqual(self.footprint(), refused)
         self.assertIn("Alterações locais: nenhum registro", self.cli(self.runtime, "cancel", "--reason", "configuration"))
         self.assertEqual(self.kept(), before)
         self.assertEqual((self.execution()["state"], self.execution()["cause"]), ("cancelled", "delivery"))
         self.assertEqual(self.execution()["reason"], "configuration")
         self.assert_cancelled_for_good()
+
+    def test_purpose_is_recorded_and_kept_by_resumption(self):
+        self.init()
+        self.assertIn("--purpose", self.cli(self.runtime, "run", "--purpose", "outro", code=2))
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--purpose", "experiment", code=1)
+        (self.root / "break-gate").unlink()
+        self.assertEqual(self.execution()["cycle"]["purpose"], "experiment")
+        before = self.footprint()
+        self.assertIn("não aceita --purpose", self.cli(self.runtime, "run", "--resume", "--purpose", "preparation",
+                                                      code=1))
+        self.assertEqual(self.footprint(), before)
+        self.cli(self.runtime, "run", "--resume")
+        self.assertEqual(self.execution()["cycle"]["purpose"], "experiment")
+        starts = [event for path in (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
+                  for event in telemetry.load_events(path) if event["event"] == "task_start"]
+        self.assertEqual([(event["purpose"], event["task_attempt"]) for event in starts],
+                         [("experiment", 1), ("experiment", 1)])
 
     def test_status_describes_a_held_cycle_without_writing(self):
         self.init()
@@ -2005,7 +2029,8 @@ prompt = sys.stdin.read()""")
         (self.root / "prompts.jsonl").unlink()
         self.hold_at("technical_planner")
         with self.held_at("technical_planner") as (controller, process):
-            self.assertIn("ainda não atendido", self.cli(self.runtime, "cancel", *project, code=1))
+            self.assertIn("ainda não atendido", self.cli(self.runtime, "cancel", "--reason", "experiment", *project,
+                                                         code=1))
             self.assertIn("Pedido pendente: cancel", self.cli(self.runtime, "status", *project))
             self.assertEqual(self.execution(root)["state"], "stopped")
             self.assertEqual(process_identity(process["pid"]), process["identity"])
@@ -2014,7 +2039,7 @@ prompt = sys.stdin.read()""")
         self.assertIn("Pedido pendente: cancel", self.cli(self.runtime, "run", *project, "--resume", "--dry-run"))
         self.assertTrue(self.request_file(root).exists())
         self.assertIn("cancelled", self.resume_consumer(root, code=1))
-        self.assertEqual(self.execution(root)["state"], "cancelled")
+        self.assertEqual((self.execution(root)["state"], self.execution(root)["reason"]), ("cancelled", "experiment"))
         self.assertFalse(self.request_file(root).exists())
 
     def test_live_group_of_a_dead_launcher_blocks_resumption_and_cancellation(self):
@@ -2039,7 +2064,7 @@ prompt = sys.stdin.read()""")
                     time.sleep(0.02)
                 self.assertIsNotNone(process_identity(child))
                 before = self.footprint()
-                for command in (("run", "--resume"), ("pause", "--now"), ("cancel",)):
+                for command in (("run", "--resume"), ("pause", "--now"), ("cancel", "--reason", "infrastructure")):
                     self.assertIn(f"(PID {process['pid']}) continua ativo", self.cli(self.runtime, *command, code=1))
                 self.assertEqual(self.footprint(), before)
             finally:
@@ -2048,7 +2073,7 @@ prompt = sys.stdin.read()""")
                 time.sleep(0.02)
         (self.root / "hold").unlink()
         self.cli(self.runtime, "run", "--resume", "--dry-run")
-        self.cli(self.runtime, "cancel")
+        self.cli(self.runtime, "cancel", "--reason", "infrastructure")
         self.assertEqual(self.execution()["state"], "cancelled")
 
     def test_run_project_dir_targets_consumer_and_keeps_dev_and_runtime(self):

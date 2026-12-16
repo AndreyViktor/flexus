@@ -28,12 +28,19 @@ ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incr
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.2.0"
+EVENT_VERSION = "0.3.0"
 # Earlier versions that load_events still reads, with the events that each one lacks.
-EVENT_EARLIER = {"0.1.0": ("review",)}
+EVENT_EARLIER = {"0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
+# Purpose of a cycle, recorded in its state and in each task_start.
+PURPOSES = ("implementation", "preparation", "experiment")
+PURPOSE = "implementation"
+# Reason of a cancellation and whether the restart that follows counts as a quality failure.
+REASONS = {"quality": True, "configuration": False, "experiment": False, "scope": False, "infrastructure": False}
 EVENT_COMMON = ("version", "event", "at", "cycle", "task", "role", "stage", "session", "attempt")
 # Keys of each event besides the common ones. No event carries the output of a gate or an error message.
 EVENT_KEYS = {
+    # A task opened or a recorded attempt was adopted, with the attempt that it follows and why that one ended.
+    "task_start": ("purpose", "task_attempt", "previous_attempt", "previous_state", "reason", "quality_failure"),
     # A session opened. Its role, stage, number and attempt are the common keys.
     "session": (),
     "gate": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
@@ -288,11 +295,20 @@ class Telemetry:
             self._metrics.write(json.dumps({key: values[key] for key in KEYS}) + "\n")
             self._metrics.flush()
 
-    def begin(self, task: str) -> None:
-        """Open or adopt a task. Events kept so far, such as the gates of the initial commit, are written now."""
+    def begin(self, task: str, document: dict | None = None) -> None:
+        """Open or adopt a task. Events kept so far, such as the gates of the initial commit, are written now.
+
+        `document` is the recorded state of the execution, when there is one, which tells the purpose and the attempt.
+        """
         self._context = {**dict.fromkeys(EVENT_COMMON[3:]), "cycle": self.name, "task": task}
         self._open_task, self._ended = True, False
-        self._flush()
+        attempt = document["task"] if document else {}
+        previous = attempt.get("previous") or {}
+        reason = previous.get("reason")
+        self._event("task_start", purpose=document["cycle"].get("purpose", PURPOSE) if document else PURPOSE,
+                    task_attempt=attempt.get("attempt"), previous_attempt=previous.get("attempt"),
+                    previous_state=previous.get("state"), reason=reason,
+                    quality_failure=None if reason is None else REASONS[reason])
 
     def session(self, role: str, stage: int, session: int, attempt: int) -> None:
         """Record that a session opened and attribute the events that follow to it."""

@@ -434,6 +434,17 @@ class AttemptTests(StateCase):
         self.assertEqual(self.load()["task"]["attempt"], 2)
         self.assertEqual(self.load()["task"].get("previous"), {"attempt": 1, "state": "cancelled", "reason": None})
 
+    def test_previous_attempt_keeps_the_reason_of_its_cancellation(self):
+        self.assertNotIn("previous", self.begin().document["task"])
+        Execution(self.directory).apply(state.CANCEL, "configuration")
+        self.assertEqual(self.load()["reason"], "configuration")
+        with contextlib.suppress(RuntimeError), contextlib.redirect_stdout(io.StringIO()), self.begin():
+            raise RuntimeError("x")
+        self.assertEqual(self.load()["task"]["previous"], {"attempt": 1, "state": "cancelled",
+                                                           "reason": "configuration"})
+        self.begin()
+        self.assertEqual(self.load()["task"]["previous"], {"attempt": 2, "state": "stopped", "reason": None})
+
     def test_failure_between_archiving_and_writing_skips_no_number(self):
         self.begin()
         first = self.current.read_bytes()

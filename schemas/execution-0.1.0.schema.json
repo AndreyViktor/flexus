@@ -46,6 +46,7 @@
       "$ref": "#/$defs/moment"
     },
     "runner": {"$ref": "#/$defs/process"},
+    "reason": {"$ref": "#/$defs/reason"},
     "wait": {
       "type": "object",
       "additionalProperties": false,
@@ -73,6 +74,7 @@
         "started"
       ],
       "properties": {
+        "purpose": {"enum": ["implementation", "preparation", "experiment"]},
         "project": {
           "type": "string",
           "pattern": "^/"
@@ -193,6 +195,16 @@
         "attempt": {
           "type": "integer",
           "minimum": 1
+        },
+        "previous": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["attempt", "state", "reason"],
+          "properties": {
+            "attempt": {"type": "integer", "minimum": 1},
+            "state": {"$ref": "#/properties/state"},
+            "reason": {"oneOf": [{"$ref": "#/$defs/reason"}, {"type": "null"}]}
+          }
         },
         "started_at": {
           "$ref": "#/$defs/moment"
@@ -375,9 +387,14 @@
       "properties": {
         "version": {"const": "0.1.0"},
         "action": {"enum": ["pause", "cancel"]},
+        "reason": {"$ref": "#/$defs/reason"},
         "requested_at": {"$ref": "#/$defs/moment"}
-      }
+      },
+      "if": {"properties": {"action": {"const": "cancel"}}},
+      "then": {"required": ["reason"]},
+      "else": {"not": {"required": ["reason"]}}
     },
+    "reason": {"enum": ["quality", "configuration", "experiment", "scope", "infrastructure"]},
     "process": {
       "type": "object",
       "additionalProperties": false,

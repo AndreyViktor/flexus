@@ -204,10 +204,11 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 Cada ciclo que abre ou adota uma tarefa grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Antes de a primeira tarefa abrir, os eventos ficam em memória, então um comando recusado não grava nada, e os gates do commit inicial só aparecem com a tarefa. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
 
-Todos os eventos têm `version` (`0.2.0`; `load_events` também lê `0.1.0`, que não tem `review`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+Todos os eventos têm `version` (`0.3.0`; `load_events` também lê `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
 
 | Evento | Campos próprios |
 | --- | --- |
+| `task_start` | `purpose` (finalidade do ciclo), `task_attempt` (tentativa do estado), `previous_attempt`, `previous_state` e `reason` da tentativa anterior da mesma tarefa, e `quality_failure`, pela [classificação do motivo](#finalidade-e-motivo-do-cancelamento). Emitido ao abrir ou adotar a tarefa. Sem tentativa anterior, ou se ela não foi cancelada com motivo, `reason` e `quality_failure` ficam `null` |
 | `session` | nenhum: uma sessão abriu |
 | `gate` | `commit`, `gate`, `gate_stage`, `scope`, `required`, `status`, `duration_seconds` (`null` fora da etapa ou na execução reaproveitada), `excused`, `waiver_expires`, `same_as` (gate cuja execução foi reaproveitada) |
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
@@ -269,7 +270,7 @@ O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo
 python ../flexus-runtime/scripts/flexus-worktree.py status
 python ../flexus-runtime/scripts/flexus-worktree.py pause
 python ../flexus-runtime/scripts/flexus-worktree.py pause --now
-python ../flexus-runtime/scripts/flexus-worktree.py cancel
+python ../flexus-runtime/scripts/flexus-worktree.py cancel --reason scope
 ```
 
 Os três comandos aceitam `--project-dir` e funcionam durante um ciclo.
@@ -279,7 +280,7 @@ Os três comandos aceitam `--project-dir` e funcionam durante um ciclo.
 | `status` | Mostra runtime, estado, tarefa, etapa, causa, horário de retomada e pedido pendente. Não usa o lock nem grava. | Igual. Avisa se o estado é `running` e o Runner registrado não está ativo. |
 | `pause` | Registra o pedido e sai com 0. A sessão atual termina e, se for aceita, conta como etapa concluída. Nenhuma outra abre. | Muda `running` e as duas esperas para `paused`. |
 | `pause --now` | Encerra a sessão atual e espera o ciclo terminar. O trabalho parcial fica na árvore, e a [retomada](#retomada) o preserva em uma ref. | Igual a `pause`. |
-| `cancel` | Encerra a sessão atual e a execução. | Muda qualquer execução não encerrada para `cancelled`. |
+| `cancel --reason MOTIVO` | Encerra a sessão atual e a execução, com o motivo. | Muda qualquer execução não encerrada para `cancelled` e grava `reason`. |
 
 O ciclo pausado ou cancelado sai com 130. Um `pause` feito durante a última sessão da fila não tem efeito: o ciclo termina em `finished`. Uma parada por erro também prevalece sobre a pausa. Com execução pausada, `run` sem `--resume` é recusado, mesmo que a tarefa ainda esteja em `TODO`.
 
@@ -288,6 +289,22 @@ O ciclo pausado ou cancelado sai com 130. Um `pause` feito durante a última ses
 **Pedido pendente.** O pedido fica em `.git/flexus-state/request.json` até ser atendido. Um `pause` não substitui um `cancel` pendente. `pause --now` e `cancel` só sinalizam o Runner registrado na execução do projeto. Se o lock estiver com outro projeto ou o ciclo não terminar em 30 segundos, saem com 1 e o pedido continua registrado. O ciclo desse projeto o atende antes da próxima sessão. Sem ciclo, `run`, `tick`, `pause` ou `cancel` o aplicam assim que obtêm o lock. `run --dry-run` apenas o informa. Um pedido ilegível ou em link simbólico impede novas sessões: confira o arquivo e remova-o.
 
 **Sessão ainda ativa.** Se o Runner e o processo inicial do harness morrerem, mas outro processo do grupo continuar, `run --resume`, `pause --now` e `cancel` são recusados com o PID do grupo. Encerre esse processo antes de repetir.
+
+#### Finalidade e motivo do cancelamento
+
+`run --purpose` registra a finalidade do ciclo em `cycle.purpose` e em cada `task_start`: `implementation` (padrão), `preparation` ou `experiment`. A retomada e `tick` mantêm a registrada, e `run --resume --purpose` é recusado.
+
+`cancel` exige `--reason`, de lista fechada. O motivo vai para `reason` do estado, pelo pedido ao ciclo que detém o lock ou diretamente com o lock livre. A tentativa seguinte da mesma tarefa grava `task.previous` com `attempt`, `state` e `reason` da anterior. `pause` não aceita motivo. Valor ausente ou fora da lista sai com 2 sem mudar o estado.
+
+| `reason` | Conta como falha de qualidade |
+| --- | --- |
+| `quality` | sim |
+| `configuration` | não |
+| `experiment` | não |
+| `scope` | não |
+| `infrastructure` | não |
+
+A tabela é `runner.telemetry.REASONS`. Um cancelamento sem tentativa seguinte deixa o motivo só no estado. Os campos são opcionais no schema 0.1.0, então estados gravados antes continuam legíveis. Um runtime anterior a T030 recusa um estado gravado com eles.
 
 A saída 1 indica que o comando não teve efeito ou ainda não foi atendido, inclusive ao repetir `pause` ou `cancel`. [Decisão](adr/0017-pausa-cancelamento-e-consulta.md).
 

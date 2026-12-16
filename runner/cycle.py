@@ -301,7 +301,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if current.state == "BLOCKED":
             if document and not execution.document:
                 execution.adopt(document)
-                records.begin(task_id)
+                records.begin(task_id, execution.document)
                 execution.wait()
             execution.conclude(HUMAN_WAIT, after)
             records.task_end(telemetry.HUMAN_WAIT, after)
@@ -372,7 +372,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         execution.begin(task.id, before, DEVELOPER if task.trivial else PLANNER, selection=selected,
                         queue=None if selected is None else list(queue),
                         limit=maximum, started=index, corrections=MAX_CORRECTIONS)
-        records.begin(task.id)
+        records.begin(task.id, execution.document)
         delivery(task)
         finish(task.id, tasks, before)
     if concluded_head is not None:

@@ -743,7 +743,7 @@ class Flow:
         elif evidence == GATE_EVIDENCE:
             self.delivery.check_gates(self.root)
         self.delivery.execution.adopt(resumption.document)
-        self.delivery.records.begin(self.task.id)
+        self.delivery.records.begin(self.task.id, self.delivery.execution.document)
         start = pending["base"] if pending else git(self.root, "rev-parse", "HEAD")
         notes = [f"Retomada do ciclo: {resumption.cause}",
                  f"Commits não aceitos: {', '.join(resumption.commits) or 'nenhum'}",

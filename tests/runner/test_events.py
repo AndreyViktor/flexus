@@ -6,7 +6,9 @@ import unittest
 
 from runner import telemetry
 from runner.telemetry import Telemetry
+from runner import state
 from test_delivery import DEVELOPER, PLANNER, REVIEWER, DeliveryCase, finding
+from test_state import CYCLE, Recorder, StateCase
 
 
 def rebuild(events):
@@ -84,7 +86,7 @@ class EventTests(DeliveryCase):
         self.assertEqual(code, 0)
         path, = Path(temporary.name).glob("*.events.ndjson")
         reviews = [event for event in telemetry.load_events(path) if event["event"] == "review"]
-        self.assertEqual({event["version"] for event in reviews}, {"0.2.0"})
+        self.assertEqual({event["version"] for event in reviews}, {"0.3.0"})
         first, second = reviews
         self.assertEqual((first["round"], first["verdict"], second["round"], second["verdict"]),
                          (1, "changes_requested", 2, "approved"))
@@ -106,6 +108,9 @@ class EventTests(DeliveryCase):
     def test_each_reason_has_one_fixed_quality_classification(self):
         self.assertEqual(telemetry.REASONS, {"quality": True, "configuration": False, "experiment": False,
                                              "scope": False, "infrastructure": False})
+        schema = json.loads(state.SCHEMA.read_text(encoding="utf-8"))
+        self.assertEqual(schema["$defs"]["reason"]["enum"], list(telemetry.REASONS))
+        self.assertEqual(schema["properties"]["cycle"]["properties"]["purpose"]["enum"], list(telemetry.PURPOSES))
 
     def test_events_0_1_0_remain_readable_without_review(self):
         directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
@@ -121,6 +126,68 @@ class EventTests(DeliveryCase):
         with self.assertRaisesRegex(ValueError, "review"):
             telemetry.load_events(path)
 
+    def test_earlier_events_remain_readable_without_task_start(self):
+        directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
+        self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())
+        common = dict.fromkeys(telemetry.EVENT_COMMON)
+        path = directory / "old.events.ndjson"
+        review = {**common, "version": "0.2.0", "event": "review", **dict.fromkeys(telemetry.EVENT_KEYS["review"])}
+        path.write_text(json.dumps(review) + "\n", encoding="utf-8")
+        self.assertEqual(telemetry.load_events(path)[0]["event"], "review")
+        for version in ("0.1.0", "0.2.0"):
+            with self.subTest(version=version):
+                start = {**common, "version": version, "event": "task_start",
+                         **dict.fromkeys(telemetry.EVENT_KEYS["task_start"])}
+                path.write_text(json.dumps(start) + "\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "task_start"):
+                    telemetry.load_events(path)
+
+
+class TaskStartTests(StateCase):
+    """Each opened attempt tells its purpose and whether the restart that led to it was a quality failure."""
+
+    def start(self, cancel=None, purpose="preparation", stop=False):
+        records = tempfile.TemporaryDirectory(prefix="flexus-events-")
+        self.addCleanup(records.cleanup)
+        execution = self.begin(execution=Recorder(self.directory, {**CYCLE, "purpose": purpose}))
+        if cancel:
+            state.Execution(self.directory).apply(state.CANCEL, cancel)
+        elif stop:
+            execution.document["state"] = "stopped"
+            execution._write(execution.document)
+        execution = self.begin(execution=Recorder(self.directory, {**CYCLE, "purpose": purpose}))
+        with Telemetry(Path(records.name)) as telemetry_records:
+            telemetry_records.begin("T001", execution.document)
+        path, = Path(records.name).glob("*.events.ndjson")
+        return telemetry.load_events(path)[0]
+
+    def test_each_reason_reaches_the_next_attempt_with_its_classification(self):
+        for reason, quality in telemetry.REASONS.items():
+            with self.subTest(reason=reason):
+                self.setUp()
+                event = self.start(cancel=reason)
+                self.assertEqual((event["version"], event["event"], event["task"]), ("0.3.0", "task_start", "T001"))
+                self.assertEqual({key: event[key] for key in telemetry.EVENT_KEYS["task_start"]}, {
+                    "purpose": "preparation", "task_attempt": 2, "previous_attempt": 1,
+                    "previous_state": "cancelled", "reason": reason, "quality_failure": quality})
+
+    def test_restart_without_a_cancellation_has_no_reason(self):
+        event = self.start(stop=True, purpose="experiment")
+        self.assertEqual((event["purpose"], event["previous_state"], event["reason"], event["quality_failure"]),
+                         ("experiment", "stopped", None, None))
+
+    def test_first_attempt_and_a_cycle_without_state(self):
+        records = tempfile.TemporaryDirectory(prefix="flexus-events-")
+        self.addCleanup(records.cleanup)
+        execution = self.begin()
+        with Telemetry(Path(records.name)) as telemetry_records:
+            telemetry_records.begin("T001", execution.document)
+            telemetry_records.begin("T002")
+        path, = Path(records.name).glob("*.events.ndjson")
+        first, second = [event for event in telemetry.load_events(path) if event["event"] == "task_start"]
+        for event, attempt in ((first, 1), (second, None)):
+            self.assertEqual((event["purpose"], event["task_attempt"], event["previous_attempt"], event["reason"],
+                              event["quality_failure"]), ("implementation", attempt, None, None, None))
 
 
 if __name__ == "__main__":

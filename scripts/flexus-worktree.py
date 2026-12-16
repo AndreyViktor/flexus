@@ -326,7 +326,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     worktrees.require_active(revision)
     fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
                                       ("--recoveries", args.recoveries), ("--harness", args.harness),
-                                      ("--auto-resume", args.auto_resume))
+                                      ("--auto-resume", args.auto_resume), ("--purpose", args.purpose))
              if value is not None]
     if args.confirm_partial and not args.resume:
         raise RuntimeError("--confirm-partial exige --resume.")
@@ -474,6 +474,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         else:
             facts = {
                 "project": str(target.root), "branch": git(target.root, "rev-parse", "--abbrev-ref", "HEAD"),
+                "purpose": args.purpose or telemetry.PURPOSE,
                 "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": harness,
                 "authorizations": authorizations}
             if args.auto_resume:
@@ -596,7 +597,7 @@ def show_decisions(target: Target, document: dict) -> None:
           f"{task['id']} em TODO para um novo ciclo.")
 
 
-def control(worktrees: Worktrees, target: Target, action: str, immediate: bool) -> None:
+def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, reason: str | None = None) -> None:
     """Apply a pause or a cancellation, or request it from the cycle that holds the lock."""
     from runner import state
 
@@ -611,7 +612,7 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool) 
             state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
         before = document["state"] if document else None
         execution.apply_request()
-        changed = execution.apply(action)
+        changed = execution.apply(action, reason)
         document = execution.load()
         if document is None:
             raise RuntimeError("Não há execução registrada neste projeto.")
@@ -636,7 +637,7 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool) 
         # The cycle died and its session may be what keeps the lock.
         state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
     # Before the signal, so the cycle finds the request when it closes.
-    execution.request(action)
+    execution.request(action, reason)
     signaled = immediate and active
     if signaled:
         os.kill(runner["pid"], signal.SIGTERM)
@@ -666,8 +667,10 @@ def add_harness_option(parser: argparse.ArgumentParser) -> None:
                         help="harness de origem, codex ou claude-code, herdado por provider: default")
 
 
-def add_cycle_options(parser: argparse.ArgumentParser) -> None:
+def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]) -> None:
     add_project_option(parser)
+    parser.add_argument("--purpose", choices=purposes,
+                        help="finalidade do ciclo, registrada no estado e nos eventos. Padrão: implementation")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--resume", action="store_true",
                         help="continua o ciclo interrompido, com a seleção, os limites e o harness dele. "
@@ -690,6 +693,13 @@ def add_cycle_options(parser: argparse.ArgumentParser) -> None:
 
 
 def main() -> int:
+    source = Path(__file__).resolve().parents[1]
+    # Modules come from the checkout of this file, which must stay free of bytecode when it is the runtime.
+    # The cycle starts in isolated mode, so no other checkout is importable there.
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(source))
+    from runner.telemetry import PURPOSES, REASONS
+
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     add_project_option(commands.add_parser(
@@ -697,12 +707,15 @@ def main() -> int:
     pause = commands.add_parser("pause", help="pausa a execução antes da próxima sessão")
     add_project_option(pause)
     pause.add_argument("--now", action="store_true", help="encerra a sessão atual e preserva o trabalho parcial")
-    add_project_option(commands.add_parser(
-        "cancel", help="encerra a execução registrada e preserva commits, refs, backlog e alterações locais"))
+    cancel = commands.add_parser(
+        "cancel", help="encerra a execução registrada e preserva commits, refs, backlog e alterações locais")
+    add_project_option(cancel)
+    cancel.add_argument("--reason", required=True, choices=tuple(REASONS),
+                        help="motivo do cancelamento. Somente quality conta como falha de qualidade")
     commands.add_parser("init", help="valida e instala o primeiro runtime").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("promote", help="valida e ativa o HEAD de desenvolvimento").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("rollback", help="reativa um commit validado").add_argument("ref")
-    add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"))
+    add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"), PURPOSES)
     add_project_option(commands.add_parser(
         "tick", help="continua a execução registrada se a espera venceu e run --auto-resume autorizou. Para agendadores"))
     planned = commands.add_parser(
@@ -716,16 +729,11 @@ def main() -> int:
         worker.add_argument("revision")
         worker.add_argument("lease", type=int)
         worker.add_argument("--scheduled", action="store_true")
-        add_cycle_options(worker)
+        add_cycle_options(worker, PURPOSES)
         args = worker.parse_args(sys.argv[2:])
         args.command = "_cycle"
     else:
         args = parser.parse_args()
-    source = Path(__file__).resolve().parents[1]
-    # Modules come from the checkout of this file, which must stay free of bytecode when it is the runtime.
-    # The cycle starts in isolated mode, so no other checkout is importable there.
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(source))
     try:
         worktrees = Worktrees.locate(source)
         if args.command == "_cycle":
@@ -764,7 +772,7 @@ def main() -> int:
             if args.command == "schedule":
                 return schedule(worktrees, args)
             control(worktrees, locate_target(worktrees, args.project_dir), args.command,
-                    args.command == "cancel" or args.now)
+                    args.command == "cancel" or args.now, getattr(args, "reason", None))
             return 0
         with exclusive(worktrees) as lease:
             if args.command == "init":

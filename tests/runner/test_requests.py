@@ -6,6 +6,8 @@ from unittest.mock import patch
 from providers.contract import Waiting
 from runner import cycle, state
 from runner.state import CANCEL, PAUSE, Execution, StateError
+
+REASONS = {PAUSE: None, CANCEL: "scope"}
 from test_delivery import DEVELOPER, TESTER
 from test_resume import ResumeCase
 from test_state import StateCase
@@ -21,7 +23,7 @@ class RequestTests(StateCase):
         with contextlib.suppress(RuntimeError, KeyboardInterrupt), contextlib.redirect_stdout(io.StringIO()):
             with self.begin():
                 if action:
-                    Execution(self.directory).request(action)
+                    Execution(self.directory).request(action, REASONS[action])
                 if error:
                     raise error
         return self.load()
@@ -30,13 +32,13 @@ class RequestTests(StateCase):
         for action, call in ((CANCEL, "os.replace"), (PAUSE, "os.link")):
             with self.subTest(action=action), patch(f"runner.state.{call}", side_effect=OSError(5, "I/O error")), \
                     self.assertRaisesRegex(StateError, "Falha ao gravar o pedido"):
-                Execution(self.directory).request(action)
+                Execution(self.directory).request(action, REASONS[action])
             self.assertEqual(self.files(), {})
 
     def test_cancellation_replaces_a_pause_and_never_the_opposite(self):
         execution = Execution(self.directory)
         for action, expected in ((PAUSE, PAUSE), (CANCEL, CANCEL), (PAUSE, CANCEL)):
-            execution.request(action)
+            execution.request(action, REASONS[action])
             self.assertEqual(execution.requested()["action"], expected)
         self.assertEqual(list(self.files()), [state.REQUEST])
 
@@ -48,6 +50,7 @@ class RequestTests(StateCase):
                 with self.subTest(error=error, action=action):
                     document = self.close(error, action)
                     self.assertEqual(document["state"], expected)
+                    self.assertEqual(document.get("reason"), "scope" if expected == "cancelled" else None)
                     self.assertNotIn("runner", document)
                     self.assertFalse(self.path.exists())
                     if error is wait:
@@ -76,7 +79,7 @@ class RequestTests(StateCase):
 
         def write(document):
             real(document)
-            Execution(self.directory).request(CANCEL)
+            Execution(self.directory).request(CANCEL, "scope")
 
         with contextlib.suppress(KeyboardInterrupt), patch.object(execution, "_write", write), execution:
             raise KeyboardInterrupt
@@ -92,7 +95,7 @@ class RequestTests(StateCase):
 
     def test_request_without_an_execution_is_dropped(self):
         execution = Execution(self.directory)
-        execution.request(CANCEL)
+        execution.request(CANCEL, "scope")
         execution.apply_request()
         self.assertEqual(self.files(), {})
 
@@ -106,6 +109,18 @@ class RequestTests(StateCase):
             Execution(self.directory).request(CANCEL, "outro")
         self.assertFalse(self.path.exists())
 
+    def test_pause_takes_no_reason(self):
+        with self.assertRaises(StateError):
+            Execution(self.directory).request(PAUSE, "scope")
+        self.assertFalse(self.path.exists())
+
+    def test_reason_of_a_request_reaches_the_state_without_a_cycle(self):
+        self.close(RuntimeError("x"))
+        execution = Execution(self.directory)
+        execution.request(CANCEL, "experiment")
+        execution.apply_request()
+        self.assertEqual((self.load()["state"], self.load()["reason"]), ("cancelled", "experiment"))
+
 
 class AttendanceTests(ResumeCase):
     def after(self, deliver, prepare):
@@ -113,7 +128,7 @@ class AttendanceTests(ResumeCase):
         return lambda: (deliver(), prepare())
 
     def request(self, action):
-        return lambda: Execution(self.directory).request(action)
+        return lambda: Execution(self.directory).request(action, REASONS[action])
 
     def test_request_stops_before_the_next_session(self):
         for action, expected in ((PAUSE, "paused"), (CANCEL, "cancelled")):
@@ -123,6 +138,7 @@ class AttendanceTests(ResumeCase):
                     self.execute(tester=[self.after(self.red, self.request(action))])
                 document = self.load()
                 self.assertEqual((document["state"], document["task"]["stage"]), (expected, DEVELOPER))
+                self.assertEqual(document.get("reason"), REASONS[action])
                 self.assertEqual(document["task"]["roles"][-1]["role"], TESTER)
                 self.assertEqual(len(self.sessions), 2)
 

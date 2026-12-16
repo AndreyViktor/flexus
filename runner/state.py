@@ -109,11 +109,13 @@ def require_idle(document: dict, refusal: str) -> None:
         raise StateError(f"{refusal}: o harness registrado (PID {process['pid']}) continua ativo.")
 
 
-def settle(document: dict, action: str) -> bool:
+def settle(document: dict, action: str, reason: str | None = None) -> bool:
     """Apply a request to a document and tell whether it changed. A pause never replaces an end or an error."""
     if document["state"] in ENDED or (action == PAUSE and document["state"] not in ("running", *WAITING.values())):
         return False
     document["state"] = REQUESTED[action]
+    if action == CANCEL and reason:
+        document["reason"] = reason
     document.pop("runner", None)
     return True
 
@@ -162,6 +164,7 @@ class Execution:
             attempt = self._archive(task_id)
         except OSError as exc:
             raise StateError(f"Falha ao arquivar o estado da execução em {self.directory}: {exc.strerror}.") from exc
+        previous = self._previous(task_id, attempt)
         moment = now()
         document = {
             "version": VERSION, "state": "running", "cause": None, "updated_at": moment, "runner": self._runner(),
@@ -170,6 +173,8 @@ class Execution:
                      "roles": [], "sessions": 0, "session": None, "red": None, "correction": None,
                      "approved_commit": base, "recoveries_left": self.cycle["authorizations"]["recoveries"],
                      "corrections_left": corrections, "agents": self.agents}}
+        if previous:
+            document["task"]["previous"] = previous
         self._write(document)
         self.document = document
 
@@ -187,7 +192,7 @@ class Execution:
         """Read the pending request without changing anything."""
         return self._requested()[0]
 
-    def request(self, action: str) -> None:
+    def request(self, action: str, reason: str | None = None) -> None:
         """Leave a request for whoever holds the lock. The state belongs to that process."""
         self._prepare()
         path = self.directory / REQUEST
@@ -196,7 +201,8 @@ class Execution:
         # The caller does not hold the lock, so another command may be writing too.
         temporary = self.directory / f"{REQUEST}.{os.getpid()}.tmp"
         try:
-            self._replace(path, temporary, {"version": VERSION, "action": action, "requested_at": now()},
+            self._replace(path, temporary, {"version": VERSION, "action": action, "requested_at": now(),
+                                                    **({"reason": reason} if reason else {})},
                           self.request_validator, keep=action == PAUSE)
         except FileExistsError:
             pass  # Either another pause or a cancellation, which prevails.
@@ -205,14 +211,14 @@ class Execution:
         finally:
             temporary.unlink(missing_ok=True)
 
-    def apply(self, action: str) -> bool:
+    def apply(self, action: str, reason: str | None = None) -> bool:
         """Change the recorded state as requested and tell whether it changed. The caller holds the lock."""
         document = self.load()
         if document is None or document["state"] in ENDED:
             return False
         if action == CANCEL:
             require_idle(document, "Cancelamento recusado")
-        if not settle(document, action):
+        if not settle(document, action, reason):
             return False
         # A pause keeps the time of the stop, which tells later local changes from those of the session.
         self._write(document, touch=action == CANCEL)
@@ -223,7 +229,7 @@ class Execution:
         if self.directory:
             request, content = self._requested()
             if request:
-                self.apply(request["action"])
+                self.apply(request["action"], request.get("reason"))
                 self._discard(content)
 
     def attend(self) -> None:
@@ -343,7 +349,7 @@ class Execution:
         try:
             request, content = self._requested()
             if request:
-                settle(self.document, request["action"])
+                settle(self.document, request["action"], request.get("reason"))
         except StateError as exc:
             # The next command with the lock refuses it again.
             print(f"Aviso: {exc}", flush=True)
@@ -407,6 +413,17 @@ class Execution:
         name = re.compile(rf"{task_id}-([1-9][0-9]*)\.json")
         attempts = [int(match[1]) for match in map(name.fullmatch, os.listdir(self.directory)) if match]
         return max(attempts, default=0) + 1
+
+    def _previous(self, task_id: str, attempt: int) -> dict | None:
+        """Point to the archived attempt of the same task, so a deliberate restart is told from a failure."""
+        if attempt == 1:
+            return None
+        path = self.directory / f"{task_id}-{attempt - 1}.json"
+        content = self._read(path)
+        if content is None:
+            return None
+        document = self._parse(path, content, self.validator)
+        return {"attempt": attempt - 1, "state": document["state"], "reason": document.get("reason")}
 
     def _prepare(self) -> None:
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
