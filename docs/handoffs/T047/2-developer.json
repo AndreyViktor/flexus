@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "task": "T047",
+  "role": "developer",
+  "summary": "ADR 0020 fixa o protocolo do experimento de contexto: condições A e B, amostra só do experimento, cinco tarefas aceitas (T030, T026, T025, T027, T031) em A, B, B, A, métricas do relatório de T031, sucesso com 15 % acima da variação, qualidade mínima numérica, comparabilidade e estimativa de 157,80 USD. Linha em DECISIONS.md e evidência.",
+  "evidence": ["docs/evidence/T047.md"]
+}

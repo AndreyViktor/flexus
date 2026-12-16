@@ -22,7 +22,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Executar o experimento (T048) e decidir o padrão (T037).
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: o developer escreve o ADR e a evidência.
+**Estado atual.** ADR 0020 e [evidências](evidence/T047.md) entregues. Bloqueios: nenhum. Próximo passo: revisão.
 
 ## T031 · relatório da linha de base
 
