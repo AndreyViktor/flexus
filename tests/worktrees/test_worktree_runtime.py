@@ -31,7 +31,8 @@ ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
                 "runner/delivery.py", "runner/telemetry.py", "runner/prices.py", "prices/api.json",
                 "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
-                "schemas/handoff-0.1.0.schema.json", "schemas/handoff-0.2.0.schema.json", "agents/technical_planner.md",
+                "schemas/handoff-0.1.0.schema.json", "schemas/handoff-0.2.0.schema.json",
+                "schemas/handoff-0.3.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
                 "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/tools.py", "providers/codex.py",
                 "providers/claude_code.py", "flexus_config/__init__.py", "flexus_config/configuration.py",
@@ -116,7 +117,7 @@ if (fixture / "hold").exists():
         time.sleep(0.05)
     else:
         raise SystemExit("timeout da fixture")
-handoff = {"version": "0.2.0", "task": task, "role": role}
+handoff = {"version": "0.3.0", "task": task, "role": role}
 backlog = Path("docs/TASKS.md")
 content = backlog.read_text()
 
@@ -129,11 +130,15 @@ def overwrite(path, text):
 
 if role == "technical_planner":
     content = content.replace(f"| {task} | TODO |", f"| {task} | IN_PROGRESS |")
-    handoff.update(criteria=[{"id": "C1", "criterion": "simulated", "verification": "stable"}], steps=["x"], files=["x"])
+    handoff.update(criteria=[{"id": "C1", "criterion": "simulated", "verification": "stable"}], steps=["x"],
+                   files=[{"path": "x", "symbols": [], "reason": "simulated", "new": True}],
+                   **dict.fromkeys(("patterns", "constraints", "dependencies", "decisions", "test_strategy",
+                                    "edge_cases", "invariants", "out_of_scope"), []))
 elif role == "tester":
     Path("tests").mkdir(exist_ok=True)
     Path("tests", task).write_text("simulated\n")
-    handoff["red"] = {"gate": "stable", "test": task, "cause": "AssertionError: sem implementação"}
+    handoff.update(red={"gate": "stable", "test": task, "cause": "AssertionError: sem implementação"},
+                   tests=[{"path": f"tests/{task}", "symbols": [], "criteria": ["C1"]}], fixtures=[], limitations=[])
 elif role == "reviewer":
     content = content.replace(f"| {task} | IN_PROGRESS |", f"| {task} | DONE |")
     handoff.update(verdict="approved", summary="simulated",
@@ -144,7 +149,8 @@ else:
     record = Path(f"docs/evidence/{task}-run.md")
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text("simulated\n")
-    handoff.update(summary="simulated", evidence=[str(record)])
+    handoff.update(summary="simulated", evidence=[str(record)], decisions=[], deviations=[], components=[],
+                   tests_added=[])
     if not (fixture / "omit-evidence").exists():
         content = re.sub(rf"(\| {task} \|.*)evidence \|", rf"\1[Evidências](evidence/{record.name}) |", content)
     Path("fail-gate").unlink(missing_ok=True)
@@ -1729,6 +1735,13 @@ prompt = sys.stdin.read()""")
         self.init()
         self.git(self.dev, "rm", "-q", "prices/api.json")
         self.commit("candidato sem tabela de preços")
+        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_without_the_handoff_schema_is_refused(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "schemas/handoff-0.3.0.schema.json")
+        self.commit("candidato sem schema do handoff")
         self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 

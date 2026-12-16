@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "task": "T033",
+  "role": "developer",
+  "summary": "Handoff 0.3.0: schema novo, HANDOFF_VERSION 0.3.0, recusa corrigível de caminho do plano inexistente sem new e de critério do tester fora do plano antes do RED, linha 'Arquivos fora do plano sem desvio declarado' ao reviewer, limites de tamanho, schema no runtime do worktree, instruções dos quatro papéis, workflow, ADR 0021 e testes de C1 a C7.",
+  "evidence": ["docs/evidence/T033.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_delivery.py", "reason": "fixture hand passa a gravar 0.3.0 com os campos novos; versão atual 0.3.0 em test_new_session_must_write_the_current_version e no teste das instruções; casos novos de C1 a C6"},
+    {"path": "tests/runner/test_resume.py", "reason": "acrescenta a retomada de plano 0.2.0 aceito antes da promoção, com IDs e linha 'não verificado' (C4, C6)"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "schema 0.3.0 em RUNTIME_CODE, harness simulado grava 0.3.0 com os campos novos e candidato sem o schema é recusado (C7)"}
+  ]
+}

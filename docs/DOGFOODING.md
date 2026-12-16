@@ -214,7 +214,7 @@ Todos os eventos têm `version` (`0.3.0`; `load_events` também lê `0.2.0`, que
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
 | `recovery` | `cause`, `used`, `limit`, da sessão recusada |
 | `correction` | `round`, `findings` (quantidade), `review` (handoff do parecer) |
-| `review` | `round`, `verdict` e contagens com zero para cada valor das listas do [handoff 0.2.0](../schemas/handoff-0.2.0.schema.json): `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Nenhum texto do parecer entra |
+| `review` | `round`, `verdict` e contagens com zero para cada valor das listas do [handoff 0.3.0](../schemas/handoff-0.3.0.schema.json), iguais às da 0.2.0: `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Nenhum texto do parecer entra |
 | `interruption` | `cause`: a tarefa aberta parou sem `task_end` |
 | `task_end` | `result` (`done` ou `human_wait`), `commit` |
 | `cycle_end` | `result` (`finished` com `code`, ou `stopped` com `cause` de T014) |

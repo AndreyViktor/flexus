@@ -27,9 +27,9 @@ from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Ex
 git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
 SCHEMAS = {version: Path(__file__).resolve().parents[1] / f"schemas/handoff-{version}.schema.json"
-           for version in ("0.1.0", "0.2.0")}
+           for version in ("0.1.0", "0.2.0", "0.3.0")}
 # A new session writes this version. The earlier ones stay readable in the history and in a resumed delivery.
-HANDOFF_VERSION = "0.2.0"
+HANDOFF_VERSION = "0.3.0"
 HANDOFFS = "docs/handoffs"
 BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")
@@ -159,7 +159,7 @@ def read_handoff(text: str, role: str, task_id: str, label: str) -> dict:
     validate(handoff, validator, label)
     if handoff["task"] != task_id:
         raise ConfigError(f"{label}: handoff de {handoff['task']} em vez de {task_id}.")
-    if version == "0.2.0":
+    if version != "0.1.0":
         check_ids(handoff, role, label)
     return handoff
 
@@ -595,6 +595,8 @@ class Flow:
         self.preview = preview
         # IDs of the accepted plan, or None in a trivial task, whose review numbers the acceptance from C1.
         self.criteria: list[str] | None = None
+        # Paths of the files of an accepted plan 0.3.0, or None when no such plan lists them.
+        self.planned: set[str] | None = None
 
     def run(self) -> None:
         origin, exempt = self._prepare()
@@ -603,12 +605,15 @@ class Flow:
         reviewed = ""
         planned = (f"Critérios do plano: {', '.join(self.criteria)}" if self.criteria is not None
                    else "Critérios do plano: sem plano; numere os critérios do aceite do backlog a partir de C1")
+        deviations: set[str] = set()
         for self.corrections_left in range(MAX_CORRECTIONS, -1, -1):
-            self._stage(DEVELOPER, [origin, *correction],
-                        lambda handoff, own: self._check_development(handoff, own, findings))
+            developed = self._stage(DEVELOPER, [origin, *correction],
+                                    lambda handoff, own: self._check_development(handoff, own, findings))
+            deviations.update(path for item in developed.get("deviations", ()) for path in item["paths"])
             history = altered_tests(self.root, self.stages)
             review = self._stage(REVIEWER, [
                 origin, f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}", planned,
+                f"Arquivos fora do plano sem desvio declarado: {self._unplanned(deviations)}",
                 *([f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"] if reviewed else []),
                 f"Testes existentes alterados: {listed(history)}",
                 *(f"Mudança em teste existente: {path} · {stage['role']} · "
@@ -629,11 +634,13 @@ class Flow:
         """Plan and prove RED. Return what the next roles need to know and whether RED was waived."""
         if self.task.trivial:
             return "Exceção ao RED: tarefa marcada como trivial no backlog", True
-        plan = self._stage(PLANNER)
+        plan = self._stage(PLANNER, accept=self._check_plan)
         self.criteria = plan_criteria(plan)
+        if plan["version"] == "0.3.0":
+            self.planned = {item["path"] for item in plan["files"]}
         if "exception" in plan:
             return f"Exceção ao RED: {plan['exception']}", True
-        red = self._stage(TESTER, accept=lambda handoff, _: self.delivery.confirm_red(handoff["red"]))["red"]
+        red = self._stage(TESTER, accept=self._check_tests)["red"]
         commit = self.stages[-1]["commit"]
         return f"RED confirmado em {commit}: gate {red['gate']} · {red['test']} · {red['cause']}", False
 
@@ -902,6 +909,33 @@ class Flow:
                                     f"{', '.join(sorted(altered))}. Parado.")
             raise HumanWait
         return current.state if current else None
+
+    def _check_plan(self, plan: dict, own: str) -> None:
+        """A planned file exists in the commit of the session, unless the plan marks it as new."""
+        if plan["version"] != "0.3.0":
+            return
+        missing = [item["path"] for item in plan["files"]
+                   if not item.get("new") and not versionable(self.root, item["path"])]
+        if missing:
+            raise RecoverableError(f"{own}: arquivo do plano não encontrado, marque new se for novo: "
+                                   f"{', '.join(missing)}.")
+
+    def _check_tests(self, tested: dict, own: str) -> None:
+        """The tests cover criteria of the accepted plan, checked before RED runs again."""
+        unknown = sorted({criterion for item in tested.get("tests", ()) for criterion in item["criteria"]}
+                         - set(self.criteria or ()))
+        if unknown:
+            raise RecoverableError(f"{own}: critério fora do plano em tests: {', '.join(unknown)}.")
+        self.delivery.confirm_red(tested["red"])
+
+    def _unplanned(self, deviations: set[str]) -> str:
+        """Files that the accepted developer stages changed outside the plan without a declared deviation."""
+        if self.planned is None:
+            return "não verificado"
+        changed = {path for stage in self.stages if stage["role"] == DEVELOPER
+                   for path in changes(self.root, stage["base"], stage["commit"])}
+        return listed(path for path in changed - self.planned - deviations
+                      if path not in TRACKING and not path.startswith(f"{HANDOFFS}/"))
 
     def _check_development(self, developed: dict, own: str, findings: list[str]) -> None:
         answered = [item["finding"] for item in developed.get("resolutions", ())]

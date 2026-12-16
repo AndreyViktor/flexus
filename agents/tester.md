@@ -4,16 +4,21 @@ Write the smallest test that fails because the planned behavior does not exist y
 
 Run the project gate that executes the test and check the failure. A syntax or import error unrelated to the behavior is not a valid RED.
 
+Tell the developer where the tests are. `tests` gives each test file with its symbols and the plan criteria it covers, by ID. The Runner refuses a criterion that is not in the plan before it repeats the RED. `fixtures` gives the fixtures used or created, and `limitations` what the tests do not prove. The three lists are required and may be empty. Reference a path and a symbol instead of copying code or output. Each list holds at most 30 items, each text at most 1,000 characters on one line, each path 300 and each symbol 200.
+
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "task": "T001",
   "role": "tester",
   "red": {
     "gate": "id of the project's required gate",
     "test": "test name as shown in the output",
     "cause": "AssertionError: excerpt from one line of the expected failure"
-  }
+  },
+  "tests": [{"path": "tests/test_total.py", "symbols": ["TotalTests.test_empty"], "criteria": ["C1"]}],
+  "fixtures": [],
+  "limitations": ["the large list is not measured"]
 }
 ```
 
@@ -21,10 +26,13 @@ The Runner repeats the gate on your commit and requires `test` and `cause` in th
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "task": "T001",
   "role": "tester",
   "red": {"gate": "unit", "test": "test_total", "cause": "AssertionError: 0 != 3"},
+  "tests": [{"path": "tests/test_total.py", "symbols": ["test_total"], "criteria": ["C1"]}],
+  "fixtures": [{"path": "tests/conftest.py", "symbols": ["values"]}],
+  "limitations": [],
   "test_changes": [{"path": "tests/test_total.py", "reason": "adds the case for the new criterion"}]
 }
 ```

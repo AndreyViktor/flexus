@@ -12,12 +12,16 @@ from providers import HARNESSES, Agent, HarnessError
 from runner import cycle, delivery, state
 from runner.delivery import Delivery
 from runner.state import StateError
-from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
+from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLAN_LISTS, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
                            DeliveryCase, case, declare, judge)
 from test_state import CYCLE, Recorder
 
 CORRECTED = FULL + [DEVELOPER, REVIEWER]
 POINTS = ("before", "during", "after")
+# Fields of a handoff written before the version 0.3.0, over the defaults of the fixture.
+EARLIER = {PLANNER: {"files": ["product.py"], **dict.fromkeys(PLAN_LISTS)},
+           TESTER: dict.fromkeys(("tests", "fixtures", "limitations")),
+           DEVELOPER: dict.fromkeys(("decisions", "deviations", "components", "tests_added"))}
 
 
 def interrupt():
@@ -190,12 +194,27 @@ class InterruptionTests(ResumeCase):
         judged = [{"criterion": f"C{number}", "status": "proven", "evidence": "e"} for number in (1, 2)]
         # The earlier runtime accepted a plan 0.1.0 and stopped before the review.
         with patch.object(delivery, "HANDOFF_VERSION", "0.1.0"):
-            self.interrupted((4, "before"), **{PLANNER: [lambda: self.plan(version="0.1.0", criteria=criteria)],
-                                               TESTER: [lambda: self.red(version="0.1.0")],
-                                               DEVELOPER: [lambda: self.implement(version="0.1.0")]})
+            self.interrupted((4, "before"), **{
+                PLANNER: [lambda: self.plan(version="0.1.0", criteria=criteria, **EARLIER[PLANNER])],
+                TESTER: [lambda: self.red(version="0.1.0", **EARLIER[TESTER])],
+                DEVELOPER: [lambda: self.implement(version="0.1.0", **EARLIER[DEVELOPER])]})
         result, _ = self.resume(**{REVIEWER: [lambda: self.review(criteria=judged)]})
         self.assertEqual((result, self.roles()), (0, [REVIEWER]))
         self.assertEqual(self.fields("Critérios do plano"), ["C1, C2"])
+
+    def test_plan_0_2_0_accepted_before_the_promotion_keeps_its_ids(self):
+        criteria = [{"id": f"C{number}", "criterion": f"critério {number}", "verification": RED_TEST} for number in (1, 2)]
+        judged = [{"criterion": f"C{number}", "status": "proven", "evidence": "e"} for number in (1, 2)]
+        # The runtime before T033 accepted handoffs 0.2.0 and stopped before the review.
+        with patch.object(delivery, "HANDOFF_VERSION", "0.2.0"):
+            self.interrupted((4, "before"), **{
+                PLANNER: [lambda: self.plan(version="0.2.0", criteria=criteria, **EARLIER[PLANNER])],
+                TESTER: [lambda: self.red(version="0.2.0", **EARLIER[TESTER])],
+                DEVELOPER: [lambda: self.implement(version="0.2.0", **EARLIER[DEVELOPER])]})
+        result, _ = self.resume(**{REVIEWER: [lambda: self.review(criteria=judged)]})
+        self.assertEqual((result, self.roles()), (0, [REVIEWER]))
+        self.assertEqual(self.fields("Critérios do plano"), ["C1, C2"])
+        self.assertEqual(self.fields("Arquivos fora do plano sem desvio declarado"), ["não verificado"])
 
     def test_waived_red_and_trivial_task_resume(self):
         accepted = {"approved": True, "reason": "procede"}

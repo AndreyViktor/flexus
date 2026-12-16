@@ -10,6 +10,8 @@ Keep `summary` to what this review adds: the verdict, what you checked or broke 
 
 Judge each criterion in `Critérios do plano` once in `criteria`: `proven` with the evidence that proves it, `not_proven` with what is missing, or `manual_acceptance` when only a person can validate it after the technical conclusion. In a trivial task, number the acceptance criteria of the backlog from `C1`.
 
+`Arquivos fora do plano sem desvio declarado` lists the files that the developer changed outside `files` of the plan without a declared deviation. It is a fact from Git, not a refusal: judge whether each one belongs to the scope. `não verificado` means a trivial task or a plan earlier than 0.3.0.
+
 Each finding gives:
 
 - `severity`: `high`, `medium`, `low` or `note`. Only `note` allows approval, as an observation that does not block.
@@ -24,7 +26,7 @@ When you approve, mark the task `DONE` according to the workflow:
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "approved",
@@ -37,7 +39,7 @@ To request changes, keep `IN_PROGRESS` and describe each defect, with a unique `
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "changes_requested",

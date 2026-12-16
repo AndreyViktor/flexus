@@ -24,7 +24,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Selecionar o que entra no prompt (T035) e o bloco geral de fatos (T034).
 
-**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: o tester escreve o RED.
+**Estado atual.** Implementado pelo developer, com [evidências](evidence/T033.md): schema `0.3.0`, validações do Runner, linha do reviewer, instruções, ADR 0021 e testes de C1 a C7. Os handoffs desta tarefa seguem `0.2.0`, porque o runtime `da3baa4` só aceita essa versão; a `0.3.0` vale após a promoção. Bloqueios: nenhum. Próximo passo: a revisão.
 
 ## T047 · protocolo do experimento de contexto
 
