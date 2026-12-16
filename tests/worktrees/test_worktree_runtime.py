@@ -636,6 +636,23 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertFalse(reviewer["dirty"])
         self.assertFalse((self.dev / "parecer.txt").exists())
 
+    def test_resume_reuses_the_developer_pass_before_the_session(self):
+        # T049 R1: the gates repeated before the reopened reviewer reuse the PASS of the developer commit.
+        self.init()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.git(self.dev, "update-ref", "-d", completed_ref("T001"))
+        document = self.execution()
+        document.update(state="interrupted", cause="interrupted")
+        self.keep(document)
+
+        output = self.cli(self.runtime, "run", "--resume")
+
+        self.assertIn("T001: DONE", output)
+        self.assertEqual(output.count("Gate stable"), 0)
+        before = output.split("T001: retomada em reviewer", 1)[1].split("Gate stable", 1)[0]
+        self.assertRegex(before, r"(?m)^PASS +stable · .*PASS reaproveitado de [0-9a-f]{12}")
+        self.assertNotIn("PASS reaproveitado", output.split("T001: retomada em reviewer", 1)[0])
+
     def test_resume_resolves_agents_from_uniformly_indented_yaml(self):
         self.write("flexus.yaml", "  profiles: []\n  agents:\n    developer:\n      model: efficient\n")
         self.first = self.commit("configuração com indentação uniforme")

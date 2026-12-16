@@ -62,6 +62,8 @@ class ReuseTests(unittest.TestCase):
     def test_other_paths_run_again(self):
         for path in ("code.py", "docs/handoffs/T002/1-technical_planner.json", "docs/evidence/T002.md"):
             with self.subTest(path=path):
+                # Each path alone on top of the PASS, so no earlier change decides the case.
+                self.git("reset", "-q", "--hard", self.passed)
                 self.write(path, f"{path}\n")
                 self.commit()
                 self.assertIsNone(self.decide(self.events()))

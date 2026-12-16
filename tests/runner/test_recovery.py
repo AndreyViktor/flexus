@@ -107,6 +107,17 @@ class RecoveryTests(DeliveryCase):
         self.assertNotIn(secret, self.sessions[2]["prompt"])
         self.assertRegex(self.sessions[2]["prompt"], rf"(?m)^Recuperação do papel: RED não confirmado.*{re.escape(MASK)}\.$")
 
+    def test_recovery_lists_the_failed_tests_without_the_output(self):
+        # T049 R3: the developer recovery names the failed tests, masked, without traceback or assertion text.
+        secret = "valor-ficticio-456"
+        with patch.dict(os.environ, FLEXUS_TEST_TOKEN=secret):
+            result, _ = self.run_task(developer=[self.returning(repr(secret)), self.returning("sum(values)")])
+        self.assertEqual((result, self.roles()), (0, TWICE[DEVELOPER]))
+        prompt = [session for session in self.sessions if session["role"] == DEVELOPER][1]["prompt"]
+        self.assertRegex(prompt, r"(?m)^Testes que falharam: test_\w+ \(.+\)$")
+        self.assertNotIn(secret, prompt)
+        self.assertNotIn("Traceback", prompt)
+
     def test_unanswered_finding_is_recovered_inside_the_directed_correction(self):
         def correct(name):
             self.write("product.py", self.read("product.py") + "# ajuste\n")

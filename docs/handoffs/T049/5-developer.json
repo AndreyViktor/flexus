@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "task": "T049",
+  "role": "developer",
+  "summary": "Correção dos achados R1 a R4: a retomada reaproveita o PASS do developer antes da sessão, o teste de C2 isola cada caminho, a linha 'Testes que falharam' no prompt de recuperação tem teste, e a sessão rodou só o RED e os módulos afetados.",
+  "evidence": ["docs/evidence/T049.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_reuse.py", "reason": "R2: test_other_paths_run_again volta ao commit do PASS antes de cada caminho, para que só o caminho testado decida."},
+    {"path": "tests/runner/test_recovery.py", "reason": "R3: acrescenta test_recovery_lists_the_failed_tests_without_the_output, sem alterar casos existentes."},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "R1: acrescenta test_resume_reuses_the_developer_pass_before_the_session, sem alterar casos existentes."}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "reuse_pass usa a tarefa e a tentativa do documento retomado antes da adoção; teste de retomada no reviewer em tests/worktrees."},
+    {"finding": "R2", "action": "reset para self.passed em cada subteste de test_other_paths_run_again."},
+    {"finding": "R3", "action": "teste em tests/runner/test_recovery.py da linha 'Testes que falharam' no prompt, sem segredo nem traceback."},
+    {"finding": "R4", "action": "sessão sem runner.gates; comandos do RED e dos módulos afetados transcritos na evidência."}
+  ]
+}

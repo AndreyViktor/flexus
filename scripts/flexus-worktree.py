@@ -424,7 +424,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         return [*(event for event in earlier if event.get("cycle") not in names), *records.events]
 
     def reuse_pass(root: Path):
-        task = (execution.document or {}).get("task") or {}
+        # On a resume, the gates repeated before the session run before the recorded attempt is adopted.
+        task = (execution.document or document or {}).get("task") or {}
         if not task.get("id"):
             return None
         events = gates.task_passes(recorded_events(), task["id"], task.get("attempt"))
