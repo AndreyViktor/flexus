@@ -1,0 +1,60 @@
+{
+  "version": "0.2.0",
+  "task": "T051",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Novo verificador progress, obrigatório na etapa task do catálogo do Flexus: falha quando docs/PROGRESS.md (caminho paths.progress da configuração) tem uma seção de tarefa DONE no backlog, com ou sem aceite, e passa com o cabeçalho e só seções de tarefas não DONE. Uma seção é cada título de nível 2 (## ), e suas tarefas são os IDs Txxx do título, inclusive em títulos como 'Situação de T008'. A mensagem lista as tarefas encontradas. Sem o arquivo de progresso, passa.",
+      "verification": "tests/runner/test_gates.py, gate runner: com gates.execute e um Context de fixture, PROGRESS com seção de tarefa DONE e outra de tarefa DONE + ACEITE_PENDENTE em título 'Situação de Txxx' resulta FAIL citando as duas; PROGRESS só com cabeçalho e seção IN_PROGRESS resulta PASS. Outro caso lê quality-gates/dogfood.json com read_catalog e exige o gate progress obrigatório, com verifier progress, aplicável na etapa task. Falha hoje porque o schema recusa o verificador e o catálogo não o tem."
+    },
+    {
+      "id": "C2",
+      "criterion": "Ao aprovar, o reviewer pode gravar docs/history/progress/{tarefa}.md da própria tarefa, e só esse caminho além de docs/TASKS.md, docs/PROGRESS.md e seu handoff. O arquivo de outra tarefa ou outro caminho sob docs/history continua recusado como alteração fora do papel.",
+      "verification": "tests/runner/test_delivery.py, gate runner: ciclo de fixture em que o reviewer aprova movendo a seção de T001 para docs/history/progress/T001.md termina aceito com o arquivo no commit final; o mesmo ciclo com o reviewer gravando docs/history/progress/T002.md e, em outro caso, docs/history/outro.md para com 'alterou arquivos fora do papel'. Falha hoje porque in_scope recusa o caminho do histórico."
+    },
+    {
+      "id": "C3",
+      "criterion": "As 21 seções de tarefas concluídas do PROGRESS no commit inicial (T034 a T013 e as duas de T008) saem do arquivo para docs/history/progress/{tarefa}.md, com as duas de T008 juntas em T008.md, na ordem original e com o texto idêntico. O PROGRESS mantém o cabeçalho sem alteração e a seção de T051. Nenhum link para PROGRESS.md# aponta para uma seção movida.",
+      "verification": "Execução local de runner.gates --stage task com o catálogo do desenvolvimento, com o gate progress em PASS. Comando registrado na evidência que separa as seções de git show 8c2184b:docs/PROGRESS.md e confere: cada seção concluída igual, sem as linhas em branco finais, ao trecho correspondente do arquivo de histórico, cabeçalho igual e nenhuma outra linha a mais ou a menos. Saída de grep -rn 'PROGRESS.md#' no repositório, sem link para seção movida. O comando falha se uma linha mudar ou se perder."
+    },
+    {
+      "id": "C4",
+      "criterion": "AGENTS.md, docs/WORKFLOW.md e as instruções que entram no prompt de todo papel (agents/codex-executor.md) dizem que as seções de tarefas concluídas ficam em docs/history/progress/ e que esse histórico não é lido por padrão, só para investigar uma tarefa anterior. agents/reviewer.md diz que, ao aprovar, o reviewer move a seção da tarefa para docs/history/progress/{tarefa}.md sem alterar o texto.",
+      "verification": "tests/runner/test_delivery.py, gate runner: teste no padrão de test_block_headers_are_documented exige 'docs/history/progress/' em AGENTS.md, docs/WORKFLOW.md, agents/codex-executor.md e agents/reviewer.md. Falha hoje porque nenhum desses arquivos cita o caminho. A revisão confere a redação de 'não ler por padrão'."
+    }
+  ],
+  "steps": [
+    "Tester: RED em tests/runner/test_gates.py, reutilizando o repositório de fixture e gates.Context dos casos de verificador existentes, e em tests/runner/test_delivery.py, reutilizando o ciclo de fixture com sessões simuladas, assertStops e o padrão de test_block_headers_are_documented. Nenhum teste lê docs/PROGRESS.md nem docs/history/progress/ reais, porque arquivos de acompanhamento não são entrada de suíte.",
+    "runner/gates.py: check_progress ao lado de check_evidence, reutilizando finished_tasks e TASK_ROW, registrado em VERIFIERS; Context ganha o caminho do progresso com padrão docs/PROGRESS.md, e main passa resolve_config(root)['paths']['progress'], como já faz com tasks.",
+    "schemas/gates-0.1.0.schema.json: acrescentar progress ao enum de verifier, sem mudar a versão, porque só amplia o que é aceito.",
+    "quality-gates/dogfood.json: converter a lista para o objeto {version, gates}, mantendo as mesmas entradas python, e acrescentar {id: progress, verifier: progress, stages: [task]}.",
+    "runner/delivery.py: in_scope aceita para o reviewer, e só para ele, docs/history/progress/{tarefa}.md da tarefa em curso (derivada de own ou passada pelo Flow), com uma constante para o diretório.",
+    "Migração: mover as 21 seções concluídas do PROGRESS para 20 arquivos em docs/history/progress/, sem editar texto, e manter o cabeçalho e a seção de T051.",
+    "Documentação: AGENTS.md (tabela de fontes), docs/WORKFLOW.md (entrega por papéis e reviewer), agents/codex-executor.md, agents/reviewer.md (escopo e movimento ao aprovar) e docs/GATES.md (verificador progress e formato do catálogo de dogfooding).",
+    "Evidência docs/evidence/T051.md com o comando de conferência do movimento, o grep de links, a rodada de gates local com progress e os limites; link na linha do backlog."
+  ],
+  "files": [
+    "runner/gates.py",
+    "runner/delivery.py",
+    "schemas/gates-0.1.0.schema.json",
+    "quality-gates/dogfood.json",
+    "tests/runner/test_gates.py",
+    "tests/runner/test_delivery.py",
+    "docs/PROGRESS.md",
+    "docs/history/progress/",
+    "AGENTS.md",
+    "docs/WORKFLOW.md",
+    "agents/codex-executor.md",
+    "agents/reviewer.md",
+    "docs/GATES.md",
+    "docs/evidence/T051.md",
+    "docs/TASKS.md"
+  ],
+  "risks": [
+    "Promoção: promote roda com o código do runtime ativo da3baa4, cujo schema e VERIFIERS não conhecem progress. Ler o catálogo do candidato após T052 deve falhar com ConfigError. Uma pessoa decide antes de promover: usar o script do candidato ou promover primeiro um commit sem a entrada no catálogo. O developer confirma a falha com o código de da3baa4 e registra na evidência.",
+    "Escopo no ciclo atual: o reviewer de T051, T049, T050 e T052 roda em da3baa4, que recusa docs/history/progress/. A seção de T051 fica no PROGRESS após o DONE. O gate progress não está no catálogo fixado, então o ciclo passa, mas uma execução local de runner.gates com o catálogo do desenvolvimento reprova até alguém mover a seção. Sugestão: uma pessoa move as seções entre ciclos, ou o developer da tarefa seguinte, que tem escopo para isso.",
+    "Links relativos dentro das seções movidas, como handoffs/... e evidence/..., continuam relativos a docs/ e deixam de abrir a partir de docs/history/progress/. A especificação exige texto idêntico. A evidência registra o limite, e uma reescrita fica fora desta entrega.",
+    "Converter dogfood.json para objeto muda o arquivo que tests/worktrees copia e sobrescreve nas fixtures. Rode o gate worktrees completo."
+  ]
+}
