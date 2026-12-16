@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "task": "T034",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Correção pedida por um ponto de C1 que nenhum teste confere. R1 e R2 estão resolvidos: numa cópia de 130a578, Commit atual com self.base, linhas acrescentadas somadas como zero, a exceção retirada das alegações e a exceção movida para os fatos derrubam os testes novos, e tests.runner.test_delivery passa inteiro (48 testes). Mas as linhas Gate executado podem mentir sem que a suíte perceba: trocar o resultado por PASS fixo ou a duração por um texto qualquer mantém os 48 testes verdes, e num ciclo com recuperação do developer o reviewer recebe gates FAIL do primeiro commit (R3). Notas: N4.",
+  "criteria": [
+    {"criterion": "C1", "status": "not_proven", "evidence": "test_facts_match_git_for_every_session prova commit inicial, commit atual, etapas com status do Git, soma do numstat e linha de RED em cada sessão. Do gate, test_reviewer_prompt_states_the_gates_of_the_verified_commit exige só uma linha com unit e o commit verificado; resultado e duração, que o critério e a verificação do plano pedem, não têm teste (R3)."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_claims_and_facts_stay_in_their_own_blocks divide o prompt pelos cabeçalhos e exige exceção e achados com o handoff de origem só nas alegações, e RED, gates e testes alterados só nos fatos, nos prompts de developer e reviewer; mover a exceção para os fatos derruba o teste. Sem tester nesse fluxo por causa da exceção (N4)."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_reviewer_gets_the_original_requirement_and_the_diff_when_it_changed e test_reviewer_is_told_when_the_requirement_did_not_change; docs/evidence/T034.md. Flow._requirement não mudou desde a revisão anterior."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_gate_output_never_reaches_a_prompt, com o marcador em stdout e stderr, gate aprovando e recuperação do developer; Flow._facts usa só commit, gate, status e duration_seconds dos eventos."},
+    {"criterion": "C5", "status": "proven", "evidence": "test_block_headers_are_documented; o texto de docs/WORKFLOW.md e agents/codex-executor.md não mudou desde a revisão anterior e manda conferir a alegação antes de usá-la."}
+  ],
+  "findings": [
+    {"id": "R3", "severity": "medium", "category": "missing_coverage", "origin": "testing", "criterion": "C1", "file": "tests/runner/test_delivery.py", "problem": "O resultado e a duração das linhas Gate executado não têm teste. Numa cópia de 130a578, trocar {event['status']} por PASS fixo ou a duração por ? em Flow._facts mantém tests.runner.test_delivery verde. Num ciclo com recuperação do developer, o prompt do reviewer lista unit · FAIL no commit da primeira tentativa: com o resultado fixo, o reviewer receberia como fato que esse gate passou.", "correction": "Num ciclo com recuperação do developer, como o de test_gate_output_never_reaches_a_prompt, exigir que as linhas Gate executado do reviewer sejam exatamente commit · gate · resultado · duração com '\\d+\\.\\ds', com FAIL para unit no commit da primeira tentativa, PASS no commit verificado e uma linha por gate do catálogo em cada commit.", "cause": {"description": "Mutações aplicadas e revertidas numa cópia; o único teste de gate filtra por unit e pelo commit, sem olhar resultado nem duração.", "basis": "confirmed"}},
+    {"id": "N4", "severity": "note", "category": "missing_coverage", "origin": "testing", "criterion": "C2", "file": "tests/runner/test_delivery.py", "problem": "A separação dos blocos não é conferida no prompt do tester, que o plano cita, e a linha Handoffs anteriores, já existente antes de T034, não tem teste: trocá-la por nenhum mantém a suíte verde.", "correction": "Se for conveniente na correção de R3, conferir no ciclo completo que as alegações do tester trazem só Handoffs anteriores com o handoff do planner.", "cause": {"description": "Mutação aplicada numa cópia; test_claims_and_facts_stay_in_their_own_blocks usa exceção ao RED, que dispensa o tester.", "basis": "confirmed"}}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "test_facts_match_git_for_every_session falha com Commit atual igual a self.base e com a soma de linhas acrescentadas zerada; confere etapas, nenhuma etapa no planner e RED por papel."},
+    {"finding": "R2", "status": "resolved", "reason": "test_claims_and_facts_stay_in_their_own_blocks falha com a exceção movida para o fim dos fatos e confere os achados com o handoff de origem só nas alegações."},
+    {"finding": "N1", "status": "resolved", "reason": "O limite em docs/evidence/T034.md fala só de símbolos e âncoras codificadas em URL."},
+    {"finding": "N2", "status": "resolved", "reason": "A linha sem gates diz que conta a etapa task e que a confirmação do RED fica na linha RED."},
+    {"finding": "N3", "status": "withdrawn", "reason": "O plano registrou como esperado que o link de evidências apareça na diferença; não é defeito desta entrega. A ideia de ignorar o link fica para T035, registrada no handoff do projeto."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_delivery.py", "approved": true, "reason": "Conferi os três intervalos: 679a62d..9cc49d5 acrescenta 77 linhas (FactsAndRequirementTests e constantes da fixture), 9cc49d5..fe5847f acrescenta 7 (test_block_headers_are_documented e import) e 567bec2..130a578 acrescenta 58 (blocks e os dois testes de R1 e R2). Nenhuma linha existente mudou ou saiu."}
+  ]
+}
