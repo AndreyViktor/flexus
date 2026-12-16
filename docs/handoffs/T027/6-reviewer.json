@@ -1,0 +1,29 @@
+{
+  "version": "0.1.0",
+  "task": "T027",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada: R1 a R5 resolvidos; C1 a C6 provados pelos testes de docs/evidence/T027.md. Rodei os sete gates em bf05b6e (PASS) e sondei read_handoff: aprovado com not_proven, achado medium ou persists falha no campo esperado; changes_requested só com note e versão 0.3.0 são recusados; criterion null é aceito. Notas não bloqueantes: (1) a aprovação proíbe persists até de achado note, então um note anterior sai como resolved ou withdrawn e distorce a contagem previous; convém admitir persists repetido como note. (2) test_approval_requires_every_criterion_proven_and_only_notes usa assertRaises sem mensagem; conferi o campo de cada recusa. (3) A limpeza com and em test_events_0_1_0_remain_readable_without_review não remove o diretório se o teste falhar antes de gravar o arquivo; TemporaryDirectory basta. (4) O evento review da aprovação é gravado antes da verificação final.",
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "f7d72e0..87d36a0 só acrescenta o RED e o import. 0bae4ec..bf05b6e passa hand a 0.2.0 com id e criteria, completa os achados em request_changes, responde previous_findings no revisor padrão e acrescenta casos; a única asserção existente alterada troca o achado aprovado por finding('R1') medium, que continua recusado."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "0bae4ec..bf05b6e só acrescenta o import, o teste do evento review com texto único ausente de .events.ndjson e .jsonl e a leitura de eventos 0.1.0; nenhum teste existente mudou."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "0bae4ec..bf05b6e só importa delivery e acrescenta a retomada com plano 0.1.0 numerado pela posição; nenhum teste existente mudou."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "87d36a0..c58be5c inclui o schema 0.2.0 na lista do runtime, coerente com scripts/flexus-worktree.py. 0bae4ec..bf05b6e faz o harness simulado gravar 0.2.0 com id no plano e criteria no parecer, exigido porque a sessão nova em 0.1.0 passou a ser recusada; as asserções não mudaram."
+    }
+  ]
+}
