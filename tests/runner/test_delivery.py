@@ -791,6 +791,30 @@ class DeliveryTests(DeliveryCase):
             with self.subTest(role=role, path=path):
                 self.assertStops(f"{role}.*{re.escape(path)}", FULL[:FULL.index(role) + 1], **{role: [also(action, path)]})
 
+    def test_reviewer_archives_only_its_own_finished_section(self):
+        self.write("docs/PROGRESS.md", "# Estado\n\n## T001\n\nfeito\n")
+        self.commit("docs: progresso")
+
+        def archive():
+            self.write("docs/history/progress/T001.md", "## T001\n\nfeito\n")
+            self.write("docs/PROGRESS.md", "# Estado\n")
+            self.review()
+
+        result, _ = self.run_task(reviewer=[archive])
+        self.assertEqual((result, self.roles()), (0, FULL))
+        self.assertEqual(self.git("ls-files", "docs/history").splitlines(), ["docs/history/progress/T001.md"])
+
+    def test_reviewer_cannot_archive_another_task_or_other_history(self):
+        def archive(path):
+            def session():
+                self.review()
+                self.write(path, "## T002\n")
+            return session
+
+        for path in ("docs/history/progress/T002.md", "docs/history/outro.md"):
+            with self.subTest(path=path):
+                self.assertStops(f"reviewer.*{re.escape(path)}", FULL, reviewer=[archive(path)])
+
     def test_only_an_approving_reviewer_concludes_the_task(self):
         def early():
             self.implement()
@@ -1042,6 +1066,11 @@ class FactsAndRequirementTests(DeliveryCase):
             text = (ROOT / path).read_text(encoding="utf-8")
             for header in (delivery.FACTS, delivery.CLAIMS, delivery.REQUIREMENT):
                 self.assertIn(header, text, path)
+
+    def test_history_of_finished_sections_is_documented(self):
+        for path in ("AGENTS.md", "docs/WORKFLOW.md", "agents/codex-executor.md", "agents/reviewer.md"):
+            with self.subTest(path=path):
+                self.assertIn("docs/history/progress/", (ROOT / path).read_text(encoding="utf-8"), path)
 
 
 if __name__ == "__main__":

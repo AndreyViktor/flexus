@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "task": "T051",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_progress_refuses_finished_sections",
+    "cause": "AssertionError: Regex didn't match: '(?m)^FAIL +progress · .*T001' not found"
+  },
+  "test_changes": [
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "acrescenta test_progress_refuses_finished_sections (C1, RED) e test_dogfood_catalog_requires_the_progress_check_in_task (C1, exige o gate progress obrigatório na etapa task do catálogo); nenhum teste existente foi alterado ou removido (24 linhas acrescentadas, nenhuma removida)"
+    },
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta test_reviewer_archives_only_its_own_finished_section (C2), test_reviewer_cannot_archive_another_task_or_other_history (C2, guarda que já passa) e test_history_of_finished_sections_is_documented (C4); nenhum teste existente foi alterado ou removido (29 linhas acrescentadas, nenhuma removida)"
+    }
+  ]
+}

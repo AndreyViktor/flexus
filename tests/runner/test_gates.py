@@ -300,6 +300,30 @@ with open({str(self.log)!r}, "a") as log:
         with self.assertRaisesRegex(ValueError, "duplicadas"):
             gates.read_catalog('[{"id": "x", "id": "y", "python": ["-c", ""]}]', "catalog.json", gates.PROJECT)
 
+    def test_progress_refuses_finished_sections(self):
+        self.catalog({"id": "progress", "verifier": "progress"})
+        self.write(BACKLOG, "| T001 | DONE | — | first | [Evidências](evidence/T001.md) |\n"
+                            "| T002 | DONE + ACEITE_PENDENTE | — | second | [Evidências](evidence/T002.md) [AGUARDA_HUMANO] ouvir |\n"
+                            "| T003 | IN_PROGRESS | — | third | x |\n")
+        self.write("docs/evidence/T001.md", "ok\n")
+        self.write("docs/evidence/T002.md", "ok\n")
+        self.write("docs/PROGRESS.md", "# Estado\n\n## T001\n\nfeito\n\n## Situação de T002\n\nfeito\n")
+        self.commit()
+        output, _ = self.run_stage(code=1)
+        self.assertResult(output, "FAIL", "progress", "T001")
+        self.assertResult(output, "FAIL", "progress", "T002")
+        self.write(BACKLOG, "| T003 | IN_PROGRESS | — | third | x |\n")
+        self.write("docs/PROGRESS.md", "# Estado\n\n## T003\n\nem andamento\n")
+        self.commit()
+        self.assertResult(self.run_stage()[0], "PASS", "progress")
+
+    def test_dogfood_catalog_requires_the_progress_check_in_task(self):
+        catalog = gates.read_catalog((ROOT / "quality-gates/dogfood.json").read_text(encoding="utf-8"),
+                                     "dogfood", gates.PROJECT)
+        progress = [gate for gate in catalog.gates if gate.verifier == "progress"]
+        self.assertEqual(len(progress), 1)
+        self.assertEqual((progress[0].stages, progress[0].required), (("task",), True))
+
     def test_project_cannot_redefine_methodology_gate(self):
         self.catalog(self.gate("diff-check"), self.gate("tests"))
         self.commit()
