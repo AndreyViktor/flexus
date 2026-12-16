@@ -1,6 +1,6 @@
 # Gates do repositório Flexus
 
-O [catálogo de dogfooding](../quality-gates/dogfood.json) define os comandos do projeto, e o [de metodologia](../quality-gates/methodology.json) define `diff-check` e `task-evidence`. Antes do commit da entrega, rode os dois com o ambiente virtual do [guia de configuração](CONFIGURATION.md):
+O [catálogo de dogfooding](../quality-gates/dogfood.json) define os comandos do projeto, e o [de metodologia](../quality-gates/methodology.json) define `diff-check` e `task-evidence`. No ciclo de dogfooding, a sessão roda só o teste do RED e os módulos de teste afetados, e o Runner roda os gates completos sobre o commit. Fora do ciclo, rode os dois catálogos com o ambiente virtual do [guia de configuração](CONFIGURATION.md):
 
 ```sh
 .venv/bin/python -m runner.gates --project-dir . --stage task --base HEAD --catalog quality-gates/dogfood.json

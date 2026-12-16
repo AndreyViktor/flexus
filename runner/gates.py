@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import IO, Callable
+from typing import IO, Callable, Iterable, Sequence
 
 from jsonschema import Draft202012Validator
 
@@ -71,9 +71,11 @@ class GateFailure(GateError):
 
     cause = DELIVERY
 
-    def __init__(self, message: str, fingerprint: str = ""):
+    def __init__(self, message: str, fingerprint: str = "", tests: tuple[str, ...] = ()):
         super().__init__(message)
         self.fingerprint = fingerprint
+        # Identifiers of the unittest cases that failed, never other lines of the output.
+        self.tests = tests
 
 
 @dataclass(frozen=True)
@@ -137,6 +139,9 @@ class Result:
     # Seconds of the run. None when the gate did not run: not applicable or sharing the run of same_as.
     duration: float | None = None
     same_as: str | None = None
+    # Commit whose PASS this result reuses, without running the command again.
+    reused_from: str | None = None
+    tests: tuple[str, ...] = ()
 
     @property
     def impedes(self) -> bool:
@@ -205,6 +210,16 @@ def snapshot(root: Path) -> list[str]:
     lines = git(root, "status", "--porcelain=v2", "--branch", "--untracked-files=all").splitlines()
     # A concurrent fetch moves the distance to the upstream without changing the project.
     return [line for line in lines if not line.startswith("# branch.ab ")]
+
+
+# Only the name and the class of a failed unittest case, never what follows them on the line.
+FAILED_TEST = re.compile(r"(?m)^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)")
+MAX_TESTS = 20
+
+
+def failed_tests(text: str) -> tuple[str, ...]:
+    found = dict.fromkeys(f"{name} ({owner})" for name, owner in FAILED_TEST.findall(text))
+    return tuple(found)[:MAX_TESTS]
 
 
 def fingerprint(text: str) -> str:
@@ -327,8 +342,12 @@ def captured(run: Callable[[IO[bytes]], tuple[str, str]]) -> tuple[str, str, str
 
 
 def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
-            report: Callable[[Result], None] | None = None) -> list[Result]:
-    """Run every applicable gate, sharing a run only between identical executions. Report receives each result."""
+            report: Callable[[Result], None] | None = None,
+            reuse: Callable[[Gate], str | None] | None = None) -> list[Result]:
+    """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
+
+    Reuse returns, for a gate with a command, the commit of a PASS still valid for HEAD, or None to run it.
+    """
     def run(gate: Gate, output: IO[bytes] | None = None) -> tuple[str, str]:
         if gate.verifier:
             problem = VERIFIERS[gate.verifier](context, output)
@@ -347,25 +366,82 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
             note = f"mesma execução de {previous.gate.id}"
             result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}", duration=None,
                              same_as=previous.gate.id)
+        elif gate.command and reuse and (commit := reuse(gate)):
+            result = Result(gate, PASS, f"PASS reaproveitado de {commit[:12]}", reused_from=commit)
+            finished[gate.execution] = result
         else:
             print(f"Gate {gate.id} · {stage}", flush=True)
             started = time.monotonic()
-            mark = ""
+            mark, tests = "", ()
             if capture is None:
                 status, reason = run(gate)
             else:
                 status, reason, text = captured(lambda output: run(gate, output))
                 capture(f"Gate {gate.id} · {stage}", text)
                 mark = fingerprint(text)
+                tests = failed_tests(text) if status == FAIL else ()
             if snapshot(context.root) != before:
                 raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
             duration = time.monotonic() - started
-            result = Result(gate, status, reason or f"{duration:.1f}s", fingerprint=mark, duration=duration)
+            result = Result(gate, status, reason or f"{duration:.1f}s", fingerprint=mark, duration=duration,
+                            tests=tests)
             finished[gate.execution] = result
         results.append(excuse(result, catalog.waivers.get(gate.id)))
         if report:
             report(results[-1])
     return results
+
+
+# Reuse of a PASS when only the tracking files of the task changed since it.
+
+def tracking_files(task: str) -> tuple[frozenset[str], tuple[str, ...]]:
+    """Files and directories that record the progress of the task, never the code that its gates check."""
+    return (frozenset({"docs/TASKS.md", "docs/PROGRESS.md", f"docs/history/progress/{task}.md",
+                       f"docs/evidence/{task}.md"}), (f"docs/handoffs/{task}/",))
+
+
+def definition(gate: Gate, runtime: str) -> str:
+    """Identify what the gate runs and the runtime that runs it."""
+    text = json.dumps([gate.scope, list(gate.command), gate.verifier, gate.evidence, gate.timeout, runtime])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def task_passes(events: Iterable[dict], task: str, attempt: int | None) -> list[dict]:
+    """Gate events of the task stage in the given attempt of the task, in the order recorded."""
+    current: dict[str, object] = {}
+    found = []
+    for event in events:
+        if event.get("task") != task:
+            continue
+        if event.get("event") == "task_start":
+            current[event.get("cycle")] = event.get("task_attempt")
+        elif (event.get("event") == "gate" and event.get("gate_stage") == "task" and attempt is not None
+              and current.get(event.get("cycle"), None) == attempt and event.get("definition")):
+            found.append(event)
+    return found
+
+
+def reusable(root: Path, gate: Gate, signature: str, events: Sequence[dict], task: str) -> str | None:
+    """Return the commit of the last event of this definition when it is a PASS that HEAD can reuse."""
+    last = next((event for event in reversed(events)
+                 if event.get("gate") == gate.id and event.get("definition") == signature), None)
+    if last is None or last.get("status") != PASS:
+        return None
+    commit = last.get("commit")
+    if not isinstance(commit, str) or not commit:
+        return None
+    try:
+        git(root, "cat-file", "-e", f"{commit}^{{commit}}")
+        git(root, "merge-base", "--is-ancestor", commit, "HEAD")
+    except GateError:
+        return None
+    if any(not line.startswith("#") for line in snapshot(root)):
+        return None
+    files, directories = tracking_files(task)
+    changed = git(root, "diff", "--name-only", "--no-renames", "-z", commit, "HEAD", "--").split("\0")
+    if all(path in files or path.startswith(directories) for path in changed if path):
+        return commit
+    return None
 
 
 def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],
@@ -424,7 +500,8 @@ def conclude(results: list[Result], stage: str) -> None:
         problems.append(f"Nenhuma evidência: nenhum gate obrigatório do projeto se aplica à etapa {stage}.")
         correctable = False
     if problems and correctable:
-        raise GateFailure(" ".join(problems), " ".join(result.fingerprint for result in impeding))
+        tests = tuple(dict.fromkeys(test for result in impeding for test in result.tests))[:MAX_TESTS]
+        raise GateFailure(" ".join(problems), " ".join(result.fingerprint for result in impeding), tests)
     if problems:
         raise GateUnavailable(" ".join(problems))
 

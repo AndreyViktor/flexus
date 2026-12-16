@@ -252,13 +252,14 @@ def gate_context(root: Path, trusted: str | None, previous: str | None) -> gates
 
 def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
               *, trusted: str | None = None, previous: str | None = None,
-              capture: gates.Capture | None = None, report: Callable | None = None) -> None:
+              capture: gates.Capture | None = None, report: Callable | None = None,
+              reuse: Callable | None = None) -> None:
     from runner import gates
 
     require_commit(root, revision)
     context = gate_context(root, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
-    gates.conclude(gates.execute(context, stage, selected, capture, report), stage)
+    gates.conclude(gates.execute(context, stage, selected, capture, report, reuse), stage)
     require_commit(root, revision)
 
 
@@ -407,7 +408,27 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
 
     def report_gate(commit: str):
         return lambda result: records.gate("task", commit, result, getattr(pinned.waivers.get(result.gate.id),
-                                                                           "expires", None))
+                                                                           "expires", None),
+                                           gates.definition(result.gate, revision))
+
+    def recorded_events() -> list[dict]:
+        """Events of this cycle and, on a resume, those of earlier cycles recorded in the repository."""
+        earlier = []
+        if document:
+            for path in sorted((target.common / telemetry.DIRECTORY).glob(f"*.{telemetry.CYCLE_EVENTS}")):
+                try:
+                    earlier += telemetry.load_events(path)
+                except (OSError, ValueError):
+                    continue
+        names = {event.get("cycle") for event in records.events}
+        return [*(event for event in earlier if event.get("cycle") not in names), *records.events]
+
+    def reuse_pass(root: Path):
+        task = (execution.document or {}).get("task") or {}
+        if not task.get("id"):
+            return None
+        events = gates.task_passes(recorded_events(), task["id"], task.get("attempt"))
+        return lambda gate: gates.reusable(root, gate, gates.definition(gate, revision), events, task["id"])
 
     def check_with_gates(root: Path) -> None:
         nonlocal verified_head
@@ -417,7 +438,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         require_commit(root, head)
         if head != verified_head:
             run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
-                      capture=records.log, report=report_gate(head))
+                      capture=records.log, report=report_gate(head), reuse=reuse_pass(root))
             worktrees.require_active(revision)
             verified_head = head
 

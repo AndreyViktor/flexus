@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 import plistlib
+import re
 from contextlib import contextmanager, suppress
 from datetime import date, timedelta
 from pathlib import Path
@@ -268,8 +269,10 @@ class WorktreeRuntimeTests(unittest.TestCase):
     def test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin(self):
         self.init()
         output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002")
-        # Each delivery runs the gate after the developer and again on the concluded commit.
-        self.assertEqual(output.count("Gate stable"), 4)
+        # Each delivery runs the gate after the developer. The concluded commit only changes tracking files
+        # of the task, so it reuses that PASS (T049).
+        self.assertEqual(output.count("Gate stable"), 2)
+        self.assertEqual(len(re.findall(r"(?m)^PASS +stable · .*PASS reaproveitado de [0-9a-f]{12}", output)), 2)
         self.assertEqual(output.count("RED confirmado · stable"), 2)
         self.assertIn("T002: DONE", output)
         self.assertEqual([record["role"] for record in self.prompts()], ROLES * 2)

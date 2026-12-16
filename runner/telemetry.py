@@ -28,9 +28,11 @@ ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incr
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.3.0"
+EVENT_VERSION = "0.4.0"
 # Earlier versions that load_events still reads, with the events that each one lacks.
-EVENT_EARLIER = {"0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
+EVENT_EARLIER = {"0.3.0": (), "0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
+# Keys that each event gained in a version, absent from the events of every earlier one.
+EVENT_ADDED = {"0.4.0": {"gate": ("definition", "reused_from")}}
 # Purpose of a cycle, recorded in its state and in each task_start.
 PURPOSES = ("implementation", "preparation", "experiment")
 PURPOSE = "implementation"
@@ -44,7 +46,7 @@ EVENT_KEYS = {
     # A session opened. Its role, stage, number and attempt are the common keys.
     "session": (),
     "gate": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
-             "waiver_expires", "same_as"),
+             "waiver_expires", "same_as", "definition", "reused_from"),
     "red": ("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),
     "recovery": ("cause", "used", "limit"),
     "correction": ("round", "findings", "review"),
@@ -190,6 +192,10 @@ def load(path: Path) -> list[dict]:
     return [record for index, record in enumerate(records) if last.get(key(record), index) == index]
 
 
+def order(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
 def load_events(path: Path) -> list[dict]:
     """Read the events of a cycle, refusing an unknown version, event or set of keys."""
     events = read_lines(path)
@@ -198,8 +204,10 @@ def load_events(path: Path) -> list[dict]:
         version = event.get("version") if isinstance(event, dict) else None
         known = version == EVENT_VERSION or (isinstance(version, str) and version in EVENT_EARLIER
                                              and name not in EVENT_EARLIER[version])
+        absent = {key for added, keys in EVENT_ADDED.items() if known and order(added) > order(version)
+                  for key in keys.get(name, ())}
         if (name not in EVENT_KEYS or not known
-                or set(event) != {*EVENT_COMMON, *EVENT_KEYS[name]}):
+                or set(event) != {*EVENT_COMMON, *EVENT_KEYS[name]} - absent):
             raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão "
                              f"{event.get('version') if isinstance(event, dict) else None!r}.")
     return events
@@ -315,11 +323,12 @@ class Telemetry:
         self._context.update(role=role, stage=stage, session=session, attempt=attempt)
         self._event("session")
 
-    def gate(self, stage: str, commit: str, result, waiver_expires: datetime.date | None = None) -> None:
+    def gate(self, stage: str, commit: str, result, waiver_expires: datetime.date | None = None,
+             definition: str | None = None) -> None:
         self._event("gate", commit=commit, gate=result.gate.id, gate_stage=stage, scope=result.gate.scope,
                     required=result.gate.required, status=result.status, duration_seconds=result.duration,
                     excused=result.excused, waiver_expires=waiver_expires and waiver_expires.isoformat(),
-                    same_as=result.same_as)
+                    same_as=result.same_as, definition=definition, reused_from=result.reused_from)
 
     def red(self, stage: str, commit: str, result, confirmed: bool) -> None:
         self._event("red", commit=commit, gate=result.gate.id, gate_stage=stage, status=result.status,

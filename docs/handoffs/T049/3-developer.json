@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "task": "T049",
+  "role": "developer",
+  "summary": "Reaproveitamento do PASS de gates de comando na etapa task quando só mudaram arquivos de acompanhamento da tarefa (runner/gates.py, ligado só em check_with_gates), eventos gate 0.4.0 com definition e reused_from e leitura de 0.3.0, lista de até 20 testes reprovados mascarados na recuperação, prompts e docs atualizados, seção de T051 movida para docs/history/progress/T051.md. A decisão ficou em runner/gates.py, e não num módulo novo, por causa da lista fixa de arquivos do runtime. Casos de ponta a ponta novos de C1, C4 e C5 em tests/worktrees não foram escritos; ver limites na evidência.",
+  "evidence": ["docs/evidence/T049.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_events.py", "reason": "a versão dos eventos passa de 0.3.0 para 0.4.0 (gate ganha definition e reused_from, C1); as três asserções de versão passam a esperar 0.4.0 e test_task_start_is_a_0_3_0_event também exige que 0.3.0 continue em EVENT_EARLIER sem evento faltante"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin contava 4 execuções do gate; com o reaproveitamento (C1) o commit do reviewer, só com acompanhamento, não roda o gate, então espera 2 execuções e exige 2 linhas PASS reaproveitado; acrescenta import re"}
+  ]
+}

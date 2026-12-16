@@ -53,6 +53,10 @@ Esta CLI e a promoção mostram a saída dos comandos no terminal. O ciclo de do
 
 **Deduplicação.** Gates com o mesmo comando, evidência e limite compartilham uma execução, e cada um mantém seu resultado e sua obrigatoriedade. O executor não deduz que um comando agregado cobre outro. Para evitar repetição entre `npm run verify` e seus componentes, separe-os por etapa, como no exemplo. Mantenha o `verify` ao menos em `feature` e `release` enquanto ele for a referência de compatibilidade.
 
+**Reaproveitamento.** Na etapa task do ciclo de dogfooding, um gate de comando não roda de novo quando o último evento dele, com a mesma definição e o mesmo runtime, na mesma tentativa da tarefa, é `PASS`, o commit existe e é ancestral do HEAD, a árvore está limpa e, desde aquele commit, só mudaram `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/history/progress/{tarefa}.md`, `docs/handoffs/{tarefa}/` e `docs/evidence/{tarefa}.md`. O resultado é `PASS` com `reused_from`. Os verificadores sem comando sempre rodam, e a promoção, esta CLI e a confirmação do RED nunca reaproveitam. Um consumidor cuja suíte lê esses arquivos deve saber que a mudança neles não faz o gate rodar de novo.
+
+**Testes que falharam.** Quando um gate de comando reprova, o Runner tira da saída até 20 identificadores das linhas `FAIL:` e `ERROR:` do unittest, só nome e classe, e a recuperação os traz mascarados na linha `Testes que falharam`. Nenhuma outra linha da saída entra no prompt.
+
 **Exceções.** Um gate com `"exceptions": "allowed"` pode ser dispensado até uma data, inclusive:
 
 ```json

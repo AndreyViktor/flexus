@@ -86,7 +86,7 @@ class EventTests(DeliveryCase):
         self.assertEqual(code, 0)
         path, = Path(temporary.name).glob("*.events.ndjson")
         reviews = [event for event in telemetry.load_events(path) if event["event"] == "review"]
-        self.assertEqual({event["version"] for event in reviews}, {"0.3.0"})
+        self.assertEqual({event["version"] for event in reviews}, {"0.4.0"})
         first, second = reviews
         self.assertEqual((first["round"], first["verdict"], second["round"], second["verdict"]),
                          (1, "changes_requested", 2, "approved"))
@@ -102,7 +102,9 @@ class EventTests(DeliveryCase):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
     def test_task_start_is_a_0_3_0_event(self):
-        self.assertEqual(telemetry.EVENT_VERSION, "0.3.0")
+        # Since 0.4.0 the gate event carries definition and reused_from; 0.3.0 events remain readable.
+        self.assertEqual(telemetry.EVENT_VERSION, "0.4.0")
+        self.assertEqual(telemetry.EVENT_EARLIER["0.3.0"], ())
         self.assertIn("task_start", telemetry.EVENT_KEYS)
 
     def test_each_reason_has_one_fixed_quality_classification(self):
@@ -166,7 +168,7 @@ class TaskStartTests(StateCase):
             with self.subTest(reason=reason):
                 self.setUp()
                 event = self.start(cancel=reason)
-                self.assertEqual((event["version"], event["event"], event["task"]), ("0.3.0", "task_start", "T001"))
+                self.assertEqual((event["version"], event["event"], event["task"]), ("0.4.0", "task_start", "T001"))
                 self.assertEqual({key: event[key] for key in telemetry.EVENT_KEYS["task_start"]}, {
                     "purpose": "preparation", "task_attempt": 2, "previous_attempt": 1,
                     "previous_state": "cancelled", "reason": reason, "quality_failure": quality})
