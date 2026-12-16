@@ -49,4 +49,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Escolher gates pelos caminhos alterados no código de produto. Gates em paralelo (T050).
 
-**Estado atual.** Plano registrado. Próximo passo: RED do tester.
+**Estado atual.** Plano registrado. RED registrado em `test_tracking_only_changes_reuse_the_last_pass` (gate `runner`, `TypeError` por parâmetro `reuse` ainda inexistente em `gates.execute`), no [handoff do tester](handoffs/T049/2-tester.json). Próximo passo: developer.

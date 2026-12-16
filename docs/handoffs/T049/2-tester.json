@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "task": "T049",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_tracking_only_changes_reuse_the_last_pass",
+    "cause": "TypeError: execute() got an unexpected keyword argument 'reuse'"
+  },
+  "test_changes": [
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "acrescenta test_tracking_only_changes_reuse_the_last_pass (C1, RED), que chama gates.execute com reuse e exige que o comando não rode e que o resultado traga reused_from; nenhum teste existente foi alterado ou removido (15 linhas acrescentadas, nenhuma removida)"
+    }
+  ]
+}

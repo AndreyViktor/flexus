@@ -449,6 +449,21 @@ with open({str(self.log)!r}, "a") as log:
         self.assertIsInstance(error, gates.GateFailure)
         self.assertIn("old.txt:1", received[0][1])
 
+    def test_tracking_only_changes_reuse_the_last_pass(self):
+        # C1: when only tracking files changed since the PASS, the command does not run again.
+        self.catalog(self.gate("always"))
+        self.commit("feat: codigo")
+        passed = self.git("rev-parse", "HEAD")
+        self.write("docs/handoffs/T001/2-tester.json", "{}\n")
+        self.commit("docs(T001): registrar handoff")
+        self.log.write_text("")
+        catalog = gates.read_catalog((self.root / CATALOG).read_text(encoding="utf-8"), CATALOG, gates.PROJECT)
+        context = gates.Context(self.root, "HEAD", frozenset())
+        with contextlib.redirect_stdout(io.StringIO()):
+            results = gates.execute(context, "task", catalog, reuse=lambda gate: passed)
+        self.assertEqual(self.log.read_text(), "")
+        self.assertEqual((results[0].status, results[0].reused_from), (gates.PASS, passed))
+
 
 if __name__ == "__main__":
     unittest.main()
