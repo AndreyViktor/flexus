@@ -1,0 +1,68 @@
+{
+  "version": "0.2.0",
+  "task": "T050",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Os gates de comando aplicáveis rodam ao mesmo tempo, até o limite do campo opcional parallel do catálogo (inteiro a partir de 1, no schema gates-0.1.0; sem o campo, os.cpu_count()). Resultados de execute, chamadas de report, títulos de capture e linhas do terminal seguem a ordem do catálogo, mesmo quando um gate anterior termina depois. Catálogos sem o campo, inclusive no formato de lista, continuam válidos.",
+      "verification": "tests/runner/test_gates.py, gate runner: dois gates com sleep de 2 s e parallel 2 terminam em menos de 3,5 s, e com parallel 1 levam ao menos 4 s; com o primeiro gate mais lento, results, report e capture chegam na ordem [a, b] e a saída da CLI mostra o bloco de a antes do de b; parallel 0, fracionário ou true é recusado pelo schema. Falha hoje porque execute roda em sequência (cerca de 4 s com parallel 2) e o schema recusa parallel."
+    },
+    {
+      "id": "C2",
+      "criterion": "A saída de cada gate é capturada em separado, também sem capture, e só vai ao terminal na ordem do catálogo. A árvore é comparada antes de todos os gates e depois de todos; qualquer alteração descarta todos os resultados: execute levanta GateTampering nomeando os gates da rodada e não chama report para nenhum deles.",
+      "verification": "tests/runner/test_gates.py, gate runner: dois gates que escrevem linhas próprias intercaladas com sleep têm, cada um, só as suas linhas no capture e no terminal; um gate limpo e mais lento em primeiro lugar, ao lado de um segundo que altera docs/TASKS.md, gera GateTampering com 'alterou o projeto', os dois rodam e report fica vazio. Falha hoje porque report recebe o primeiro gate antes de o segundo rodar."
+    },
+    {
+      "id": "C3",
+      "criterion": "O tempo limite encerra o grupo de processos só do gate que excedeu, enquanto os outros terminam normalmente. Interrupção (SIGINT) e SIGTERM durante a rodada encerram os grupos de processos de todos os gates em execução; runner.gates converte SIGTERM em interrupção, como o ciclo já faz.",
+      "verification": "tests/runner/test_gates.py, gate runner: um gate com timeout 1 que inicia um filho que gravaria um marcador após 3 s, ao lado de um gate que passa em 0,5 s, resulta em FAIL 'limite de 1s' e PASS, sem marcador após 3 s; para SIGINT e SIGTERM, a CLI com dois gates que gravam o pid de um filho preso por 30 s recebe o sinal depois dos dois pids gravados, sai com código diferente de 0 em até 10 s e nenhum dos dois filhos existe. Falha hoje porque o segundo gate nunca começa e SIGTERM deixa o filho vivo."
+    },
+    {
+      "id": "C4",
+      "criterion": "Execuções idênticas continuam compartilhando um único resultado (same_as), sem rodar o comando de novo, também com parallel maior que 1. O reaproveitamento de T049 (reused_from) e os gates não aplicáveis continuam decididos sem iniciar processo.",
+      "verification": "tests/runner/test_gates.py, gate runner: test_results_report_duration_and_the_gate_they_reuse passa sem alteração; no teste de C1, um terceiro gate idêntico ao primeiro não acrescenta execução ao log e vem com same_as. tests/runner/test_reuse.py passa sem alteração. Falha se a paralelização iniciar a execução repetida."
+    },
+    {
+      "id": "C5",
+      "criterion": "O evento gate passa à versão 0.5.0 com started_at e finished_at (UTC, como at), null quando o gate não rodou; load_events lê eventos 0.4.0, 0.3.0 e anteriores sem esses campos e recusa um gate 0.5.0 sem eles. No tempo por tentativa, o relatório mantém a soma por gate e acrescenta gates_elapsed, a união dos intervalos, descontada do total no lugar da soma, então runner não fica negativo com gates sobrepostos. Eventos sem início usam o intervalo de at menos duration_seconds até at.",
+      "verification": "tests/runner/test_report.py, gate runner: tentativa de 60 s com 10 s de sessões e dois gates 0.5.0 sobrepostos (10–40 s e 10–50 s) dá gates_elapsed 40 e runner 10; test_time_is_split_by_part_and_absent_without_events continua com runner 70 para eventos sem início. tests/runner/test_events.py: Recorder.gate grava started_at e finished_at do Result, load_events aceita gate 0.4.0 e recusa gate 0.5.0 sem started_at. Falha hoje porque EVENT_VERSION é 0.4.0 e o relatório subtrai a soma (runner -10)."
+    },
+    {
+      "id": "C6",
+      "criterion": "A evidência mostra 3 rodadas paralelas seguidas aprovadas com quality-gates/dogfood.json, com o tempo de cada rodada e de cada gate, comparado à rodada em sequência de cerca de 13 min. docs/GATES.md descreve parallel, a ordem dos resultados e a verificação da árvore em grupo; docs/DOGFOODING.md descreve o evento 0.5.0 e gates_elapsed.",
+      "verification": "Gate task-evidence com docs/evidence/T050.md vinculado na linha da tarefa, com as 3 transcrições de .venv/bin/python -m runner.gates --project-dir . --stage task --base HEAD --catalog quality-gates/dogfood.json resumidas e aprovadas; a revisão confere os tempos e a documentação. Falha se alguma rodada reprovar, se faltar a evidência ou se uma suíte depender de estado compartilhado."
+    }
+  ],
+  "steps": [
+    "RED em tests/runner/test_gates.py (C1 a C4), tests/runner/test_events.py e tests/runner/test_report.py (C5). Reutilize os helpers gate, catalog, commit e run_stage de test_gates.py, o padrão de test_timeout_stops_descendants para descendentes e o helper event de test_report.py. Testes existentes que comparam a ordem do log de execução com dois ou mais comandos, ou a versão 0.4.0, mudam e são justificados em test_changes.",
+    "schemas/gates-0.1.0.schema.json e runner/gates.py: campo opcional parallel no topo; Catalog.parallel, lido em read_catalog, mantido do catálogo confiável em revised e do projeto em joined.",
+    "runner/gates.py, execute: decida antes de iniciar NOT_APPLICABLE, same_as (finished por gate.execution) e reaproveitamento (reuse); rode os verificadores no processo principal; inicie os comandos com Popen em sessão própria (start_new_session), cada um com seu TemporaryFile, até parallel ao mesmo tempo, aguardando com poll e prazo por gate; no tempo limite, stop() só daquele gate; em qualquer BaseException, stop() de todos os em execução e relance. Depois, compare snapshot antes e depois de todos; só então chame capture, imprima no terminal e chame report na ordem do catálogo. Mantenha fingerprint, failed_tests, evidence e excuse como hoje.",
+    "runner/gates.py: Result ganha started e finished (horário de relógio, None quando não rodou); main converte SIGTERM em KeyboardInterrupt. confirm_failure (RED) não muda.",
+    "runner/telemetry.py: EVENT_VERSION 0.5.0, EVENT_EARLIER com 0.4.0, gate com started_at e finished_at, ausentes nas versões anteriores no mesmo padrão de definition e reused_from; Recorder.gate grava os dois a partir do Result. runner/report.py, _time: gates_elapsed pela união dos intervalos e runner = total − sessões − gates_elapsed − RED; a tabela Tempo por tentativa mostra gates_elapsed.",
+    "Documentação: docs/GATES.md (parallel na tabela do catálogo, execução em paralelo, ordem, árvore comparada em grupo) e docs/DOGFOODING.md (eventos 0.5.0 e gates_elapsed). Não acrescente parallel a quality-gates/dogfood.json.",
+    "Evidência em docs/evidence/T050.md com as 3 rodadas seguidas (rode em segundo plano, cada rodada leva vários minutos) e os limites. Mova a seção de T049 de docs/PROGRESS.md para docs/history/progress/T049.md sem alterar o texto, para o gate progress local passar."
+  ],
+  "files": [
+    "schemas/gates-0.1.0.schema.json",
+    "runner/gates.py",
+    "runner/telemetry.py",
+    "runner/report.py",
+    "tests/runner/test_gates.py",
+    "tests/runner/test_events.py",
+    "tests/runner/test_report.py",
+    "docs/GATES.md",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T050.md",
+    "docs/history/progress/T049.md",
+    "docs/PROGRESS.md",
+    "docs/TASKS.md"
+  ],
+  "risks": [
+    "O runtime ativo lê o catálogo do candidato na promoção com o próprio schema, que recusa parallel. Por isso dogfood.json fica sem o campo e o padrão sem campo já é paralelo. Consumidores sem o campo também passam a rodar em paralelo; parallel 1 restaura a sequência, e a documentação precisa dizer isso.",
+    "Suítes rodando juntas podem disputar estado: index.lock do repositório, .git/flexus-runs, locks do worktree, diretórios fixos ou portas. Os verificadores e o snapshot usam git no projeto; rode-os fora da janela dos comandos. Se uma rodada falhar por estado compartilhado, corrija a suíte e registre na evidência.",
+    "Testes existentes que leem a ordem do log de execução (ex.: test_each_stage_runs_methodology_and_project_gates, test_gate_that_changes_the_project_discards_the_run) e os que esperam a versão 0.4.0 (test_events.py, helper event de test_report.py) podem ficar instáveis ou falhar; ajuste com justificativa em test_changes, sem afrouxar o que verificam.",
+    "Testes de tempo com sleep podem oscilar em máquina carregada; use margens largas (soma 4 s, limite 3,5 s) e não dependa de os.cpu_count() nos testes.",
+    "A sessão do harness limita comandos em primeiro plano a 10 min; as rodadas de evidência precisam rodar em segundo plano."
+  ]
+}
