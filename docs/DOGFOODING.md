@@ -250,6 +250,19 @@ Para atualizar preços:
 
 O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Para investigar, execute o gate no desenvolvimento ou acrescente `--logs`, que grava as duas em `.git/flexus-runs/*.log` e informa o caminho. Valores de variáveis de ambiente sensíveis e formatos conhecidos de credencial são mascarados no terminal e no log. Outros dados privados podem aparecer no log, então revise-o antes de compartilhar e apague-o quando terminar. Os arquivos são legíveis somente pelo usuário e não são removidos automaticamente.
 
+### Relatório da linha de base
+
+`.venv/bin/python -m runner.report --project-dir DIR [--json]` gera, a partir de `.git/flexus-runs` (`*.jsonl`, exceto `events.jsonl`, e `*.events.ndjson`), de `docs/TASKS.md`, da tabela de preços, de `defaults/paths-0.1.0.json` e do Git local, o relatório em Markdown ou JSON com chaves ordenadas. A mesma entrada gera os mesmos bytes, sem horário de geração. O comando não grava, não usa lock, rede, modelo nem transcrição e roda pelo checkout de desenvolvimento. Ele substitui o relatório manual de `docs/metrics` como procedimento.
+
+- **Agrupamentos.** Tarefa, papel, tentativa da tarefa, modelo, esforço e finalidade, com o número de registros e, por campo, o de valores ausentes. Tentativa e finalidade vêm do `task_start` do ciclo; sem ele ficam ausentes. O ciclo de um registro antigo vem do nome do arquivo.
+- **Origens.** Cada valor traz `measured` (Runner), `harness` (informado), `estimated` (tabela de preços) ou `absent`. Uma soma com ausentes informa quantas sessões contribuíram, e tokens parciais são contados. O custo estimado gravado prevalece; sem ele, vem de `runner.prices.estimate`.
+- **Tempo.** Por tarefa e tentativa: total do `task_start` ao `task_end` (ou ao último evento), sessões, gates por ID, RED e o restante do Runner, que é o total menos as partes e pode sair levemente negativo pela resolução dos eventos. Sem eventos, as partes ficam ausentes.
+- **Indicador principal.** Soma todas as tentativas, inclusive falhas e retrabalho, separando `DONE`, `DONE + ACEITE_PENDENTE` e `DONE + ACEITO` pelo backlog.
+- **Qualidade.** Aprovação na primeira revisão, rodadas de correção, reinícios por motivo (uma vez por tarefa e tentativa), achados por origem e categoria e revisões sem evento `review`, contadas como não classificadas.
+- **Tamanho da entrega.** Commits com o ID no escopo do título, com linhas por categoria da tabela de caminhos: `product`, `tests`, `documentation` e não classificado. Binários têm contagem própria, renomeações não contam linhas, e a tabela recusa categoria desconhecida. Tokens e custo por mil linhas usam só produto e testes.
+- **Amostra mínima.** Percentuais com menos de `MINIMUM_TASKS` (5) tarefas e valores por mil linhas com menos de `MINIMUM_LINES` (20) linhas mostram "amostra insuficiente". Grupos de modelo e esforço trazem custo por mil linhas, aprovação, correções e retrabalho, sem ordenação pelo custo.
+- **Limites.** Tarefas diferentes não provam causa, e linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade. O relatório traz os dois avisos.
+
 ## Estado da execução
 
 O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo, a cada sessão aberta, handoff aceito, recuperação, correção e desfecho. O arquivo traz tarefa, tentativa, etapa pendente, commits, limites restantes e causa da parada. Não contém texto de agentes. Ao abrir a próxima tarefa ou tentativa, o ciclo arquiva o estado anterior ao lado, como `TNNN-tentativa.json`. Nada é removido automaticamente.

@@ -1,0 +1,19 @@
+{
+  "version": "0.1.0",
+  "rules": [
+    {"prefix": "tests/", "category": "tests"},
+    {"prefix": "docs/", "category": "documentation"},
+    {"prefix": "methodology/", "category": "documentation"},
+    {"root_markdown": true, "category": "documentation"},
+    {"prefix": "runner/", "category": "product"},
+    {"prefix": "providers/", "category": "product"},
+    {"prefix": "flexus_config/", "category": "product"},
+    {"prefix": "scripts/", "category": "product"},
+    {"prefix": "schemas/", "category": "product"},
+    {"prefix": "quality-gates/", "category": "product"},
+    {"prefix": "defaults/", "category": "product"},
+    {"prefix": "templates/", "category": "product"},
+    {"prefix": "prices/", "category": "product"},
+    {"prefix": "agents/", "category": "product"}
+  ]
+}

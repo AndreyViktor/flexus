@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Agrupamento por perfil (T039). Defeito posterior, supervisão, esperas e intervenções (T046). Anotações sobre registros antigos (T045).
 
-**Estado atual.** Plano registrado. RED registrado em [`tests/runner/test_report.py`](../tests/runner/test_report.py): a CLI `runner.report` ainda não existe, e o teste de mesmos registros, mesmos bytes falha com `AssertionError: 1 != 0`. Bloqueios: nenhum. Próximo passo: implementação do developer.
+**Estado atual.** Implementação entregue em `runner/report.py` e `defaults/paths-0.1.0.json`, com testes em [`tests/runner/test_report.py`](../tests/runner/test_report.py), guia em [Relatório da linha de base](DOGFOODING.md#relatório-da-linha-de-base) e [evidências](evidence/T031.md). Bloqueios: nenhum. Próximo passo: revisão.
 
 ## T030 · finalidade e reinícios
 

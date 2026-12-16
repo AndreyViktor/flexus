@@ -1,0 +1,8 @@
+{
+  "version": "0.2.0",
+  "task": "T031",
+  "role": "developer",
+  "summary": "Entrega runner/report.py, com collect, build puro, markdown e a CLI python -m runner.report --project-dir DIR [--json], e a tabela de caminhos defaults/paths-0.1.0.json. Documenta o relatório em docs/DOGFOODING.md e registra a evidência com o relatório real e a comparação de T008.",
+  "evidence": ["docs/evidence/T031.md"],
+  "test_changes": [{"path": "tests/runner/test_report.py", "reason": "O arquivo do RED recebe casos de build e collect para C1 a C14; o teste do RED fica igual."}]
+}
