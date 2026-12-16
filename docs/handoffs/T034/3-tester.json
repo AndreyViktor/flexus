@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "task": "T034",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_developer_prompt_repeats_each_accepted_stage_range",
+    "cause": "AssertionError: 0 not greater than or equal to 1 : etapa do planner"
+  },
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta a classe FactsAndRequirementTests com os casos de C1 a C4 e as constantes da fixture de requisito, sem remover nem alterar os testes existentes (77 linhas acrescentadas, nenhuma removida)"
+    }
+  ]
+}
