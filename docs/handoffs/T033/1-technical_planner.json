@@ -1,0 +1,69 @@
+{
+  "version": "0.2.0",
+  "task": "T033",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O plano 0.3.0 informa files como objetos {path, symbols, reason, new opcional} e as listas obrigatórias, que podem ser vazias, patterns, constraints, dependencies, decisions, test_strategy, edge_cases, invariants e out_of_scope, além de criteria, steps, risks e exception como na 0.2.0. Os exemplos de agents/*.md passam no validador na versão 0.3.0.",
+      "verification": "tests/runner/test_delivery.py: read_handoff de plano 0.3.0 sem cada um desses campos falha com 'ausente: <campo>' e item de files sem path, symbols ou reason é recusado; test_role_instructions_show_valid_handoffs valida os exemplos com a versão HANDOFF_VERSION 0.3.0, e o exemplo do planner contém os campos novos."
+    },
+    {
+      "id": "C2",
+      "criterion": "O Runner recusa, como falha corrigível do planner, um path de files sem new true que não exista como arquivo versionável no commit da sessão. Path com new true inexistente e path existente sem new são aceitos.",
+      "verification": "Teste do Flow com --recoveries 1: plano com path inexistente sem new gera RecoverableError com o caminho na mensagem e abre nova sessão do planner, que é aceita com new true; com --recoveries 0 o ciclo para com RecoverableError. Plano com caminho existente segue para o tester."
+    },
+    {
+      "id": "C3",
+      "criterion": "O tester 0.3.0 informa red, tests (objetos {path, symbols, criteria com IDs C1..}), fixtures ({path, symbols}) e limitations. O Runner recusa, como falha corrigível, critério em tests[].criteria que não exista no plano aceito, antes de repetir o RED.",
+      "verification": "Teste do Flow: tester com criteria [\"C9\"] num plano com C1 gera RecoverableError citando C9 e não executa o gate do RED; sem tests, fixtures ou limitations o handoff é recusado com 'ausente'; o exemplo de agents/tester.md passa no validador."
+    },
+    {
+      "id": "C4",
+      "criterion": "O developer 0.3.0 informa decisions, deviations ({reason, paths}), components e tests_added, além de summary, evidence, test_changes e resolutions. O reviewer recebe a linha 'Arquivos fora do plano sem desvio declarado: <lista ou nenhum>', calculada pelo Git sobre todas as etapas aceitas do developer na tentativa, sem docs/TASKS.md, docs/PROGRESS.md e docs/handoffs/, menos os paths de files do plano e os paths de deviations dos handoffs aceitos do developer. A linha é fato informado, não recusa.",
+      "verification": "Teste do Flow pelo prompt do reviewer: developer que altera extra.py fora do plano sem desvio gera a linha com extra.py e a revisão abre; com deviation declarando extra.py a linha diz nenhum; arquivo fora do plano alterado na primeira rodada continua na linha da segunda revisão após correção dirigida; tarefa trivial ou plano anterior à 0.3.0 gera a linha 'não verificado'."
+    },
+    {
+      "id": "C5",
+      "criterion": "Os campos do planner, do tester e do developer 0.3.0 têm limite: cada lista com no máximo 30 itens, texto com no máximo 1000 caracteres em uma linha, path com no máximo 300 e símbolo com no máximo 200. Limite excedido é falha corrigível. As instruções mandam referenciar caminho e símbolo em vez de copiar código ou histórico.",
+      "verification": "Teste: lista com 31 itens, path com 301 caracteres e símbolo com 201 caracteres são recusados por read_handoff com o caminho do campo; no Flow com --recoveries 1, um handoff do planner acima do limite abre nova sessão do planner pela recuperação existente. Leitura das instruções na revisão."
+    },
+    {
+      "id": "C6",
+      "criterion": "Handoffs anteriores continuam legíveis: 0.1.0 e 0.2.0 do histórico passam em read_handoff, um plano 0.2.0 aceito antes da promoção continua retomável com seus IDs, e uma sessão nova que grava 0.2.0 é recusada como versão antiga.",
+      "verification": "test_handoffs_of_earlier_tasks_remain_valid (0.1.0 de T007, T008, T013 e T014) continua aprovado; teste novo com a lista fixa dos handoffs 0.2.0 de T027, T030, T031 e T047; test_new_session_must_write_the_current_version com 0.2.0 recusado; retomada com plano 0.2.0 aceito em tests/runner/test_resume.py."
+    },
+    {
+      "id": "C7",
+      "criterion": "O schema 0.3.0 entra no runtime e na documentação: EXECUTION de scripts/flexus-worktree.py e a fixture de tests/worktrees, com candidato sem o arquivo recusado na promoção; instruções dos quatro papéis, docs/WORKFLOW.md, link do schema em docs/DOGFOODING.md e ADR curto da versão 0.3.0 com linha em docs/DECISIONS.md.",
+      "verification": "Gate worktrees: RUNTIME_CODE de tests/worktrees/test_worktree_runtime.py contém schemas/handoff-0.3.0.schema.json; teste novo no padrão de test_candidate_without_the_price_table_is_refused remove o schema 0.3.0 do candidato e espera 'não contém os arquivos do runtime'; o ciclo simulado do worktree grava e aceita handoffs 0.3.0. Revisão da documentação."
+    }
+  ],
+  "steps": [
+    "RED (tester): testes novos em tests/runner/test_delivery.py para C1 a C6, reutilizando as fixtures hand, plan, red, implement e review, ROOT e read_handoff, com handoffs 0.3.0 montados no próprio teste. A causa esperada é 'versão de handoff desconhecida' ou a ausência da recusa ou da linha do reviewer.",
+    "Criar schemas/handoff-0.3.0.schema.json copiando a 0.2.0 sem alterá-la: $defs path (maxLength 300), symbol (maxLength 200), lista limitada (maxItems 30) e os campos novos de technical_planner, tester e developer; reviewer igual ao da 0.2.0 com a versão nova. Acrescentar maxItems 30 também a criteria, steps, risks, evidence, test_changes e resolutions da 0.3.0.",
+    "runner/delivery.py: SCHEMAS com 0.3.0 e HANDOFF_VERSION 0.3.0; read_handoff e check_ids valem para 0.2.0 e 0.3.0. Em Flow._prepare, accept do planner confere files com versionable de runner/gates.py e guarda os paths do plano; accept do tester confere tests[].criteria contra self.criteria antes de confirm_red. Erros como RecoverableError, que _stage já recupera.",
+    "Em Flow.run, juntar os paths de deviations dos handoffs de developer devolvidos por _stage (inclusive os retomados) e calcular os fora do plano com changes() sobre base..commit de cada etapa do developer em self.stages, excluindo TRACKING e HANDOFFS, como altered_tests faz por etapa. Passar a linha ao reviewer junto de 'Critérios do plano'; usar listed() para 'nenhum'.",
+    "Fixtures: hand de tests/runner/test_delivery.py e o harness simulado de tests/worktrees/test_worktree_runtime.py passam a gravar 0.3.0 com os campos novos; schema 0.3.0 em EXECUTION de scripts/flexus-worktree.py e na lista de ativos da fixture. Justificar cada teste existente alterado em test_changes.",
+    "Documentação: exemplos 0.3.0 em agents/technical_planner.md, tester.md, developer.md e reviewer.md, com a regra de referenciar caminho e símbolo; docs/WORKFLOW.md (Handoffs e versões legíveis), link em docs/DOGFOODING.md, ADR docs/adr/0021 e linha em docs/DECISIONS.md, evidência docs/evidence/T033.md vinculada no backlog."
+  ],
+  "files": [
+    "schemas/handoff-0.3.0.schema.json (novo)",
+    "runner/delivery.py: SCHEMAS, HANDOFF_VERSION, read_handoff, check_ids, Flow.run, Flow._prepare",
+    "scripts/flexus-worktree.py: EXECUTION",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_resume.py (se a retomada precisar de caso novo)",
+    "tests/worktrees/test_worktree_runtime.py",
+    "agents/technical_planner.md, agents/tester.md, agents/developer.md, agents/reviewer.md",
+    "docs/WORKFLOW.md, docs/DOGFOODING.md",
+    "docs/adr/0021-conhecimento-reutilizavel-no-handoff.md (novo), docs/DECISIONS.md",
+    "docs/evidence/T033.md (novo)",
+    "docs/TASKS.md, docs/PROGRESS.md"
+  ],
+  "risks": [
+    "Trocar HANDOFF_VERSION obriga as fixtures existentes a gravar 0.3.0 com os campos novos. O RED deve ficar em testes novos, e a troca das fixtures fica com o developer, justificada em test_changes.",
+    "Os handoffs desta tarefa seguem 0.2.0, porque o runtime da3baa4 só aceita essa versão como atual. A 0.3.0 vale para o ciclo após uma pessoa promover o runtime.",
+    "A comparação de arquivos fora do plano usa igualdade de caminho. Plano que cite diretório ou caminho com texto extra gera falso positivo informado ao reviewer, sem recusa; as instruções do planner pedem caminho de arquivo exato.",
+    "Listas obrigatórias podem ser vazias para não forçar texto de enchimento; o Runner valida forma, e o mérito do conteúdo cabe à revisão."
+  ]
+}
