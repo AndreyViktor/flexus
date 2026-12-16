@@ -26,7 +26,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Conhecimento reutilizável no handoff (T033) e relatório de qualidade (T031).
 
-**Estado atual.** Developer entregou o schema `0.2.0` e a leitura por versão em `read_handoff`; o RED passa. Conferências no fluxo, evento `review`, numeração na retomada e exemplos das instruções seguem pendentes, conforme os limites da [evidência](evidence/T027.md). Bloqueios: nenhum. Próximo passo: revisão.
+**Estado atual.** Developer entregou o schema `0.2.0` e a leitura por versão em `read_handoff`; o RED passa. Conferências no fluxo, evento `review`, numeração na retomada e exemplos das instruções seguem pendentes, conforme os limites da [evidência](evidence/T027.md). A [revisão](handoffs/T027/4-reviewer.json) pediu correção dos achados R1 a R5. Bloqueios: nenhum. Próximo passo: correção dirigida pelo developer.
 
 ## T025 · eventos essenciais do ciclo
 

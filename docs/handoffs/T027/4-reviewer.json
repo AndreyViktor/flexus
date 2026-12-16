@@ -1,0 +1,51 @@
+{
+  "version": "0.1.0",
+  "task": "T027",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "A entrega cobre só a forma do schema 0.2.0 e a leitura por versão; o próprio developer a declara parcial em docs/evidence/T027.md. Conferi por sonda em read_handoff: o schema recusa approved com not_proven, persists ou achado acima de note, changes_requested só com note, categoria fora da lista, cause sem basis e critérios do plano fora de C1..Cn, e aceita criterion null e manual_acceptance. Nada disso tem teste além do RED de severity. C1 no fluxo, C3, C4, C5 e C6 seguem sem código nem prova. Nota não bloqueante: as recusas de um handoff 0.2.0 dizem 'valor fora do contrato Flexus 0.1.0' e uma versão desconhecida, como 0.3.0, cai no schema 0.1.0 e é recusada como 'campo desconhecido'; convém nomear a versão na mensagem.",
+  "findings": [
+    {
+      "id": "R1",
+      "file": "runner/delivery.py",
+      "problem": "C1 (fluxo), C3 e C4 não implementados: _read_result ainda aceita 0.1.0 de sessão nova; Flow não passa ao reviewer 'Critérios do plano' nem 'Achados da revisão anterior'; _check_review não confere criteria contra os IDs do plano (ou C1.. na trivial), criterion dos achados, previous_findings contra a revisão anterior, persists repetido em findings, nem recusa previous_findings na primeira revisão.",
+      "correction": "Implementar as conferências do plano em Flow e _check_review, com DeliveryError e uma única sessão de revisão, e os testes de fluxo de test_delivery.py listados nas verificações de C1, C3 e C4, com hand gravando 0.2.0."
+    },
+    {
+      "id": "R2",
+      "file": "runner/telemetry.py",
+      "problem": "C5 sem implementação: não há evento review, EVENT_VERSION segue 0.1.0 e nenhum teste prova que textos livres ficam fora de .events.ndjson e do .jsonl.",
+      "correction": "Evento review com round, verdict e contagens de chaves fixas, EVENT_VERSION 0.2.0, load_events aceitando 0.1.0, e o teste de tests/runner/test_events.py descrito em C5."
+    },
+    {
+      "id": "R3",
+      "file": "runner/delivery.py",
+      "problem": "C6 parcial: a retomada com plano 0.1.0 aceito não numera os critérios pela posição e não há teste em tests/runner/test_resume.py; a recusa de sessão nova em 0.1.0 também falta (ver R1).",
+      "correction": "Numerar C1..Cn pela posição para plano 0.1.0 e provar em test_resume.py que o prompt do reviewer traz 'Critérios do plano: C1'."
+    },
+    {
+      "id": "R4",
+      "file": "tests/runner/test_delivery.py",
+      "problem": "As verificações de C1 e C2 no validador não têm teste: só a ausência de severity é provada. Faltam ausência de category, origin, criterion, correction, cause e cause.basis, valor fora da lista em severity, category, origin e basis, aceitação das cinco categorias do aceite, check_ids (sequência e repetição) e as regras de aprovação do if/then, que hoje só a sonda da revisão exercitou.",
+      "correction": "Acrescentar os casos de read_handoff enumerados nas verificações de C1, C2 e C3 do plano."
+    },
+    {
+      "id": "R5",
+      "file": "agents/reviewer.md",
+      "problem": "C1 e C2 exigem exemplos 0.2.0 validados e a definição das categorias nas instruções; agents/*.md seguem com exemplos 0.1.0, test_role_instructions_show_valid_handoffs não foi estendido e docs/WORKFLOW.md, docs/DOGFOODING.md e a decisão em aberto da especificação não foram atualizados.",
+      "correction": "Exemplos 0.2.0 nos quatro papéis, com reviewer contendo findings, criteria e previous_findings, definições de categoria, base da causa e manual_acceptance, teste das instruções estendido e documentos do plano atualizados."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "f7d72e0..87d36a0 só acrescenta o import de ConfigError e o caso RED; nenhum teste existente foi alterado ou enfraquecido."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "approved": true,
+      "reason": "87d36a0..c58be5c só inclui schemas/handoff-0.2.0.schema.json na lista do runtime, coerente com scripts/flexus-worktree.py."
+    }
+  ]
+}
