@@ -25,7 +25,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Agrupamento por perfil (T039). Defeito posterior, supervisão, esperas e intervenções (T046). Anotações sobre registros antigos (T045).
 
-**Estado atual.** Implementação entregue em `runner/report.py` e `defaults/paths-0.1.0.json`, com testes em [`tests/runner/test_report.py`](../tests/runner/test_report.py), guia em [Relatório da linha de base](DOGFOODING.md#relatório-da-linha-de-base) e [evidências](evidence/T031.md). A [revisão](handoffs/T031/4-reviewer.json) pediu correção; a [correção](handoffs/T031/5-developer.json) passa a detectar renomeações em `commits()` e acrescenta os testes do parser em repositório de fixture e dos casos de C2, C3, C4, C6, C7, C8 e C12. Bloqueios: nenhum. Próximo passo: nova revisão.
+**Estado atual.** Implementação entregue em `runner/report.py` e `defaults/paths-0.1.0.json`, com testes em [`tests/runner/test_report.py`](../tests/runner/test_report.py), guia em [Relatório da linha de base](DOGFOODING.md#relatório-da-linha-de-base) e [evidências](evidence/T031.md). A [revisão](handoffs/T031/4-reviewer.json) pediu correção; a [correção](handoffs/T031/5-developer.json) passa a detectar renomeações em `commits()` e acrescenta os testes do parser em repositório de fixture e dos casos de C2, C3, C4, C6, C7, C8 e C12. A [segunda revisão](handoffs/T031/6-reviewer.json) pediu correção: falta o teste do custo estimado vindo de `prices.estimate` e da precedência do custo gravado (C3). Bloqueios: nenhum. Próximo passo: correção dirigida.
 
 ## T030 · finalidade e reinícios
 
