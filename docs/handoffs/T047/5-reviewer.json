@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "task": "T047",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado. R1: conferi em runner/state.py que settle grava reason no documento ao cancelar e que _previous o lê do estado arquivado Txxx-N.json, e em runner/report.py que _quality só conta reinício com previous_attempt; o limite novo é mensurável. R2: as regras de zero execuções aceitas são coerentes com 1 − custo_B/custo_A e ficam fixadas antes de dados de B. Refiz C6 no relatório gerado agora: soma 34,134581 USD, × 4 = 136,54, duração 35 892,4 s. Notas sem bloqueio: o reviewer agora soma 10,930325 USD em 11 sessões estimadas, pelas sessões de T047, o que daria 19,87 USD de revisão adicional e 156,41 USD no total, abaixo do teto de 206 USD; o ADR cita current.json, mas após uma nova tentativa o reason fica no estado arquivado Txxx-N.json; os novos itens de Limites em docs/evidence/T047.md ficam separados da lista por uma linha em branco.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "ADR 0020, Comparação: só o Context Builder muda, mesmo runtime promovido após T048, linha de base de H1 e fase I (T033 a T036, T048) fora da amostra; linha 0020 em docs/DECISIONS.md."},
+    {"criterion": "C2", "status": "proven", "evidence": "ADR 0020, Métricas, e docs/evidence/T047.md: conferi no JSON gerado agora cada chave em groups.task.T030 e em quality; reinícios também pelo reason do estado da execução, gravado por settle em runner/state.py."},
+    {"criterion": "C3", "status": "proven", "evidence": "ADR 0020, Critério de sucesso e Qualidade mínima: 15 %, mediana da variação entre repetições, custo infinito sem execução aceita com regra fixada, e limites numéricos para cada indicador, inclusive cancelamentos com motivo quality e revisão adicional cega; reprovação com qualidade abaixo do mínimo."},
+    {"criterion": "C4", "status": "proven", "evidence": "ADR 0020, Tarefas: T030, T026, T025, T027 e T031, DONE sem aceite pendente em docs/TASKS.md, size conferido no relatório, commit inicial de cada uma, duas execuções por condição em A, B, B, A."},
+    {"criterion": "C5", "status": "proven", "evidence": "ADR 0020, Comparabilidade: os oito itens com regra; intervalo de 2 h contra cache_write_1h de prices/api.json; interrupções pelos motivos de REASONS em runner/telemetry.py."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/evidence/T047.md e ADR 0020, Estimativa: 34,134581 × 4 = 136,54 USD e 35 892,4 s refeitos no relatório gerado agora; a deriva do reviewer está no summary."}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "A qualidade mínima limita as execuções canceladas com motivo quality, lidas no reason que settle grava no estado da execução, e o ADR registra que quality.restarts fica vazio porque a execução cancelada não se repete."},
+    {"finding": "R2", "status": "resolved", "reason": "O item 1 do critério de sucesso fixa custo infinito sem execução aceita: −∞ quando falta em B, +100 % quando falta só em A, tarefa fora da mediana quando falta nas duas e reprovação se ocorrer em mais de uma tarefa."}
+  ],
+  "exception": {"approved": true, "reason": "A entrega é só o ADR, a linha em DECISIONS.md e a evidência, sem código; a especificação de T047 proíbe código e modelo real, e nenhum teste falharia pela ausência do protocolo."}
+}
