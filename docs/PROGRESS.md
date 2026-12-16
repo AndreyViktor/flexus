@@ -25,3 +25,28 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Fora da entrega.** O verificador em consumidores. Reescrever os links internos das seções movidas.
 
 **Estado atual.** Concluída e aprovada na [segunda revisão](handoffs/T051/6-reviewer.json), após a correção dirigida de R1 a R4. Antes de promover, uma pessoa decide como tratar o catálogo, que o runtime `da3baa4` recusa. A seção de T051 fica aqui após o `DONE`, porque o reviewer em `da3baa4` não pode gravar `docs/history/progress/`. O gate `progress` local reprova até uma pessoa, ou o developer da próxima tarefa, movê-la para `docs/history/progress/T051.md` sem alterar o texto.
+
+## T049 · Gates sem repetição
+
+**Objetivo.** Uma árvore já aprovada não roda as mesmas suítes de novo. O Runner reaproveita o `PASS` de um gate de comando quando, desde aquele commit, só mudaram arquivos de acompanhamento da tarefa. O developer roda só o teste do RED e os módulos afetados, e a recuperação por gate reprovado traz os testes que falharam. Os critérios `C1` a `C8`, as verificações e os arquivos estão no [handoff do planner](handoffs/T049/1-technical_planner.json), e o aceite, na [especificação](specs/fase-k-eficiencia.md#t049).
+
+**Decisões do plano.**
+
+- A decisão fica num módulo próprio, `runner/reuse.py`, e `gates.execute` recebe uma função opcional que devolve o commit a reaproveitar para um gate de comando. Só `check_with_gates`, na etapa task, a fornece. Promoção, `runner.gates` e o RED nunca reaproveitam.
+- O `PASS` vale se o gate e a `definition` coincidem, o commit existe, o HEAD descende dele, a árvore está limpa e `git diff --name-only --no-renames` até o HEAD só tem `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/history/progress/{tarefa}.md`, `docs/handoffs/{tarefa}/` e `docs/evidence/{tarefa}.md`.
+- A `definition` é o hash do gate inteiro, da etapa e do runtime. O evento `gate` passa à versão 0.4.0 com `definition` e `reused_from`, e os eventos 0.3.0 continuam legíveis e nunca são reaproveitados.
+- Fonte dos `PASS`: os eventos em memória do ciclo e, na retomada, os arquivos `*.events.ndjson` de `.git/flexus-runs` com `task_start` da mesma tarefa e tentativa.
+- A recuperação ganha a linha `Testes que falharam`, com até 20 identificadores tirados das linhas `FAIL:` e `ERROR:` do unittest, só nome e classe, mascarados.
+
+**Etapas.**
+
+1. RED em `tests/runner/test_gates.py`, `tests/runner/test_recovery.py`, `tests/runner/test_delivery.py` e `tests/worktrees/test_worktree_runtime.py`.
+2. `runner/reuse.py`, `runner/gates.py`, `runner/telemetry.py`, `runner/delivery.py` e `scripts/flexus-worktree.py`.
+3. Prompts e documentação: `agents/developer.md`, `agents/codex-executor.md`, `docs/ENGINEERING-STANDARDS.md`, `docs/GATES.md` e `docs/DOGFOODING.md`.
+4. Evidência com a transcrição da sessão do developer e os limites. O developer também move a seção de T051 para `docs/history/progress/T051.md` sem alterar o texto, para o gate `progress` local passar.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`, mais o `progress` em execução local com o catálogo do desenvolvimento.
+
+**Fora da entrega.** Escolher gates pelos caminhos alterados no código de produto. Gates em paralelo (T050).
+
+**Estado atual.** Plano registrado. Próximo passo: RED do tester.

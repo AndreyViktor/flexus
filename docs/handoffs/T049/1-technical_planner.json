@@ -1,0 +1,85 @@
+{
+  "version": "0.2.0",
+  "task": "T049",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Na etapa task do ciclo, antes de um gate de comando, o Runner procura o último PASS do mesmo gate na mesma tentativa da tarefa, com a mesma definição e o mesmo runtime. Se todo caminho alterado desde aquele commit até o HEAD está nos arquivos de acompanhamento da tarefa (docs/TASKS.md, docs/PROGRESS.md, docs/history/progress/{tarefa}.md, docs/handoffs/{tarefa}/ e docs/evidence/{tarefa}.md), o comando não roda e o resultado é PASS reaproveitado. O evento gate traz duration_seconds null e reused_from com o commit do PASS. Eventos 0.3.0 já gravados continuam legíveis por load_events.",
+      "verification": "tests/worktrees/test_worktree_runtime.py, gate worktrees: ciclo de fixture em que o reviewer só altera arquivos de acompanhamento; o gate de comando da fixture registra cada execução num arquivo fora do projeto, e após o commit do reviewer nenhuma execução nova aparece; os eventos gate do commit do reviewer têm status PASS, duration_seconds null e reused_from igual ao commit do developer. tests/runner/test_gates.py, gate runner: caso unitário do reaproveitamento com alteração só em docs/handoffs/{tarefa}/ e docs/history/progress/{tarefa}.md, e load_events lendo um evento gate 0.3.0. Falha hoje porque execute sempre roda o comando e o evento não tem reused_from."
+    },
+    {
+      "id": "C2",
+      "criterion": "Qualquer caminho alterado fora dos arquivos de acompanhamento da tarefa, inclusive docs/handoffs/ ou docs/evidence/ de outra tarefa, faz todos os gates de comando rodarem. Uma definição de gate diferente da do PASS, inclusive outro runtime, também faz rodar.",
+      "verification": "tests/runner/test_gates.py, gate runner: com o mesmo PASS registrado, um commit que altera um arquivo de código e outro que altera docs/handoffs/ de outra tarefa rodam o comando; um gate com command ou timeout alterado, ou com outro runtime na definição, também roda. Falha se o reaproveitamento ignorar o caminho alterado, a tarefa do caminho ou a definição."
+    },
+    {
+      "id": "C3",
+      "criterion": "FAIL e BLOCKED nunca são reaproveitados. Há execução nova se a árvore estiver suja, se o HEAD não descender do commit do PASS ou se não houver evento do PASS para o gate.",
+      "verification": "tests/runner/test_gates.py, gate runner: um caso por condição, cada um com alteração só em arquivos de acompanhamento: último evento do gate FAIL; BLOCKED; arquivo não versionado ou modificado na árvore; PASS num commit de outro ramo, não ancestral do HEAD; nenhum evento do gate. Em todos, o comando roda e o resultado não tem reused_from."
+    },
+    {
+      "id": "C4",
+      "criterion": "Verificadores sem comando (diff-check, task-evidence, progress) rodam sempre, mesmo quando os gates de comando são reaproveitados. A etapa release, a CLI runner.gates e a confirmação do RED nunca reaproveitam.",
+      "verification": "tests/worktrees/test_worktree_runtime.py, gate worktrees: promoção de um candidato logo após um ciclo com PASS recente na tarefa roda todos os gates de comando (execuções registradas pela fixture) e nenhum evento ou resultado tem reused_from. No caso de C1, os eventos de diff-check e task-evidence do commit do reviewer não têm reused_from e têm duração medida."
+    },
+    {
+      "id": "C5",
+      "criterion": "Na retomada, só vale um PASS registrado nos eventos da mesma tarefa e tentativa (task_start com o mesmo task_attempt, inclusive em arquivos de ciclos anteriores em .git/flexus-runs) e cujo commit existe no repositório.",
+      "verification": "tests/worktrees/test_worktree_runtime.py, gate worktrees: ciclo parado na sessão do reviewer e retomado com run --resume; os gates repetidos antes do reviewer reaproveitam o PASS do commit do developer, sem execução nova registrada pela fixture. tests/runner/test_gates.py ou módulo de teste novo em tests/runner, gate runner: PASS de outra tentativa da mesma tarefa e PASS com commit inexistente não são reaproveitados."
+    },
+    {
+      "id": "C6",
+      "criterion": "O prompt do developer (agents/developer.md) manda rodar o teste do RED e os módulos de teste afetados, e não runner.gates inteiro, porque a execução completa fica com o Runner. docs/ENGINEERING-STANDARDS.md e agents/codex-executor.md deixam de mandar a sessão rodar runner.gates completo ou o gate reprovado inteiro.",
+      "verification": "tests/runner/test_delivery.py, gate runner: teste no padrão de test_block_headers_are_documented lê agents/developer.md e exige a instrução de rodar o teste do RED e os módulos afetados, e a ausência de 'runner.gates' como comando a rodar pelo developer. Evidência docs/evidence/T049.md com a transcrição dos comandos de teste de uma sessão real de developer, com o limite descrito em risks."
+    },
+    {
+      "id": "C7",
+      "criterion": "A recuperação por gate reprovado traz, numa linha própria do prompt, até 20 identificadores de testes que falharam, tirados só das linhas FAIL: e ERROR: do unittest, com nome do teste e classe, mascarados. Nenhuma outra linha da saída entra no prompt.",
+      "verification": "tests/runner/test_gates.py e tests/runner/test_recovery.py, gate runner: gate de comando cuja saída tem uma linha FAIL: de um teste, um traceback e um segredo fictício (inclusive após o identificador na mesma linha) resulta numa GateFailure com o identificador, e a nota de recuperação do developer traz o teste e não o segredo nem o traceback. Outro caso com 25 linhas FAIL:/ERROR: limita a 20. Falha hoje porque a nota só diz 'Gate X falhou com código 1'."
+    },
+    {
+      "id": "C8",
+      "criterion": "Nenhuma redução de cobertura: nenhum teste existente é removido ou enfraquecido, e os gates de comando continuam rodando ao menos uma vez sobre cada código alterado na tentativa.",
+      "verification": "git diff --name-status --no-renames 60f1bfc HEAD -- tests sem D, test_changes justificando cada teste existente alterado, e gates obrigatórios do runtime aprovados no commit final. A revisão confere que todo reaproveitamento exige diff só em arquivos de acompanhamento (C1 a C3)."
+    }
+  ],
+  "steps": [
+    "Tester: RED no gate runner reutilizando o repositório de fixture e gates.Context dos casos de verificador em tests/runner/test_gates.py, o fluxo com sessões simuladas e o padrão de recuperação de tests/runner/test_recovery.py (assertRegex sobre 'Recuperação do papel') e test_block_headers_are_documented em tests/runner/test_delivery.py. Os casos de ciclo real (C1, C4, C5) reutilizam em tests/worktrees/test_worktree_runtime.py o harness simulado, self.gates/GATE, test_resume_reopens_only_the_interrupted_developer_and_reviewer, test_promotion_uses_release_stage_and_keeps_stricter_definition e telemetry.load_events, com o gate da fixture anotando cada execução fora do projeto. Nenhum teste lê o backlog, o PROGRESS ou os handoffs reais da tarefa.",
+    "runner/reuse.py (novo, pequeno): TRACKING da tarefa a partir do ID, passes(events, task, attempt) com os PASS de comando da tentativa, e reusable(root, gate, definition, passes) que devolve o commit ou None, conferindo com git cat-file, git merge-base --is-ancestor, snapshot limpo e git diff --name-only --no-renames. Reutilizar gates.git e gates.snapshot.",
+    "runner/gates.py: Result ganha reused_from; execute recebe reuse opcional, consultado só para gates com command, e devolve PASS com duration None, sem rodar nem mexer em same_as dos demais; a deduplicação existente continua. Ao capturar a saída de um FAIL, extrair até 20 identificadores das linhas '^(FAIL|ERROR): nome (classe)', só esses dois campos, e levá-los em GateFailure (atributo novo) via conclude.",
+    "runner/telemetry.py: EVENT_VERSION 0.4.0 com definition e reused_from no evento gate; load_events continua aceitando 0.3.0 e anteriores com as chaves antigas, por chave e não só por evento.",
+    "scripts/flexus-worktree.py: check_with_gates monta o reuse com o runtime fixado, a tentativa de execution.document e os eventos em memória de records mais, na retomada, os *.events.ndjson do diretório de telemetria; report_gate grava definition e reused_from. run_gates da promoção e confirm_red não passam reuse.",
+    "runner/delivery.py: a nota de recuperação acrescenta 'Testes que falharam: ...' com listed e telemetry.mask, ou 'nenhum identificado'.",
+    "Prompts e docs: agents/developer.md (rodar o teste do RED e os módulos afetados; o Runner roda os gates completos), agents/codex-executor.md (gate reprovado: rodar os testes listados), docs/ENGINEERING-STANDARDS.md, docs/GATES.md (reaproveitamento e lista de testes) e docs/DOGFOODING.md (evento gate 0.4.0).",
+    "Mover a seção de T051 de docs/PROGRESS.md para docs/history/progress/T051.md sem alterar o texto, para o gate progress local passar, e atualizar a seção de T049.",
+    "Evidência docs/evidence/T049.md por critério, com a transcrição dos comandos de teste da sessão do developer, a rodada de gates local com o catálogo do desenvolvimento e os limites; link na linha do backlog."
+  ],
+  "files": [
+    "runner/reuse.py",
+    "runner/gates.py",
+    "runner/telemetry.py",
+    "runner/delivery.py",
+    "scripts/flexus-worktree.py",
+    "tests/runner/test_gates.py",
+    "tests/runner/test_recovery.py",
+    "tests/runner/test_delivery.py",
+    "tests/worktrees/test_worktree_runtime.py",
+    "agents/developer.md",
+    "agents/codex-executor.md",
+    "docs/ENGINEERING-STANDARDS.md",
+    "docs/GATES.md",
+    "docs/DOGFOODING.md",
+    "docs/PROGRESS.md",
+    "docs/history/progress/T051.md",
+    "docs/evidence/T049.md",
+    "docs/TASKS.md"
+  ],
+  "risks": [
+    "Transcrição real (C6): as sessões deste ciclo recebem o agents/developer.md do runtime da3baa4, então a regra nova só chega ao prompt após a promoção depois de T052. A evidência usa a sessão do developer de T049 seguindo a regra pelo plano e registra o limite; a revisão decide se basta ou se abre continuação.",
+    "Confiança nos eventos: os arquivos em .git/flexus-runs ficam ao alcance de uma sessão. Dentro do ciclo, usar só os eventos em memória; ler arquivos só na retomada, com o mesmo nível de confiança que a retomada já dá ao estado registrado, e sempre conferir commit, ancestralidade e diff no Git.",
+    "Consumidores com suítes que leem o próprio backlog ou handoffs teriam um PASS reaproveitado indevidamente. O reaproveitamento usa os caminhos fixos da especificação; registrar em docs/GATES.md.",
+    "Versão do evento: mudar as chaves do evento gate quebra load_events e o relatório de T031 se a compatibilidade for por evento. Testar a leitura de um arquivo 0.3.0.",
+    "O RED do gate worktrees custa ~8 min por rodada. Concentrar os casos de decisão no gate runner e deixar no worktrees só C1, C4 e C5 de ponta a ponta."
+  ]
+}
