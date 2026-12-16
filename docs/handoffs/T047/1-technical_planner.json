@@ -1,0 +1,58 @@
+{
+  "version": "0.2.0",
+  "task": "T047",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Um ADR define a comparação: as mesmas tarefas na condição A, com o Context Builder desligado, e na condição B, com ele ligado, no mesmo runtime. A linha de base e as execuções da fase I não entram na amostra.",
+      "verification": "Revisão de docs/adr/0020-protocolo-do-experimento-de-contexto.md: as duas condições diferem só no Context Builder, o runtime é o mesmo nas duas, e o texto exclui expressamente da amostra os registros da linha de base de H1 e das tarefas da fase I (T033 a T036 e T048). Falha se faltar qualquer uma das três afirmações ou se o ADR não constar em docs/DECISIONS.md."
+    },
+    {
+      "id": "C2",
+      "criterion": "O ADR fixa as métricas, todas presentes no relatório de T031: custo total por tarefa aceita, tokens por categoria, contexto inicial e maior contexto, chamadas, leituras repetidas, duração, aprovação na primeira revisão, rodadas de correção e reinícios.",
+      "verification": "Na evidência docs/evidence/T047.md, uma tabela liga cada métrica do ADR à chave do JSON de .venv/bin/python -m runner.report --project-dir . --json (por exemplo estimated_cost_usd e cost_usd do indicador, input_tokens, cache_read_tokens, cache_write_tokens, uncached_input_tokens, output_tokens, initial_context_tokens, max_context_tokens, calls, repeated_reads, duration_seconds, quality.first_review, quality.corrections, quality.restarts). A revisão confere cada chave no JSON gerado no commit final. Falha se uma métrica do aceite faltar no ADR ou não tiver chave no relatório."
+    },
+    {
+      "id": "C3",
+      "criterion": "O ADR fixa o critério de sucesso: a redução mínima do custo por tarefa aceita, que precisa superar a variação entre execuções repetidas da mesma tarefa e condição. Fixa também a qualidade mínima: aprovação na primeira revisão, rodadas de correção, reinícios e revisão adicional sem piora além do limite. Redução de tokens sem a qualidade mínima não é ganho.",
+      "verification": "Revisão do ADR: a redução mínima é um número, o cálculo da variação entre as repetições da mesma tarefa e condição é uma regra aplicável aos registros do experimento, e a redução observada precisa superar as duas. Cada indicador de qualidade, inclusive a revisão adicional com o Context Builder desligado e sem saber a condição, tem limite numérico de piora. O ADR declara que custo menor com qualidade abaixo do mínimo é reprovação. Falha se algum limite ficar sem número ou depender do resultado."
+    },
+    {
+      "id": "C4",
+      "criterion": "O ADR lista as tarefas, escolhidas antes da execução entre as já aceitas, e fixa o número de execuções por condição e a ordem.",
+      "verification": "Revisão do ADR contra docs/TASKS.md e o relatório de T031: pelo menos cinco IDs, todos DONE sem ACEITE_PENDENTE no commit do ADR, com tamanhos diferentes pelo custo e pelas linhas do relatório, e cada um com o commit inicial da tarefa identificado. O ADR fixa as execuções por condição e a ordem por tarefa (recomendação da especificação: duas por condição, A, B, B, A). Falha se uma tarefa não estiver aceita, se houver menos de cinco ou se faltar a ordem."
+    },
+    {
+      "id": "C5",
+      "criterion": "O ADR fixa a comparabilidade: mesmo runtime, harness, modelo e esforço por papel, gates, commit inicial da tarefa e finalidade experiment, intervalo maior que a validade do cache entre execuções da mesma tarefa, tratamento de interrupções e diferenças inevitáveis a registrar.",
+      "verification": "Revisão do ADR item a item contra a lista do aceite: cada um dos oito itens tem valor ou regra. O intervalo é um número maior que a validade do cache do provedor, com a origem desse valor. Interrupções têm regra de repetição ou exclusão, com motivo de cancelamento da lista de T030. Falha se algum item faltar."
+    },
+    {
+      "id": "C6",
+      "criterion": "O ADR estima o custo do experimento, a partir da linha de base, para a autorização.",
+      "verification": "O ADR e a evidência trazem a conta: custo por tarefa escolhida no relatório de T031 (cost_usd ou estimated_cost_usd do grupo task, com a origem), vezes as execuções, mais a revisão adicional estimada pelo custo do reviewer, com o total e a duração estimada. A revisão refaz a conta com o relatório gerado no commit final. Falha se o número não vier do relatório ou se a conta não fechar."
+    }
+  ],
+  "steps": [
+    "Gerar .venv/bin/python -m runner.report --project-dir . --json, só leitura local, e usar groups.task, groups.role e quality como fonte das métricas e da estimativa. Reutilizar os nomes de runner/report.py (ORIGINS e as chaves de quality) e os motivos de cancelamento e a finalidade experiment de runner/telemetry.py (T030).",
+    "Escrever docs/adr/0020-protocolo-do-experimento-de-contexto.md no formato dos ADRs existentes, com estado Aceito, seguindo o aceite de T047 em docs/specs/fase-i-contexto.md e decidindo as três linhas de 'Decisões em aberto' atribuídas a T047 (amostra, revisão adicional cega e efeito de T033 e T034 fora do experimento). Acrescentar a linha 0020 em docs/DECISIONS.md.",
+    "Escolher as tarefas entre as DONE sem aceite pendente com registros completos no relatório (de preferência T025 a T031, que têm chamadas e custo estimado), cobrindo tamanhos diferentes, e registrar o commit inicial de cada uma a partir dos handoffs e do Git.",
+    "Escrever docs/evidence/T047.md com a tabela métrica → chave do relatório, a conta do custo com a origem dos números e os limites (linha de base sem repetições, preços estimados).",
+    "Rodar os gates da etapa task antes do commit e atualizar PROGRESS.md com o estado."
+  ],
+  "files": [
+    "docs/adr/0020-protocolo-do-experimento-de-contexto.md",
+    "docs/DECISIONS.md",
+    "docs/evidence/T047.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "A linha de base não tem execuções repetidas da mesma tarefa, então a variação não pode ser medida agora. O critério precisa ser uma regra sobre as repetições do próprio experimento, não um número tirado da linha de base.",
+    "Registros anteriores a T025 não têm chamadas, eventos nem custo estimado. Preferir tarefas com registros completos para a estimativa.",
+    "Tarefas antigas partem de um commit com docs e schemas anteriores ao runtime atual. O ADR deve registrar isso como diferença inevitável, igual nas duas condições, cabendo a T048 executar a partir desse commit.",
+    "O relatório não mede a revisão adicional nem achados de origem context por condição. O ADR define essa métrica, e T048 e T037 a coletam."
+  ],
+  "exception": "A entrega é só documentação: um ADR, a linha em DECISIONS.md e a evidência. A especificação proíbe código e modelo real em T047. Nenhum teste do projeto falharia pela ausência do protocolo; o aceite é verificado pela revisão do ADR e pela conferência das métricas e da estimativa com o relatório de T031."
+}
