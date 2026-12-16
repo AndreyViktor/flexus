@@ -1,0 +1,40 @@
+{
+  "version": "0.2.0",
+  "task": "T051",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. A correção fecha R1 e R2: numa cópia de HEAD, repeti as mutações da revisão anterior e cada uma derruba um teste. A primeira troca 'if not progress.is_file():' por 'if False:'. A segunda lê o texto inteiro no loop de check_progress, e a terceira usa SECTION = '(?m)^#+ (.*)$'. Retirar 'role == REVIEWER' de in_scope derruba 4 testes. Sem mutação, os 78 testes de test_gates e test_delivery passam. Reexecutei docs/evidence/T051/conferir-movimento.py, que dá OK com 22 seções em 21 arquivos. Rodei check_progress no PROGRESS real, que retorna None, e o grep de PROGRESS.md#, sem link para seção movida. O diff da tarefa só toca os arquivos do plano e o histórico. Ficam limites sem bloqueio, registrados na evidência: antes de promover, uma pessoa decide sobre o catálogo que da3baa4 recusa. A seção de T051 continua no PROGRESS porque este reviewer roda em da3baa4.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_gates.py: test_progress_refuses_finished_sections dá FAIL citando T001 DONE e T002 DONE + ACEITE_PENDENTE em 'Situação de T002'. O caso PASS cita T001 DONE fora dos títulos ##, e test_progress_passes_without_the_file passa sem PROGRESS. test_dogfood_catalog_requires_the_progress_check_in_task exige o gate obrigatório na etapa task. As três mutações citadas no resumo falham."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_delivery.py: test_reviewer_archives_only_its_own_finished_section termina aceito com docs/history/progress/T001.md. test_reviewer_cannot_archive_another_task_or_other_history para com T002.md e docs/history/outro.md. O caso do tester em test_roles_cannot_change_files_outside_their_scope prende a regra ao reviewer."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "docs/evidence/T051.md: reexecutei conferir-movimento.py, que dá OK com o cabeçalho igual e o texto idêntico em 22 seções e 21 arquivos. check_progress no PROGRESS real retorna None. O grep de PROGRESS.md# só acha a especificação e a evidência."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_history_of_finished_sections_is_documented. Pela redação lida, AGENTS.md, docs/WORKFLOW.md e agents/codex-executor.md dizem que o histórico não é lido por padrão, só para investigar uma tarefa anterior. agents/reviewer.md manda mover a seção ao aprovar, sem alterar o texto."
+    }
+  ],
+  "findings": [],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "test_progress_passes_without_the_file espera PASS sem docs/PROGRESS.md, e a mutação 'if False:' em check_progress o derruba."},
+    {"finding": "R2", "status": "resolved", "reason": "O caso PASS mantém T001 DONE e a cita no cabeçalho, no corpo e em '### T001'. Ler o texto inteiro ou aceitar qualquer nível de título derruba o teste."},
+    {"finding": "R3", "status": "resolved", "reason": "in_scope exige task_id e não tem mais a guarda. Os dois chamadores, em runner/delivery.py:335 e :895, passam a tarefa."},
+    {"finding": "R4", "status": "resolved", "reason": "(TESTER, self.red, 'docs/history/progress/T001.md') entrou em test_roles_cannot_change_files_outside_their_scope. Sem 'role == REVIEWER', 4 testes falham."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_delivery.py", "approved": true, "reason": "O tester, em da13f1c..9cb683a, só acrescenta 29 linhas. O developer, em 516579f..b9a7d4b, só acrescenta uma tupla do tester ao loop de casos fora do escopo, o que reforça a guarda. Nenhum caso foi enfraquecido."},
+    {"path": "tests/runner/test_gates.py", "approved": true, "reason": "O tester, em da13f1c..9cb683a, só acrescenta 24 linhas. O developer, em 516579f..b9a7d4b, reforça o caso PASS do RED com T001 DONE citada fora dos títulos ## e acrescenta o caso sem arquivo. As asserções de FAIL ficam iguais."}
+  ]
+}
