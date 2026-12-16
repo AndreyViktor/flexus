@@ -986,7 +986,7 @@ class Flow:
                if event["event"] == "gate" and event.get("task") == self.task.id]
         lines += [f"Gate executado: {event['commit']} · {event['gate']} · {event['status']} · "
                   f"{event['duration_seconds'] or 0:.1f}s" for event in ran] or [
-            "Gates executados pelo Runner na tarefa: nenhum nesta execução"]
+            "Gates da etapa task executados pelo Runner: nenhum nesta execução; a confirmação do RED fica na linha RED"]
         history = altered_tests(self.root, self.stages)
         lines.append(f"Testes existentes alterados: {listed(history)}")
         lines += [f"Mudança em teste existente: {path} · {stage['role']} · "

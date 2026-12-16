@@ -955,6 +955,64 @@ class FactsAndRequirementTests(DeliveryCase):
         for session in self.sessions:
             self.assertNotIn(marker, session["prompt"])
 
+    def blocks(self, session):
+        """Facts and claims of a prompt, split by their headers."""
+        prompt = self.sessions[session]["prompt"]
+        before, _, claims = prompt.partition(f"## {delivery.CLAIMS}\n")
+        return before.partition(f"## {delivery.FACTS}\n")[2].splitlines(), claims.split("\n## ")[0].splitlines()
+
+    def test_facts_match_git_for_every_session(self):
+        result, _ = self.run_task()
+        self.assertEqual((result, self.roles()), (0, FULL))
+        base = self.sessions[0]["before"]
+        for index, session in enumerate(self.sessions):
+            facts, _ = self.blocks(index)
+            fields = lambda name: [line.partition(": ")[2] for line in facts if line.startswith(f"{name}: ")]
+            self.assertEqual(fields("Commit inicial da tarefa"), [base], session["role"])
+            self.assertEqual(fields("Commit atual"), [session["before"]], session["role"])
+            stages = []
+            for stage, following in zip(self.sessions[:index], self.sessions[1:index + 1]):
+                rows = sorted(line.split("\t")[::-1] for line in self.git(
+                    "diff", "--name-status", "--no-renames", stage["before"], following["before"]).splitlines())
+                stages.append(f"{stage['role']} · {stage['handoff']} · {stage['before']}..{following['before']} · "
+                              + ", ".join(f"{status} {path}" for path, status in rows))
+            self.assertEqual(fields("Etapa aceita"), stages, session["role"])
+            numbers = [row.split("\t")[:2] for row in self.git(
+                "diff", "--numstat", "--no-renames", base, session["before"]).splitlines()]
+            self.assertEqual(fields("Diferença desde o commit inicial"), [
+                f"{len(numbers)} arquivo(s) · +{sum(int(row[0]) for row in numbers)} · "
+                f"-{sum(int(row[1]) for row in numbers)}"], session["role"])
+            red = [line for line in facts if line.startswith("RED")]
+            if session["role"] in (PLANNER, TESTER):
+                self.assertEqual(red, ["RED: ainda não confirmado"], session["role"])
+            else:
+                self.assertEqual(len(red), 1, session["role"])
+                self.assertTrue(red[0].startswith(f"RED confirmado em {self.sessions[2]['before']}: gate "),
+                                session["role"])
+
+    def test_claims_and_facts_stay_in_their_own_blocks(self):
+        planner = [lambda: self.plan(exception=EXCEPTION)]
+        result, _ = self.run_task(**{PLANNER: planner, REVIEWER: [
+            lambda: self.request_changes("R1", exception={"approved": True, "reason": "procede"}),
+            lambda: self.review(exception={"approved": True, "reason": "procede"})]},
+            developer=[self.implement, self.correct])
+        self.assertEqual((result, self.roles()), (0, [PLANNER, DEVELOPER, REVIEWER, DEVELOPER, REVIEWER]))
+        for index in range(1, len(self.sessions)):
+            facts, claims = self.blocks(index)
+            role = self.sessions[index]["role"]
+            self.assertEqual([line for line in claims if EXCEPTION in line],
+                             [f"Exceção ao RED do plano: {EXCEPTION} · docs/handoffs/T001/1-technical_planner.json"],
+                             role)
+            self.assertFalse([line for line in facts if EXCEPTION in line or "Achados" in line], role)
+            self.assertIn("RED: dispensado pelo plano, motivo nas alegações", facts, role)
+            self.assertTrue(any(line.startswith("Testes existentes alterados: ") for line in facts), role)
+            for prefix in ("RED", "Gate", "Testes existentes alterados", "Mudança em teste existente"):
+                self.assertFalse([line for line in claims if line.startswith(prefix)], f"{role} · {prefix}")
+        self.assertTrue(any(line.startswith("Gate executado: ") for line in self.blocks(2)[0]))
+        for index in (3, 4):
+            achados = [line for line in self.blocks(index)[1] if line.startswith("Achados da revisão anterior: ")]
+            self.assertEqual(achados, ["Achados da revisão anterior: R1 · docs/handoffs/T001/3-reviewer.json"])
+
     def test_block_headers_are_documented(self):
         for path in ("agents/codex-executor.md", "docs/WORKFLOW.md"):
             text = (ROOT / path).read_text(encoding="utf-8")
