@@ -40,14 +40,14 @@ Por execução, lidas no relatório filtrado pela finalidade `experiment` e agru
 | Duração | `duration_seconds` |
 | Aprovação na primeira revisão | `quality.first_review` |
 | Rodadas de correção | `quality.corrections` |
-| Reinícios | `quality.restarts` |
+| Reinícios | `quality.restarts`; cancelamentos com motivo `quality` pelo campo `reason` do estado da execução (`current.json`, gravado por `cancel`) |
 | Revisão adicional | aprovação e achados acima de `note` do parecer adicional (abaixo), coletados por T048 |
 
 Uma execução que não termina `DONE` conta como tarefa não aceita: seu custo entra no total da condição, mas não no denominador de tarefas aceitas.
 
 ### Critério de sucesso
 
-1. **Custo por tarefa aceita** de cada tarefa e condição: soma do custo das duas execuções dividida pelo número delas que terminaram aceitas.
+1. **Custo por tarefa aceita** de cada tarefa e condição: soma do custo das duas execuções dividida pelo número delas que terminaram aceitas. Sem nenhuma execução aceita, o custo é infinito: a redução da tarefa vale −∞ quando falta em B e +100 % quando falta só em A; quando falta nas duas condições, a tarefa sai da mediana do item 3, e se isso ocorrer em mais de uma tarefa B é reprovada.
 2. **Variação entre repetições:** para cada tarefa e condição, `|c1 − c2| / média(c1, c2)` com o custo de cada execução. A variação do experimento é a **mediana** desses 10 valores.
 3. **Redução observada:** a mediana, entre as 5 tarefas, de `1 − custo_B / custo_A`.
 4. B tem sucesso se a redução observada for **pelo menos 15 %** e **maior que a variação do experimento**, e se a qualidade mínima abaixo for atendida.
@@ -60,7 +60,7 @@ Contada nas 10 execuções de cada condição. Os limites valem como B comparado
 | --- | --- |
 | Execuções aprovadas na primeira revisão | no máximo 1 a menos |
 | Rodadas de correção (soma) | no máximo 1 a mais |
-| Reinícios com motivo `quality` | nenhum a mais |
+| Execuções canceladas com motivo `quality`, lidas no campo `reason` do estado da execução (`quality.restarts` fica sempre vazio, porque a execução cancelada não se repete) | nenhuma a mais |
 | Revisão adicional aprovada | no máximo 1 a menos |
 | Achados acima de `note` na revisão adicional (soma) | no máximo 2 a mais |
 

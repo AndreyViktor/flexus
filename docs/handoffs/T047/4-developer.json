@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "task": "T047",
+  "role": "developer",
+  "summary": "Correção de R1 e R2 no ADR 0020: o limite de reinícios passa a contar execuções canceladas com motivo quality pelo campo reason do estado da execução, e o custo por tarefa aceita fica definido quando nenhuma execução é aceita. Evidência atualizada.",
+  "evidence": ["docs/evidence/T047.md"],
+  "resolutions": [
+    {"finding": "R1", "action": "Qualidade mínima e tabela de métricas usam execuções canceladas com motivo quality, lidas no reason do estado da execução gravado por cancel (runner/state.py, settle); a evidência explica por que quality.restarts fica vazio."},
+    {"finding": "R2", "action": "Critério de sucesso fixa custo infinito sem execução aceita: −∞ quando falta em B, +100 % quando falta só em A, tarefa fora da mediana quando falta nas duas e reprovação se isso ocorrer em mais de uma tarefa."}
+  ]
+}
