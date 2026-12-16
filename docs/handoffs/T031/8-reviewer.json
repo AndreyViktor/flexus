@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "task": "T031",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. R4 resolvido: numa cópia temporária, trocar o fallback de runner/report.py:141 por ausente, inverter a precedência ou apagar a versão da tabela faz test_cost_comes_from_the_price_table_unless_recorded falhar, e a suíte de 19 testes passa no HEAD. Conferi de novo: o relatório real sai idêntico em duas execuções, em Markdown e JSON; as somas de T008 por papel (sessões, duração, tokens de entrada, saída e cache e custo informado) são iguais às de telemetry.load, com uma sessão do developer com tokens ausentes; os três intervalos de tests/runner/test_report.py só acrescentam linhas (129, 211 e 15). Notas da revisão anterior sem bloqueio continuam valendo. Detalhes em docs/evidence/T031.md.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "test_the_same_records_give_the_same_bytes e test_order_of_records_and_events_does_not_change_the_document; reproduzi duas execuções do relatório real idênticas por cmp em Markdown e JSON."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_groups_hold_the_sessions_of_each_value e test_groups_count_records_and_missing_values: sessões por valor das dimensões, ausentes e ciclo vindo do nome do arquivo."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_values_keep_their_origin_across_versions e test_cost_comes_from_the_price_table_unless_recorded: custo de prices.estimate com origem estimada e versão da tabela, custo gravado prevalecendo; três mutações do fallback morrem."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_time_is_split_by_part_and_absent_without_events e test_a_resumed_attempt_sums_both_cycles."},
+    {"criterion": "C5", "status": "proven", "evidence": "docs/evidence/T031.md: linha de base por papel do relatório real; baseline do JSON atual traz sessões, período e sessões sem horário."},
+    {"criterion": "C6", "status": "proven", "evidence": "test_indicator_separates_states_and_reports_notices e test_indicator_sums_every_attempt_recovery_and_correction."},
+    {"criterion": "C7", "status": "proven", "evidence": "test_quality_and_insufficient_sample e test_quality_counts_rounds_restarts_and_origins."},
+    {"criterion": "C8", "status": "proven", "evidence": "test_percent_needs_the_minimum_in_document_and_markdown: uma tarefa, MINIMUM_TASKS e MINIMUM_TASKS + 1 no documento e no Markdown."},
+    {"criterion": "C9", "status": "proven", "evidence": "test_lists_the_task_commits_by_category: repositório Git de fixture, linhas por categoria e só os quatro hashes de T900."},
+    {"criterion": "C10", "status": "proven", "evidence": "test_path_table_classifies_and_refuses_unknown_category, binário em test_size_and_cost_per_thousand_lines e test_a_pure_rename_counts_no_line."},
+    {"criterion": "C11", "status": "proven", "evidence": "test_size_and_cost_per_thousand_lines: 19 e 20 linhas, documentação e não classificados fora do denominador."},
+    {"criterion": "C12", "status": "proven", "evidence": "test_model_and_effort_groups_compare_quality_and_size: custo por mil linhas, aprovação, rodadas e retrabalho por grupo."},
+    {"criterion": "C13", "status": "proven", "evidence": "docs/evidence/T031.md: comparação de T008; recalculei por papel sobre telemetry.load e o JSON atual, iguais, com o developer sem tokens numa sessão."},
+    {"criterion": "C14", "status": "proven", "evidence": "test_indicator_separates_states_and_reports_notices (avisos) e test_generation_uses_no_network_nor_home (HOME vazio e socket.socket recusado)."}
+  ],
+  "previous_findings": [
+    {"finding": "R4", "status": "resolved", "reason": "test_cost_comes_from_the_price_table_unless_recorded confere valor, origem e versão de prices.estimate e a precedência do gravado; trocar o fallback por ausente, inverter a precedência ou apagar a versão faz a suíte falhar."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_report.py", "approved": true, "reason": "git diff --numstat dá 129 0 em 5098188..6bafe1a, 211 0 em a8c9a4a..09c22cd e 15 0 em c1811d8..ab731ae: só acréscimos; o teste do RED ficou igual."}
+  ]
+}
