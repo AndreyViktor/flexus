@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "task": "T030",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Comparei 54f230d..762aa0b com a especificação e o plano; rodei test_events, test_state, test_requests e os casos de cancel, purpose e estado do ciclo em test_worktree_runtime, todos OK. O RED (task.previous ausente) corresponde ao requisito de ligar a tentativa à anterior. Os três begin passam o estado, e o teste de retomada pegaria a omissão em delivery.py. Notas sem bloqueio: (1) a retomada repete o task_start da mesma tentativa, então T031 deve contar reinícios por (task, task_attempt); (2) task_start sai depois dos gates do commit inicial guardados; (3) --purpose preparation só é coberto na unidade, não pela CLI; (4) add_cycle_options recebe PURPOSES como parâmetro com um único valor possível, e REASONS em test_requests.py fica entre imports; (5) test_task_start_is_a_0_3_0_event é redundante com TaskStartTests. Evidência em docs/evidence/T030.md.",
+  "test_changes": [
+    {"path": "tests/runner/test_events.py", "approved": true, "reason": "tester só acrescenta casos; developer troca a versão esperada de review para 0.3.0, exigida pelo aceite, e acrescenta a comparação com o schema, a leitura de 0.2.0 e TaskStartTests, sem afrouxar asserção"},
+    {"path": "tests/runner/test_requests.py", "approved": true, "reason": "tester só acrescenta a recusa sem motivo e fora da lista; developer passa o motivo agora obrigatório às chamadas existentes e acrescenta a conferência de reason no estado, o que fortalece os casos"},
+    {"path": "tests/runner/test_state.py", "approved": true, "reason": "tester e developer só acrescentam casos de purpose e task.previous; nenhum caso existente muda"},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "approved": true, "reason": "as chamadas de cancel passam a informar --reason obrigatório e conferem o motivo; o estado do ciclo passa a esperar purpose implementation; acrescenta recusa sem motivo, fora da lista e de --purpose inválido ou na retomada; nenhuma asserção removida"}
+  ]
+}
