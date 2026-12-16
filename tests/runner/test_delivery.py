@@ -878,5 +878,82 @@ class DeliveryTests(DeliveryCase):
         self.assertLessEqual({"decisions", "deviations", "components", "tests_added"}, fields[DEVELOPER])
 
 
+SPEC = "docs/specs/requisito.md"
+SPEC_TEXT = "# Requisito\n\n## Soma\n\n- total soma a lista\n- lista vazia retorna zero\n"
+REQUIREMENT = ("T001 | TODO | — | somar valores | [Especificação](specs/requisito.md#soma) total soma a lista e "
+               "retorna zero na lista vazia. [Evidências](evidence/T001.md)")
+EXCEPTION = "mudança sem comportamento testável"
+
+
+class FactsAndRequirementTests(DeliveryCase):
+    """The blocks of facts, claims and original requirement that each prompt receives (T034)."""
+
+    def test_developer_prompt_repeats_each_accepted_stage_range(self):
+        result, _ = self.run_task()
+        self.assertEqual((result, self.roles()), (0, FULL))
+        planner_range = f"{self.sessions[0]['before']}..{self.sessions[1]['before']}"
+        lines = [line for line in self.sessions[2]["prompt"].splitlines() if planner_range in line]
+        self.assertGreaterEqual(len(lines), 1, "etapa do planner")
+
+    def test_reviewer_prompt_states_the_gates_of_the_verified_commit(self):
+        result, _ = self.run_task()
+        self.assertEqual((result, self.roles()), (0, FULL))
+        verified = self.sessions[-1]["before"]
+        lines = [line for line in self.sessions[-1]["prompt"].splitlines() if "unit" in line and verified in line]
+        self.assertGreaterEqual(len(lines), 1, "gate unit do commit verificado")
+
+    def test_claim_lines_name_the_handoff_they_come_from(self):
+        planner = [lambda: self.plan(exception=EXCEPTION)]
+        result, _ = self.run_task(**{PLANNER: planner, REVIEWER: [
+            lambda: self.review(exception={"approved": True, "reason": "procede"})]})
+        self.assertEqual((result, self.roles()), (0, [PLANNER, DEVELOPER, REVIEWER]))
+        lines = [line for line in self.sessions[1]["prompt"].splitlines() if EXCEPTION in line]
+        self.assertGreaterEqual(len(lines), 1, "exceção do plano")
+        self.assertIn("docs/handoffs/T001/1-technical_planner.json", lines[0])
+
+    def test_reviewer_is_told_when_the_requirement_did_not_change(self):
+        self.write(SPEC, SPEC_TEXT)
+        self.backlog(REQUIREMENT)
+        result, _ = self.run_task()
+        self.assertEqual((result, self.roles()), (0, FULL))
+        self.assertIn("Requisito alterado desde o commit inicial: não", self.sessions[-1]["prompt"])
+
+    def test_reviewer_gets_the_original_requirement_and_the_diff_when_it_changed(self):
+        self.write(SPEC, SPEC_TEXT)
+        self.backlog(REQUIREMENT)
+
+        def weaken():
+            self.implement()
+            self.replace(BACKLOG, " e retorna zero na lista vazia", "")
+            self.write(SPEC, "# Requisito\n\n## Soma\n\n- total soma a lista\n")
+
+        result, _ = self.run_task(developer=[weaken])
+        self.assertEqual((result, self.roles()), (0, FULL))
+        prompt, lines = self.sessions[-1]["prompt"], self.sessions[-1]["prompt"].splitlines()
+        self.assertIn(f"> | {REQUIREMENT} |", prompt)
+        self.assertIn("> - lista vazia retorna zero", prompt)
+        self.assertNotIn("Requisito alterado desde o commit inicial: não", prompt)
+        self.assertTrue(any(line.startswith("-") and "retorna zero na lista vazia" in line for line in lines),
+                        "diferença do requisito")
+        self.assertTrue(any(line.startswith("-") and "lista vazia retorna zero" in line for line in lines),
+                        "diferença da seção")
+
+    def test_gate_output_never_reaches_a_prompt(self):
+        marker = "MARCADOR-T034"
+        self.extra_gates = [{"id": "ruidoso", "python": ["-c", "import sys; print('%s'); print('%s', file=sys.stderr)"
+                                                         % (marker, marker)]}]
+        self.recoveries = 1
+
+        def unfinished():
+            self.implement()
+            self.write("product.py", self.read("product.py").replace("sum(values)", "0"))
+
+        result, output = self.run_task(developer=[unfinished, self.implement])
+        self.assertEqual((result, self.roles()), (0, [PLANNER, TESTER, DEVELOPER, DEVELOPER, REVIEWER]))
+        self.assertIn("ruidoso", output)
+        for session in self.sessions:
+            self.assertNotIn(marker, session["prompt"])
+
+
 if __name__ == "__main__":
     unittest.main()

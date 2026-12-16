@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "task": "T034",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_developer_prompt_repeats_each_accepted_stage_range",
+    "cause": "AssertionError: 0 not greater than or equal to 1 : etapa do planner"
+  }
+}

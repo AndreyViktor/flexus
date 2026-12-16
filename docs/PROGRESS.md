@@ -24,7 +24,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Julgar o mérito da mudança no critério, que cabe à revisão. Limite de tamanho e seleção do pacote (T035).
 
-**Estado atual.** Plano registrado. Os handoffs desta tarefa seguem `0.2.0`, porque o runtime `da3baa4` só aceita essa versão, e o prompt novo vale após uma pessoa promover o runtime. Bloqueios: nenhum. Próximo passo: o tester escreve o RED.
+**Estado atual.** Plano registrado. Os handoffs desta tarefa seguem `0.2.0`, porque o runtime `da3baa4` só aceita essa versão, e o prompt novo vale após uma pessoa promover o runtime. RED escrito em `FactsAndRequirementTests` de [`tests/runner/test_delivery.py`](../tests/runner/test_delivery.py), com o gate `runner` falhando em `test_developer_prompt_repeats_each_accepted_stage_range` (C1). Os testes de C2 e C3 também falham; o de C4 é guarda de regressão e passa antes da implementação. C5 (cabeçalhos em `docs/WORKFLOW.md` e `agents/codex-executor.md`) não tem teste, porque os nomes dos cabeçalhos ainda não existem: a revisão confere o texto. Bloqueios: nenhum. Próximo passo: o developer implementa os blocos em `runner/delivery.py`.
 
 ## T033 · handoffs com conhecimento reutilizável
 
