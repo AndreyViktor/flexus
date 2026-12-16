@@ -464,6 +464,21 @@ with open({str(self.log)!r}, "a") as log:
         self.assertEqual(self.log.read_text(), "")
         self.assertEqual((results[0].status, results[0].reused_from), (gates.PASS, passed))
 
+    def test_gates_run_at_the_same_time_up_to_the_parallel_limit(self):
+        # C1: two gates of 2 s with parallel 2 end before 3.5 s, and each one keeps its own result.
+        self.commit()
+        catalog = gates.Catalog(
+            (gates.Gate("first", gates.PROJECT, command=(sys.executable, "-c", "import time; time.sleep(2); print('a')")),
+             gates.Gate("second", gates.PROJECT, command=(sys.executable, "-c", "import time; time.sleep(2); print('b')"))),
+            parallel=2)
+        context = gates.Context(self.root, "HEAD", frozenset())
+        started = time.monotonic()
+        with contextlib.redirect_stdout(io.StringIO()):
+            results = gates.execute(context, "task", catalog)
+        self.assertLess(time.monotonic() - started, 3.5)
+        self.assertEqual([(result.gate.id, result.status) for result in results],
+                         [("first", gates.PASS), ("second", gates.PASS)])
+
 
 if __name__ == "__main__":
     unittest.main()

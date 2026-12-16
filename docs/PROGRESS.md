@@ -49,4 +49,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Paralelizar casos dentro de uma suíte, dividir o gate `worktrees` (T052) e o RED, que continua com um gate.
 
-**Estado atual.** Plano registrado.
+**Estado atual.** Plano registrado. RED do C1 registrado no [handoff do tester](handoffs/T050/2-tester.json), com `test_gates_run_at_the_same_time_up_to_the_parallel_limit` em `tests/runner/test_gates.py`. Implementação do developer pendente, incluindo os RED de C2 a C5 que ele precisar.

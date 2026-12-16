@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "task": "T050",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_gates_run_at_the_same_time_up_to_the_parallel_limit",
+    "cause": "TypeError: __init__() got an unexpected keyword argument 'parallel'"
+  }
+}
