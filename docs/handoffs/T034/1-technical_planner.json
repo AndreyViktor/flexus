@@ -1,0 +1,55 @@
+{
+  "version": "0.2.0",
+  "task": "T034",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Todo prompt de papel traz o bloco de fatos verificados pelo Runner, sob cabeçalho próprio: commit inicial da tarefa e commit atual (HEAD ao abrir a sessão); por etapa aceita, papel, handoff, base..commit e arquivos com o tipo da mudança pelo Git; resumo do diff do commit inicial ao atual (arquivos, linhas acrescentadas e removidas); RED (confirmado com gate, teste e causa, não exigido em tarefa trivial, dispensado pelo plano ou ainda não confirmado); gates executados pelo Runner na tarefa com commit, id, resultado e duração; testes existentes alterados com as etapas; arquivos fora do plano sem desvio declarado.",
+      "verification": "tests/runner/test_delivery.py: após um ciclo completo no repositório de fixture, o bloco de cada sessão confere com o Git: commit atual igual ao HEAD antes da sessão, arquivos de cada etapa anterior iguais a git diff --name-status --no-renames base commit, resumo igual à soma de git diff --numstat do commit inicial ao HEAD, uma linha por gate obrigatório do commit verificado com resultado e duração e RED confirmado só a partir do developer. O planner recebe nenhuma etapa e RED ainda não confirmado. Falha hoje porque não há bloco nem commit atual."
+    },
+    {
+      "id": "C2",
+      "criterion": "Conclusões de papéis anteriores aparecem só no bloco de alegações, sob cabeçalho próprio que as identifica como alegações a conferir: handoffs anteriores, exceção ao RED do plano e achados da revisão anterior, cada uma em uma linha e com o handoff de origem. Nenhuma alegação aparece no bloco de fatos, e nenhum fato no de alegações.",
+      "verification": "tests/runner/test_delivery.py: em tarefa com exceção ao RED e em correção dirigida, o texto da exceção e os IDs dos achados aparecem somente depois do cabeçalho de alegações e com o caminho do handoff de origem, e RED confirmado, gates e testes alterados aparecem somente no bloco de fatos, nos prompts de tester, developer e reviewer. Falha hoje porque não há cabeçalhos e a exceção vem como linha solta."
+    },
+    {
+      "id": "C3",
+      "criterion": "O reviewer recebe a linha da tarefa em docs/TASKS.md e a seção de cada link relativo com âncora da linha, como a especificação, lidas do commit inicial da tarefa e citadas com '> ' em cada linha. Se a linha, sem a coluna de estado, ou a seção mudou até o HEAD, recebe também a diferença unificada. Caso contrário, recebe a indicação de que o requisito não mudou. Link ou âncora inexistente no commit inicial é informado como tal.",
+      "verification": "tests/runner/test_delivery.py: fixture com docs/specs/requisito.md e link com âncora na linha de T001. Um developer que remove um critério da linha e da seção faz o prompt do reviewer conter a linha e a seção originais e a diferença com as linhas removidas. Um ciclo sem mudança além do estado mostra o requisito original, 'Requisito alterado desde o commit inicial: não' e nenhuma diferença. Falha hoje porque o reviewer não recebe o requisito."
+    },
+    {
+      "id": "C4",
+      "criterion": "Saída de gate e texto livre de erro continuam fora do prompt. Do gate entram só id, resultado e duração. A única exceção é o motivo da recuperação, mascarado e em uma linha, como já previsto.",
+      "verification": "tests/runner/test_delivery.py: um gate extra do catálogo de fixture imprime um marcador fictício em stdout e stderr. Com o gate aprovando e com uma falha do developer seguida de recuperação, nenhum prompt contém o marcador; tests/runner/test_recovery.py test_reason_in_the_prompt_is_one_masked_line continua passando. É guarda de regressão: passa antes da implementação e falha se o bloco de gates passar a incluir motivo ou saída."
+    },
+    {
+      "id": "C5",
+      "criterion": "docs/WORKFLOW.md e agents/codex-executor.md descrevem os blocos de fatos, de alegações e de requisito original, com os mesmos cabeçalhos do Runner, e dizem que alegações são conferidas antes de usadas.",
+      "verification": "tests/runner/test_delivery.py: cada cabeçalho de bloco definido em runner/delivery.py aparece em agents/codex-executor.md e em docs/WORKFLOW.md; a revisão confere o texto."
+    }
+  ],
+  "steps": [
+    "Tester: casos novos em tests/runner/test_delivery.py para C1 a C5, reutilizando DeliveryCase.run_task, fields, sessions, extra_gates e backlog. Para C3, acrescentar docs/specs/requisito.md ao repositório de fixture e um developer que enfraquece linha e seção via override de run_task. O RED declarado é o gate runner com o caso de C1.",
+    "Developer: em runner/delivery.py, constantes com os três cabeçalhos e um método Flow._facts() chamado em Flow._session na abertura de cada sessão. Reutiliza changes() por etapa de self.stages, altered_tests(), listed(), Flow._unplanned() e os eventos gate e red de self.delivery.records.events filtrados pela tarefa, usando só gate, status, duration_seconds e commit. O resumo do diff soma git diff --numstat --no-renames self.base HEAD.",
+    "Developer: mover para o bloco de fatos as linhas já emitidas por Flow.run e Flow._prepare (Commit inicial da tarefa, RED confirmado em, Gates da etapa task aprovados em, Testes existentes alterados, Mudança em teste existente, Arquivos fora do plano sem desvio declarado), mantendo os nomes de campo, e para o bloco de alegações Handoffs anteriores, a Exceção ao RED do plano e Achados da revisão anterior, com o handoff de origem e o texto colapsado em uma linha. A exceção por tarefa trivial vem do backlog e fica nos fatos.",
+    "Developer: Flow._requirement() só para o reviewer. Lê docs/TASKS.md com git show self.base, localiza a linha '| Txxx |', extrai links relativos com âncora para .md (relativos a docs/), recorta a seção do título cujo slug é a âncora até o próximo título de nível igual ou superior, no commit inicial e no HEAD. Cita com '> ' e usa difflib.unified_diff quando a linha, com a coluna de estado normalizada, ou a seção mudou.",
+    "Developer: documentar os blocos em docs/WORKFLOW.md (Entrega por papéis) e agents/codex-executor.md, e registrar docs/evidence/T034.md com o ciclo de fixture, o marcador fictício e a cobertura do limite de T006, ligada na linha do backlog."
+  ],
+  "files": [
+    "runner/delivery.py: Flow.run, Flow._prepare, Flow._stage, Flow._session, novos Flow._facts e Flow._requirement",
+    "tests/runner/test_delivery.py",
+    "tests/runner/test_recovery.py (só se o motivo da recuperação precisar de caso novo)",
+    "agents/codex-executor.md",
+    "docs/WORKFLOW.md",
+    "docs/evidence/T034.md (novo)",
+    "docs/TASKS.md, docs/PROGRESS.md"
+  ],
+  "risks": [
+    "O ciclo de T034 roda no runtime da3baa4, que só aceita handoff 0.2.0 e o prompt atual; os blocos novos valem após uma pessoa promover o runtime.",
+    "Os eventos de gate de um ciclo anterior não ficam em memória. Numa retomada, o bloco lista só os gates executados nesta execução do Runner, que repete a evidência antes da sessão; a linha deve dizer quando não houve gate executado.",
+    "A coluna de estado muda em toda tarefa, então a comparação da linha ignora só essa coluna. Link de evidência acrescentado depois aparece na diferença, o que é esperado.",
+    "Texto da especificação e da linha vem do repositório. Citar cada linha com '> ' evita que um trecho seja lido como campo do Runner, e a seção pode crescer o prompt; o limite de tamanho fica com T035.",
+    "Testes existentes que conferem linhas exatas do prompt podem quebrar se um nome de campo mudar. Manter os nomes e só reagrupá-los evita alterar esses testes; qualquer alteração precisa de justificativa em test_changes."
+  ]
+}
