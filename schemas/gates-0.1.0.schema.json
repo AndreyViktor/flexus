@@ -7,6 +7,7 @@
   "properties": {
     "version": { "const": "0.1.0" },
     "gates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/gate" } },
+    "parallel": { "type": "integer", "minimum": 1 },
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } }
   },
   "$defs": {

@@ -156,6 +156,19 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(rows["T900"]["runner"], 70.0)
         self.assertEqual(rows["T901"]["origin"], report.ABSENT)
 
+    def test_overlapping_gates_count_once_in_the_time_of_the_runner(self):
+        # C5: gates of 10-40 s and 10-50 s take 40 s of a 60 s attempt with 10 s of sessions.
+        records = [record("T900", "developer", 1, duration_seconds=10.0)]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("gate", "2026-01-01T00:00:40Z", gate="runner", duration_seconds=30.0,
+                        started_at="2026-01-01T00:00:10Z", finished_at="2026-01-01T00:00:40Z"),
+                  event("gate", "2026-01-01T00:00:50Z", gate="worktrees", duration_seconds=40.0,
+                        started_at="2026-01-01T00:00:10Z", finished_at="2026-01-01T00:00:50Z"),
+                  event("task_end", "2026-01-01T00:01:00Z")]
+        row, = report.build(inputs(records, events))["time"]
+        self.assertEqual(row["gates"], {"runner": 30.0, "worktrees": 40.0})
+        self.assertEqual((row["gates_elapsed"], row["runner"]), (40.0, 10.0))
+
     def test_quality_and_insufficient_sample(self):
         events = []
         for index in range(report.MINIMUM_TASKS):

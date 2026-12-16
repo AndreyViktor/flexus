@@ -28,9 +28,9 @@ ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incr
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.4.0"
+EVENT_VERSION = "0.5.0"
 # Earlier versions that load_events still reads, with the events that each one lacks.
-EVENT_EARLIER = {"0.3.0": (), "0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
+EVENT_EARLIER = {"0.4.0": (), "0.3.0": (), "0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
 # Purpose of a cycle, recorded in its state and in each task_start.
 PURPOSES = ("implementation", "preparation", "experiment")
 PURPOSE = "implementation"
@@ -44,7 +44,7 @@ EVENT_KEYS = {
     # A session opened. Its role, stage, number and attempt are the common keys.
     "session": (),
     "gate": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
-             "waiver_expires", "same_as", "definition", "reused_from"),
+             "waiver_expires", "same_as", "definition", "reused_from", "started_at", "finished_at"),
     "red": ("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),
     "recovery": ("cause", "used", "limit"),
     "correction": ("round", "findings", "review"),
@@ -198,10 +198,16 @@ def load_events(path: Path) -> list[dict]:
         version = event.get("version") if isinstance(event, dict) else None
         known = version == EVENT_VERSION or (isinstance(version, str) and version in EVENT_EARLIER
                                              and name not in EVENT_EARLIER[version])
-        # The gate gained these keys in 0.4.0.
-        absent = {"definition", "reused_from"} if name == "gate" and version != EVENT_VERSION else set()
+        # The gate gained definition and reused_from in 0.4.0, and started_at and finished_at in 0.5.0.
+        # An earlier gate may carry them empty, as built from the current keys; a 0.5.0 gate requires them.
+        absent, timing = set(), set()
+        if name == "gate" and version != EVENT_VERSION:
+            timing = {"started_at", "finished_at"}
+            absent = {"definition", "reused_from"} if version != "0.4.0" else set()
+            if any(event.get(key) is not None for key in timing):
+                timing = set()
         if (name not in EVENT_KEYS or not known
-                or set(event) != {*EVENT_COMMON, *EVENT_KEYS[name]} - absent):
+                or set(event) - timing != {*EVENT_COMMON, *EVENT_KEYS[name]} - absent - timing):
             raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão "
                              f"{event.get('version') if isinstance(event, dict) else None!r}.")
     return events
@@ -246,6 +252,14 @@ def describe(sessions: Sequence[Metrics]) -> str:
             partial = f" ({len(values)} de {len(sessions)} sessões)" if len(values) < len(sessions) else ""
             parts.append(form.format(sum(values)) + partial)
     return " · ".join(parts) or "métricas não informadas"
+
+
+def _moment(seconds: float | None) -> str | None:
+    """UTC time of a gate run in the format of at, or None when it did not run."""
+    from runner.state import MOMENT
+    if seconds is None:
+        return None
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(MOMENT)
 
 
 class Telemetry:
@@ -322,7 +336,8 @@ class Telemetry:
         self._event("gate", commit=commit, gate=result.gate.id, gate_stage=stage, scope=result.gate.scope,
                     required=result.gate.required, status=result.status, duration_seconds=result.duration,
                     excused=result.excused, waiver_expires=waiver_expires and waiver_expires.isoformat(),
-                    same_as=result.same_as, definition=definition, reused_from=result.reused_from)
+                    same_as=result.same_as, definition=definition, reused_from=result.reused_from,
+                    started_at=_moment(result.started), finished_at=_moment(result.finished))
 
     def red(self, stage: str, commit: str, result, confirmed: bool) -> None:
         self._event("red", commit=commit, gate=result.gate.id, gate_stage=stage, status=result.status,

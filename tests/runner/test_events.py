@@ -86,7 +86,7 @@ class EventTests(DeliveryCase):
         self.assertEqual(code, 0)
         path, = Path(temporary.name).glob("*.events.ndjson")
         reviews = [event for event in telemetry.load_events(path) if event["event"] == "review"]
-        self.assertEqual({event["version"] for event in reviews}, {"0.4.0"})
+        self.assertEqual({event["version"] for event in reviews}, {telemetry.EVENT_VERSION})
         first, second = reviews
         self.assertEqual((first["round"], first["verdict"], second["round"], second["verdict"]),
                          (1, "changes_requested", 2, "approved"))
@@ -102,9 +102,9 @@ class EventTests(DeliveryCase):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
     def test_task_start_is_a_0_3_0_event(self):
-        # Since 0.4.0 the gate event carries definition and reused_from; 0.3.0 events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.4.0")
-        self.assertEqual(telemetry.EVENT_EARLIER["0.3.0"], ())
+        # Since 0.5.0 the gate event carries started_at and finished_at; 0.4.0 and 0.3.0 events remain readable.
+        self.assertEqual(telemetry.EVENT_VERSION, "0.5.0")
+        self.assertEqual((telemetry.EVENT_EARLIER["0.4.0"], telemetry.EVENT_EARLIER["0.3.0"]), ((), ()))
         self.assertIn("task_start", telemetry.EVENT_KEYS)
 
     def test_each_reason_has_one_fixed_quality_classification(self):
@@ -126,6 +126,29 @@ class EventTests(DeliveryCase):
                   **dict.fromkeys(telemetry.EVENT_KEYS["review"])}
         path.write_text(json.dumps(review) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "review"):
+            telemetry.load_events(path)
+
+    def test_gate_records_when_it_ran_since_0_5_0(self):
+        # C5: Recorder.gate writes started_at and finished_at; a 0.4.0 gate without them remains readable.
+        from runner import gates
+        recorder = Telemetry()
+        ran = gates.Result(gates.Gate("runner", gates.PROJECT, ("x",)), gates.PASS, "", duration=2.0,
+                           started=1767225600.0, finished=1767225602.0)
+        recorder.gate("task", "abc", ran)
+        recorder.gate("task", "abc", gates.Result(ran.gate, gates.PASS, "", same_as="other"))
+        first, second = [event for event in recorder.events if event["event"] == "gate"]
+        self.assertEqual((first["started_at"], first["finished_at"]), ("2026-01-01T00:00:00Z", "2026-01-01T00:00:02Z"))
+        self.assertEqual((second["started_at"], second["finished_at"]), (None, None))
+        directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
+        self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())
+        path = directory / "old.events.ndjson"
+        common = dict.fromkeys(telemetry.EVENT_COMMON)
+        earlier = {**common, "event": "gate", **dict.fromkeys(telemetry.EVENT_KEYS["gate"])}
+        del earlier["started_at"], earlier["finished_at"]
+        path.write_text(json.dumps({**earlier, "version": "0.4.0"}) + "\n", encoding="utf-8")
+        self.assertEqual(telemetry.load_events(path)[0]["event"], "gate")
+        path.write_text(json.dumps({**earlier, "version": "0.5.0"}) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "gate"):
             telemetry.load_events(path)
 
     def test_earlier_events_remain_readable_without_task_start(self):
@@ -168,7 +191,7 @@ class TaskStartTests(StateCase):
             with self.subTest(reason=reason):
                 self.setUp()
                 event = self.start(cancel=reason)
-                self.assertEqual((event["version"], event["event"], event["task"]), ("0.4.0", "task_start", "T001"))
+                self.assertEqual((event["version"], event["event"], event["task"]), (telemetry.EVENT_VERSION, "task_start", "T001"))
                 self.assertEqual({key: event[key] for key in telemetry.EVENT_KEYS["task_start"]}, {
                     "purpose": "preparation", "task_attempt": 2, "previous_attempt": 1,
                     "previous_state": "cancelled", "reason": reason, "quality_failure": quality})

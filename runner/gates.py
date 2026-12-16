@@ -106,17 +106,21 @@ class Waiver:
 class Catalog:
     gates: tuple[Gate, ...] = ()
     waivers: dict[str, Waiver] = field(default_factory=dict)
+    # Most command gates running at the same time. None uses os.cpu_count().
+    parallel: int | None = None
 
     def joined(self, other: Catalog) -> Catalog:
         """Combine two scopes, which cannot share an ID."""
         repeated = {gate.id for gate in self.gates} & {gate.id for gate in other.gates}
         if repeated:
             raise GateError(f"Gate repetido entre metodologia e projeto: {', '.join(sorted(repeated))}.")
-        return Catalog(self.gates + other.gates, {**self.waivers, **other.waivers})
+        return Catalog(self.gates + other.gates, {**self.waivers, **other.waivers},
+                       other.parallel if other.parallel is not None else self.parallel)
 
     def revised(self, proposed: Catalog) -> Catalog:
         """Add new or changed definitions. Nothing proposed removes a trusted gate or grants an exception."""
-        return Catalog(self.gates + tuple(gate for gate in proposed.gates if gate not in self.gates), self.waivers)
+        return Catalog(self.gates + tuple(gate for gate in proposed.gates if gate not in self.gates), self.waivers,
+                       self.parallel)
 
 
 @dataclass(frozen=True)
@@ -142,6 +146,9 @@ class Result:
     # Commit whose PASS this result reuses, without running the command again.
     reused_from: str | None = None
     tests: tuple[str, ...] = ()
+    # Wall-clock seconds since the epoch when the run started and ended. None when the gate did not run.
+    started: float | None = None
+    finished: float | None = None
 
     @property
     def impedes(self) -> bool:
@@ -179,7 +186,7 @@ def read_catalog(text: str, label: str, scope: str) -> Catalog:
             waivers[name] = Waiver(entry["reason"], datetime.date.fromisoformat(entry["expires"]))
         except ValueError:
             raise ConfigError(f"{label}: data de expiração inválida para o gate {name}.") from None
-    return Catalog(tuple(gates.values()), waivers)
+    return Catalog(tuple(gates.values()), waivers, raw.get("parallel"))
 
 
 def git(root: Path, *args: str) -> str:
@@ -287,21 +294,38 @@ def stop(process: subprocess.Popen) -> None:
     process.wait()
 
 
-def run_command(gate: Gate, root: Path, output: IO[bytes] | None = None) -> tuple[str, str]:
-    def signature():
-        try:
-            status = inside_project(root, root / gate.evidence, gate.evidence).stat()
-        except FileNotFoundError:
-            return None
-        return (status.st_ino, status.st_mtime_ns, status.st_size) if status.st_size else None
-
-    before = signature() if gate.evidence else None
+def evidence_signature(gate: Gate, root: Path) -> tuple | None:
+    if not gate.evidence:
+        return None
     try:
-        # Its own session lets the time limit also reach what the command started.
-        process = subprocess.Popen(gate.command, cwd=root, stdin=subprocess.DEVNULL, start_new_session=True,
-                                   stdout=output, stderr=None if output is None else subprocess.STDOUT)
+        status = inside_project(root, root / gate.evidence, gate.evidence).stat()
+    except FileNotFoundError:
+        return None
+    return (status.st_ino, status.st_mtime_ns, status.st_size) if status.st_size else None
+
+
+def launch(gate: Gate, root: Path, output: IO[bytes] | None = None) -> subprocess.Popen | str:
+    """Start the command in its own session, so stop also reaches what it started. Return why it did not start."""
+    try:
+        return subprocess.Popen(gate.command, cwd=root, stdin=subprocess.DEVNULL, start_new_session=True,
+                                stdout=output, stderr=None if output is None else subprocess.STDOUT)
     except OSError as exc:
-        return BLOCKED, f"não iniciou {gate.command[0]}: {exc.strerror}"
+        return f"não iniciou {gate.command[0]}: {exc.strerror}"
+
+
+def verdict(gate: Gate, root: Path, code: int, before: tuple | None) -> tuple[str, str]:
+    if code:
+        return FAIL, f"falhou com código {code}"
+    if gate.evidence and evidence_signature(gate, root) in (None, before):
+        return BLOCKED, f"evidência ausente: {gate.evidence}"
+    return PASS, ""
+
+
+def run_command(gate: Gate, root: Path, output: IO[bytes] | None = None) -> tuple[str, str]:
+    before = evidence_signature(gate, root)
+    process = launch(gate, root, output)
+    if isinstance(process, str):
+        return BLOCKED, process
     try:
         code = process.wait(gate.timeout)
     except subprocess.TimeoutExpired:
@@ -310,11 +334,7 @@ def run_command(gate: Gate, root: Path, output: IO[bytes] | None = None) -> tupl
     except BaseException:
         stop(process)
         raise
-    if code:
-        return FAIL, f"falhou com código {code}"
-    if gate.evidence and signature() in (None, before):
-        return BLOCKED, f"evidência ausente: {gate.evidence}"
-    return PASS, ""
+    return verdict(gate, root, code, before)
 
 
 def applicability(gate: Gate, stage: str, profiles: frozenset[str]) -> str | None:
@@ -341,50 +361,128 @@ def captured(run: Callable[[IO[bytes]], tuple[str, str]]) -> tuple[str, str, str
         return status, reason, output.read().decode("utf-8", errors="replace")
 
 
+@dataclass
+class Run:
+    """One execution in progress or finished, with its own output."""
+    gate: Gate
+    output: IO[bytes]
+    started: float = 0.0
+    wall: float = 0.0
+    status: str = ""
+    reason: str = ""
+    duration: float = 0.0
+    finished: float = 0.0
+    process: subprocess.Popen | None = None
+    before: tuple | None = None
+
+
 def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
             report: Callable[[Result], None] | None = None,
             reuse: Callable[[Gate], str | None] | None = None) -> list[Result]:
     """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
 
-    Reuse returns, for a gate with a command, the commit of a PASS still valid for HEAD, or None to run it.
+    Command gates run at the same time, up to catalog.parallel. Outputs, report and terminal follow the catalog order,
+    after the tree is found unchanged by the whole round. Reuse returns, for a gate with a command, the commit of a
+    PASS still valid for HEAD, or None to run it.
     """
-    def run(gate: Gate, output: IO[bytes] | None = None) -> tuple[str, str]:
-        if gate.verifier:
-            problem = VERIFIERS[gate.verifier](context, output)
-            return (FAIL, problem) if problem else (PASS, "")
-        return run_command(gate, context.root, output)
+    decided: list[Result | None] = []
+    first: dict[tuple, int] = {}
+    runs: dict[int, Run] = {}
+    for index, gate in enumerate(catalog.gates):
+        reason = applicability(gate, stage, context.profiles)
+        if reason:
+            decided.append(Result(gate, NOT_APPLICABLE, reason))
+            continue
+        if gate.execution in first:
+            decided.append(None)
+            continue
+        first[gate.execution] = index
+        if gate.command and reuse and (commit := reuse(gate)):
+            decided.append(Result(gate, PASS, f"PASS reaproveitado de {commit[:12]}", reused_from=commit))
+            continue
+        decided.append(None)
+        runs[index] = Run(gate, tempfile.TemporaryFile())
+
+    def begin(run: Run) -> None:
+        run.started, run.wall = time.monotonic(), time.time()
+
+    def end(run: Run, status: str, reason: str) -> None:
+        run.status, run.reason = status, reason
+        run.duration, run.finished = time.monotonic() - run.started, time.time()
+
+    before = snapshot(context.root)
+    try:
+        for run in runs.values():
+            if run.gate.verifier:
+                begin(run)
+                problem = VERIFIERS[run.gate.verifier](context, run.output)
+                end(run, *((FAIL, problem) if problem else (PASS, "")))
+        waiting = [run for run in runs.values() if not run.gate.verifier]
+        running: list[Run] = []
+        limit = catalog.parallel or os.cpu_count() or 1
+        while waiting or running:
+            while waiting and len(running) < limit:
+                run = waiting.pop(0)
+                run.before = evidence_signature(run.gate, context.root)
+                begin(run)
+                process = launch(run.gate, context.root, run.output)
+                if isinstance(process, str):
+                    end(run, BLOCKED, process)
+                else:
+                    run.process = process
+                    running.append(run)
+            time.sleep(0.02)
+            for run in list(running):
+                code = run.process.poll()
+                if code is None and run.gate.timeout is not None and \
+                        time.monotonic() - run.started > run.gate.timeout:
+                    stop(run.process)
+                    end(run, FAIL, f"excedeu o limite de {run.gate.timeout}s")
+                elif code is not None:
+                    end(run, *verdict(run.gate, context.root, code, run.before))
+                else:
+                    continue
+                running.remove(run)
+    except BaseException:
+        for run in runs.values():
+            if run.process is not None and run.process.returncode is None:
+                stop(run.process)
+        for run in runs.values():
+            run.output.close()
+        raise
+    if snapshot(context.root) != before:
+        for run in runs.values():
+            run.output.close()
+        names = ", ".join(run.gate.id for run in runs.values())
+        raise GateTampering(f"A rodada dos gates {names} alterou o projeto. Resultados descartados; confira git status.")
 
     results: list[Result] = []
     finished: dict[tuple, Result] = {}
-    before = snapshot(context.root)
-    for gate in catalog.gates:
-        reason = applicability(gate, stage, context.profiles)
-        previous = finished.get(gate.execution)
-        if reason:
-            result = Result(gate, NOT_APPLICABLE, reason)
-        elif previous:
-            note = f"mesma execução de {previous.gate.id}"
-            result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}", duration=None,
-                             same_as=previous.gate.id)
-        elif gate.command and reuse and (commit := reuse(gate)):
-            result = Result(gate, PASS, f"PASS reaproveitado de {commit[:12]}", reused_from=commit)
-            finished[gate.execution] = result
-        else:
-            print(f"Gate {gate.id} · {stage}", flush=True)
-            started = time.monotonic()
+    for index, gate in enumerate(catalog.gates):
+        result = decided[index]
+        if index in runs:
+            run = runs[index]
+            run.output.seek(0)
+            text = run.output.read().decode("utf-8", errors="replace")
+            run.output.close()
+            title = f"Gate {gate.id} · {stage}"
+            print(title, flush=True)
             mark, tests = "", ()
             if capture is None:
-                status, reason = run(gate)
+                if text:
+                    print(text, end="" if text.endswith("\n") else "\n", flush=True)
             else:
-                status, reason, text = captured(lambda output: run(gate, output))
-                capture(f"Gate {gate.id} · {stage}", text)
+                capture(title, text)
                 mark = fingerprint(text)
-                tests = failed_tests(text) if status == FAIL else ()
-            if snapshot(context.root) != before:
-                raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
-            duration = time.monotonic() - started
-            result = Result(gate, status, reason or f"{duration:.1f}s", fingerprint=mark, duration=duration,
-                            tests=tests)
+                tests = failed_tests(text) if run.status == FAIL else ()
+            result = Result(gate, run.status, run.reason or f"{run.duration:.1f}s", fingerprint=mark,
+                            duration=run.duration, tests=tests, started=run.wall, finished=run.finished)
+        elif result is None:
+            previous = finished[gate.execution]
+            note = f"mesma execução de {previous.gate.id}"
+            result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}", duration=None,
+                             same_as=previous.gate.id, started=None, finished=None)
+        if result.status != NOT_APPLICABLE and gate.execution not in finished:
             finished[gate.execution] = result
         results.append(excuse(result, catalog.waivers.get(gate.id)))
         if report:
@@ -514,6 +612,12 @@ def main() -> int:
                         help="commit aprovado cujos gates e exceções valem para a entrega")
     parser.add_argument("--catalog", required=True, metavar="CAMINHO", help="catálogo do projeto, relativo à raiz")
     args = parser.parse_args()
+
+    def interrupt(number, frame):
+        raise KeyboardInterrupt
+
+    # Like the cycle, a termination stops the gates that are running.
+    signal.signal(signal.SIGTERM, interrupt)
     try:
         root = args.project_dir.resolve()
         paths = resolve_config(root)["paths"]

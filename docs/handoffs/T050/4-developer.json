@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "task": "T050",
+  "role": "developer",
+  "summary": "Gates de comando rodam em paralelo até parallel (padrão os.cpu_count()), com saída própria, árvore comparada após a rodada e resultados, report e terminal na ordem do catálogo; timeout encerra só o gate, interrupção e SIGTERM encerram todos; evento gate 0.5.0 com started_at e finished_at e gates_elapsed no relatório; documentação, seção de T049 movida para o histórico e 3 rodadas aprovadas em cerca de 527 s.",
+  "evidence": ["docs/evidence/T050.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_gates.py", "reason": "test_each_stage_runs_methodology_and_project_gates, test_delivery_cannot_drop_a_profile_of_the_base e test_legacy_verify_keeps_every_check_beside_its_components comparam o log sem ordem, porque os gates rodam juntos; test_gate_that_changes_the_project_discards_the_run espera os dois gates rodando e a mensagem com a rodada (C2); acrescenta os casos de C1 a C4"},
+    {"path": "tests/runner/test_events.py", "reason": "a versão esperada passa de 0.4.0 a EVENT_VERSION 0.5.0 (C5), mantendo 0.4.0 e 0.3.0 legíveis; acrescenta o caso de started_at e finished_at"},
+    {"path": "tests/runner/test_report.py", "reason": "acrescenta o caso de gates sobrepostos com gates_elapsed 40 e runner 10 (C5); nenhum caso existente mudou"}
+  ]
+}

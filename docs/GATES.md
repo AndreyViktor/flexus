@@ -34,6 +34,8 @@ O retorno é 0 quando a etapa pode ser concluída, 1 quando há impedimento ou e
 | `timeout` | Limite em segundos. Ao exceder, o comando e seus filhos são encerrados. |
 | `exceptions` | `never`, padrão, ou `allowed`. |
 
+No topo, o campo opcional `parallel`, inteiro a partir de 1, limita quantos gates de comando rodam ao mesmo tempo. Sem ele, o limite é o número de CPUs (`os.cpu_count()`), então um consumidor sem o campo também passa a rodar em paralelo. Use `"parallel": 1` para voltar à execução em sequência, por exemplo quando duas suítes disputam porta, diretório fixo ou lock. Na rodada, vale o `parallel` do catálogo confiável do commit inicial.
+
 O [schema](../schemas/gates-0.1.0.schema.json) recusa campos desconhecidos. Uma lista de `{id, python}`, como a do [catálogo de dogfooding](../quality-gates/dogfood.json), equivale a gates obrigatórios em todas as etapas.
 
 ## Resultados
@@ -45,7 +47,9 @@ O [schema](../schemas/gates-0.1.0.schema.json) recusa campos desconhecidos. Uma 
 | `BLOCKED` | Comando indisponível ou evidência ausente. | Impede |
 | `NOT_APPLICABLE` | Gate de outra etapa ou perfil. | Não impede |
 
-Todos os gates são relatados com o motivo, mesmo após uma falha. A etapa também fica impedida quando nenhum gate obrigatório do projeto se aplica. Um gate que altera arquivos do projeto invalida a rodada.
+Todos os gates são relatados com o motivo, mesmo após uma falha. A etapa também fica impedida quando nenhum gate obrigatório do projeto se aplica.
+
+**Execução em paralelo.** Antes de iniciar qualquer processo, o executor decide os gates não aplicáveis, as execuções repetidas e os reaproveitados. Os verificadores rodam primeiro, no processo do Runner, e depois os comandos rodam juntos até o limite de `parallel`, cada um na própria sessão de processos e com a saída num arquivo próprio. O limite de tempo encerra só o grupo do gate que o excedeu. Uma interrupção, inclusive `SIGTERM`, encerra os grupos de todos os gates em execução. A árvore do projeto é comparada antes e depois da rodada inteira: qualquer alteração descarta todos os resultados, sem relatar nenhum, e o erro nomeia os gates da rodada. Só então as saídas, os resultados e os eventos seguem a ordem do catálogo, mesmo quando um gate anterior termina depois. Suítes que rodam juntas não podem depender de estado compartilhado.
 
 Gates com `profiles` ficam `NOT_APPLICABLE` quando o projeto não tem o perfil. Os perfis valem os do commit inicial, juntados aos atuais, então uma entrega não escapa de um gate ao removê-lo do `flexus.yaml`.
 

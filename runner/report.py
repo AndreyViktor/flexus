@@ -184,7 +184,8 @@ def _total(sessions: list[dict]) -> dict:
 def _time(events: list[dict], sessions: list[dict]) -> list[dict]:
     """Time of each task attempt by part, from the events and the times of the sessions of each cycle."""
     cycles = {event["cycle"] for event in events}
-    result = defaultdict(lambda: {"total": 0.0, "sessions": 0.0, "gates": defaultdict(float), "red": 0.0})
+    result = defaultdict(lambda: {"total": 0.0, "sessions": 0.0, "gates": defaultdict(float), "red": 0.0,
+                                  "intervals": []})
     for cycle in sorted(cycles):
         own = [event for event in events if event["cycle"] == cycle]
         for task in sorted({event["task"] for event in own if event["task"]}):
@@ -200,19 +201,31 @@ def _time(events: list[dict], sessions: list[dict]) -> list[dict]:
             for event in of_task:
                 if event["event"] == "gate":
                     part["gates"][event["gate"]] += event["duration_seconds"] or 0
+                    if event["duration_seconds"]:
+                        end_at = _seconds(event.get("finished_at") or event["at"])
+                        begin = (_seconds(event["started_at"]) if event.get("started_at")
+                                 else end_at - event["duration_seconds"])
+                        part["intervals"].append((begin, end_at))
                 elif event["event"] == "red":
                     part["red"] += event["duration_seconds"] or 0
     rows = []
     for (task, attempt), part in sorted(result.items(), key=lambda item: (item[0][0], item[0][1] or 0)):
         gates = {gate: round(seconds, 3) for gate, seconds in sorted(part["gates"].items())}
-        rest = part["total"] - part["sessions"] - sum(part["gates"].values()) - part["red"]
+        # Gates that run at the same time count once: the union of their intervals.
+        elapsed, reach = 0.0, None
+        for begin, end_at in sorted(part["intervals"]):
+            if reach is None or begin > reach:
+                elapsed, reach = elapsed + end_at - begin, end_at
+            elif end_at > reach:
+                elapsed, reach = elapsed + end_at - reach, end_at
+        rest = part["total"] - part["sessions"] - elapsed - part["red"]
         rows.append({"task": task, "task_attempt": attempt, "origin": MEASURED, "total": round(part["total"], 3),
-                     "sessions": round(part["sessions"], 3), "gates": gates, "red": round(part["red"], 3),
-                     "runner": round(rest, 3)})
+                     "sessions": round(part["sessions"], 3), "gates": gates, "gates_elapsed": round(elapsed, 3),
+                     "red": round(part["red"], 3), "runner": round(rest, 3)})
     timed = {(row["task"]) for row in rows}
     for task in sorted({session["task"] for session in sessions} - timed):
         rows.append({"task": task, "task_attempt": None, "origin": ABSENT, "total": None, "sessions": None,
-                     "gates": None, "red": None, "runner": None})
+                     "gates": None, "gates_elapsed": None, "red": None, "runner": None})
     return rows
 
 
@@ -394,8 +407,10 @@ def markdown(document: dict) -> str:
                     [[task, row["records"], *(row[key] for key in keys), row["size"], row["per_thousand_lines"],
                       row["quality"]] for task, row in document["tasks"].items()])
     lines += ["", "## Tempo por tentativa", ""]
-    lines += _table(["tarefa", "tentativa", "total", "sessões", "gates", "RED", "Runner", "origem"],
-                    [[row["task"], row["task_attempt"], row["total"], row["sessions"], row["gates"], row["red"],
+    lines += _table(["tarefa", "tentativa", "total", "sessões", "gates", "gates em paralelo", "RED", "Runner",
+                     "origem"],
+                    [[row["task"], row["task_attempt"], row["total"], row["sessions"], row["gates"],
+                      row["gates_elapsed"], row["red"],
                       row["runner"], row["origin"]] for row in document["time"]])
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",

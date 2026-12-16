@@ -85,7 +85,8 @@ class GateTests(unittest.TestCase):
         for stage in STAGES:
             with self.subTest(stage=stage):
                 output, executed = self.run_stage(stage)
-                self.assertEqual(executed, ["always", f"only-{stage}"])
+                # The gates run at the same time, so the log has no order.
+                self.assertEqual(sorted(executed), sorted(["always", f"only-{stage}"]))
                 self.assertResult(output, "PASS", "always", "projeto")
                 self.assertResult(output, "PASS", "diff-check", "metodologia")
                 other = "task" if stage != "task" else "release"
@@ -146,7 +147,7 @@ class GateTests(unittest.TestCase):
         self.commit()
         self.write("flexus.yaml", "profiles: [react]\n")
         (self.root / "tsconfig.json").unlink()
-        self.assertEqual(self.run_stage()[1], ["types", "native", "react"])
+        self.assertEqual(sorted(self.run_stage()[1]), sorted(["types", "native", "react"]))
         self.commit()
         self.assertEqual(self.run_stage()[1], ["react"])
 
@@ -220,7 +221,8 @@ with open({str(self.log)!r}, "a") as log:
                      {"id": "verify", "command": ["npm", "run", "verify"]},
                      {"id": "verify-ci", "command": ["npm", "run", "verify"], "stages": ["release"]})
         self.commit()
-        self.assertEqual(self.run_stage("task")[1], ["lint", *checks])
+        # lint and verify run at the same time, so their lines interleave in the log.
+        self.assertEqual(sorted(self.run_stage("task")[1]), sorted(["lint", *checks]))
         for stage in ("feature", "release"):
             self.assertEqual(self.run_stage(stage)[1], list(checks))
         for check in checks:
@@ -263,8 +265,10 @@ with open({str(self.log)!r}, "a") as log:
         self.catalog(self.gate("format", "open('docs/TASKS.md', 'a').write('x')", mode="diagnostic"), self.gate("later"))
         self.commit()
         output, executed = self.run_stage(code=1)
-        self.assertIn("format alterou o projeto", output)
-        self.assertEqual(executed, ["format"])
+        # The tree is compared after the whole round, which names every gate that ran.
+        self.assertRegex(output, r"format, later alterou o projeto")
+        self.assertEqual(sorted(executed), ["format", "later"])
+        self.assertNotIn("PASS", output)
 
     def test_integrated_stages_require_a_commit(self):
         self.catalog(self.gate("tests"))
@@ -478,6 +482,113 @@ with open({str(self.log)!r}, "a") as log:
         self.assertLess(time.monotonic() - started, 3.5)
         self.assertEqual([(result.gate.id, result.status) for result in results],
                          [("first", gates.PASS), ("second", gates.PASS)])
+
+    def test_parallel_1_runs_in_sequence(self):
+        # C1: the limit of the catalog holds, so two gates of 2 s take at least 4 s.
+        self.commit()
+        sleep = (sys.executable, "-c", "import time; time.sleep(2)")
+        catalog = gates.Catalog((gates.Gate("first", gates.PROJECT, command=sleep),
+                                 gates.Gate("second", gates.PROJECT, command=(*sleep, "x"))), parallel=1)
+        started = time.monotonic()
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog)
+        self.assertGreaterEqual(time.monotonic() - started, 4)
+
+    def test_results_follow_the_catalog_when_an_earlier_gate_ends_later(self):
+        # C1, C2 and C4: order of results, report, capture and terminal; separate outputs; one run per execution.
+        self.commit()
+        def writer(name, pause):
+            return self.gate(name, f"import time\nfor i in range(3):\n print('{name}', i, flush=True); time.sleep({pause})")
+        self.catalog(writer("a", 0.4), writer("b", 0.1), {**writer("a", 0.4), "id": "c"})
+        catalog = gates.read_catalog((self.root / CATALOG).read_text(), CATALOG, gates.PROJECT)
+        self.log.write_text("")
+        reported, captured = [], []
+        with contextlib.redirect_stdout(io.StringIO()):
+            results = gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog,
+                                    lambda title, text: captured.append((title, text)), reported.append)
+        self.assertEqual([result.gate.id for result in results], ["a", "b", "c"])
+        self.assertEqual([result.gate.id for result in reported], ["a", "b", "c"])
+        self.assertEqual([title for title, _ in captured], ["Gate a · task", "Gate b · task"])
+        self.assertEqual([text for _, text in captured], ["a 0\na 1\na 2\n", "b 0\nb 1\nb 2\n"])
+        self.assertEqual(sorted(self.log.read_text().splitlines()), ["a", "b"])
+        self.assertEqual((results[2].status, results[2].same_as, results[2].started), (gates.PASS, "a", None))
+        self.assertLessEqual(results[0].started, results[1].started + 1)
+        self.assertLess(results[1].finished, results[0].finished)
+        output, _ = self.run_stage()
+        self.assertLess(output.index("a 2"), output.index("Gate b · task"))
+        self.assertLess(output.index("Gate b · task"), output.index("b 0"))
+
+    def test_catalog_refuses_an_invalid_parallel(self):
+        for value in (0, 1.5, True):
+            with self.subTest(value=value), self.assertRaises(gates.ConfigError):
+                gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [self.gate("a")], "parallel": value}),
+                                   CATALOG, gates.PROJECT)
+        self.assertEqual(gates.read_catalog(json.dumps({"version": "0.1.0", "gates": [self.gate("a")], "parallel": 3}),
+                                            CATALOG, gates.PROJECT).parallel, 3)
+        self.assertIsNone(gates.read_catalog(json.dumps([{"id": "a", "python": ["-c", "pass"]}]),
+                                             CATALOG, gates.PROJECT).parallel)
+
+    def test_tampering_by_a_later_gate_discards_an_earlier_one(self):
+        # C2: nothing is reported when the round changed the tree.
+        self.commit()
+        self.catalog(self.gate("clean", "import time; time.sleep(1)"),
+                     self.gate("writer", "open('docs/TASKS.md', 'a').write('x')"))
+        catalog = gates.read_catalog((self.root / CATALOG).read_text(), CATALOG, gates.PROJECT)
+        self.commit()
+        self.log.write_text("")
+        reported = []
+        with contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(gates.GateTampering, "alterou o projeto"):
+            gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog, report=reported.append)
+        self.assertEqual(reported, [])
+        self.assertEqual(sorted(self.log.read_text().splitlines()), ["clean", "writer"])
+
+    def test_timeout_stops_only_its_gate(self):
+        # C3: the other gate ends normally.
+        marker = self.root.parent / "survived"
+        child = f"import time; time.sleep(3); open({str(marker)!r}, 'w')"
+        self.catalog(self.gate("slow", f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])",
+                               timeout=1), self.gate("quick", "import time; time.sleep(0.5)"))
+        self.commit()
+        output, _ = self.run_stage(code=1)
+        self.assertResult(output, "FAIL", "slow", "limite de 1s")
+        self.assertResult(output, "PASS", "quick")
+        time.sleep(3)
+        self.assertFalse(marker.exists())
+
+    def test_signals_stop_every_running_gate(self):
+        # C3: SIGINT and SIGTERM reach the process groups of all the gates.
+        pids = [self.root.parent / f"pid-{name}" for name in ("one", "two")]
+        def holder(path):
+            child = "import time; time.sleep(30)"
+            return (f"import subprocess, sys\nchild = subprocess.Popen([sys.executable, '-c', {child!r}])\n"
+                    f"open({str(path)!r}, 'w').write(str(child.pid))\nchild.wait()")
+        self.catalog(self.gate("one", holder(pids[0])), self.gate("two", holder(pids[1])))
+        self.commit()
+        for number in (2, 15):
+            with self.subTest(signal=number):
+                for path in pids:
+                    path.unlink(missing_ok=True)
+                process = subprocess.Popen(
+                    [sys.executable, "-B", "-m", "runner.gates", "--project-dir", str(self.root), "--stage", "task",
+                     "--base", "HEAD", "--catalog", CATALOG], cwd=ROOT, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL)
+                deadline = time.monotonic() + 20
+                while not all(path.exists() and path.read_text() for path in pids) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                process.send_signal(number)
+                self.assertNotEqual(process.wait(10), 0)
+                for path in pids:
+                    pid = int(path.read_text())
+                    for _ in range(50):
+                        try:
+                            os.kill(pid, 0)
+                        except ProcessLookupError:
+                            break
+                        time.sleep(0.1)
+                    else:
+                        os.kill(pid, 9)
+                        self.fail(f"filho {pid} sobreviveu ao sinal {number}")
 
 
 if __name__ == "__main__":
