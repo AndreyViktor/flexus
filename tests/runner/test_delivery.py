@@ -13,6 +13,7 @@ from flexus_config.configuration import ConfigError
 from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
 from runner import cycle, gates
+from runner import delivery
 from runner.delivery import (HANDOFF_VERSION, MAX_CORRECTIONS, ROLES, TEST_FILE, Delivery, RecoverableError,
                              read_handoff)
 from runner.state import Execution
@@ -953,6 +954,12 @@ class FactsAndRequirementTests(DeliveryCase):
         self.assertIn("ruidoso", output)
         for session in self.sessions:
             self.assertNotIn(marker, session["prompt"])
+
+    def test_block_headers_are_documented(self):
+        for path in ("agents/codex-executor.md", "docs/WORKFLOW.md"):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            for header in (delivery.FACTS, delivery.CLAIMS, delivery.REQUIREMENT):
+                self.assertIn(header, text, path)
 
 
 if __name__ == "__main__":

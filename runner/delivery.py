@@ -6,8 +6,10 @@ belongs to the roles.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import difflib
 import itertools
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -36,6 +38,10 @@ TRACKING = (BACKLOG, "docs/PROGRESS.md")
 # Ref with the initial commit of the current cycle, written when its first task opens.
 CYCLE_REF = "refs/flexus/cycle-base"
 MAX_CORRECTIONS = 2
+# Headers of the prompt blocks. What the Runner checked in Git and in its gates stays apart from what a role wrote.
+FACTS = "Fatos verificados pelo Runner"
+CLAIMS = "Alegações de papéis anteriores, a conferir antes de usar"
+REQUIREMENT = "Requisito original da tarefa"
 MAX_RECOVERIES = 3
 # Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
@@ -227,6 +233,31 @@ def altered_tests(root: Path, stages: Sequence[dict]) -> dict[str, list[dict]]:
         for path in sorted(existing_tests(changed)):
             history.setdefault(path, []).append({**stage, "removed": changed[path] == "D"})
     return history
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def slug(title: str) -> str:
+    return re.sub(r"[^\w\- ]", "", title.strip().lower()).replace(" ", "-")
+
+
+def section(text: str | None, anchor: str) -> list[str] | None:
+    """Lines of the Markdown heading whose slug is the anchor, until the next heading of the same or a higher level."""
+    lines = (text or "").splitlines()
+    for start, line in enumerate(lines):
+        heading = re.match(r"(#{1,6})\s+(.*)", line)
+        if heading and slug(heading[2]) == anchor:
+            level = len(heading[1])
+            end = next((index for index in range(start + 1, len(lines))
+                        if (other := re.match(r"(#{1,6})\s", lines[index])) and len(other[1]) <= level), len(lines))
+            return lines[start:end]
+    return None
+
+
+def quoted(lines: Iterable[str]) -> list[str]:
+    return [f"> {line}".rstrip() for line in lines]
 
 
 def listed(paths: Iterable[str]) -> str:
@@ -597,9 +628,12 @@ class Flow:
         self.criteria: list[str] | None = None
         # Paths of the files of an accepted plan 0.3.0, or None when no such plan lists them.
         self.planned: set[str] | None = None
+        # The RED line of the facts and the RED exception that the plan claims, once known.
+        self.red = "RED: ainda não confirmado"
+        self.exception: str | None = None
 
     def run(self) -> None:
-        origin, exempt = self._prepare()
+        exempt = self._prepare()
         findings: list[str] = []
         correction: list[str] = []
         reviewed = ""
@@ -607,19 +641,17 @@ class Flow:
                    else "Critérios do plano: sem plano; numere os critérios do aceite do backlog a partir de C1")
         deviations: set[str] = set()
         for self.corrections_left in range(MAX_CORRECTIONS, -1, -1):
-            developed = self._stage(DEVELOPER, [origin, *correction],
-                                    lambda handoff, own: self._check_development(handoff, own, findings))
+            developed = self._stage(DEVELOPER, correction,
+                                    lambda handoff, own: self._check_development(handoff, own, findings),
+                                    claims=[f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"]
+                                    if reviewed else [])
             deviations.update(path for item in developed.get("deviations", ()) for path in item["paths"])
             history = altered_tests(self.root, self.stages)
-            review = self._stage(REVIEWER, [
-                origin, f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}", planned,
-                f"Arquivos fora do plano sem desvio declarado: {self._unplanned(deviations)}",
-                *([f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"] if reviewed else []),
-                f"Testes existentes alterados: {listed(history)}",
-                *(f"Mudança em teste existente: {path} · {stage['role']} · "
-                  f"{'remoção' if stage['removed'] else 'alteração'} · {stage['base']}..{stage['commit']} · "
-                  f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages)],
-                lambda handoff, own: self._check_review(handoff, own, exempt, set(history), findings))
+            review = self._stage(REVIEWER, [planned],
+                lambda handoff, own: self._check_review(handoff, own, exempt, set(history), findings),
+                facts=[f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}",
+                       f"Arquivos fora do plano sem desvio declarado: {self._unplanned(deviations)}"],
+                claims=[f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"] if reviewed else [])
             if review["verdict"] == "approved":
                 return
             findings = [item["id"] for item in review["findings"]]
@@ -630,22 +662,27 @@ class Flow:
             correction = [f"Correção dirigida: {reviewed}"]
         raise NoProgress(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
 
-    def _prepare(self) -> tuple[str, bool]:
-        """Plan and prove RED. Return what the next roles need to know and whether RED was waived."""
+    def _prepare(self) -> bool:
+        """Plan and prove RED. Return whether RED was waived."""
         if self.task.trivial:
-            return "Exceção ao RED: tarefa marcada como trivial no backlog", True
+            self.red = "Exceção ao RED: tarefa marcada como trivial no backlog"
+            return True
         plan = self._stage(PLANNER, accept=self._check_plan)
         self.criteria = plan_criteria(plan)
         if plan["version"] == "0.3.0":
             self.planned = {item["path"] for item in plan["files"]}
         if "exception" in plan:
-            return f"Exceção ao RED: {plan['exception']}", True
+            self.red = "RED: dispensado pelo plano, motivo nas alegações"
+            self.exception = f"Exceção ao RED do plano: {one_line(plan['exception'])} · {self.stages[-1]['handoff']}"
+            return True
         red = self._stage(TESTER, accept=self._check_tests)["red"]
         commit = self.stages[-1]["commit"]
-        return f"RED confirmado em {commit}: gate {red['gate']} · {red['test']} · {red['cause']}", False
+        self.red = f"RED confirmado em {commit}: gate {red['gate']} · {red['test']} · {red['cause']}"
+        return False
 
     def _stage(self, role: str, details: Sequence[str] = (),
-               accept: Callable[[dict, str], None] = lambda handoff, own: None) -> dict:
+               accept: Callable[[dict, str], None] = lambda handoff, own: None, *,
+               facts: Sequence[str] = (), claims: Sequence[str] = ()) -> dict:
         """Open sessions of one role until the Runner accepts a handoff, a failure repeats or the limit ends.
 
         A resumed flow first returns, without sessions, the handoffs that were already accepted.
@@ -676,7 +713,8 @@ class Flow:
             own = handoff_path(self.task.id, self.sessions, role)
             self.delivery.execution.open(role, start, self.sessions, attempt)
             try:
-                handoff = self._session(role, attempt, own, start, set(justified), [*details, *scope, *notes], accept)
+                handoff = self._session(role, attempt, own, start, set(justified), [*details, *scope, *notes], accept,
+                                        facts, claims)
             except HarnessError as exc:
                 if cause_of(exc) not in WAITING:
                     raise
@@ -776,7 +814,8 @@ class Flow:
                                          review_counts(handoff))
 
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],
-                 details: Sequence[str], accept: Callable[[dict, str], None]) -> dict:
+                 details: Sequence[str], accept: Callable[[dict, str], None], facts: Sequence[str] = (),
+                 claims: Sequence[str] = ()) -> dict:
         """Run one session and record its numbers, whatever the outcome."""
         agent = self.delivery.agents[role]
         metrics, overage, reported = Metrics(), None, {}
@@ -795,8 +834,8 @@ class Flow:
             self.delivery.execution.identify(session)
 
         prompt = self.delivery.make_prompt(self.task, role, [
-            f"Commit inicial da tarefa: {self.base}", f"Handoff a gravar: {own}",
-            f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}", *details])
+            f"Handoff a gravar: {own}", *details, *self._facts(facts), *self._claims(claims),
+            *(self._requirement() if role == REVIEWER else [])])
         before = git(self.root, "rev-parse", "HEAD")
         started_at = ended_at = None
         self.delivery.records.session(role, len(self.stages) + 1, self.sessions, attempt)
@@ -927,6 +966,74 @@ class Flow:
         if unknown:
             raise RecoverableError(f"{own}: critério fora do plano em tests: {', '.join(unknown)}.")
         self.delivery.confirm_red(tested["red"])
+
+    def _facts(self, extra: Sequence[str]) -> list[str]:
+        """What the Runner checked in Git and in its own gates, before the session opens. No output or free text."""
+        head = git(self.root, "rev-parse", "HEAD")
+        lines = [f"## {FACTS}", f"Commit inicial da tarefa: {self.base}", f"Commit atual: {head}"]
+        for stage in self.stages:
+            changed = changes(self.root, stage["base"], stage["commit"])
+            lines.append(f"Etapa aceita: {stage['role']} · {stage['handoff']} · {stage['base']}..{stage['commit']} · "
+                         + (", ".join(f"{status} {path}" for path, status in sorted(changed.items())) or "nenhum"))
+        added = removed = files = 0
+        for row in git(self.root, "diff", "--numstat", "--no-renames", self.base, head).splitlines():
+            plus, minus, _ = row.split("\t", 2)
+            files += 1
+            added += int(plus) if plus.isdigit() else 0
+            removed += int(minus) if minus.isdigit() else 0
+        lines += [f"Diferença desde o commit inicial: {files} arquivo(s) · +{added} · -{removed}", self.red]
+        ran = [event for event in self.delivery.records.events
+               if event["event"] == "gate" and event.get("task") == self.task.id]
+        lines += [f"Gate executado: {event['commit']} · {event['gate']} · {event['status']} · "
+                  f"{event['duration_seconds'] or 0:.1f}s" for event in ran] or [
+            "Gates executados pelo Runner na tarefa: nenhum nesta execução"]
+        history = altered_tests(self.root, self.stages)
+        lines.append(f"Testes existentes alterados: {listed(history)}")
+        lines += [f"Mudança em teste existente: {path} · {stage['role']} · "
+                  f"{'remoção' if stage['removed'] else 'alteração'} · {stage['base']}..{stage['commit']} · "
+                  f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages]
+        return [*lines, *extra]
+
+    def _claims(self, extra: Sequence[str]) -> list[str]:
+        """Conclusions of earlier roles, each with the handoff it comes from."""
+        return [f"## {CLAIMS}",
+                f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}",
+                *([self.exception] if self.exception else []), *extra]
+
+    def _requirement(self) -> list[str]:
+        """The backlog row and its linked sections at the initial commit, and their difference up to HEAD."""
+        def show(revision: str, path: str) -> str | None:
+            try:
+                return git(self.root, "show", f"{revision}:{path}")
+            except Exception:
+                return None
+
+        def row(text: str | None) -> str | None:
+            return next((line for line in (text or "").splitlines() if line.startswith(f"| {self.task.id} |")), None)
+
+        def stateless(line: str | None) -> str | None:
+            return None if line is None else "|".join(cell for index, cell in enumerate(line.split("|")) if index != 2)
+
+        lines = [f"## {REQUIREMENT}", f"Commit do requisito: {self.base}"]
+        original, current = row(show(self.base, BACKLOG)), row(show("HEAD", BACKLOG))
+        if original is None:
+            return [*lines, f"Linha da tarefa em {BACKLOG} no commit inicial: inexistente"]
+        lines += [f"Linha da tarefa em {BACKLOG}:", *quoted([original])]
+        diffs = []
+        if stateless(original) != stateless(current):
+            diffs += difflib.unified_diff([original], [current] if current else [], BACKLOG, BACKLOG, lineterm="")
+        for target, anchor in re.findall(r"\]\(([^)#\s:]+\.md)#([^)\s]+)\)", original):
+            path = os.path.normpath(f"docs/{target}")
+            before = section(show(self.base, path), anchor)
+            if before is None:
+                lines.append(f"Seção {path}#{anchor} no commit inicial: inexistente")
+                continue
+            lines += [f"Seção {path}#{anchor}:", *quoted(before)]
+            after = section(show("HEAD", path), anchor)
+            if before != after:
+                diffs += difflib.unified_diff(before, after or [], path, path, lineterm="")
+        lines.append(f"Requisito alterado desde o commit inicial: {'sim' if diffs else 'não'}")
+        return [*lines, *diffs]
 
     def _unplanned(self, deviations: set[str]) -> str:
         """Files that the accepted developer stages changed outside the plan without a declared deviation."""

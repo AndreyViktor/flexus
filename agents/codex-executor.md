@@ -4,6 +4,8 @@ The supervisor approves the scope with the person and gives the Runner the devel
 
 The Runner writes its fields in Portuguese. They are quoted here exactly as they appear in the prompt. Write handoff text, documentation, evidence and commit messages in Portuguese, like the rest of the project.
 
+The prompt separates three blocks. `Fatos verificados pelo Runner` holds what the Runner checked in Git and in its own gates. `Alegações de papéis anteriores, a conferir antes de usar` holds the conclusions of earlier roles, each with its handoff: check a claim in Git or in the code before relying on it. The reviewer also gets `Requisito original da tarefa`, the backlog row and its linked sections as they were at the initial commit, quoted with `> `, and their difference when they changed.
+
 Read the previous handoffs listed and write yours, in JSON, at the path in `Handoff a gravar`. Leave the others untouched. Make a local commit following the commit rules in `docs/WORKFLOW.md` and leave the tree clean. When `Recuperação do papel` is present, the previous session of this role was refused for the reason given. Start from its commits, fix the cause and write a complete handoff at the new path. If a gate failed, run it to see the output, which the Runner does not pass on. Repeating the same failure ends the cycle.
 
 Tester and developer justify in `test_changes` every existing test changed or removed since `Commit inicial do papel`, including by a refused session. Check the list with `git diff --name-status --no-renames <commit> HEAD`. An existing test is one that already existed at that commit. Leave new files and untouched tests out of the declaration.

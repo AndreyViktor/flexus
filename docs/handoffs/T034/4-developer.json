@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "task": "T034",
+  "role": "developer",
+  "summary": "Flow._facts, Flow._claims e Flow._requirement em runner/delivery.py montam os blocos de fatos verificados pelo Runner, de alegações com o handoff de origem e, para o reviewer, do requisito original lido do commit inicial, com diferença quando mudou. Workflow e instruções do executor descrevem os cabeçalhos.",
+  "evidence": ["docs/evidence/T034.md"],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta test_block_headers_are_documented para C5, previsto no plano e não escrito pelo tester, e importa runner.delivery para ler os cabeçalhos; nenhum caso existente alterado ou removido"
+    }
+  ]
+}
