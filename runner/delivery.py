@@ -35,6 +35,8 @@ HANDOFF_VERSION = "0.3.0"
 HANDOFFS = "docs/handoffs"
 BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")
+# The reviewer that approves moves the section of its task here, one file per task.
+PROGRESS_HISTORY = "docs/history/progress"
 # Ref with the initial commit of the current cycle, written when its first task opens.
 CYCLE_REF = "refs/flexus/cycle-base"
 MAX_CORRECTIONS = 2
@@ -264,8 +266,10 @@ def listed(paths: Iterable[str]) -> str:
     return ", ".join(sorted(paths)) or "nenhum"
 
 
-def in_scope(role: str, path: str, own: str) -> bool:
+def in_scope(role: str, path: str, own: str, task_id: str = "") -> bool:
     if path in (own, *TRACKING):
+        return True
+    if role == REVIEWER and task_id and path == f"{PROGRESS_HISTORY}/{task_id}.md":
         return True
     if path.startswith(f"{HANDOFFS}/"):
         return False
@@ -328,7 +332,7 @@ def handoff_number(task_id: str, role: str, path: str) -> int:
 def outside_role(task_id: str, role: str, changed: Iterable[str], after: int, until: int) -> list[str]:
     """Return the paths that a stage may not change. Sessions after `after` and up to `until` wrote its handoffs."""
     return [path for path in changed
-            if not (in_scope(role, path, "") or after < handoff_number(task_id, role, path) <= until)]
+            if not (in_scope(role, path, "", task_id) or after < handoff_number(task_id, role, path) <= until)]
 
 
 @dataclass(frozen=True)
@@ -888,7 +892,7 @@ class Flow:
         """Validate what the session committed. Only an incomplete handoff can be recovered."""
         BASELINE["check_clean_git"](self.root)
         changed = changes(self.root, before, git(self.root, "rev-parse", "HEAD"))
-        outside = [path for path in changed if not in_scope(role, path, own)]
+        outside = [path for path in changed if not in_scope(role, path, own, self.task.id)]
         if outside:
             raise ScopeViolation(f"{self.task.id}: {role} alterou arquivos fora do papel: {', '.join(outside)}. Parado.")
         state = self._state()

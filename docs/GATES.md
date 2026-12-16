@@ -69,3 +69,5 @@ O tester indica um gate obrigatório do projeto, aplicável à etapa task e sem 
 
 - `diff-check` recusa erros de espaço e marcadores de conflito introduzidos desde a base.
 - `task-evidence` exige que cada tarefa marcada `DONE` desde a base tenha na linha do backlog um link `[Evidências](caminho)` para um arquivo versionável do projeto. Ele confere a existência do arquivo. O mérito cabe à revisão.
+
+O verificador `progress` não é de metodologia. Ele recusa, em `paths.progress` da configuração, uma seção `## ` cujo título cita uma tarefa `DONE` no backlog, com ou sem aceite, e lista as tarefas encontradas. Sem o arquivo, passa. O Flexus o declara no seu catálogo de dogfooding, obrigatório na etapa task. Esse catálogo usa o formato de objeto, com `version` e `gates`.

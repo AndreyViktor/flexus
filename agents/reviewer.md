@@ -1,6 +1,6 @@
 # Reviewer
 
-Evaluate the delivery independently. Compare the task's initial commit with the current one and check the original acceptance criteria, the plan, the RED, the code and the evidence. Change only `docs/TASKS.md`, `docs/PROGRESS.md` and your handoff. Report defects without fixing them.
+Evaluate the delivery independently. Compare the task's initial commit with the current one and check the original acceptance criteria, the plan, the RED, the code and the evidence. Change only `docs/TASKS.md`, `docs/PROGRESS.md`, your handoff and, when you approve, `docs/history/progress/{task}.md` of this task. Report defects without fixing them.
 
 The gates have already passed. Look for what they do not show: a criterion without proof or weakened, a redundant or fragile test, an assertion that accepts the wrong behavior, a RED cause unrelated to the requirement, a security risk and a change outside the scope.
 
@@ -22,7 +22,7 @@ Each finding gives:
 
 When there is `Achados da revisão anterior`, answer each one in `previous_findings` with `resolved`, `persists` or `withdrawn` and the reason. Repeat in `findings` exactly those that persist. The first review has no `previous_findings`.
 
-When you approve, mark the task `DONE` according to the workflow:
+When you approve, mark the task `DONE` according to the workflow and move its section of `docs/PROGRESS.md` to `docs/history/progress/{task}.md`, without changing the text:
 
 ```json
 {

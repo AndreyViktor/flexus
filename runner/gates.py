@@ -124,6 +124,7 @@ class Context:
     base: str
     profiles: frozenset[str]
     backlog: str = "docs/TASKS.md"
+    progress: str = "docs/PROGRESS.md"
 
 
 @dataclass(frozen=True)
@@ -244,7 +245,23 @@ def versionable(root: Path, path: str) -> bool:
             and bool(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--", f":(literal){path}")))
 
 
-VERIFIERS = {"diff-check": check_whitespace, "task-evidence": check_evidence}
+SECTION = re.compile(r"(?m)^## (.*)$")
+TASK_ID = re.compile(r"\bT[0-9]{3}\b")
+
+
+def check_progress(context: Context, output: IO[bytes] | None = None) -> str | None:
+    """Refuse a section of the progress file whose title names a task that is DONE in the backlog."""
+    progress, backlog = context.root / context.progress, context.root / context.backlog
+    if not progress.is_file():
+        return None
+    finished = finished_tasks(backlog.read_text(encoding="utf-8")) if backlog.is_file() else {}
+    found = sorted({task for title in SECTION.findall(progress.read_text(encoding="utf-8"))
+                    for task in TASK_ID.findall(title) if task in finished})
+    return (f"{context.progress} mantém seções de tarefas concluídas: {', '.join(found)}; "
+            f"mova-as para docs/history/progress/") if found else None
+
+
+VERIFIERS = {"diff-check": check_whitespace, "task-evidence": check_evidence, "progress": check_progress}
 
 
 def stop(process: subprocess.Popen) -> None:
@@ -422,7 +439,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         root = args.project_dir.resolve()
-        backlog = resolve_config(root)["paths"]["tasks"]
+        paths = resolve_config(root)["paths"]
         if git(root, "rev-parse", "--show-prefix").strip():
             raise GateError("Informe a raiz do repositório Git em --project-dir.")
         base = git(root, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}").strip()
@@ -434,7 +451,7 @@ def main() -> int:
         proposed = read_catalog(path.read_text(encoding="utf-8"), args.catalog, PROJECT)
         trusted = file_at(root, base, path.relative_to(root).as_posix())
         project = read_catalog(trusted, f"{base[:12]}:{args.catalog}", PROJECT) if trusted else Catalog()
-        context = Context(root, base, profiles_since(root, base), backlog)
+        context = Context(root, base, profiles_since(root, base), paths["tasks"], paths["progress"])
         conclude(execute(context, args.stage, methodology.joined(project.revised(proposed))), args.stage)
     except (RuntimeError, OSError, ValueError) as exc:
         print(f"ERRO: {exc}", file=sys.stderr)

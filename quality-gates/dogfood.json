@@ -1,7 +1,11 @@
-[
-  {"id": "runner", "python": ["-m", "unittest", "discover", "-s", "tests/runner", "-v"]},
-  {"id": "providers", "python": ["-m", "unittest", "discover", "-s", "tests/providers", "-v"]},
-  {"id": "config", "python": ["-m", "unittest", "discover", "-s", "tests/config", "-v"]},
-  {"id": "worktrees", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-v"]},
-  {"id": "dependencies", "python": ["-m", "pip", "check"]}
-]
+{
+  "version": "0.1.0",
+  "gates": [
+    {"id": "runner", "python": ["-m", "unittest", "discover", "-s", "tests/runner", "-v"]},
+    {"id": "providers", "python": ["-m", "unittest", "discover", "-s", "tests/providers", "-v"]},
+    {"id": "config", "python": ["-m", "unittest", "discover", "-s", "tests/config", "-v"]},
+    {"id": "worktrees", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-v"]},
+    {"id": "dependencies", "python": ["-m", "pip", "check"]},
+    {"id": "progress", "verifier": "progress", "stages": ["task"]}
+  ]
+}

@@ -68,7 +68,7 @@ As tarefas abaixo estão na [ordem de execução](ROADMAP.md#ordem-de-execução
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
-| T051 | IN_PROGRESS | — | K · PROGRESS só com o que está em andamento | Move as seções de tarefas concluídas para `docs/history/progress/` e mantém no PROGRESS só o que está em andamento. Cada papel deixa de ler 70 KB de histórico a cada sessão. [Especificação](specs/fase-k-eficiencia.md#t051). |
+| T051 | IN_PROGRESS | — | K · PROGRESS só com o que está em andamento | Move as seções de tarefas concluídas para `docs/history/progress/` e mantém no PROGRESS só o que está em andamento. Cada papel deixa de ler 70 KB de histórico a cada sessão. [Especificação](specs/fase-k-eficiencia.md#t051). [Evidências](evidence/T051.md) |
 | T049 | TODO | T025 | K · gates sem repetição | Reaproveita o `PASS` quando só mudaram arquivos de acompanhamento da tarefa, o developer roda só os testes afetados e a reprovação informa os testes que falharam. Evita rodar a mesma suíte de 13 min mais de uma vez sobre o mesmo código. [Especificação](specs/fase-k-eficiencia.md#t049). |
 | T050 | TODO | T049 | K · gates em paralelo | Roda os gates de comando ao mesmo tempo, com resultados na ordem do catálogo e tempo medido pela união dos intervalos. Reduz a rodada de gates ao tempo do gate mais longo. [Especificação](specs/fase-k-eficiencia.md#t050). |
 | T052 | TODO | T050 | K · arquivos grandes divididos por responsabilidade | Divide `test_worktree_runtime.py`, `delivery.py` e `test_delivery.py` por responsabilidade, sem mudar comportamento, e divide o gate `worktrees`. Os papéis leem só a parte necessária e a suíte roda em paralelo. [Especificação](specs/fase-k-eficiencia.md#t052). |

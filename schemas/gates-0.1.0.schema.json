@@ -25,7 +25,7 @@
         "id": { "$ref": "#/$defs/id" },
         "command": { "$ref": "#/$defs/arguments" },
         "python": { "$ref": "#/$defs/arguments" },
-        "verifier": { "enum": ["diff-check", "task-evidence"] },
+        "verifier": { "enum": ["diff-check", "task-evidence", "progress"] },
         "stages": {
           "type": "array",
           "minItems": 1,

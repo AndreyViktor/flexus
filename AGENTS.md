@@ -1,6 +1,6 @@
 # Flexus — instruções do repositório
 
-Comece pelo estado do Git, pela linha e pelas dependências da tarefa em [TASKS.md](docs/TASKS.md), pelo [handoff](docs/PROGRESS.md) e pelo código relacionado. Use a versão das regras operacionais indicada pelo runtime em sessões de dogfooding. Backlog, handoff e código vêm do checkout de desenvolvimento.
+Comece pelo estado do Git, pela linha e pelas dependências da tarefa em [TASKS.md](docs/TASKS.md), pelo [handoff](docs/PROGRESS.md) e pelo código relacionado. O handoff guarda só as tarefas em andamento. As seções de tarefas concluídas ficam em `docs/history/progress/{tarefa}.md`, que não é lido por padrão, só para investigar uma tarefa anterior. Use a versão das regras operacionais indicada pelo runtime em sessões de dogfooding. Backlog, handoff e código vêm do checkout de desenvolvimento.
 
 | Assunto | Fonte |
 | --- | --- |

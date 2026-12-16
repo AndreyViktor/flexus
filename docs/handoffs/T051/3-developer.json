@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "task": "T051",
+  "role": "developer",
+  "summary": "Verificador progress em runner/gates.py, aceito no schema e obrigatório na etapa task de quality-gates/dogfood.json (agora no formato de objeto); reviewer pode gravar docs/history/progress/{tarefa}.md da própria tarefa; 22 seções concluídas movidas para 21 arquivos sem alterar o texto; instruções e GATES.md atualizados.",
+  "evidence": ["docs/evidence/T051.md"]
+}
