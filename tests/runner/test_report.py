@@ -279,6 +279,21 @@ class CorrectionTests(unittest.TestCase):
         self.assertEqual(total["tool_output"]["value"], {"Bash": 40, "Read": 2})
         self.assertEqual(total["missing"]["input_tokens"], 1)
 
+    def test_cost_comes_from_the_price_table_unless_recorded(self):
+        models = {"claude-opus-5-5": {"uncached_input_tokens": 1000, "cache_write_tokens": 0,
+                                      "cache_read_tokens": 0, "output_tokens": 100}}
+        priced = record("T900", "developer", 1, model="claude-opus-5-5", models=models,
+                        started_at="2026-12-12T00:00:00Z", ended_at="2026-12-12T00:01:00Z")
+        expected = prices.estimate(priced, TABLE)
+        self.assertIsNotNone(expected["usd"])
+        session = report.build(inputs([priced]))["sessions"][0]
+        self.assertEqual(session["estimated_cost_usd"], {"value": expected["usd"], "origin": report.ESTIMATED})
+        self.assertEqual(session["prices"], TABLE["version"])
+        recorded = {"usd": expected["usd"] + 1, "prices": "gravada", "approximate": [], "reason": None}
+        session = report.build(inputs([{**priced, "estimated_cost": recorded}]))["sessions"][0]
+        self.assertEqual(session["estimated_cost_usd"]["value"], expected["usd"] + 1)
+        self.assertEqual(session["prices"], "gravada")
+
     def test_a_resumed_attempt_sums_both_cycles(self):
         records = [record("T900", "developer", 1, duration_seconds=10.0),
                    record("T900", "reviewer", 2, cycle="c2", duration_seconds=5.0)]

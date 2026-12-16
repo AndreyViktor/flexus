@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "task": "T031",
+  "role": "developer",
+  "summary": "Segunda correção dirigida: acrescenta test_cost_comes_from_the_price_table_unless_recorded, que confere o custo de prices.estimate com a versão da tabela e a precedência do custo gravado. Sem mudança no código de produção. Evidência e handoff do projeto atualizados.",
+  "evidence": [
+    "docs/evidence/T031.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "Acrescenta test_cost_comes_from_the_price_table_unless_recorded em CorrectionTests (R4); nenhum caso existente muda."
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R4",
+      "action": "Registro de claude-opus-5-5 em 2026-12-12 com models confere estimated_cost_usd igual a prices.estimate, origem estimated e prices com a versão da tabela; com estimated_cost gravado diferente, o gravado prevalece. Trocar o fallback por ausente ou inverter a precedência em runner/report.py:141 faz a suíte falhar."
+    }
+  ]
+}
