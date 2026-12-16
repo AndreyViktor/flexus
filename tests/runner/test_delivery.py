@@ -466,6 +466,16 @@ class DeliveryTests(DeliveryCase):
             role = path.stem.split("-", 1)[1]
             self.assertEqual(read_handoff(path.read_text(encoding="utf-8"), role, path.parent.name, str(path))["role"], role)
 
+    def test_planner_0_3_0_refuses_a_handoff_without_patterns(self):
+        handoff = {"version": "0.3.0", "task": "T001", "role": PLANNER,
+                   "criteria": [{"id": "C1", "criterion": "total soma a lista", "verification": RED_TEST}],
+                   "steps": ["testar", "implementar"],
+                   "files": [{"path": "product.py", "symbols": ["total"], "reason": "soma a lista"}],
+                   "constraints": [], "dependencies": [], "decisions": [], "test_strategy": [], "edge_cases": [],
+                   "invariants": [], "out_of_scope": [], "risks": []}
+        with self.assertRaisesRegex(ConfigError, "ausente: patterns"):
+            read_handoff(json.dumps(handoff), PLANNER, "T001", "1-technical_planner.json")
+
     def test_reviewer_0_2_0_refuses_a_finding_without_severity(self):
         finding = {"id": "R1", "file": "product.py", "problem": "caso vazio", "correction": "tratar",
                    "category": "implementation_defect", "origin": "implementation", "criterion": "C1",

@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "task": "T033",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_planner_0_3_0_refuses_a_handoff_without_patterns",
+    "cause": "AssertionError: \"ausente: patterns\" does not match \"1-technical_planner.json.version: versão de handoff desconhecida; use 0.2.0.\""
+  },
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta o primeiro caso RED do handoff 0.3.0: plano sem patterns deve ser recusado com 'ausente: patterns' (C1)"
+    }
+  ]
+}
