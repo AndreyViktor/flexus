@@ -3,11 +3,25 @@
   "task": "T030",
   "role": "developer",
   "summary": "run --purpose grava a finalidade (implementation por padrão, preparation ou experiment) em cycle.purpose, mantida pela retomada; cancel --reason exige motivo de lista fechada, levado pelo pedido ou direto ao estado; a tentativa seguinte grava task.previous; o evento task_start, versão 0.3.0, traz finalidade, tentativa anterior, motivo e quality_failure pela tabela REASONS, em que só quality conta como falha de qualidade.",
-  "evidence": ["docs/evidence/T030.md"],
+  "evidence": [
+    "docs/evidence/T030.md"
+  ],
   "test_changes": [
-    {"path": "tests/runner/test_state.py", "reason": "acrescenta test_previous_attempt_keeps_the_reason_of_its_cancellation, que cobre a primeira tentativa sem previous, o motivo do cancelamento e o reason null após stopped"},
-    {"path": "tests/runner/test_requests.py", "reason": "as chamadas de request(CANCEL) informam o motivo agora obrigatório; os casos de fechamento e atendimento conferem o motivo no estado; acrescenta test_pause_takes_no_reason e test_reason_of_a_request_reaches_the_state_without_a_cycle"},
-    {"path": "tests/runner/test_events.py", "reason": "test_review_events_carry_only_counts espera a versão 0.3.0; acrescenta a comparação da tabela com o schema, a leitura de 0.2.0 sem task_start e TaskStartTests para os cinco motivos, o reinício sem cancelamento e a primeira tentativa"},
-    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "todas as chamadas de cancel informam --reason, agora obrigatório, e conferem o motivo gravado; cancel sem motivo ou fora da lista sai com 2 sem mudar nada; acrescenta test_purpose_is_recorded_and_kept_by_resumption"}
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "acrescenta test_previous_attempt_keeps_the_reason_of_its_cancellation, que cobre a primeira tentativa sem previous, o motivo do cancelamento e o reason null após stopped"
+    },
+    {
+      "path": "tests/runner/test_requests.py",
+      "reason": "as chamadas de request(CANCEL) informam o motivo agora obrigatório; os casos de fechamento e atendimento conferem o motivo no estado; acrescenta test_pause_takes_no_reason e test_reason_of_a_request_reaches_the_state_without_a_cycle"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "test_review_events_carry_only_counts espera a versão 0.3.0; acrescenta a comparação da tabela com o schema, a leitura de 0.2.0 sem task_start e TaskStartTests para os cinco motivos, o reinício sem cancelamento e a primeira tentativa"
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "todas as chamadas de cancel informam --reason, agora obrigatório, e conferem o motivo gravado; cancel sem motivo ou fora da lista sai com 2 sem mudar nada; acrescenta test_purpose_is_recorded_and_kept_by_resumption; test_state_describes_the_cycle_and_archives_each_attempt passa a esperar purpose implementation em cycle"
+    }
   ]
 }

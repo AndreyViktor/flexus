@@ -411,8 +411,8 @@ class WorktreeRuntimeTests(unittest.TestCase):
         self.assertEqual((current["state"], current["task"]["id"], current["task"]["attempt"], current["task"]["stage"]),
                          ("finished", "T002", 1, "done"))
         self.assertEqual(current["cycle"], {
-            "project": str(self.dev), "branch": "main", "base": base, "runtime": self.first, "harness": "codex",
-            "authorizations": {"recoveries": 1, "logs": True, "overage": False}, "selection": ["T001", "T002"], "queue": [],
+            "project": str(self.dev), "purpose": "implementation", "branch": "main", "base": base,
+            "runtime": self.first, "harness": "codex", "authorizations": {"recoveries": 1, "logs": True, "overage": False}, "selection": ["T001", "T002"], "queue": [],
             "limit": 2, "started": 2})
         self.assertEqual(current["task"]["approved_commit"], self.git(self.dev, "rev-parse", "HEAD"))
         self.assertEqual(current["task"]["agents"]["developer"],
