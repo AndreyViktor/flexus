@@ -312,8 +312,16 @@ with open({str(self.log)!r}, "a") as log:
         output, _ = self.run_stage(code=1)
         self.assertResult(output, "FAIL", "progress", "T001")
         self.assertResult(output, "FAIL", "progress", "T002")
-        self.write(BACKLOG, "| T003 | IN_PROGRESS | — | third | x |\n")
-        self.write("docs/PROGRESS.md", "# Estado\n\n## T003\n\nem andamento\n")
+        self.write(BACKLOG, "| T001 | DONE | — | first | [Evidências](evidence/T001.md) |\n"
+                            "| T003 | IN_PROGRESS | — | third | x |\n")
+        self.write("docs/PROGRESS.md", "# Estado depois de T001\n\n## T003\n\nparte de T001\n\n### T001\n\nx\n")
+        self.commit()
+        self.assertResult(self.run_stage()[0], "PASS", "progress")
+
+    def test_progress_passes_without_the_file(self):
+        self.catalog({"id": "progress", "verifier": "progress"})
+        self.write(BACKLOG, "| T001 | DONE | — | first | [Evidências](evidence/T001.md) |\n")
+        self.write("docs/evidence/T001.md", "ok\n")
         self.commit()
         self.assertResult(self.run_stage()[0], "PASS", "progress")
 

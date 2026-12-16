@@ -266,10 +266,10 @@ def listed(paths: Iterable[str]) -> str:
     return ", ".join(sorted(paths)) or "nenhum"
 
 
-def in_scope(role: str, path: str, own: str, task_id: str = "") -> bool:
+def in_scope(role: str, path: str, own: str, task_id: str) -> bool:
     if path in (own, *TRACKING):
         return True
-    if role == REVIEWER and task_id and path == f"{PROGRESS_HISTORY}/{task_id}.md":
+    if role == REVIEWER and path == f"{PROGRESS_HISTORY}/{task_id}.md":
         return True
     if path.startswith(f"{HANDOFFS}/"):
         return False

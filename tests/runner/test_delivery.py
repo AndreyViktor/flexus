@@ -785,7 +785,7 @@ class DeliveryTests(DeliveryCase):
             return session
 
         plan = "docs/handoffs/T001/1-technical_planner.json"
-        for role, action, path in ((PLANNER, self.plan, "product.py"), (TESTER, self.red, "product.py"),
+        for role, action, path in ((PLANNER, self.plan, "product.py"), (TESTER, self.red, "product.py"), (TESTER, self.red, "docs/history/progress/T001.md"),
                                    (DEVELOPER, self.implement, plan), (REVIEWER, self.review, "product.py"),
                                    (REVIEWER, self.review, RED_TEST)):
             with self.subTest(role=role, path=path):

@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "task": "T051",
+  "role": "developer",
+  "summary": "Correção dos achados R1 a R4 da revisão 4-reviewer, com testes do gate progress sem arquivo e só com títulos de nível 2, in_scope com task_id obrigatório e o tester proibido de gravar o histórico.",
+  "evidence": ["docs/evidence/T051.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_gates.py", "reason": "R1 e R2: novo caso sem PROGRESS e caso PASS com T001 DONE citada fora dos títulos de nível 2."},
+    {"path": "tests/runner/test_delivery.py", "reason": "R4: acrescenta o tester gravando docs/history/progress/T001.md aos casos fora do escopo."}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "test_progress_passes_without_the_file espera PASS sem docs/PROGRESS.md."},
+    {"finding": "R2", "action": "O caso PASS cita T001 DONE no cabeçalho, no corpo e num subtítulo ###."},
+    {"finding": "R3", "action": "task_id é obrigatório em in_scope e a guarda saiu."},
+    {"finding": "R4", "action": "Caso do tester gravando o histórico em test_roles_cannot_change_files_outside_their_scope."}
+  ]
+}
