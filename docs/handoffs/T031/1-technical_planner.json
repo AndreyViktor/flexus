@@ -1,0 +1,100 @@
+{
+  "version": "0.2.0",
+  "task": "T031",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "A mesma entrada gera os mesmos bytes, em Markdown e JSON. A entrada são os registros e eventos de .git/flexus-runs, o backlog, a tabela de preços, a tabela de caminhos e o Git local. O relatório não traz horário de geração.",
+      "verification": "Em tests/runner/test_report.py, um projeto de fixture em diretório temporário, com dois ciclos e Git próprio, gera o relatório duas vezes por python -m runner.report --project-dir e por --json, com saída idêntica byte a byte. Reescrever os mesmos registros e eventos com as linhas em outra ordem e com os arquivos listados em outra ordem não muda nenhum byte. Hoje falha porque runner/report.py não existe."
+    },
+    {
+      "id": "C2",
+      "criterion": "O relatório agrupa por tarefa, papel, tentativa da tarefa, modelo, esforço e finalidade, e informa a quantidade de registros e, por campo, a de valores ausentes.",
+      "verification": "Em tests/runner/test_report.py, uma fixture com duas tarefas, os quatro papéis, duas tentativas da mesma tarefa (task_start com task_attempt 1 e 2), dois modelos, dois esforços e as finalidades implementation e experiment produz no JSON um grupo para cada valor de cada dimensão, com as sessões esperadas em cada um. A contagem de registros é igual ao número de sessões depois de load, e a de ausentes por campo confere com os null da fixture. Registro sem task_start no ciclo fica com tentativa e finalidade ausentes, sem valor inventado. O ciclo de um registro sem cycle vem do nome do arquivo."
+    },
+    {
+      "id": "C3",
+      "criterion": "Cada sessão e cada grupo mostram tokens por categoria, chamadas, contexto inicial e maior contexto, duração, custo estimado e informado, recuperações, volume de saída por classe de ferramenta e leituras repetidas, cada valor com a origem: medido, informado pelo harness, estimado ou ausente, e tokens parciais marcados.",
+      "verification": "Em tests/runner/test_report.py, registros sem versão, 0.2.0, 0.3.0, 0.4.0 e 0.5.0, um parcial (partial true) e um com tokens null, mais eventos recovery, geram para cada sessão e cada grupo os valores somados com a origem de cada campo conferida pela tabela de origens. Uma soma com valores ausentes informa quantas sessões contribuíram. O custo estimado gravado prevalece, e sem ele vem de runner.prices.estimate com a versão da tabela. Leituras repetidas vêm de telemetry.repeated_reads e recuperações dos eventos recovery."
+    },
+    {
+      "id": "C4",
+      "criterion": "O tempo de cada tarefa e tentativa é dividido em sessões, gates por ID, confirmação do RED e restante do Runner, pelos eventos de T025 e pelos horários das sessões. O restante é o total do ciclo menos as outras partes. Registro sem eventos mostra o tempo como ausente.",
+      "verification": "Em tests/runner/test_report.py, um ciclo de fixture com task_start e task_end em horários conhecidos, duas sessões com started_at e ended_at, eventos gate de dois IDs e um red com duration_seconds conhecidos produz cada parte com o valor esperado, o restante igual ao total menos as partes e a soma igual ao total. Uma tentativa retomada em dois ciclos soma os dois trechos. Um ciclo só com registros de sessão, sem arquivo de eventos, mostra as cinco partes como ausentes."
+    },
+    {
+      "id": "C5",
+      "criterion": "A linha de base por papel traz o número de sessões e o período dos registros.",
+      "verification": "Em tests/runner/test_report.py, sessões de dois papéis com started_at e ended_at diferentes, e uma sem horários, dão a cada papel o número de sessões e o período do menor started_at ao maior ended_at, com as sessões sem horário contadas à parte. Na evidência, o relatório gerado com os registros reais de .git/flexus-runs na data da entrega mostra a linha de base por papel."
+    },
+    {
+      "id": "C6",
+      "criterion": "O indicador principal soma os recursos de todas as tentativas da tarefa, inclusive as falhas e o retrabalho, e separa DONE, DONE + ACEITE_PENDENTE e DONE + ACEITO conforme o backlog.",
+      "verification": "Em tests/runner/test_report.py, uma tarefa com uma tentativa cancelada, uma retomada, uma recuperação e uma correção tem no indicador os tokens, custos, duração e sessões de todas as tentativas. Com o backlog de fixture lido por runner.backlog.parse_tasks, tarefas DONE, DONE + ACEITE_PENDENTE e DONE + ACEITO ficam em totais separados, e uma tarefa fora de DONE não entra em nenhum dos três."
+    },
+    {
+      "id": "C7",
+      "criterion": "Qualidade mostra aprovação na primeira revisão, rodadas de correção, reinícios por motivo e achados por origem e categoria, inclusive cobertura ausente, teste defeituoso e regressão. Revisões sem evento review aparecem como não classificadas.",
+      "verification": "Em tests/runner/test_report.py, eventos review com as contagens de T027 (missing_coverage, defective_test, regression e outras origens), correction e task_start com previous_attempt e reason produzem a primeira revisão aprovada ou não, as rodadas, os reinícios contados uma vez por tarefa e tentativa e agrupados por motivo, e as contagens por origem e categoria. Um task_start repetido pela retomada não conta outro reinício. Um registro de reviewer sem evento review, como os de T008, conta como revisão não classificada."
+    },
+    {
+      "id": "C8",
+      "criterion": "Toda comparação em percentual com amostra abaixo do mínimo definido em runner/report.py mostra \"amostra insuficiente\" em vez do percentual.",
+      "verification": "Em tests/runner/test_report.py, a aprovação na primeira revisão de um grupo com uma tarefa, com o mínimo e com o mínimo mais um mostra \"amostra insuficiente\" no primeiro caso e o percentual nos outros dois, em Markdown e JSON."
+    },
+    {
+      "id": "C9",
+      "criterion": "O tamanho da entrega vem dos commits da tarefa no Git local, identificados pelo ID no escopo do título, com linhas adicionadas e removidas em produto, testes e documentação. O relatório lista os commits usados.",
+      "verification": "Em tests/runner/test_report.py, um repositório de fixture com commits docs(T900) de planejamento, test(T900) de RED, feat(T900) de implementação, docs(T900) de aprovação e um commit de outra tarefa dá a T900 as linhas por categoria iguais às de git diff --numstat de cada commit e lista os quatro hashes, sem o da outra tarefa."
+    },
+    {
+      "id": "C10",
+      "criterion": "Uma tabela versionada classifica cada caminho: tests/ é teste; docs/, methodology/ e Markdown da raiz são documentação; código, esquemas, gates, padrões, modelos e prompts em agents/ são produto. Caminho sem regra é não classificado, binário fica de fora com contagem própria e renomeação sem mudança não conta linhas.",
+      "verification": "Em tests/runner/test_report.py, um commit com um caminho de cada regra, como tests/x.py, docs/x.md, methodology/x.md, README.md, runner/x.py, schemas/x.json, quality-gates/x.json, defaults/x.json, templates/x.md e agents/x.md, um caminho sem regra, um binário e uma renomeação sem mudança produz cada categoria esperada, a contagem de binários e zero linhas da renomeação. A versão da tabela aparece no relatório, e uma tabela com categoria desconhecida é recusada."
+    },
+    {
+      "id": "C11",
+      "criterion": "Tokens por categoria e custo estimado aparecem por mil linhas adicionadas de produto e testes, sem documentação nem não classificados no denominador. Abaixo de 20 linhas o valor é \"amostra insuficiente\".",
+      "verification": "Em tests/runner/test_report.py, a mesma tarefa com entrega só de documentação, com 0, 19 e 20 linhas adicionadas de produto e testes mostra \"amostra insuficiente\" nos três primeiros casos e, com 20, cada categoria de tokens e o custo multiplicados por 1000/20. Linhas de documentação e não classificadas não mudam o resultado."
+    },
+    {
+      "id": "C12",
+      "criterion": "Cada agrupamento por modelo e esforço mostra, ao lado do custo por mil linhas, a aprovação na primeira revisão, as rodadas de correção e o retrabalho das tarefas em que o grupo teve sessão.",
+      "verification": "Em tests/runner/test_report.py, duas tarefas com configurações diferentes de modelo e esforço, uma aprovada na primeira revisão e outra com correção e recuperação, mostram em cada grupo o custo por mil linhas, a aprovação, as rodadas e o retrabalho, isto é, sessões e custo além da primeira de cada papel na tarefa, com os valores esperados de cada uma."
+    },
+    {
+      "id": "C13",
+      "criterion": "Para T008, os números do relatório coincidem com os registros brutos existentes.",
+      "verification": "Na evidência docs/evidence/T031.md, o relatório gerado com os registros reais de .git/flexus-runs mostra para T008 sessões, duração, tokens e custo informado por papel iguais às somas feitas diretamente sobre runner.telemetry.load dos quatro arquivos que trazem T008, com o developer da segunda tentativa com tokens ausentes. Em tests/runner/test_report.py, registros sem versão no formato de T008 somam o mesmo que os valores brutos."
+    },
+    {
+      "id": "C14",
+      "criterion": "O relatório diz que tarefas diferentes não provam causa e que linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade, e não ordena configurações pelo custo por linha. Ele não usa rede, modelo nem transcrição.",
+      "verification": "Em tests/runner/test_report.py, o Markdown e o JSON trazem os dois avisos, e os grupos de modelo e esforço saem na ordem das chaves quando o custo por linha está em ordem inversa. A geração roda com HOME apontando para um diretório vazio, sem transcrições, e com socket.socket substituído por um que falha se chamado."
+    }
+  ],
+  "steps": [
+    "RED em tests/runner/test_report.py, novo. Montar registros com telemetry.KEYS e os formatos de telemetry.EARLIER e ADDED, eventos com EVENT_COMMON e EVENT_KEYS, backlog pela notação de runner/backlog.py e um repositório Git temporário, como os testes de test_events.py e test_telemetry.py já fazem. Nenhum teste existente muda.",
+    "runner/report.py com collect(project_dir), que lê os registros por telemetry.load, os eventos por telemetry.load_events, docs/TASKS.md por backlog.parse_tasks, a tabela por prices.load_table e os commits por git log --numstat, build(inputs), puro, que devolve o documento JSON, e markdown(document). JSON com sort_keys e indentação fixa. Reutilizar telemetry.repeated_reads, prices.estimate e os campos de Metrics. O mínimo da amostra, 5 tarefas, e a tabela campo → origem ficam em constantes do módulo.",
+    "Tabela de caminhos em defaults/paths-0.1.0.json, com version e regras ordenadas por prefixo de diretório e por Markdown da raiz, primeira que casa. Categorias product, tests e documentation, e o resto unclassified. O carregamento recusa categoria desconhecida.",
+    "Comando python -m runner.report --project-dir DIR [--json], sem lock, sem escrita e sem harness. Os registros vêm de .git/flexus-runs do diretório comum do Git do projeto, com os padrões *.jsonl, exceto events.jsonl, e *.events.ndjson.",
+    "Documentação em docs/DOGFOODING.md, seção Relatório da linha de base em Métricas e logs: comando, agrupamentos, origens, divisão do tempo, qualidade, tamanho da entrega, tabela de caminhos, mínimo da amostra e limites. Registrar que o relatório manual de docs/metrics deixa de ser o procedimento. Evidência em docs/evidence/T031.md com cada critério ligado aos testes, o relatório real e a comparação de T008."
+  ],
+  "files": [
+    "runner/report.py",
+    "defaults/paths-0.1.0.json",
+    "tests/runner/test_report.py",
+    "docs/DOGFOODING.md",
+    "docs/evidence/T031.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "Registros anteriores a T025 e T030 não têm eventos nem task_start. Para eles, tentativa da tarefa, finalidade, divisão do tempo e reinícios ficam ausentes, e T008 só se compara por tarefa e papel. Anotações sobre registros antigos são de T045.",
+    "Os eventos têm resolução de segundos e as sessões, de frações. O restante do Runner pode sair levemente negativo em ciclos curtos. O relatório mostra o valor calculado, sem corrigir.",
+    "Commits identificados pelo título incluem a mudança de especificação da3baa4 feita pela pessoa antes do planner, contada como documentação de T031. Commits de tarefa sem o ID no escopo ficam fora.",
+    "runner/report.py e a tabela de caminhos não entram em EXECUTION de scripts/flexus-worktree.py, porque o relatório não faz parte do ciclo. O comando roda pelo checkout de desenvolvimento.",
+    "O mínimo de 5 tarefas é uma escolha do plano. Uma pessoa pode alterá-lo, e o teste usa a constante."
+  ]
+}

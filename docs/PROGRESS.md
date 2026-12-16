@@ -1,6 +1,31 @@
 # Estado e handoff
 
-T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json). T025 está concluída e aprovada na [segunda revisão](handoffs/T025/6-reviewer.json). T027 está concluída e aprovada na [segunda revisão](handoffs/T027/6-reviewer.json). T030 está concluída e aprovada na [revisão](handoffs/T030/4-reviewer.json).
+T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.json). T014 está concluída e aprovada na [revisão](handoffs/T014/4-reviewer.json). T043 está concluída e aprovada na [revisão](handoffs/T043/4-reviewer.json). T015 está concluída e aprovada na [segunda revisão](handoffs/T015/6-reviewer.json). T016 está concluída e aprovada na [terceira revisão](handoffs/T016/12-reviewer.json). T018 está concluída e aprovada na [revisão](handoffs/T018/5-reviewer.json). T019 está concluída e aprovada na [revisão](handoffs/T019/4-reviewer.json). T020 está concluída e aprovada na [revisão](handoffs/T020/5-reviewer.json). T021 está concluída e aprovada na [revisão](handoffs/T021/4-reviewer.json), com aceite manual pendente. T023 está concluída e aprovada na [terceira revisão](handoffs/T023/10-reviewer.json). T008 está concluída e aprovada na [segunda revisão](handoffs/T008/6-reviewer.json), e o que depende de uma pessoa está em T012. Por decisão de uma pessoa em 2026-12-14, a próxima etapa é a linha de base de telemetria (H1), na [ordem de execução](ROADMAP.md#ordem-de-execução) do roadmap. T024 está concluída e aprovada na [segunda revisão](handoffs/T024/6-reviewer.json). T032 está concluída e aprovada na [revisão](handoffs/T032/4-reviewer.json). T026 está concluída e aprovada na [revisão](handoffs/T026/4-reviewer.json). T025 está concluída e aprovada na [segunda revisão](handoffs/T025/6-reviewer.json). T027 está concluída e aprovada na [segunda revisão](handoffs/T027/6-reviewer.json). T030 está concluída e aprovada na [revisão](handoffs/T030/4-reviewer.json). T031 está em andamento.
+
+## T031 · relatório da linha de base
+
+**Objetivo.** Um comando gera, só a partir dos registros, dos eventos, do backlog e do Git local, o relatório de consumo, contexto, custo, tempo, tamanho da entrega e qualidade por tarefa, papel e tentativa, com os mesmos bytes para a mesma entrada. Os critérios `C1` a `C14`, as verificações e os arquivos estão no [handoff do planner](handoffs/T031/1-technical_planner.json), e o aceite, na [especificação](specs/fase-h-telemetria.md#t031).
+
+**Decisões do plano.**
+
+- `python -m runner.report --project-dir DIR [--json]` lê `.git/flexus-runs` do projeto (`*.jsonl`, exceto `events.jsonl`, e `*.events.ndjson`), `docs/TASKS.md` e o histórico Git. Não grava, não usa lock, rede, modelo nem transcrição. Gera Markdown ou JSON com chaves ordenadas, sem horário de geração.
+- `runner/report.py` separa a leitura (`collect`) do cálculo (`build`) e da formatação (`markdown`) e reutiliza `telemetry.load`, `load_events`, `repeated_reads`, `prices.estimate` e `backlog.parse_tasks`. Não entra no runtime, porque não faz parte do ciclo.
+- A tentativa e a finalidade vêm do `task_start` do ciclo. O ciclo de um registro antigo vem do nome do arquivo. Sem eventos, tentativa, finalidade, divisão do tempo e reinícios ficam ausentes.
+- Cada valor leva a origem: medido pelo Runner, informado pelo harness, estimado ou ausente, com tokens parciais marcados. O custo estimado gravado prevalece, e sem ele vem de `prices.estimate`.
+- Reinícios contam uma vez por tarefa e tentativa. Revisões sem evento `review` aparecem como não classificadas. Retrabalho são as sessões, e seu custo, além da primeira de cada papel na tarefa.
+- O tamanho da entrega vem dos commits com o ID no escopo do título, classificados por `defaults/paths-0.1.0.json`. Percentuais abaixo de 5 tarefas e valores por mil linhas abaixo de 20 linhas de produto e testes mostram "amostra insuficiente".
+
+**Etapas.**
+
+1. RED em `tests/runner/test_report.py`, novo.
+2. Tabela de caminhos e `runner/report.py`.
+3. Guia de operação, com o relatório manual de `docs/metrics` substituído como procedimento, e evidência com o relatório real e a comparação de T008.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`.
+
+**Fora da entrega.** Agrupamento por perfil (T039). Defeito posterior, supervisão, esperas e intervenções (T046). Anotações sobre registros antigos (T045).
+
+**Estado atual.** Plano registrado. Bloqueios: nenhum. Próximo passo: RED do tester.
 
 ## T030 · finalidade e reinícios
 
