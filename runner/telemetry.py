@@ -31,8 +31,6 @@ CYCLE_EVENTS = "events.ndjson"
 EVENT_VERSION = "0.4.0"
 # Earlier versions that load_events still reads, with the events that each one lacks.
 EVENT_EARLIER = {"0.3.0": (), "0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
-# Keys that each event gained in a version, absent from the events of every earlier one.
-EVENT_ADDED = {"0.4.0": {"gate": ("definition", "reused_from")}}
 # Purpose of a cycle, recorded in its state and in each task_start.
 PURPOSES = ("implementation", "preparation", "experiment")
 PURPOSE = "implementation"
@@ -192,10 +190,6 @@ def load(path: Path) -> list[dict]:
     return [record for index, record in enumerate(records) if last.get(key(record), index) == index]
 
 
-def order(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.split("."))
-
-
 def load_events(path: Path) -> list[dict]:
     """Read the events of a cycle, refusing an unknown version, event or set of keys."""
     events = read_lines(path)
@@ -204,8 +198,8 @@ def load_events(path: Path) -> list[dict]:
         version = event.get("version") if isinstance(event, dict) else None
         known = version == EVENT_VERSION or (isinstance(version, str) and version in EVENT_EARLIER
                                              and name not in EVENT_EARLIER[version])
-        absent = {key for added, keys in EVENT_ADDED.items() if known and order(added) > order(version)
-                  for key in keys.get(name, ())}
+        # The gate gained these keys in 0.4.0.
+        absent = {"definition", "reused_from"} if name == "gate" and version != EVENT_VERSION else set()
         if (name not in EVENT_KEYS or not known
                 or set(event) != {*EVENT_COMMON, *EVENT_KEYS[name]} - absent):
             raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão "

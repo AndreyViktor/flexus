@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from runner import gates, telemetry
-from runner.delivery import failed_tests
+from runner.delivery import failed_note
 
 RUNTIME = "a" * 40
 
@@ -114,11 +114,11 @@ class ReuseTests(unittest.TestCase):
             with self.assertRaises(gates.GateFailure) as raised:
                 gates.conclude(results, "task")
         self.assertEqual(len(raised.exception.tests), 20)
-        note = failed_tests(raised.exception)
+        note = failed_note(raised.exception)
         self.assertIn("test_0 (tests.Case)", note)
         self.assertNotIn("sk-", note)
         self.assertNotIn("secret_line", note)
-        self.assertEqual(failed_tests(gates.GateFailure("x")), "nenhum identificado")
+        self.assertEqual(failed_note(gates.GateFailure("x")), "nenhum identificado")
 
     def test_gate_events_0_3_0_remain_readable(self):
         event = {key: None for key in (*telemetry.EVENT_COMMON, *telemetry.EVENT_KEYS["gate"])}

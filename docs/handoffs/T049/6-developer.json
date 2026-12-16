@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "task": "T049",
+  "role": "developer",
+  "summary": "Correção dos achados R1 a R4 e resposta às notas N1 a N4: retomada reaproveita o PASS do developer antes da sessão, testes de C2 isolados, linha 'Testes que falharam' testada e só em GateFailure, versão de eventos simplificada e limite de confiança registrado.",
+  "evidence": ["docs/evidence/T049.md"],
+  "test_changes": [
+    {"path": "tests/runner/test_reuse.py", "reason": "R2: test_other_paths_run_again volta ao commit do PASS antes de cada caminho; N3: usa o novo nome failed_note."},
+    {"path": "tests/runner/test_recovery.py", "reason": "R3: acrescenta test_recovery_lists_the_failed_tests_without_the_output, sem alterar casos existentes."},
+    {"path": "tests/worktrees/test_worktree_runtime.py", "reason": "R1: acrescenta test_resume_reuses_the_developer_pass_before_the_session, sem alterar casos existentes."}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "reuse_pass usa a tarefa e a tentativa do documento retomado antes da adoção; teste de retomada no reviewer em tests/worktrees."},
+    {"finding": "R2", "action": "reset para self.passed em cada subteste de test_other_paths_run_again."},
+    {"finding": "R3", "action": "teste em tests/runner/test_recovery.py da linha 'Testes que falharam' no prompt, sem segredo nem traceback."},
+    {"finding": "R4", "action": "sessões de correção sem runner.gates; comandos do RED e dos módulos afetados transcritos na evidência."},
+    {"finding": "N1", "action": "não acrescentado: nota opcional; a promoção não recebe reuse, motivo registrado na evidência."},
+    {"finding": "N2", "action": "EVENT_ADDED e order() removidos; load_events dispensa definition e reused_from só em eventos gate anteriores a 0.4.0."},
+    {"finding": "N3", "action": "função de delivery renomeada para failed_note; a linha entra no prompt só quando a exceção é GateFailure."},
+    {"finding": "N4", "action": "limite de confiança nos eventos de .git/flexus-runs, inclusive na repetição antes da sessão, registrado em docs/GATES.md e na evidência."}
+  ]
+}

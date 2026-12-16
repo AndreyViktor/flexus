@@ -262,7 +262,7 @@ def quoted(lines: Iterable[str]) -> list[str]:
     return [f"> {line}".rstrip() for line in lines]
 
 
-def failed_tests(error: Exception) -> str:
+def failed_note(error: Exception) -> str:
     """Masked identifiers of the failed tests of a gate, or a note that none was identified."""
     tests = getattr(error, "tests", ())
     return " ".join(telemetry.mask(", ".join(tests)).split()) if tests else "nenhum identificado"
@@ -749,8 +749,9 @@ class Flow:
                 # One line per field, so a reason cannot introduce another field in the prompt.
                 notes = [f"Recuperação do papel: {' '.join(telemetry.mask(str(exc)).split())}",
                          f"Handoff recusado: {rejected}",
-                         f"Testes que falharam: {failed_tests(exc)}",
                          f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
+                if isinstance(exc, GateFailure):
+                    notes.insert(2, f"Testes que falharam: {failed_note(exc)}")
                 continue
             head = git(self.root, "rev-parse", "HEAD")
             self.stages.append({"role": role, "base": start, "handoff": own, "commit": head})
