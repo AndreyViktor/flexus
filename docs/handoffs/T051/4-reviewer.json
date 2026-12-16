@@ -1,0 +1,99 @@
+{
+  "version": "0.2.0",
+  "task": "T051",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Pedido de correção por dois furos de teste em C1 (R1, R2), confirmados por mutação numa cópia de HEAD. C2, C3 e C4 estão comprovados. Reexecutei docs/evidence/T051/conferir-movimento.py (OK, 22 seções em 21 arquivos) e o grep de PROGRESS.md#, e rodei check_progress no PROGRESS real (None). A contagem de 22/21 do developer está certa: o cabeçalho de 8c2184b cita 21 tarefas mais a segunda seção de T008, e o plano errou ao contar 21/20. A conversão de dogfood.json para objeto é necessária, porque a lista só aceita id e python. Notas sem bloqueio: R3 e R4. A seção de T051 continua no PROGRESS porque o reviewer em da3baa4 não pode gravar docs/history/progress/, como a evidência registra.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "not_proven",
+      "evidence": "test_progress_refuses_finished_sections prova o FAIL com DONE e DONE + ACEITE_PENDENTE em 'Situação de Txxx', e test_dogfood_catalog_requires_the_progress_check_in_task prova o gate obrigatório na etapa task. Falta prova de que o gate passa sem o arquivo (R1) e de que só os títulos ## contam (R2)."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_delivery.py: test_reviewer_archives_only_its_own_finished_section termina aceito com só docs/history/progress/T001.md versionado, e test_reviewer_cannot_archive_another_task_or_other_history para com T002.md e com docs/history/outro.md. Conferi runner/delivery.py:in_scope e seus três chamadores."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "docs/evidence/T051.md: reexecutei o script, que confere o cabeçalho igual, só a seção de T051 no PROGRESS, os mesmos arquivos e o texto idêntico por tarefa. O grep de PROGRESS.md# só acha a especificação, o plano e a evidência. check_progress no PROGRESS real retorna None."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_history_of_finished_sections_is_documented. Li a redação: AGENTS.md, docs/WORKFLOW.md e agents/codex-executor.md dizem que o histórico não é lido por padrão, só para investigar uma tarefa anterior, e agents/reviewer.md manda mover a seção ao aprovar sem alterar o texto."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "planning",
+      "criterion": "C1",
+      "file": "tests/runner/test_gates.py",
+      "problem": "C1 e docs/GATES.md dizem que, sem o arquivo de progresso, o gate passa, mas nenhum teste cobre esse caso. Numa cópia de HEAD, troquei 'if not progress.is_file():' por 'if False:' em runner/gates.py:check_progress, e os 25 testes de tests.runner.test_gates continuaram passando. Com essa mutação, o gate falharia com FileNotFoundError num consumidor sem PROGRESS.",
+      "correction": "Acrescentar um caso com o gate progress no catálogo, uma tarefa DONE no backlog e nenhum docs/PROGRESS.md, esperando PASS do gate progress.",
+      "cause": {
+        "description": "A verificação de C1 no plano omitiu o caso sem arquivo que o próprio critério declara, e o tester seguiu o plano.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "tests/runner/test_gates.py",
+      "problem": "No caso PASS de test_progress_refuses_finished_sections, o backlog só tem T003 e nenhum texto cita uma tarefa DONE. Assim, a asserção aceita uma implementação que procure IDs no arquivo inteiro ou em qualquer nível de título. Confirmado numa cópia de HEAD: com o loop de check_progress lendo o texto inteiro, ou com SECTION = '(?m)^#+ (.*)$', os 6 testes de progress, archive e history passam.",
+      "correction": "No caso PASS, manter T001 DONE no backlog e citá-la no texto do cabeçalho, no corpo da seção de T003 e num subtítulo '### T001', esperando PASS do gate progress.",
+      "cause": {
+        "description": "O caso PASS não tem nenhuma tarefa DONE no backlog, então não distingue a regra de C1 de que só contam os IDs nos títulos de nível 2.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "note",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/delivery.py",
+      "problem": "in_scope recebe task_id com padrão vazio e testa 'task_id and' antes de comparar o caminho, mas os três chamadores (outside_role e Flow._read_result) sempre passam a tarefa.",
+      "correction": "Tornar task_id obrigatório e remover a guarda: 'if role == REVIEWER and path == f\"{PROGRESS_HISTORY}/{task_id}.md\"'.",
+      "cause": {
+        "description": "O padrão ficou da mudança da assinatura, mas nenhum chamador o usa.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "note",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/runner/test_delivery.py",
+      "problem": "Nenhum teste mostra que planner ou tester continuam proibidos de gravar docs/history/progress/T001.md. Se a condição role == REVIEWER sair de in_scope, nenhum teste falha. O critério só fala do reviewer, por isso o achado não bloqueia.",
+      "correction": "Opcional: acrescentar (TESTER, self.red, 'docs/history/progress/T001.md') a test_roles_cannot_change_files_outside_their_scope.",
+      "cause": {
+        "description": "A restrição por papel está no passo do plano, mas não no texto do critério C2.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "approved": true,
+      "reason": "git diff da13f1c..9cb683a só acrescenta 29 linhas, e o developer não alterou o arquivo depois. Nenhum caso existente foi enfraquecido."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "git diff da13f1c..9cb683a só acrescenta 24 linhas, e o developer não alterou o arquivo depois. Nenhum caso existente foi enfraquecido. A fraqueza do caso novo está em R2."
+    }
+  ]
+}

@@ -24,4 +24,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** O verificador em consumidores. Reescrever os links internos das seções movidas.
 
-**Estado atual.** Implementação e migração entregues, com os gates obrigatórios e o `progress` aprovados localmente. Evidências e limites em [T051](evidence/T051.md). Bloqueios: nenhum. Antes de promover, uma pessoa decide como tratar o catálogo, que o runtime `da3baa4` recusa. Próximo passo: revisão. A seção de T051 fica aqui após o `DONE`, porque o reviewer em `da3baa4` não pode movê-la.
+**Estado atual.** A [revisão](handoffs/T051/4-reviewer.json) pediu correção de dois furos de teste em C1: falta o caso sem arquivo de progresso (R1), e o caso PASS não distingue títulos `##` do resto do texto (R2). C2 a C4 estão comprovados. R3 e R4 são notas. Antes de promover, uma pessoa decide como tratar o catálogo, que o runtime `da3baa4` recusa. Próximo passo: correção dirigida pelo developer. A seção de T051 fica aqui após o `DONE`, porque o reviewer em `da3baa4` não pode movê-la.
