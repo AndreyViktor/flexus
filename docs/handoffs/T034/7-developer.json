@@ -1,0 +1,37 @@
+{
+  "version": "0.2.0",
+  "task": "T034",
+  "role": "developer",
+  "summary": "Recuperação da sessão 6: mesma correção dirigida, agora declarando tests/runner/test_delivery.py em test_changes. Dois testes novos em FactsAndRequirementTests conferem o bloco de fatos com o Git em cada sessão e a separação entre fatos e alegações; a linha sem gates e o limite das âncoras foram ajustados.",
+  "evidence": [
+    "docs/evidence/T034.md"
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "test_facts_match_git_for_every_session confere, em cada sessão de um ciclo completo, Commit inicial, Commit atual igual ao HEAD antes da sessão, cada Etapa aceita igual a git diff --name-status --no-renames, nenhuma etapa no planner, Diferença igual à soma de git diff --numstat e RED ainda não confirmado no planner e no tester e confirmado no commit do tester depois. As mutações de Commit atual e da soma de linhas derrubam o teste."
+    },
+    {
+      "finding": "R2",
+      "action": "test_claims_and_facts_stay_in_their_own_blocks divide o prompt pelos cabeçalhos FACTS e CLAIMS, com exceção ao RED e correção dirigida, e exige a exceção e os achados com o handoff de origem só nas alegações e RED, gates e testes alterados só nos fatos, nos prompts de developer e reviewer. Mover a exceção para o fim dos fatos derruba o teste. Sem tester nesse fluxo, por causa da exceção."
+    },
+    {
+      "finding": "N1",
+      "action": "o limite em docs/evidence/T034.md passa a citar só símbolos e âncoras codificadas em URL; acentos são mantidos como no GitHub."
+    },
+    {
+      "finding": "N2",
+      "action": "a linha passa a dizer Gates da etapa task executados pelo Runner: nenhum nesta execução; a confirmação do RED fica na linha RED. Limite registrado na evidência."
+    },
+    {
+      "finding": "N3",
+      "action": "mantido como risco previsto no plano; fica para avaliação em T035."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "acrescenta em FactsAndRequirementTests test_facts_match_git_for_every_session (R1) e test_claims_and_facts_stay_in_their_own_blocks (R2); nenhuma linha existente foi alterada ou removida."
+    }
+  ]
+}
