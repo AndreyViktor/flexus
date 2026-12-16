@@ -67,17 +67,29 @@ def _canonical(value) -> str:
 
 
 def commits(project: Path) -> list[dict]:
-    """Commits whose title has a task ID in the scope, with the numstat of each path."""
+    """Commits whose title has a task ID in the scope, with the numstat of each path.
+
+    Renames are detected, so a pure rename counts no line and a renamed path is classified by its new name.
+    """
     try:
-        log = _git(project, "log", "--no-renames", "--format=%x01%H%x00%s", "--numstat")
+        log = _git(project, "log", "-M", "--format=%x01%H%x02%s", "--numstat", "-z")
     except subprocess.CalledProcessError:
         return []
     result = []
     for chunk in log.split("\x01")[1:]:
-        head, _, numstat = chunk.partition("\n")
-        commit, _, subject = head.partition("\x00")
-        result.append({"hash": commit, "subject": subject,
-                       "files": [line.split("\t", 2) for line in numstat.splitlines() if line.strip()]})
+        tokens = chunk.split("\0")
+        commit, _, subject = tokens[0].partition("\x02")
+        files, rest = [], iter(tokens[1:])
+        for token in rest:
+            token = token.lstrip("\n")
+            if not token:
+                continue
+            added, removed, path = token.split("\t", 2)
+            if not path:
+                next(rest)
+                path = next(rest)
+            files.append([added, removed, path])
+        result.append({"hash": commit, "subject": subject, "files": files})
     return [commit for commit in result if TITLE.match(commit.get("subject", ""))]
 
 
@@ -143,7 +155,7 @@ def _sessions(records: list[dict], events: list[dict], table: dict) -> list[dict
 
 def _shown(session: dict) -> dict:
     shown = {key: session[key] for key in ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "model",
-                                           "effort", "started_at", "ended_at", "partial", "prices", "tool_output")}
+                                           "effort", "started_at", "ended_at", "partial", "prices")}
     for key in (*SUMMED, "initial_context_tokens", "max_context_tokens"):
         shown[key] = _value(session[key], ORIGINS.get(key, MEASURED))
     shown["tool_output"] = _value(session["tool_output"], MEASURED)

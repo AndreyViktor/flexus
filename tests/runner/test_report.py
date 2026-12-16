@@ -49,6 +49,55 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(document["sessions"][0]["cycle"], "c1")
 
 
+def git(root, *arguments):
+    subprocess.run(["git", "-C", str(root), "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c",
+                    "user.email=t@t", *arguments], check=True, capture_output=True)
+
+
+class CommitsTests(unittest.TestCase):
+    """The task commits are read from the local Git, with each line counted once and a rename counting none."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        git(self.root, "init", "-q", "-b", "main")
+
+    def commit(self, title, files):
+        for name, lines in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("".join(f"{line}\n" for line in lines))
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", title)
+        return subprocess.run(["git", "-C", str(self.root), "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def test_lists_the_task_commits_by_category(self):
+        hashes = [self.commit("docs(T900): planejar", {"docs/TASKS.md": range(3)}),
+                  self.commit("test(T900): RED", {"tests/x.py": range(4)}),
+                  self.commit("feat(T900): implementar", {"runner/x.py": range(6), "tests/x.py": range(2)}),
+                  self.commit("docs(T900): aprovar", {"docs/TASKS.md": range(1)})]
+        self.commit("feat(T901): outra", {"runner/y.py": range(9)})
+        self.commit("chore(config): sem tarefa", {"runner/z.py": range(9)})
+        size = report.build(inputs([record("T900", "developer", 1)],
+                                   commits=report.commits(self.root)))["tasks"]["T900"]["size"]
+        self.assertEqual(size["commits"], sorted(hashes))
+        # numstat of each commit: tests 4 + (2 kept of 4, 2 removed), product 6, docs 3 + (1 kept, 2 removed).
+        self.assertEqual({category: size[category] for category in ("product", "tests", "documentation")},
+                         {"product": {"added": 6, "removed": 0}, "tests": {"added": 4, "removed": 2},
+                          "documentation": {"added": 3, "removed": 2}})
+
+    def test_a_pure_rename_counts_no_line(self):
+        self.commit("feat(T900): criar", {"other/a.py": range(30)})
+        (self.root / "runner").mkdir()
+        git(self.root, "mv", "other/a.py", "runner/b.py")
+        git(self.root, "commit", "-q", "-m", "feat(T901): renomear")
+        found = {commit["subject"]: commit["files"] for commit in report.commits(self.root)}
+        self.assertEqual(found["feat(T901): renomear"], [["0", "0", "runner/b.py"]])
+        document = report.build(inputs([record("T901", "developer", 1)], commits=report.commits(self.root)))
+        self.assertEqual(document["tasks"]["T901"]["size"]["product"], {"added": 0, "removed": 0})
+        self.assertEqual(document["tasks"]["T901"]["per_thousand_lines"], report.INSUFFICIENT)
 
 
 TABLE = prices.load_table()
@@ -163,6 +212,168 @@ class BuildTests(unittest.TestCase):
         for notice in report.NOTICES:
             self.assertIn(notice, report.markdown(document))
             self.assertIn(notice, document["notices"])
+
+
+def versioned(version, session, **values):
+    """A record of an earlier version, normalized as telemetry.load reads it."""
+    full = record("T900", "developer", session, **values)
+    kept = {key: value for key, value in full.items() if key not in telemetry.ADDED.get(version, ())}
+    return telemetry.normalize({**kept, "version": version})
+
+
+class CorrectionTests(unittest.TestCase):
+    """Cases of the plan asked by the review of T031."""
+
+    def test_groups_hold_the_sessions_of_each_value(self):
+        records = [record("T900", "planner", 1, model="m1", effort="low"),
+                   record("T900", "developer", 2, model="m2", effort="high"),
+                   record("T900", "tester", 3, cycle="c2", model="m1", effort="high"),
+                   record("T900", "reviewer", 4, cycle="c2", model="m2", effort=None),
+                   record("T901", "developer", 1, cycle="c3", model=None, effort="low")]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1, purpose="implementation"),
+                  event("task_start", "2026-01-02T00:00:00Z", cycle="c2", task_attempt=2, previous_attempt=1,
+                        reason="quality", purpose="implementation"),
+                  event("task_start", "2026-01-03T00:00:00Z", task="T901", cycle="c3", task_attempt=1,
+                        purpose="experiment")]
+        groups = report.build(inputs(records, events))["groups"]
+        members = {dimension: {value: group["records"] for value, group in values.items()}
+                   for dimension, values in groups.items()}
+        self.assertEqual(members["task_attempt"], {"1": 3, "2": 2})
+        self.assertEqual(members["purpose"], {"experiment": 1, "implementation": 4})
+        self.assertEqual(members["model"], {"m1": 2, "m2": 2, "null": 1})
+        self.assertEqual(members["effort"], {"high": 2, "low": 2, "null": 1})
+        self.assertEqual(members["role"], {"developer": 2, "planner": 1, "reviewer": 1, "tester": 1})
+        self.assertEqual(groups["model"]["null"]["missing"]["model"], 1)
+        self.assertEqual(groups["effort"]["null"]["missing"]["effort"], 1)
+
+    def test_values_keep_their_origin_across_versions(self):
+        estimated = {"usd": 1.5, "prices": "gravada", "approximate": [], "reason": None}
+        records = [telemetry.normalize(RECORD),
+                   versioned("0.2.0", session=2, stage=2), versioned("0.3.0", session=3, stage=3),
+                   versioned("0.4.0", session=4, stage=4),
+                   versioned("0.5.0", session=5, stage=5, partial=True, input_tokens=None, estimated_cost=estimated,
+                             max_context_tokens=900, tool_output={"Bash": {"chars": 40}, "Read": {"chars": 2}},
+                             reads={"a.py": ["x", "x"]})]
+        records[0] = {**records[0], "cycle": "c1"}
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("recovery", "2026-01-01T00:01:00Z", session=5, cause="gate"),
+                  event("recovery", "2026-01-01T00:02:00Z", session=5, cause="gate")]
+        document = report.build(inputs(records, events))
+        last = next(s for s in document["sessions"] if s["estimated_cost_usd"]["value"] == 1.5)
+        self.assertEqual(last["estimated_cost_usd"]["origin"], report.ESTIMATED)
+        self.assertEqual(last["prices"], "gravada")
+        self.assertEqual(last["input_tokens"], {"value": None, "origin": report.ABSENT})
+        self.assertEqual(last["max_context_tokens"], {"value": 900, "origin": report.REPORTED})
+        self.assertEqual(last["recoveries"], {"value": 2, "origin": report.MEASURED})
+        self.assertEqual(last["repeated_reads"], {"value": 1, "origin": report.MEASURED})
+        self.assertEqual(last["tool_output"], {"value": {"Bash": 40, "Read": 2}, "origin": report.MEASURED})
+        self.assertEqual(last["duration_seconds"]["origin"], report.MEASURED)
+        # Without models nor date, prices.estimate gives no value for the other records.
+        self.assertTrue(all(s["estimated_cost_usd"]["origin"] == report.ABSENT
+                            for s in document["sessions"] if s is not last))
+        total = document["groups"]["task"]["T900"]
+        self.assertEqual((total["records"], total["partial_tokens"]), (5, 1))
+        self.assertEqual((total["input_tokens"]["value"], total["input_tokens"]["sessions"]), (17 + 300, 4))
+        self.assertEqual(total["estimated_cost_usd"]["value"], 1.5)
+        self.assertEqual(total["recoveries"]["value"], 2)
+        self.assertEqual(total["tool_output"]["value"], {"Bash": 40, "Read": 2})
+        self.assertEqual(total["missing"]["input_tokens"], 1)
+
+    def test_a_resumed_attempt_sums_both_cycles(self):
+        records = [record("T900", "developer", 1, duration_seconds=10.0),
+                   record("T900", "reviewer", 2, cycle="c2", duration_seconds=5.0)]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("interruption", "2026-01-01T00:00:30Z", cause="limit"),
+                  event("task_start", "2026-01-02T00:00:00Z", cycle="c2", task_attempt=1),
+                  event("task_end", "2026-01-02T00:00:20Z", cycle="c2")]
+        rows = report.build(inputs(records, events))["time"]
+        self.assertEqual([(row["task_attempt"], row["total"], row["sessions"], row["runner"]) for row in rows],
+                         [(1, 50.0, 15.0, 35.0)])
+
+    def test_indicator_sums_every_attempt_recovery_and_correction(self):
+        records = [record("T900", "developer", 1, input_tokens=100, duration_seconds=1.0),
+                   record("T900", "developer", 2, attempt=2, input_tokens=200, duration_seconds=2.0),
+                   record("T900", "reviewer", 3, input_tokens=300, duration_seconds=3.0),
+                   record("T900", "developer", 4, input_tokens=400, duration_seconds=4.0),
+                   record("T900", "developer", 1, cycle="c2", input_tokens=500, duration_seconds=5.0,
+                          cost_usd=0.5),
+                   record("T900", "reviewer", 2, cycle="c3", input_tokens=600, duration_seconds=6.0)]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("recovery", "2026-01-01T00:01:00Z", session=1, cause="gate"),
+                  event("correction", "2026-01-01T00:02:00Z", round=1, findings=1, review="r"),
+                  event("task_start", "2026-01-02T00:00:00Z", cycle="c2", task_attempt=2, previous_attempt=1,
+                        reason="cancelled"),
+                  event("task_start", "2026-01-03T00:00:00Z", cycle="c3", task_attempt=2)]
+        row = report.build(inputs(records, events, tasks={"T900": ["DONE", None]}))["indicator"]["DONE"]
+        self.assertEqual((row["tasks"], row["records"]), (["T900"], 6))
+        self.assertEqual(row["input_tokens"]["value"], 2100)
+        self.assertEqual(row["duration_seconds"]["value"], 21.0)
+        self.assertEqual((row["cost_usd"]["value"], row["cost_usd"]["sessions"]), (0.5, 1))
+        self.assertEqual(row["recoveries"]["value"], 1)
+
+    def test_quality_counts_rounds_restarts_and_origins(self):
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=2, previous_attempt=1, reason="quality"),
+                  event("task_start", "2026-01-02T00:00:00Z", task="T901", task_attempt=3, previous_attempt=2,
+                        reason="cancelled"),
+                  event("review", "2026-01-01T00:01:00Z", round=1, verdict="changes_requested",
+                        category={"missing_coverage": 2}, origin={"implementation": 2}),
+                  event("correction", "2026-01-01T00:02:00Z", round=1, findings=2, review="r1"),
+                  event("review", "2026-01-01T00:03:00Z", round=2, verdict="changes_requested",
+                        category={"defective_test": 1}, origin={"testing": 1}),
+                  event("correction", "2026-01-01T00:04:00Z", round=2, findings=1, review="r2"),
+                  event("review", "2026-01-01T00:05:00Z", round=3, verdict="approved")]
+        records = [record("T900", "reviewer", index) for index in (1, 2, 3)] + [record("T901", "developer", 1)]
+        quality = report.build(inputs(records, events))["quality"]
+        self.assertEqual(quality["corrections"], 2)
+        self.assertEqual(quality["restarts"], {"cancelled": 1, "quality": 1})
+        self.assertEqual(quality["findings"], {"origin": {"implementation": 2, "testing": 1},
+                                               "category": {"defective_test": 1, "missing_coverage": 2}})
+        self.assertEqual(quality["unclassified_reviews"], 0)
+
+    def test_percent_needs_the_minimum_in_document_and_markdown(self):
+        def approval(count):
+            records = [record(f"T9{index:02d}", "reviewer", 1) for index in range(count)]
+            events = [event("review", "2026-01-01T00:00:00Z", task=f"T9{index:02d}", round=1,
+                            verdict="approved" if index else "changes_requested") for index in range(count)]
+            document = report.build(inputs(records, events))
+            return document["quality"]["first_review"]["percent"], report.markdown(document)
+        for count, expected in ((1, report.INSUFFICIENT), (report.MINIMUM_TASKS, 80.0),
+                                (report.MINIMUM_TASKS + 1, round(100 * report.MINIMUM_TASKS
+                                                                 / (report.MINIMUM_TASKS + 1), 1))):
+            with self.subTest(count=count):
+                percent, text = approval(count)
+                self.assertEqual(percent, expected)
+                self.assertIn(f"Aprovação na primeira revisão: {{", text)
+                self.assertIn(f'"percent": {json.dumps(expected, ensure_ascii=False)}', text)
+
+    def test_model_and_effort_groups_compare_quality_and_size(self):
+        records = [record("T900", "developer", 1, model="m1", effort="low"),
+                   record("T900", "reviewer", 2, model="m1", effort="low"),
+                   record("T901", "developer", 1, model="m2", effort="high", input_tokens=200),
+                   record("T901", "developer", 2, attempt=2, model="m2", effort="high", input_tokens=200,
+                          estimated_cost={"usd": 0.25, "prices": "p", "approximate": [], "reason": None}),
+                   record("T901", "reviewer", 3, model="m2", effort="high"),
+                   record("T901", "reviewer", 4, attempt=2, model="m2", effort="high")]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task="T901", task_attempt=1),
+                  event("review", "2026-01-01T00:00:00Z", round=1, verdict="approved"),
+                  event("review", "2026-01-01T00:00:00Z", task="T901", round=1, verdict="changes_requested"),
+                  event("correction", "2026-01-01T00:01:00Z", task="T901", round=1, findings=1, review="r"),
+                  event("recovery", "2026-01-01T00:02:00Z", task="T901", session=2, cause="gate"),
+                  event("review", "2026-01-01T00:03:00Z", task="T901", round=2, verdict="approved")]
+        commits = [{"hash": "a" * 40, "subject": "feat(T900): x", "files": [["40", "0", "runner/x.py"]]},
+                   {"hash": "b" * 40, "subject": "feat(T901): y", "files": [["10", "0", "runner/y.py"]]}]
+        groups = report.build(inputs(records, events, commits=commits))["groups"]
+        for dimension, first, second in (("model", "m1", "m2"), ("effort", "low", "high")):
+            with self.subTest(dimension=dimension):
+                one, two = groups[dimension][first], groups[dimension][second]
+                self.assertEqual(one["per_thousand_lines"]["input_tokens"], 5000.0)
+                self.assertEqual(two["per_thousand_lines"], report.INSUFFICIENT)
+                self.assertEqual((one["first_review"]["approved"], one["first_review"]["tasks"]), (1, 1))
+                self.assertEqual((two["first_review"]["approved"], two["first_review"]["tasks"]), (0, 1))
+                self.assertEqual((one["corrections"], two["corrections"]), (0, 1))
+                self.assertEqual(one["rework"], {"sessions": 0, "estimated_cost_usd": 0.0})
+                self.assertEqual(two["rework"], {"sessions": 2, "estimated_cost_usd": 0.25})
+                self.assertEqual(two["recoveries"]["value"], 1)
 
 
 if __name__ == "__main__":

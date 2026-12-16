@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "task": "T031",
+  "role": "developer",
+  "summary": "Correção dirigida: commits() passa a usar git log -M --numstat -z, contando zero linhas numa renomeação pura e classificando pelo caminho novo; testes do parser em repositório Git de fixture e dos casos de C2, C3, C4, C6, C7, C8 e C12. Remove a atribuição redundante de tool_output em _shown e as linhas em branco sobrando no teste. Evidência e handoff do projeto atualizados.",
+  "evidence": ["docs/evidence/T031.md"],
+  "test_changes": [{"path": "tests/runner/test_report.py", "reason": "Acrescenta CommitsTests (R1, R2) e CorrectionTests (R3 a R9) e remove três linhas em branco sobrando; nenhum caso existente muda."}],
+  "resolutions": [
+    {"finding": "R1", "action": "commits() usa -M com -z e lê o caminho novo das renomeações; test_a_pure_rename_counts_no_line confere 0 0 em runner/b.py e amostra insuficiente; evidência de C10 corrigida."},
+    {"finding": "R2", "action": "test_lists_the_task_commits_by_category monta docs, test, feat e docs de T900, outra tarefa e um commit sem tarefa, conferindo linhas por categoria e os quatro hashes."},
+    {"finding": "R3", "action": "test_model_and_effort_groups_compare_quality_and_size confere per_thousand_lines, first_review, corrections e rework dos grupos de modelo e esforço."},
+    {"finding": "R4", "action": "test_values_keep_their_origin_across_versions cobre registros sem versão e 0.2.0 a 0.5.0, parcial, tokens null, custo gravado sobre prices.estimate, recuperações, leituras repetidas e saída por ferramenta, com origem."},
+    {"finding": "R5", "action": "test_groups_hold_the_sessions_of_each_value confere os membros de tentativa, finalidade, papel, modelo e esforço e os ausentes."},
+    {"finding": "R6", "action": "test_indicator_sums_every_attempt_recovery_and_correction soma tokens, custo, duração, sessões e recuperações de duas tentativas e três ciclos."},
+    {"finding": "R7", "action": "test_quality_counts_rounds_restarts_and_origins confere duas rodadas, reinícios por dois motivos e achados por origem e categoria."},
+    {"finding": "R8", "action": "test_a_resumed_attempt_sums_both_cycles confere a tentativa retomada somada nos dois ciclos."},
+    {"finding": "R9", "action": "test_percent_needs_the_minimum_in_document_and_markdown confere uma tarefa, MINIMUM_TASKS e MINIMUM_TASKS + 1 no documento e no Markdown."}
+  ]
+}
