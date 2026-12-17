@@ -1,0 +1,208 @@
+{
+  "version": "0.3.0",
+  "task": "T048",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O comando `experiment --task Txxx --condition A|B --authorize-cost` executa a tarefa aceita do protocolo a partir do commit inicial dela, em repositório próprio e descartável, com finalidade `experiment`, e o remove ao final. Backlog, handoffs, árvore, branches e refs do projeto não mudam.",
+      "verification": "tests/worktrees/test_runtime_consumer.py, Git real e harness simulado: a tarefa termina DONE no repositório descartável, o task_start no .git/flexus-runs do projeto traz purpose experiment, o diretório descartável não existe depois, e `git for-each-ref`, `git status --porcelain`, HEAD e o conteúdo de docs/ do projeto são iguais antes e depois."
+    },
+    {
+      "id": "C2",
+      "criterion": "Só o Context Builder muda entre as condições. Runtime, harness, modelo e esforço por papel, gates obrigatórios da etapa task e commit inicial são gravados como valores efetivos e comparados com a primeira execução registrada (o commit inicial, com o do protocolo). Uma divergência recusa a execução antes de qualquer sessão, salvo com `--accept-difference`, que grava a diferença no registro.",
+      "verification": "tests/runner/test_experiment.py: differences entre valores iguais exceto context_builder é vazio, e cada campo divergente aparece. tests/worktrees/test_runtime_consumer.py: com o esforço de um papel mudado no flexus.yaml após a primeira execução, a segunda sai com 1, sem prompt novo e sem registro; com `--accept-difference`, roda e o registro traz `differences` com o campo, o valor esperado e o efetivo."
+    },
+    {
+      "id": "C3",
+      "criterion": "Cada execução registra tarefa de origem, condição, repetição, início e fim, o nome do ciclo de telemetria, o commit final, o estado final e o motivo do estado do ciclo. Ela não recebe refs, handoffs nem registros de outras execuções.",
+      "verification": "tests/worktrees/test_runtime_consumer.py: segunda execução da mesma tarefa com a primeira registrada; a sessão simulada da segunda vê só a branch da execução em `git for-each-ref`, nenhum handoff da tarefa e nenhum `.git/flexus-runs` ou `.git/flexus-experiment` no repositório recebido, e nenhum prompt cita o id, o caminho ou o commit final da primeira; o registro traz repetition 2 para a mesma condição e 1 para a outra."
+    },
+    {
+      "id": "C4",
+      "criterion": "Execuções da mesma tarefa respeitam o intervalo do protocolo, contado do fim da anterior (ou do início, se não houver fim) até o início da nova. Antes dele, a execução é recusada sem sessão nem registro; outra tarefa não é afetada.",
+      "verification": "tests/runner/test_experiment.py com relógio simulado pelo parâmetro now: recusa 1 s antes do intervalo, aceita no limite exato e aceita outra tarefa no mesmo instante. tests/worktrees/test_runtime_consumer.py: execução imediata após a primeira sai com 1, e após recuar ended_at no registro roda."
+    },
+    {
+      "id": "C5",
+      "criterion": "Quando o protocolo prevê revisão adicional, uma execução que termina DONE recebe uma sessão extra do reviewer sobre o commit final, com o Context Builder desligado e sem a condição no prompt. O registro guarda aprovação, achados acima de `note` e as métricas da sessão; sem DONE, a revisão fica nula.",
+      "verification": "tests/worktrees/test_runtime_consumer.py: execuções A e B da mesma tarefa; o prompt da revisão adicional não contém runner.context.HEADER nem a condição, e os dois são iguais depois de normalizar a raiz do repositório e os hashes de commit; o registro traz review.approved e review.findings conforme o handoff simulado. tests/runner/test_experiment.py: review_result conta high, medium e low e ignora note."
+    },
+    {
+      "id": "C6",
+      "criterion": "Sem `--authorize-cost`, o comando só mostra o plano: tarefas com commit inicial, condições, ordem, execuções já registradas e a próxima posição de cada tarefa, intervalo e a estimativa de custo pela linha de base. Não usa o lock, não abre sessão nem grava.",
+      "verification": "tests/worktrees/test_runtime_consumer.py: `experiment` sem a opção sai com 0, mostra tarefas, A, B, B, A e a estimativa, e o footprint (estado, .git/flexus-runs, HEAD, status, prompts) e o .git/flexus-experiment ficam iguais. tests/runner/test_experiment.py: estimate com sessões simuladas soma o custo de linha de base por tarefa vezes as execuções e a média do reviewer vezes as execuções, ignora purpose experiment e marca a tarefa sem registro como indisponível."
+    },
+    {
+      "id": "C7",
+      "criterion": "O guia de operação documenta o comando, as opções, o protocolo executável, o repositório descartável, o registro, a revisão adicional, a recusa por divergência e intervalo e como cancelar uma execução.",
+      "verification": "Revisão de docs/DOGFOODING.md: cada item citado no texto corresponde ao comportamento dos testes de C1 a C6."
+    }
+  ],
+  "steps": [
+    "Criar experiments/contexto.json com as cinco tarefas e commits iniciais do ADR 0020 (T030 54f230d, T026 5ce3391, T025 f906951, T027 2fca7f5, T031 57bdd6e), ordem [A, B, B, A], interval_hours 2 e additional_review true.",
+    "Criar runner/experiment.py: load_protocol valida o JSON e resolve cada commit; executions e append leem e gravam .git/flexus-experiment/executions.jsonl (diretório 0700, arquivo 0600, uma linha por execução, como runner/telemetry.py Telemetry._open); effective monta runtime, harness, agentes (harness, modelo, esforço por papel, como `described` em run_cycle), gates obrigatórios da etapa task com gates.definition e commit inicial; differences compara com a primeira execução; check_interval e repetition usam o histórico; estimate usa runner.report; prepare e discard cuidam do repositório; review_result lê o handoff com runner.handoffs.read_handoff e review_counts.",
+    "prepare: `git init -b experiment` no destino, `git fetch --no-tags {desenvolvimento} {commit}:refs/heads/experiment` e checkout, com user.name, user.email e as chaves de assinatura copiadas da configuração efetiva do desenvolvimento (git config --get), sem remotos nem outras refs. O destino é `{desenvolvimento.parent}/{desenvolvimento.name}-experiment/{secrets.token_hex}`, que não revela a condição.",
+    "Em scripts/flexus-worktree.py, acrescentar o subcomando `experiment` com --task, --condition (A, B), --authorize-cost, --accept-difference e --harness. Sem --authorize-cost, imprime o plano e sai com 0, sem lock. Com ela, segue o caminho de `run`: lock exclusivo e processo filho no runtime com o lease, como `_cycle`.",
+    "No filho, conferir que a tarefa está DONE sem aceite pendente no backlog do desenvolvimento e TODO no commit inicial, o intervalo e a configuração efetiva antes de preparar o repositório; depois chamar run_cycle com um Target(raiz descartável, common dela, base = commit inicial, consumer=False), tasks=[tarefa], purpose experiment e context_builder pela condição.",
+    "Em run_cycle, aceitar o alvo do experimento sem duplicar o fluxo: telemetria em worktrees.common / telemetry.DIRECTORY, agentes de resolve_config(worktrees.development) e check_base nos gates do commit inicial antes de qualquer sessão, reaproveitando o check_base já usado pelo consumidor. Expor o nome do ciclo de telemetria (Telemetry.name) para o registro.",
+    "Depois do ciclo, com DONE e additional_review, abrir a revisão adicional por runner.session.open_session com o agente do reviewer e um prompt montado como pinned_prompt sem o pacote (sem runner.context.build), com o commit inicial, o final e o caminho do handoff, sem a condição. Ler o handoff do commit final com review_result.",
+    "Gravar o registro com task, base, condition, repetition, started_at, ended_at, cycle, final commit, state e reason do .git/flexus-state/current.json do repositório descartável, valores efetivos, differences e review; em seguida remover o repositório descartável, também em erro ou interrupção depois do preparo.",
+    "Acrescentar runner/experiment.py a EXECUTION em scripts/flexus-worktree.py, documentar em docs/DOGFOODING.md e registrar docs/evidence/T048.md com a evidência por critério."
+  ],
+  "files": [
+    {
+      "path": "runner/experiment.py",
+      "symbols": [
+        "DIRECTORY",
+        "Protocol",
+        "load_protocol",
+        "executions",
+        "append",
+        "effective",
+        "differences",
+        "check_interval",
+        "repetition",
+        "estimate",
+        "plan",
+        "prepare",
+        "discard",
+        "review_result"
+      ],
+      "reason": "protocolo, registro, comparação, intervalo, estimativa, repositório descartável e parecer adicional (C1 a C6)",
+      "new": true
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "EXECUTION",
+        "main",
+        "run_cycle",
+        "Target",
+        "pinned_prompt"
+      ],
+      "reason": "subcomando experiment, filho com o lease, alvo descartável no ciclo, revisão adicional e asset do runtime (C1 a C6)"
+    },
+    {
+      "path": "experiments/contexto.json",
+      "symbols": [],
+      "reason": "protocolo executável do ADR 0020: tarefas, commits iniciais, ordem, intervalo e revisão adicional (C4, C6)",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_experiment.py",
+      "symbols": [],
+      "reason": "RED unitário de differences, check_interval com relógio simulado, repetition, estimate e review_result (C2, C4, C5, C6)",
+      "new": true
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [],
+      "reason": "RED ponta a ponta com Git real e harness simulado (C1, C2, C3, C4, C5, C6); fica no gate worktrees-consumer, que o runtime atual roda"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "RUNTIME_CODE",
+        "AGENT",
+        "WorktreeCase"
+      ],
+      "reason": "copiar runner/experiment.py para o runtime de teste e deixar a sessão simulada registrar refs e handoffs vistos (C1, C3)"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "guia de operação do experimento (C7)"
+    },
+    {
+      "path": "docs/evidence/T048.md",
+      "symbols": [],
+      "reason": "evidência por critério",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [],
+      "reason": "estado da tarefa"
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [],
+      "reason": "handoff do projeto"
+    }
+  ],
+  "patterns": [
+    "scripts/flexus-worktree.py main: `run` toma o lock com exclusive e abre o filho `_cycle` no runtime com pass_fds=(lease,); o experimento segue o mesmo caminho.",
+    "scripts/flexus-worktree.py run_cycle: `described` grava harness, modelo e esforço por papel, e report_gate usa gates.definition; os valores efetivos do experimento usam as mesmas fontes.",
+    "scripts/flexus-worktree.py locate_consumer e check_base: o ciclo já roda em outro repositório com common próprio e confere os gates do commit inicial antes da primeira sessão.",
+    "runner/telemetry.py Telemetry._open: arquivo privado criado com 0600 em diretório 0700, sem seguir link; o registro do experimento faz o mesmo.",
+    "runner/handoffs.py read_handoff e review_counts: leitura validada do parecer e contagem por severidade, sem copiar texto.",
+    "runner/report.py collect e build: sessões com purpose, role e estimated_cost_usd, a mesma origem da estimativa do ADR 0020.",
+    "runner/state.py now e parse_moment: formato dos horários do registro e comparação do intervalo.",
+    "tests/worktrees/worktree_case.py WorktreeCase: footprint, prompts, session_records, execution e change_agent servem aos testes ponta a ponta."
+  ],
+  "constraints": [
+    "Usa o ciclo (cycle.run por run_cycle), o lock do runtime e os registros existentes. Nenhum fluxo de papéis paralelo.",
+    "Modelo real só com --authorize-cost. Sem ela, nada é gravado e nenhum processo de harness abre.",
+    "Nada é escrito no checkout de desenvolvimento: nem árvore, nem refs, nem state em .git/flexus-state do projeto. Só .git/flexus-runs e .git/flexus-experiment ganham arquivos.",
+    "O prompt de nenhuma execução cita outra execução, e o da revisão adicional não traz a condição nem o pacote.",
+    "Mantenha o cabeçalho do prompt e o caminho sem pacote iguais aos de run, para que a condição A seja o ciclo atual sem --context-builder.",
+    "Divida por responsabilidade: a lógica fica em runner/experiment.py e o script cresce só com a ligação da CLI e do alvo.",
+    "O estado do ciclo continua no schema execution-0.1.0 sem campo novo; condição e repetição vão só para o registro do experimento.",
+    "Textos de agentes e segredos não entram no registro do experimento, só contagens, ids, commits, horários e métricas."
+  ],
+  "dependencies": [
+    "T030: finalidade `experiment`, motivos de cancelamento e reason no estado.",
+    "T036: pacote sem tentativas abandonadas e marca comparable.",
+    "ADR 0020: tarefas, commits iniciais, ordem, intervalo e revisão adicional."
+  ],
+  "decisions": [
+    "Repositório descartável separado em vez de `git worktree`: um worktree compartilha refs/flexus/* e a branch principal, que contém a solução da tarefa, e não isolaria as execuções (C1, C3). O guia explica a escolha.",
+    "Condição A é o ciclo sem --context-builder; condição B, com ele. --previous-attempts nunca é usado.",
+    "Referência da comparação: a primeira execução registrada. O commit inicial também é comparado com o do protocolo e com o HEAD do repositório descartável.",
+    "Repetição = 1 + execuções registradas da mesma tarefa e condição. A ordem A, B, B, A é mostrada no plano, não imposta, porque a repetição por infraestrutura do ADR mantém a posição.",
+    "Intervalo contado de ended_at da última execução da mesma tarefa, ou de started_at sem fim, até o início da nova. Sem opção para ignorá-lo.",
+    "Revisão adicional só para execução DONE; as demais gravam review nulo e contam como não aprovadas. A sessão extra fica fora de .git/flexus-runs, para não somar ao custo da tarefa, e suas métricas ficam no registro.",
+    "Estimativa = soma por tarefa do estimated_cost_usd de linha de base (purpose diferente de experiment) × execuções por tarefa + média do reviewer × total de execuções, como no ADR 0020; tarefa sem registro aparece como indisponível.",
+    "O repositório descartável é removido ao fim de toda execução, inclusive cancelada; o registro guarda commit final, estado e motivo. Uma execução interrompida não se retoma: o ADR manda repeti-la.",
+    "Gates no commit inicial antes de qualquer sessão, pelo check_base do consumidor, para recusar sem custo uma tarefa que os gates do runtime não aceitam."
+  ],
+  "test_strategy": [
+    "Unitário em tests/runner/test_experiment.py, gate runner: differences, check_interval com now simulado, repetition, estimate com sessões de fixture e review_result com handoff de reviewer 0.3.0 válido.",
+    "Ponta a ponta em tests/worktrees/test_runtime_consumer.py, gate worktrees-consumer, com WorktreeCase: um experiments/contexto.json de fixture aponta T001 no commit inicial de um backlog em que T001 está DONE no HEAD.",
+    "A sessão simulada (AGENT em worktree_case.py) registra o que vê na raiz recebida: refs, handoffs da tarefa e diretórios .git/flexus-*; o teste confere isso na segunda execução.",
+    "Prompts conferidos por WorktreeCase.prompts: o pacote aparece só em B, e o da revisão adicional é igual em A e B depois de normalizar raiz e hashes.",
+    "Nenhum teste usa harness real nem rede. Testes existentes alterados ficam limitados a acréscimos em test_runtime_consumer.py e worktree_case.py, justificados em test_changes."
+  ],
+  "edge_cases": [
+    "Tarefa fora do protocolo, condição fora de A e B, tarefa não DONE ou com aceite pendente no backlog atual, ou não TODO no commit inicial: recusa antes do preparo.",
+    "Commit inicial do protocolo inexistente ou abreviado ambíguo: recusa ao carregar o protocolo.",
+    "Registro ausente, vazio, com linha final cortada ou em link simbólico.",
+    "Intervalo exatamente igual ao do protocolo e execução sem ended_at.",
+    "Divergência só no esforço de um papel, só no runtime e só no commit inicial.",
+    "Falha ou interrupção depois do preparo: o repositório descartável é removido e o registro mostra o estado.",
+    "Execução não DONE: sem revisão adicional.",
+    "Handoff da revisão adicional ausente ou inválido: review registrada como não aprovada com a causa, sem texto do agente."
+  ],
+  "invariants": [
+    "`run` sem o subcomando novo se comporta como antes, com o prompt igual.",
+    "Backlog, handoffs, árvore, branches, refs e .git/flexus-state do projeto não mudam com `experiment`.",
+    "O estado .git/flexus-state do projeto e o lock continuam funcionando para run, status, pause e cancel.",
+    "A condição nunca aparece no caminho do repositório descartável nem no prompt da revisão adicional."
+  ],
+  "out_of_scope": [
+    "Escolher tarefas, métricas e critério (T047) e decidir o padrão (T037).",
+    "Executar o experimento real e autorizar o custo.",
+    "Retomar uma execução do experimento e impor a ordem A, B, B, A.",
+    "Experimento em consumidor externo (--project-dir).",
+    "Guardar os commits das execuções em refs ou bundles.",
+    "Gate novo no catálogo para o experimento.",
+    "Mudar o relatório para agrupar por condição; T037 junta pelo nome do ciclo gravado no registro."
+  ],
+  "risks": [
+    "Os cinco commits iniciais do ADR 0020 só têm tests/worktrees/test_worktree_runtime.py, então os gates worktrees-* do runtime atual podem não achar testes, e o gate progress pode recusar o PROGRESS.md antigo. O check_base recusa antes do custo, mas uma pessoa precisa decidir isso antes de T037.",
+    "Handoffs da execução B podem mencionar o pacote e revelar a condição à revisão adicional; o Runner não reescreve handoffs.",
+    "A configuração de assinatura do repositório descartável depende da configuração Git do desenvolvimento; se a cópia não bastar, os commits saem sem assinatura, o que não muda gates.",
+    "A sandbox do harness precisa permitir escrita no diretório irmão `-experiment`, como já permite no runtime."
+  ]
+}
