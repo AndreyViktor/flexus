@@ -1,0 +1,136 @@
+{
+  "version": "0.3.0",
+  "task": "T036",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Cada item e cada regra do manifesto do pacote é identificado por projeto, commit, sha256 do conteúdo entregue, revisão do runtime e versão do pacote (validity.VERSION). Uma mudança isolada em cada uma dessas partes invalida somente os itens que dependem dela: item do projeto depende de projeto, sha256 e pacote; item do Runner (diff) depende de projeto, commit, sha256 e pacote; regra do runtime depende de runtime e sha256; regra local do projeto depende de projeto e sha256.",
+      "verification": "tests/runner/test_validity.py (novo): para cada origem e cada parte alterada sozinha, validity.invalidated devolve exatamente as partes de que a origem depende, e vazio para as demais. tests/runner/test_context.py: a linha do manifesto de item e de regra traz projeto, commit, sha256, runtime e pacote. Gate runner."
+    },
+    {
+      "id": "C2",
+      "criterion": "Item citado no plano (files do handoff do planner aceito) que mudou entre o commit do plano e o commit atual entra no pacote na versão atual, com a indicação da mudança no manifesto e no título do item: commit do plano e sha256 anterior, ou ausente no plano. Item igual ao do plano não recebe marca. Vale para tester, developer e reviewer, e o reviewer passa a receber os arquivos do plano depois do diff e da evidência.",
+      "verification": "tests/runner/test_context.py: plano cita product.py; commit posterior do developer altera product.py; o pacote do reviewer (e o do developer em correção) traz o conteúdo do HEAD com 'alterado desde o plano em {commit do plano}' e o sha256 anterior; arquivo citado sem mudança fica sem marca; arquivo novo desde o plano é marcado como ausente no plano. Gate runner."
+    },
+    {
+      "id": "C3",
+      "criterion": "Na retomada, o pacote é refeito para o commit atual: cabeçalho e identidades citam o HEAD depois do commit feito durante a interrupção, nunca o commit da parada.",
+      "verification": "tests/worktrees/test_runtime_resumption.py: ciclo com --context-builder interrompido, commit de configuração em flexus.yaml sem mudar agentes, run --resume; o prompt do papel retomado traz 'Commit: {novo HEAD}' e identidades com o novo HEAD, sem o commit da parada no pacote. Gate worktrees-resumption. Pode já passar pelo desenho de T035 e então serve de regressão."
+    },
+    {
+      "id": "C4",
+      "criterion": "Tentativas abandonadas não aparecem no pacote: handoffs da tarefa existentes no commit inicial da tentativa atual e não alterados desde então não entram como item, mesmo citados no plano, e viram aviso; linhas de qualquer item que citem esses handoffs por caminho ou refs refs/flexus/attempts/{tarefa}-{n} de outra tentativa são omitidas, com aviso da contagem.",
+      "verification": "tests/runner/test_context.py: base com docs/handoffs/T001/3-developer.json da tentativa 1, PROGRESS.md com linhas que citam esse handoff e refs/flexus/attempts/T001-1, ref criada; pacote do planner e do developer com attempt=2: nenhum trecho com o caminho ou a ref, aviso de linhas omitidas, plano que cita o handoff antigo gera aviso de tentativa abandonada, e o handoff da tentativa atual regravado no mesmo caminho entra. Gate runner."
+    },
+    {
+      "id": "C5",
+      "criterion": "Uma pessoa autoriza a consulta a tentativas anteriores com run --context-builder --previous-attempts. A opção fica em cycle.previous_attempts do estado, vale na retomada, é recusada com --resume e sem --context-builder. Com ela, o filtro de C4 não se aplica, o pacote lista as refs das tentativas anteriores e o task_start registra comparable false, que o relatório mostra.",
+      "verification": "tests/worktrees/test_runtime_gates.py: segunda tentativa com --context-builder --previous-attempts grava previous_attempts, o prompt mantém as linhas da tentativa anterior e lista a ref; a opção sem --context-builder e com --resume é recusada. tests/runner/test_events.py: task_start 0.6.0 com comparable, eventos 0.5.0 legíveis. tests/runner/test_report.py: sessões e grupo comparable false no relatório. Gates runner e worktrees-gates."
+    }
+  ],
+  "steps": [
+    "Criar runner/validity.py com VERSION = '0.2.0' do pacote, Identity(project, commit, sha256, runtime, version), DEPENDS por origem (context.PROJECT, context.RUNNER, regra do runtime, regra local) e invalidated(before, after, kind) que devolve as partes alteradas de que o item depende.",
+    "No mesmo módulo, abandoned(root, base, commit, task_id) devolve os handoffs em roles.HANDOFFS/{tarefa}/ presentes em base e em commit com o mesmo blob (git ls-tree), e omit(text, paths, task_id, attempt) remove as linhas que citam esses caminhos (sufixo handoffs/{tarefa}/{nome} com fronteira) ou refs attempts.PREFIX/{tarefa}-{n} com n diferente da tentativa atual, devolvendo o texto e a contagem.",
+    "Em runner/context.py, build ganha parâmetros nomeados com padrão runtime=None, attempt=1 e previous_attempts=False, para os testes de T035 continuarem chamando como hoje. Package.add aplica omit antes de criar o Item, salvo com previous_attempts, e recusa como aviso um caminho abandonado; o sha256 e o tamanho passam a ser do conteúdo entregue, antes do mascaramento.",
+    "Em render, cada linha do manifesto traz projeto (raiz resolvida), commit, sha256, runtime e pacote; as regras usam o commit e a origem já recebidos em Rule. Item do plano com identidade invalidada em relação ao commit da etapa do planner recebe a marca no manifesto e no título.",
+    "Reusar Package.files para o reviewer com os files do plano aceito, depois do diff e da evidência; reusar _handoff para achar o commit do plano e read para ler o arquivo nesse commit, comparando com excerpt quando há símbolo.",
+    "Com previous_attempts, acrescentar aos avisos as refs de git for-each-ref attempts.PREFIX/{tarefa}-* de outras tentativas, como consulta autorizada.",
+    "Em scripts/flexus-worktree.py, add_cycle_options ganha --previous-attempts; run_cycle o inclui em fixed, recusa sem --context-builder, grava facts['previous_attempts']; pinned_prompt passa runtime=revision, attempt=recorded['task']['attempt'] e previous_attempts do ciclo. Incluir runner/validity.py em EXECUTION.",
+    "Em schemas/execution-0.1.0.schema.json, cycle.properties ganha previous_attempts boolean, como context_builder.",
+    "Em runner/telemetry.py, EVENT_VERSION vai a 0.6.0, EVENT_EARLIER ganha '0.5.0': (), task_start ganha comparable, load_events aceita task_start anterior sem comparable e mantém a exigência de started_at e finished_at no gate 0.5.0; Telemetry.begin grava comparable = not cycle.previous_attempts.",
+    "Em runner/report.py, _sessions copia comparable do task_start, _shown o mostra e DIMENSIONS o agrupa.",
+    "Documentar: ADR 0023 curto e linha em docs/DECISIONS.md; guia de operação docs/DOGFOODING.md (opção, isolamento, não comparável e chave comparable em Eventos do ciclo); parágrafo do Context Builder em docs/CONFIGURATION.md; evidência docs/evidence/T036.md com cada critério."
+  ],
+  "files": [
+    {"path": "runner/validity.py", "symbols": ["VERSION", "Identity", "DEPENDS", "invalidated", "abandoned", "omit"], "reason": "identidade, dependências, invalidação e tentativas abandonadas (C1, C4)", "new": true},
+    {"path": "runner/context.py", "symbols": ["build", "Package.add", "Package.files", "render", "Item", "_handoff"], "reason": "identidade no manifesto, marca de mudança desde o plano, arquivos do plano ao reviewer, filtro e refs autorizadas (C1, C2, C4, C5)"},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["EXECUTION", "run_cycle", "pinned_prompt", "add_cycle_options"], "reason": "opção --previous-attempts, gravação no estado e parâmetros novos de context.build (C3, C5)"},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["cycle.properties.previous_attempts"], "reason": "campo opcional da autorização no estado (C5)"},
+    {"path": "runner/telemetry.py", "symbols": ["EVENT_VERSION", "EVENT_EARLIER", "EVENT_KEYS", "load_events", "Telemetry.begin"], "reason": "comparable no task_start 0.6.0, com eventos anteriores legíveis (C5)"},
+    {"path": "runner/report.py", "symbols": ["DIMENSIONS", "_sessions", "_shown"], "reason": "relatório mostra a tarefa não comparável (C5)"},
+    {"path": "tests/runner/test_validity.py", "symbols": [], "reason": "RED de C1 e unidade da detecção de C4", "new": true},
+    {"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests"], "reason": "RED de C1 no manifesto, C2 e C4"},
+    {"path": "tests/runner/test_events.py", "symbols": ["test_task_start_is_a_0_3_0_event"], "reason": "task_start com comparable e versão 0.6.0 (C5)"},
+    {"path": "tests/runner/test_report.py", "symbols": [], "reason": "comparable nas sessões e no grupo (C5)"},
+    {"path": "tests/worktrees/test_runtime_gates.py", "symbols": ["test_context_builder_is_off_by_default_and_recorded_when_chosen"], "reason": "opção --previous-attempts de ponta a ponta (C5)"},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "symbols": [], "reason": "retomada após commit de configuração refaz o pacote (C3)"},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["RUNTIME_CODE"], "reason": "runtime de teste precisa copiar runner/validity.py"},
+    {"path": "docs/adr/0023-validade-e-isolamento-do-contexto.md", "symbols": [], "reason": "ADR curto da identidade, da invalidação e do isolamento", "new": true},
+    {"path": "docs/DECISIONS.md", "symbols": [], "reason": "linha do ADR 0023"},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Eventos do ciclo", "Estado da execução"], "reason": "guia de operação exigido pela especificação"},
+    {"path": "docs/CONFIGURATION.md", "symbols": [], "reason": "parágrafo do Context Builder com identidade e opção"},
+    {"path": "docs/evidence/T036.md", "symbols": [], "reason": "evidência por critério", "new": true},
+    {"path": "docs/TASKS.md", "symbols": [], "reason": "estado da tarefa"},
+    {"path": "docs/PROGRESS.md", "symbols": [], "reason": "seção da tarefa"}
+  ],
+  "patterns": [
+    "runner/context.py: refusal e read para ler só do commit; seguir a mesma regra para o arquivo no commit do plano.",
+    "runner/context.py: Package.warn para tudo que não entra; nada some em silêncio.",
+    "scripts/flexus-worktree.py: --context-builder, gravado em facts e listado em fixed; seguir igual para --previous-attempts.",
+    "schemas/execution-0.1.0.schema.json: context_builder opcional em cycle.properties.",
+    "runner/telemetry.py: load_events trata gate de versão anterior com chaves ausentes; fazer o mesmo para task_start sem comparable.",
+    "runner/report.py: purpose vem do task_start em _sessions e entra em DIMENSIONS.",
+    "runner/attempts.py: PREFIX e o nome {tarefa}-{tentativa} das refs de tentativa.",
+    "tests/worktrees/test_runtime_gates.py: test_context_builder_is_off_by_default_and_recorded_when_chosen já faz cancel --reason scope e segunda tentativa.",
+    "tests/runner/test_context.py: helpers plan, build e blob."
+  ],
+  "constraints": [
+    "Sem a opção --context-builder, prompt e estado ficam iguais byte a byte.",
+    "O pacote continua lendo só o commit com git, sem comando do consumidor, rede ou modelo.",
+    "Conteúdo sempre do commit atual; nenhuma versão antiga é entregue como conteúdo, só o sha256 anterior na marca.",
+    "O Runner não impede o agente de consultar refs; só não as oferece no pacote sem autorização.",
+    "A assinatura de context.build continua compatível com as chamadas de T035, com padrões nos parâmetros novos.",
+    "Registros de estado e eventos anteriores continuam legíveis.",
+    "Documentação, evidência e commits em português."
+  ],
+  "dependencies": ["T035: runner/context.py e cycle.context_builder"],
+  "decisions": [
+    "Sem cache de conteúdo: ler blobs do Git é barato e um cache só criaria um caminho para conteúdo antigo. Reaproveitar dentro da tarefa é comparar identidades; T037 poderá contar repetição pelos hashes.",
+    "Commit faz parte da identidade mostrada, mas só invalida itens gerados do commit (diff); um arquivo igual em outro commit continua válido. Runtime invalida só regras do runtime; a versão do pacote invalida todo item montado pelo builder.",
+    "Projeto é a raiz resolvida do checkout, a mesma de cycle.project.",
+    "Referência para 'mudou desde então' é o commit da etapa aceita do planner; o item com símbolo compara o trecho, sem símbolo o arquivo.",
+    "sha256 e tamanho passam a ser do conteúdo entregue, depois do filtro de tentativas e antes do mascaramento.",
+    "Tentativa abandonada é definida pelo Git, não pelo estado arquivado: handoffs da tarefa que já estavam no commit inicial da tentativa e não mudaram. Refs de tentativa usam o número de task.attempt do estado.",
+    "Autorização booleana, para todas as tentativas anteriores da tarefa, exigindo --context-builder.",
+    "comparable fica no task_start, com EVENT_VERSION 0.6.0; task_start anterior sem a chave aparece como null no relatório.",
+    "Módulo novo para validade e isolamento, para runner/context.py não acumular mais uma responsabilidade."
+  ],
+  "test_strategy": [
+    "Unidade pura de validity.invalidated: matriz origem x parte alterada.",
+    "Unidade de validity.abandoned e omit com repositório Git temporário: handoff antigo igual, regravado, novo; ref da tentativa 1 com attempt 2 e com attempt 1; fronteira T001-1 contra T001-10.",
+    "test_context com DeliveryCase para C1 (campos do manifesto), C2 (marca e versão atual) e C4 (filtro e avisos).",
+    "test_events e test_report com eventos sintéticos para comparable.",
+    "Worktree com harness simulado para C3 (retomada após commit) e C5 (opção, recusas, estado, prompt e relatório)."
+  ],
+  "edge_cases": [
+    "Arquivo citado no plano ausente no commit do plano (new): marca ausente no plano.",
+    "Símbolo que não existia no plano e passa a existir.",
+    "Arquivo alterado fora do trecho do símbolo: sem marca.",
+    "Primeira tentativa sem handoffs no commit inicial: nada omitido.",
+    "Handoff da tentativa atual no mesmo caminho de um antigo: entra.",
+    "Ref T001-10 não é da tentativa T001-1.",
+    "Item que não é UTF-8: sem filtro, só referência, como hoje.",
+    "Linha omitida que deixa o item vazio.",
+    "Gate 0.5.0 continua exigindo started_at e finished_at depois da mudança de versão."
+  ],
+  "invariants": [
+    "Mesma entrada gera o mesmo pacote byte a byte.",
+    "Regras inteiras e fora do limite.",
+    "Caminhos recusados de T035 continuam recusados.",
+    "Recurso desligado por padrão."
+  ],
+  "out_of_scope": [
+    "Cache de conteúdo e reuso entre tarefas.",
+    "Persistir manifestos em registro para contagem por hash (T037).",
+    "Comando e isolamento do experimento (T048).",
+    "Ligar o pacote por padrão (T037).",
+    "Filtrar o bloco de alegações fora do pacote, que já lista só a tentativa atual.",
+    "Autorizar uma tentativa específica em vez de todas."
+  ],
+  "risks": [
+    "A mudança de EVENT_VERSION obriga ajustar a asserção de versão em tests/runner/test_events.py, a justificar como teste existente alterado.",
+    "Mudar o formato da linha do manifesto pode quebrar asserções de T035 em test_context.py e test_runtime_gates.py, a justificar.",
+    "Um runtime anterior a T036 recusa estado com previous_attempts e eventos 0.6.0; só ocorre com o novo runtime."
+  ]
+}
