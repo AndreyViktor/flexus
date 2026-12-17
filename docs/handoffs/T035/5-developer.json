@@ -1,0 +1,20 @@
+{
+  "version": "0.3.0",
+  "task": "T035",
+  "role": "developer",
+  "summary": "Correção de R1, R2 e N1: ADRs citados resolvidos pelo diretório do arquivo que os contém, seção da especificação incluída inteira e diff do reviewer restrito aos caminhos que refusal aceita, com aviso para cada recusado.",
+  "evidence": ["docs/evidence/T035.md"],
+  "decisions": [
+    "A seção da especificação entra como item com a âncora no nome, sem busca de símbolo: antes ela virava aviso de símbolo não encontrado.",
+    "O diff do reviewer usa --no-renames para que cada caminho alterado passe por refusal; um recusado vira aviso '<caminho>: <motivo>; fora do diff'."
+  ],
+  "deviations": [],
+  "components": [{"path": "runner/context.py", "symbols": ["build", "_diff"]}],
+  "tests_added": [{"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests.test_planner_gets_adrs_cited_in_the_row_and_in_spec_sections", "ContextBuilderTests.test_reviewer_diff_leaves_out_refused_paths_and_warns"]}],
+  "test_changes": [{"path": "tests/runner/test_context.py", "reason": "N1: confere a marca referência e o aviso de limite no caso de um byte a menos e lista cada papel uma vez; acrescenta os testes de R1 e R2."}],
+  "resolutions": [
+    {"finding": "R1", "action": "build resolve o link de ADR relativo a docs/ na linha e ao diretório da especificação na seção, mantendo a recusa de caminho fora do projeto; a seção também passa a ser incluída. Coberto por test_planner_gets_adrs_cited_in_the_row_and_in_spec_sections e conferido com T043 no repositório."},
+    {"finding": "R2", "action": "_diff gera o diff só dos caminhos alterados aceitos por refusal e avisa cada recusado. Coberto por test_reviewer_diff_leaves_out_refused_paths_and_warns com .env, config/.env.local e arquivo ignorado."},
+    {"finding": "N1", "action": "Asserções da marca referência e do aviso com intervalo e limite restante; tupla de papéis sem repetição."}
+  ]
+}

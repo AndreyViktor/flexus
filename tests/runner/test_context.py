@@ -61,8 +61,9 @@ class ContextBuilderTests(DeliveryCase):
         self.assertIn(MARK, self.build(TESTER, plan, limit=size))
         reduced = self.build(TESTER, plan, limit=size - 1)
         self.assertNotIn(MARK, reduced)
-        self.assertIn(PLAN, reduced)
-        self.assertIn(str(size), reduced)
+        self.assertIn(f"{size} bytes · handoff do plano aceito · referência", reduced)
+        self.assertIn(f"{PLAN}: referência: linhas 1-", reduced)
+        self.assertIn(f"{size} bytes acima do limite restante de {size - 1} bytes", reduced)
 
     def test_refused_paths_never_reach_the_package(self):
         outside = tempfile.TemporaryDirectory(prefix="flexus-fora-")
@@ -100,7 +101,7 @@ class ContextBuilderTests(DeliveryCase):
         plan = self.plan([{"path": "product.py", "symbols": [], "reason": "soma", "new": False}])
         rule = context.Rule(context.RUNTIME, "AGENTS.md", plan, "REGRA " * 50)
         stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
-        for role in (PLANNER, REVIEWER, TESTER, DEVELOPER, REVIEWER):
+        for role in (PLANNER, TESTER, DEVELOPER, REVIEWER):
             text = context.build(root=self.root, commit=plan, task_id="T001", role=role, base=self.base,
                                  stages=stages, rules=[rule], limit=10)
             self.assertIn(f"AGENTS.md · {plan} · sha256", text, role)
@@ -129,6 +130,38 @@ class ContextBuilderTests(DeliveryCase):
         self.assertIn("| T001 | TODO |", planning)
         self.assertIn("### docs/PROGRESS.md", planning)
         self.assertNotIn(f"### {PLAN}", planning)
+
+    def test_planner_gets_adrs_cited_in_the_row_and_in_spec_sections(self):
+        self.write("docs/adr/0001-linha.md", "ADR-DA-LINHA\n")
+        self.write("docs/adr/0002-secao.md", "ADR-DA-SECAO\n")
+        self.write("docs/specs/total.md", "# Total\n\n## Soma\n\nVer [ADR](../adr/0002-secao.md) e "
+                   "[fora](../../../fora/adr/x.md).\n")
+        self.backlog("T001 | TODO | — | somar valores | [Soma](specs/total.md#soma), [ADR](adr/0001-linha.md)")
+        plan = self.plan([])
+        text = self.build(PLANNER, plan)
+        self.assertIn("### docs/specs/total.md#soma", text)
+        self.assertIn("ADR-DA-LINHA", text)
+        self.assertIn("ADR-DA-SECAO", text)
+        self.assertIn("caminho fora do projeto recusado", text)
+
+    def test_reviewer_diff_leaves_out_refused_paths_and_warns(self):
+        self.write(".gitignore", "ignorado.txt\n")
+        self.commit("docs: ignorar")
+        self.base = self.git("rev-parse", "HEAD")
+        self.write(".env", "SEGREDO-ENV\n")
+        self.write("config/.env.local", "SEGREDO-LOCAL\n")
+        self.write("ignorado.txt", "SEGREDO-IGN\n")
+        self.write("product.py", "NAME = 'flexus'\n\n\ndef total(values):\n    return sum(values)\n")
+        self.git("add", "-f", ".env", "config/.env.local", "ignorado.txt", "product.py")
+        self.git("commit", "-qm", "feat: entrega com segredos")
+        plan = self.plan([])
+        text = self.build(REVIEWER, plan)
+        for secret in ("SEGREDO-ENV", "SEGREDO-LOCAL", "SEGREDO-IGN"):
+            self.assertNotIn(secret, text)
+        self.assertIn(".env: arquivo .env recusado; fora do diff", text)
+        self.assertIn("config/.env.local: arquivo .env recusado; fora do diff", text)
+        self.assertIn("ignorado.txt: arquivo ignorado pelo Git recusado; fora do diff", text)
+        self.assertIn("return sum(values)", text)
 
 
 if __name__ == "__main__":

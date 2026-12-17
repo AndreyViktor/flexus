@@ -124,6 +124,21 @@ def _handoff(root: Path, commit: str, stages: Sequence[dict], role: str) -> tupl
         return path, None
 
 
+def _diff(root: Path, base: str, commit: str, package: "Package") -> bytes:
+    """Diff of the task restricted to the changed paths that may be read; each refused one becomes a warning."""
+    names = _git(root, "diff", "--no-renames", "--name-only", "-z", base, commit).stdout
+    allowed = []
+    for path in sorted({os.fsdecode(name) for name in names.split(b"\0") if name}):
+        reason = refusal(root, path)
+        if reason:
+            package.warn(path, f"{reason}; fora do diff")
+        else:
+            allowed.append(path)
+    if not allowed:
+        return b""
+    return _git(root, "diff", "--no-renames", "--no-ext-diff", "--no-color", base, commit, "--", *allowed).stdout
+
+
 class Package:
     def __init__(self, root: Path, commit: str):
         self.root, self.commit = root, commit
@@ -181,20 +196,22 @@ def build(root: Path, commit: str, task_id: str, role: str, base: str, stages: S
             package.warn(BACKLOG, problem or "linha da tarefa inexistente")
         else:
             package.add(PROJECT, BACKLOG, "linha da tarefa", content=f"{row}\n".encode("utf-8"))
-            texts = [row]
+            # Each ADR link is relative to the file that holds it: docs/ for the row, the spec directory for a section.
+            texts = [("docs", row)]
             for path, anchor in linked_sections(row):
                 spec, problem = read(root, commit, path)
                 lines = section(spec.decode("utf-8", "replace"), anchor) if spec is not None else None
                 if lines is None:
                     package.warn(f"{path}#{anchor}", problem or "seção inexistente")
                     continue
-                texts.append("\n".join(lines))
-                package.add(PROJECT, path, "seção da especificação", [anchor],
-                            content="".join(f"{line}\n" for line in lines).encode("utf-8"))
-            for text in texts:
+                texts.append((os.path.dirname(path), "\n".join(lines)))
+                # The section is already the excerpt: the anchor names it, it is not searched as a symbol.
+                package.items.append(Item(PROJECT, path, "seção da especificação",
+                                          "".join(f"{line}\n" for line in lines).encode("utf-8"), anchor))
+            for folder, text in texts:
                 for target in re.findall(r"\]\(([^)#\s:]*adr/[^)#\s:]+\.md)(?:#[^)\s]*)?\)", text):
-                    package.add(PROJECT, os.path.normpath(f"docs/{target}") if not target.startswith("docs/")
-                                else target, "ADR citado")
+                    package.add(PROJECT, target if os.path.isabs(target) else os.path.join(folder, target),
+                                "ADR citado")
         package.add(PROJECT, TRACKING[1], "handoff do projeto")
     elif role in (TESTER, DEVELOPER):
         path, plan = _handoff(root, commit, stages, PLANNER)
@@ -215,7 +232,7 @@ def build(root: Path, commit: str, task_id: str, role: str, base: str, stages: S
         if tested:
             package.files([*(tested.get("tests") or []), *(tested.get("fixtures") or [])], "teste ou fixture do tester")
     elif role == REVIEWER:
-        diff = _git(root, "diff", "--no-ext-diff", "--no-color", base, commit).stdout
+        diff = _diff(root, base, commit, package)
         package.add(RUNNER, f"git diff {base}..{commit}", "diferença da tarefa", content=diff)
         package.add(PROJECT, f"docs/evidence/{task_id}.md", "evidência da tarefa")
     return render(package, commit, rules, limit)
