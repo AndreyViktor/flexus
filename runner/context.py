@@ -47,6 +47,8 @@ class Item:
     lines: tuple[int, int] | None = None
     # Change since the plan, shown in the manifest and in the title.
     note: str | None = None
+    # Lines of the range left out because they cite another attempt.
+    omitted: int = 0
 
 
 def _git(root: Path, *args: str, accepted: tuple[int, ...] = (0,), literal: bool = True
@@ -157,17 +159,29 @@ class Package:
     def identity(self, content: bytes) -> validity.Identity:
         return validity.Identity(str(self.root), self.commit, hashlib.sha256(content).hexdigest(), self.runtime)
 
-    def isolate(self, content: bytes, count: bool = True) -> bytes:
-        """Content without the lines that cite abandoned attempts, unless the person authorized them."""
+    def isolate(self, content: bytes) -> tuple[bytes, int]:
+        """Content without the lines that cite abandoned attempts, unless the person authorized them, and the count."""
         if self.previous_attempts or not self.task_id:
-            return content
+            return content, 0
         try:
             text = content.decode("utf-8")
         except UnicodeDecodeError:
-            return content
+            return content, 0
         kept, omitted = validity.omit(text, self.abandoned, self.task_id, self.attempt)
-        self.omitted += omitted if count else 0
-        return kept.encode("utf-8")
+        return kept.encode("utf-8"), omitted
+
+    def take(self, content: bytes, symbol: str | None) -> tuple[bytes, tuple[int, int] | None, int] | str:
+        """Cut the range in the committed content, then omit lines: the range stays the file's (R1, R2 of T036)."""
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            return "conteúdo não é UTF-8" if symbol else (content, None, 0)
+        lines = text.splitlines(keepends=True)
+        span = excerpt(text, symbol) if symbol else (1, max(1, len(lines)))
+        if span is None:
+            return "símbolo não encontrado"
+        kept, omitted = self.isolate("".join(lines[span[0] - 1:span[1]]).encode("utf-8"))
+        return kept, span, omitted
 
     def warn(self, path: str, reason: str) -> None:
         self.warnings.append(f"{path}: {reason}")
@@ -183,25 +197,17 @@ class Package:
         if path in self.abandoned:
             self.warn(path, "handoff de tentativa abandonada; fora do pacote")
             return
-        content = self.isolate(content)
         for symbol in symbols or (None,):
             if (path, symbol) in self.seen:
                 continue
             self.seen.add((path, symbol))
-            if symbol is None:
-                self.items.append(Item(origin, path, reason, content))
+            taken = self.take(content, symbol)
+            if isinstance(taken, str):
+                self.warn(f"{path}#{symbol}", taken)
                 continue
-            try:
-                text = content.decode("utf-8")
-            except UnicodeDecodeError:
-                self.warn(f"{path}#{symbol}", "conteúdo não é UTF-8")
-                continue
-            span = excerpt(text, symbol)
-            if span is None:
-                self.warn(f"{path}#{symbol}", "símbolo não encontrado")
-                continue
-            lines = text.splitlines(keepends=True)[span[0] - 1:span[1]]
-            self.items.append(Item(origin, path, reason, "".join(lines).encode("utf-8"), symbol, span))
+            kept, span, omitted = taken
+            self.omitted += omitted
+            self.items.append(Item(origin, path, reason, kept, symbol, span, omitted=omitted))
 
     def files(self, entries: Sequence[dict], reason: str, only_tests: bool = False, plan: str | None = None
               ) -> None:
@@ -217,13 +223,10 @@ class Package:
 
     def mark(self, item: Item, plan: str) -> Item:
         old, problem = read(self.root, plan, item.path)
-        if old is not None and item.symbol:
-            text = old.decode("utf-8", "replace")
-            span = excerpt(text, item.symbol)
-            old = None if span is None else "".join(text.splitlines(keepends=True)[span[0] - 1:span[1]]).encode()
-        if old is None:
+        taken = None if old is None else self.take(old, item.symbol)
+        if taken is None or isinstance(taken, str):
             return replace(item, note=f"ausente no plano em {plan}")
-        before = replace(self.identity(self.isolate(old, count=False)), commit=plan)
+        before = replace(self.identity(taken[0]), commit=plan)
         if validity.invalidated(before, self.identity(item.content), validity.ITEM):
             return replace(item, note=f"alterado desde o plano em {plan}, sha256 anterior {before.sha256}")
         return item
@@ -339,7 +342,8 @@ def render(package: Package, commit: str, rules: Sequence[Rule], limit: int) -> 
         if size <= remaining:
             remaining -= size
             manifest.append(line)
-            bodies += [f"### {name} (linhas {span[0]}-{span[1]}){f' · {item.note}' if item.note else ''}", telemetry.mask(text).rstrip("\n")]
+            omitted = f" · {item.omitted} linha(s) omitida(s)" if item.omitted else ""
+            bodies += [f"### {name} (linhas {span[0]}-{span[1]}){omitted}{f' · {item.note}' if item.note else ''}", telemetry.mask(text).rstrip("\n")]
         else:
             manifest.append(f"{line} · referência")
             package.warn(name, f"referência: linhas {span[0]}-{span[1]}, {size} bytes acima do limite restante "

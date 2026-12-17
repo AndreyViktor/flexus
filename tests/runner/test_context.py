@@ -261,6 +261,23 @@ class ContextBuilderTests(DeliveryCase):
         self.assertIn("TENTATIVA-VELHA", authorized)
         self.assertIn("refs/flexus/attempts/T001-1: tentativa anterior, consulta autorizada", authorized)
 
+    def test_omitted_lines_keep_the_file_range_and_never_mark_an_equal_file(self):
+        """R1 and R2 of the review: the range is the file's, and an unchanged file is not marked."""
+        old = "docs/handoffs/T001/3-developer.json"
+        self.write(old, json.dumps({"role": DEVELOPER}))
+        self.write("product.py", f"# ver {old}\n\ndef total(values):\n    return 0\n")
+        self.write("igual.py", f"def soma(v):\n    # ver {old}\n    return 1\n")
+        self.write("docs/evidence/T001.md", f"a\nb {old}\nc\nd\n")
+        self.commit("docs: tentativa 1")
+        self.base = self.git("rev-parse", "HEAD")
+        plan = self.plan([{"path": "product.py", "symbols": ["total"], "reason": "soma", "new": False},
+                          {"path": "igual.py", "symbols": ["soma"], "reason": "igual", "new": False}])
+        text = self.build(REVIEWER, plan, attempt=2)
+        self.assertIn("### product.py#total (linhas 3-4)\n", text)
+        self.assertIn("### igual.py#soma (linhas 1-3) · 1 linha(s) omitida(s)\n", text)
+        self.assertIn("### docs/evidence/T001.md (linhas 1-4) · 1 linha(s) omitida(s)\n", text)
+        self.assertNotIn("alterado desde o plano", text)
+
 
 if __name__ == "__main__":
     unittest.main()
