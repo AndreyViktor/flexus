@@ -1,0 +1,104 @@
+{
+  "version": "0.3.0",
+  "task": "T036",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. A correção fd6648d encaixa o filtro de tentativas depois do recorte: Package.take calcula o intervalo no conteúdo do commit e só então omite, e add e mark usam a mesma sequência. Conferi rodando test_omitted_lines_keep_the_file_range_and_never_mark_an_equal_file contra runner/context.py de 6c4d543, onde falha com 'product.py#total (linhas 2-3)', e reproduzi no código atual o caso original de R2 (comentário na coluna 0 dentro do símbolo, sem mudança): sem marca; com mudança real fora da linha omitida, a marca aparece com '1 linha(s) omitida(s)'. test_context e test_validity passam. R3 e R4 ficam registrados como limites na evidência. Nota sem bloqueio em R5, sobre o teste da correção.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "docs/evidence/T036.md C1: test_validity.py test_each_part_invalidates_only_the_kinds_that_depend_on_it (matriz DEPENDS x parte) e test_context.py test_item_line_names_project_commit_and_hash (RED) e test_rule_and_item_lines_carry_runtime_and_package_version."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "docs/evidence/T036.md C2: test_plan_file_changed_since_the_plan_comes_current_and_marked; arquivo igual com linha omitida sem marca em test_omitted_lines_keep_the_file_range_and_never_mark_an_equal_file, conferido também com comentário na coluna 0."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "docs/evidence/T036.md C3: test_runtime_resumption.py test_resume_rebuilds_the_package_for_the_commit_made_during_the_stop, commit em flexus.yaml durante a parada e pacote retomado só com o novo HEAD."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "docs/evidence/T036.md C4: test_abandoned_attempt_never_reaches_the_package e test_validity.py; o intervalo do commit e as linhas omitidas no título em test_omitted_lines_keep_the_file_range_and_never_mark_an_equal_file."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "docs/evidence/T036.md C5: test_runtime_gates.py test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable, test_events.py test_task_start_records_comparable_and_0_5_0_remains_readable e test_report.py test_task_not_comparable_is_shown_in_sessions_and_groups."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R5",
+      "severity": "note",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "tests/runner/test_context.py",
+      "problem": "Em test_omitted_lines_keep_the_file_range_and_never_mark_an_equal_file, igual.py tem a linha omitida indentada, o que não muda o recorte; com o código de 6c4d543 igual.py também sai sem marca. O teste só falha no código antigo pela asserção do intervalo (R1); a de R2 não discrimina o defeito original, que exige a linha na coluna 0. A correção é estrutural (add e mark chamam take) e conferi o caso na coluna 0.",
+      "correction": "Ao mexer no teste, pôr a linha omitida de igual.py na coluna 0 para que a asserção de R2 falhe sem a correção.",
+      "cause": {
+        "description": "fixture de R2 não reproduz o cenário reportado",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "Package.take recorta no conteúdo do commit antes de omitir; o título mostra 'product.py#total (linhas 3-4)' e o arquivo inteiro 'linhas 1-4 · 1 linha(s) omitida(s)'; o teste falha com o context.py de 6c4d543."
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "mark usa take sobre o conteúdo do plano; reproduzi o caso da coluna 0 sem mudança e não há marca, e uma mudança real fora da linha omitida continua marcada."
+    },
+    {
+      "finding": "R3",
+      "status": "withdrawn",
+      "reason": "nota sem defeito nesta tarefa: DEPENDS e Identity ficam como contrato do ADR 0023 para T037, e o uso só de ITEM em produção está registrado nos limites de docs/evidence/T036.md."
+    },
+    {
+      "finding": "R4",
+      "status": "resolved",
+      "reason": "a correção pedida admitia registrar o limite; docs/evidence/T036.md agora lista as formas curtas de ref e de nome de arquivo que continuam no pacote."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_context.py",
+      "approved": true,
+      "reason": "nos três intervalos (dd6dc78..3fc02bc, 3fc02bc..4f4c2ac, 6c4d543..3ffdfff) só há linhas acrescentadas, com casos novos."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "EVENT_VERSION sobe a 0.6.0 como no plano, 0.5.0, 0.4.0 e 0.3.0 seguem legíveis e o task_start ganha comparable; nenhuma asserção enfraquecida."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de comparable nas sessões e nos grupos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de --previous-attempts."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de retomada após commit."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "o runtime de teste passa a copiar runner/validity.py, exigido pelo novo import."
+    }
+  ]
+}
