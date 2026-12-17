@@ -1,0 +1,75 @@
+{
+  "version": "0.2.0",
+  "task": "T052",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "runner/delivery.py é dividido por responsabilidade. Delivery e Flow ficam em runner/delivery.py, que continua um arquivo. As funções, classes e constantes livres vão para módulos novos em runner/, cada um com um comportamento, importações explícitas, sem ciclo de importação e sem definição repetida. Cada módulo novo entra em EXECUTION de scripts/flexus-worktree.py e em RUNTIME_CODE de tests/worktrees, porque o runtime e a fixture só copiam os arquivos listados.",
+      "verification": "Gates worktrees-* e worktrees em PASS: a fixture de runtime copia só RUNTIME_CODE, então um módulo novo fora da lista faz os ciclos simulados falharem na importação. Na evidência, o mapa de módulo para responsabilidade e uma busca que mostra cada nome movido definido em um único módulo de runner/. python -c 'import runner.cycle, runner.delivery' sem erro."
+    },
+    {
+      "id": "C2",
+      "criterion": "As importações públicas de runner.delivery continuam funcionando e o comportamento não muda. Continuam resolvendo em runner.delivery: BACKLOG, CYCLE_REF, CLAIMS, DEVELOPER, Delivery, DeliveryError, FACTS, HANDOFF_VERSION, MAX_CORRECTIONS, MAX_RECOVERIES, NoProgress, PLANNER, REQUIREMENT, ROLES, RecoverableError, TEST_FILE, TRACKING, altered_tests, completed_ref, discard_confirmations, failed_note, open_session, read_handoff, ref_at e task_base_ref. patch.object(delivery, 'HANDOFF_VERSION', ...) continua alterando a versão exigida de uma sessão nova.",
+      "verification": "Gates runner, providers, config, worktrees e dependencies em PASS sem alteração de teste fora das importações e de RUNTIME_CODE (git diff do commit inicial registrado na evidência). test_plan_0_1_0_accepted_before_the_promotion_is_numbered_by_position e test_plan_0_2_0_accepted_before_the_promotion_keeps_its_ids, de test_resume.py, falham se Flow deixar de ler HANDOFF_VERSION em runner.delivery. Na evidência, um script que importa cada nome da lista de runner.delivery."
+    },
+    {
+      "id": "C3",
+      "criterion": "tests/runner/test_delivery.py é dividido em módulos de teste por assunto (por exemplo fluxo dos papéis, handoffs, declaração de testes alterados, escopo dos papéis, fatos e requisito no prompt). DeliveryCase, as constantes e os auxiliares compartilhados (case, declare, finding, judge) ficam num módulo sem o prefixo test, fora da descoberta do unittest, e todos os módulos que hoje importam de test_delivery passam a importar dele, sem cópia.",
+      "verification": "Gate runner em PASS. Na evidência, o mapa de módulo para assunto e uma busca mostrando DeliveryCase definido uma única vez e nenhum 'from test_delivery import' de fixture em tests/runner."
+    },
+    {
+      "id": "C4",
+      "criterion": "tests/worktrees/test_worktree_runtime.py é dividido em módulos de teste por assunto (por exemplo promoção e instalação, interrupção e retomada, tick e cota, controle de pausa, cancelamento e status, gates do ciclo, consumidor). As constantes, o agente simulado, overwrite, leaf_values, setUp e os auxiliares usados por mais de um módulo ficam numa classe base num módulo sem o prefixo test. Um auxiliar usado por um só assunto vai para o módulo dele.",
+      "verification": "Gates worktrees-* em PASS. Na evidência, o mapa de módulo para assunto e uma busca mostrando cada auxiliar definido uma única vez em tests/worktrees."
+    },
+    {
+      "id": "C5",
+      "criterion": "Os testes são só movidos. Para cada arquivo dividido, o conjunto de nomes de teste do original (52 em test_delivery.py e 93 em test_worktree_runtime.py, todos únicos no arquivo) é igual à união dos módulos novos, e o total listado pelo unittest em tests/runner e em tests/worktrees é o mesmo do commit inicial. O corpo de cada teste, com a AST normalizada e sem as importações, é idêntico ao original, e o mesmo vale para os auxiliares movidos.",
+      "verification": "Script registrado na evidência que compara, entre 5d930958 e o HEAD, os nomes de teste por arquivo de origem, a contagem do unittest por diretório e ast.dump de cada função de teste e auxiliar. Ele falha com um teste perdido, duplicado ou com o corpo alterado."
+    },
+    {
+      "id": "C6",
+      "criterion": "quality-gates/dogfood.json troca o gate worktrees por um gate obrigatório por módulo de teste de tests/worktrees, com id worktrees-<assunto> e python -m unittest discover -s tests/worktrees -p <módulo> -v. Cada módulo de teste do diretório fica em exatamente um gate, e os gates juntos rodam os mesmos 93 testes. Os demais gates não mudam.",
+      "verification": "Execução local de .venv/bin/python -m runner.gates --project-dir . --stage task --base HEAD --catalog quality-gates/dogfood.json no commit inicial e no final, com o tempo da rodada e de cada gate na evidência, e a soma dos testes dos gates worktrees-* igual a 93."
+    },
+    {
+      "id": "C7",
+      "criterion": "O handoff do developer declara em test_changes cada teste existente alterado ou removido desde o commit inicial do papel (test_delivery.py, test_worktree_runtime.py e os módulos que só mudaram as importações), com o motivo do movimento, conforme T043.",
+      "verification": "O Runner recusa o handoff do developer sem a declaração exata (comportamento de T043). A evidência lista a saída de git diff --name-status --no-renames 5d930958 HEAD -- tests."
+    }
+  ],
+  "steps": [
+    "Antes de mudar, rodar runner.gates --stage task com quality-gates/dogfood.json no desenvolvimento e registrar o tempo da rodada e de cada gate. Guardar a lista do unittest de tests/runner e tests/worktrees.",
+    "Dividir runner/delivery.py. Mapa sugerido, ajustável pelo developer sem ciclo de importação: exceções e outcome; open_session; papéis, escopo e testes alterados (ROLES, TEST_FILE, TRACKING, BACKLOG, PROGRESS_HISTORY, HANDOFFS, in_scope, outside_role, changes, existing_tests, altered_tests, handoff_path, handoff_number); contrato do handoff (SCHEMAS, HANDOFF_VERSION, read_handoff, check_ids, plan_criteria, review_counts); refs do Runner (CYCLE_REF, ancestor, task_base_ref, completed_ref, ref_at, accepted_prefix, accepted_ref, confirmations, discard_confirmations); retomada (Resumption, refused, transition, check_record, open_commits, repeated_evidence); texto do prompt (FACTS, CLAIMS, REQUIREMENT, one_line, slug, section, quoted, failed_note, listed). Delivery e Flow ficam em runner/delivery.py e importam os nomes que usam, o que mantém a reexportação.",
+    "Acrescentar os módulos novos a EXECUTION em scripts/flexus-worktree.py e a RUNTIME_CODE em tests/worktrees, sem outra mudança nesses arquivos.",
+    "Dividir tests/runner/test_delivery.py: fixture compartilhada num módulo sem prefixo test e módulos de teste por assunto. Trocar só as importações de test_waits, test_events, test_state, test_recovery, test_requests, test_resume e test_causes para o módulo da fixture.",
+    "Dividir tests/worktrees/test_worktree_runtime.py: classe base e constantes num módulo sem prefixo test e módulos de teste por assunto, movendo cada teste e auxiliar sem alterar o corpo.",
+    "Trocar o gate worktrees de quality-gates/dogfood.json por um gate por módulo e medir de novo a rodada com runner.gates, que já roda os gates em paralelo (T050, limite os.cpu_count()).",
+    "Escrever docs/evidence/T052.md com o mapa de módulos, o script de comparação de nomes e AST e sua saída, as suítes, as durações antes e depois e os limites. Vincular na linha do backlog. Mover a seção de T050 de docs/PROGRESS.md para docs/history/progress/T050.md sem alterar o texto, para o gate progress local passar, e atualizar a seção de T052."
+  ],
+  "files": [
+    "runner/delivery.py",
+    "runner/ (módulos novos extraídos de delivery.py)",
+    "scripts/flexus-worktree.py (só EXECUTION)",
+    "tests/runner/test_delivery.py",
+    "tests/runner/ (fixture compartilhada e módulos de teste novos)",
+    "tests/runner/test_waits.py, test_events.py, test_state.py, test_recovery.py, test_requests.py, test_resume.py, test_causes.py (só importações)",
+    "tests/worktrees/test_worktree_runtime.py (removido ou reduzido)",
+    "tests/worktrees/ (classe base e módulos de teste novos)",
+    "quality-gates/dogfood.json",
+    "docs/evidence/T052.md",
+    "docs/history/progress/T050.md",
+    "docs/TASKS.md",
+    "docs/PROGRESS.md"
+  ],
+  "risks": [
+    "test_resume.py faz patch.object(delivery, 'HANDOFF_VERSION', ...). Se a verificação da versão de uma sessão nova sair de Flow em runner.delivery, o patch perde o efeito e os testes de handoffs 0.1.0 e 0.2.0 falham.",
+    "runner/delivery.py precisa continuar um arquivo: o runtime ativo confere na promoção que o candidato contém cada caminho da sua lista EXECUTION. Transformá-lo em pacote recusaria a promoção.",
+    "Um módulo novo de runner/ fora de RUNTIME_CODE quebra os ciclos simulados de tests/worktrees, e fora de EXECUTION deixa o runtime sem garantia do arquivo.",
+    "Uma classe TestCase importada no espaço de nomes de um módulo de teste é descoberta de novo ali. As classes base não podem ter métodos test_, e um módulo de teste não deve importar classes de teste de outro.",
+    "Na promoção após T052, Catalog.revised mantém o gate worktrees confiável do runtime ativo e acrescenta os novos, então essa rodada roda os testes de runtime duas vezes. Depois da ativação, só os gates novos rodam.",
+    "Os gates worktrees-* rodam em paralelo e cada um cria repositórios temporários e processos. Se houver disputa de CPU ou de recurso compartilhado, a rodada pode não cair; a evidência registra a medição real."
+  ],
+  "exception": "Movimento de código e de testes sem comportamento novo: nenhum teste falharia pela ausência dele. O aceite é comprovado pela comparação de nomes e AST de cada teste (C5), pelas suítes inteiras sem alteração fora das importações (C2), pela estrutura revisada (C1, C3, C4) e pela duração dos gates (C6)."
+}

@@ -25,3 +25,29 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Fora da entrega.** Paralelizar casos dentro de uma suíte, dividir o gate `worktrees` (T052) e o RED, que continua com um gate.
 
 **Estado atual.** Plano registrado. RED do C1 registrado no [handoff do tester](handoffs/T050/3-tester.json), com `test_gates_run_at_the_same_time_up_to_the_parallel_limit` em `tests/runner/test_gates.py`. Implementação do developer em `runner/gates.py`, `runner/telemetry.py`, `runner/report.py` e no schema do catálogo, com testes de C1 a C5 em `tests/runner/test_gates.py`, `test_events.py` e `test_report.py`, e documentação em `docs/GATES.md` e `docs/DOGFOODING.md`; evidências e limites em [T050](evidence/T050.md). Aprovada na [revisão](handoffs/T050/5-reviewer.json), com as notas N1 a N3. A seção vai para `docs/history/progress/T050.md` na próxima sessão com o runtime promovido, porque o reviewer só grava backlog, PROGRESS e o handoff.
+
+## T052 · Arquivos grandes divididos por responsabilidade
+
+**Objetivo.** Dividir `runner/delivery.py`, `tests/runner/test_delivery.py` e `tests/worktrees/test_worktree_runtime.py` por responsabilidade, sem mudar comportamento, e dividir o gate `worktrees` para que os módulos rodem em paralelo pela T050. Os critérios `C1` a `C7`, as verificações e os arquivos estão no [handoff do planner](handoffs/T052/1-technical_planner.json), e o aceite, na [especificação](specs/fase-k-eficiencia.md#t052).
+
+**Decisões do plano.**
+
+- Exceção ao RED: é um movimento de código e testes, sem comportamento novo que um teste pudesse cobrar. O movimento é comprovado pela comparação dos IDs e da AST de cada teste, pelas suítes inteiras e pela duração dos gates.
+- `runner/delivery.py` continua um arquivo, com `Delivery`, `Flow` e a reexportação dos nomes que outros módulos importam dele. O runtime ativo exige esse caminho na promoção. As funções livres vão para módulos novos em `runner/`, sem ciclo de importação, e cada um entra em `EXECUTION` de `scripts/flexus-worktree.py` e em `RUNTIME_CODE` do teste de runtime.
+- `Flow` continua lendo `HANDOFF_VERSION` no espaço de nomes de `runner.delivery`, porque `test_resume.py` usa `patch.object(delivery, "HANDOFF_VERSION", ...)`.
+- As fixtures compartilhadas vão para módulos sem o prefixo `test`, fora da descoberta do `unittest`. Os testes que importam de `test_delivery` passam a importar delas, só nas importações.
+- O gate `worktrees` vira um gate por módulo, `worktrees-<assunto>`, com `discover -s tests/worktrees -p <módulo>`. Na promoção após T052, `revised` ainda roda o `worktrees` antigo junto com os novos.
+
+**Etapas.**
+
+1. Medir a rodada de `runner.gates --stage task` com `quality-gates/dogfood.json` antes de mudar.
+2. Dividir `runner/delivery.py` e atualizar `EXECUTION` e `RUNTIME_CODE`.
+3. Dividir `tests/runner/test_delivery.py` e `tests/worktrees/test_worktree_runtime.py`, com as fixtures compartilhadas.
+4. Dividir o gate `worktrees` no catálogo e medir de novo.
+5. Evidência com o mapa de módulos, a comparação de IDs e AST, as suítes e as durações. Mover a seção de T050 para `docs/history/progress/T050.md` sem alterar o texto, para o gate `progress` local passar.
+
+**Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, `worktrees` e `dependencies`, mais o `progress` e os novos `worktrees-*` em execução local com o catálogo do desenvolvimento.
+
+**Fora da entrega.** `tests/runner/test_resume.py`, `tests/providers/test_adapters.py` e `scripts/flexus-worktree.py` além da lista `EXECUTION`, a divisão da classe `Flow` e do gate `runner`.
+
+**Estado atual.** Plano registrado, com exceção ao RED.
