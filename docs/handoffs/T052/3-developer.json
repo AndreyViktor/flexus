@@ -1,0 +1,47 @@
+{
+  "version": "0.2.0",
+  "task": "T052",
+  "role": "developer",
+  "summary": "Dividi runner/delivery.py em sete módulos por responsabilidade, mantendo Delivery, Flow e a reexportação em delivery.py; dividi test_delivery.py e test_worktree_runtime.py em fixtures sem prefixo test e módulos por assunto; troquei o gate worktrees por nove worktrees-*; movi a seção de T050 para o histórico.",
+  "evidence": [
+    "docs/evidence/T052.md"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_delivery.py",
+      "reason": "Removido: os 52 testes foram movidos sem alteração para test_role_flow, test_test_declaration, test_handoffs, test_role_scope e test_facts, e a fixture para delivery_case.py (C3, C5)."
+    },
+    {
+      "path": "tests/worktrees/test_worktree_runtime.py",
+      "reason": "Removido: os 93 testes foram movidos sem alteração para nove módulos test_runtime_*, e a base para worktree_case.py, cuja RUNTIME_CODE ganhou os módulos novos de runner/ (C1, C4, C5)."
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "reason": "Só a importação muda de test_delivery para delivery_case, onde a fixture compartilhada passou a ficar (C3)."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "Só a importação muda de test_delivery para delivery_case, onde a fixture compartilhada passou a ficar (C3)."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "Só a importação muda de test_delivery para delivery_case, onde a fixture compartilhada passou a ficar (C3)."
+    },
+    {
+      "path": "tests/runner/test_requests.py",
+      "reason": "Só a importação muda de test_delivery para delivery_case, onde a fixture compartilhada passou a ficar (C3)."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "Só a importação muda de test_delivery para delivery_case, onde a fixture compartilhada passou a ficar (C3)."
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "Só a importação muda de test_delivery para delivery_case, onde a fixture compartilhada passou a ficar (C3)."
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "reason": "Só a importação muda de test_delivery para delivery_case, onde a fixture compartilhada passou a ficar (C3)."
+    }
+  ]
+}
