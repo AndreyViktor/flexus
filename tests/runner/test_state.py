@@ -20,7 +20,7 @@ from providers.contract import Metrics
 from runner import cycle, state
 from runner.delivery import altered_tests
 from runner.state import Execution, StateError
-from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
+from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
                            DeliveryCase, case, declare, judge)
 
 COMMIT = "a" * 40

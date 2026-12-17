@@ -12,7 +12,7 @@ from providers import HARNESSES, Agent, HarnessError
 from runner import cycle, delivery, state
 from runner.delivery import Delivery
 from runner.state import StateError
-from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLAN_LISTS, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
+from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLAN_LISTS, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
                            DeliveryCase, case, declare, judge)
 from test_state import CYCLE, Recorder
 

@@ -7,7 +7,7 @@ import unittest
 from runner import telemetry
 from runner.telemetry import Telemetry
 from runner import state
-from test_delivery import DEVELOPER, PLANNER, REVIEWER, DeliveryCase, finding
+from delivery_case import DEVELOPER, PLANNER, REVIEWER, DeliveryCase, finding
 from test_state import CYCLE, Recorder, StateCase
 
 

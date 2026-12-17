@@ -8,7 +8,7 @@ from runner import cycle, state
 from runner.state import CANCEL, PAUSE, Execution, StateError
 
 REASONS = {PAUSE: None, CANCEL: "scope"}
-from test_delivery import DEVELOPER, TESTER
+from delivery_case import DEVELOPER, TESTER
 from test_resume import ResumeCase
 from test_state import StateCase
 

@@ -1,0 +1,166 @@
+"""Signals of the controller, the shared lock and orphan sessions."""
+import os
+import signal
+import subprocess
+import sys
+import time
+import unittest
+
+from runner.state import process_identity
+
+from worktree_case import WorktreeCase
+
+
+class SignalTests(WorktreeCase):
+    """Signals of the controller, the shared lock and orphan sessions."""
+
+    def wait_for_held_harness(self):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if (self.root / "prompts.jsonl").exists() and self.prompts():
+                task = self.execution()["task"]
+                if task.get("process"):
+                    return task["process"], self.prompts()[-1]["worker"]
+            time.sleep(0.02)
+        self.fail("o harness simulado não foi registrado")
+
+    def test_controller_signals_wait_for_harness(self):
+        self.init()
+        for kind in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=kind):
+                self.fresh()
+                (self.root / "hold").touch()
+                with self.start_held_cycle() as controller:
+                    try:
+                        process, _ = self.wait_for_held_harness()
+                        self.assertEqual(process_identity(process["pid"]), process["identity"])
+                        controller.send_signal(kind)
+                        self.assertEqual(controller.wait(timeout=12), 130)
+                        self.assertIsNone(process_identity(process["pid"]))
+                        document = self.execution()
+                        self.assertEqual((document["state"], document["cause"]), ("interrupted", "interrupted"))
+                        self.assertEqual(len(self.prompts()), 1)
+                    finally:
+                        if controller.poll() is None:
+                            self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
+
+    def test_controller_signals_wait_for_harness_launched_as_subprocess(self):
+        launcher = self.root / "codex"
+        launcher.rename(self.root / "codex-child")
+        launcher.write_text(f"#!{sys.executable}\n"
+                            "import subprocess, sys\n"
+                            "raise SystemExit(subprocess.call([sys.argv[0] + '-child', *sys.argv[1:]]))\n")
+        launcher.chmod(0o700)
+        self.change_agent("prompt = sys.stdin.read()", """import signal
+
+def delayed_exit(*_):
+    time.sleep(0.3)
+    raise SystemExit(0)
+
+signal.signal(signal.SIGTERM, delayed_exit)
+prompt = sys.stdin.read()""")
+        self.init()
+        for kind in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=kind):
+                self.fresh()
+                (self.root / "hold").touch()
+                with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(25)"]) as unrelated:
+                    try:
+                        with self.start_held_cycle() as controller:
+                            child = None
+                            try:
+                                launcher_process, _ = self.wait_for_held_harness()
+                                child = self.prompts()[-1]["pid"]
+                                self.assertNotEqual(launcher_process["pid"], child)
+                                self.assertIsNotNone(process_identity(child))
+                                controller.send_signal(kind)
+                                self.assertEqual(controller.wait(timeout=12), 130)
+                                self.assertIsNone(process_identity(launcher_process["pid"]))
+                                self.assertIsNone(process_identity(child))
+                                self.assertIsNone(unrelated.poll())
+                                document = self.execution()
+                                self.assertEqual((document["state"], document["cause"]),
+                                                 ("interrupted", "interrupted"))
+                                self.assertEqual(len(self.prompts()), 1)
+                            finally:
+                                if child is not None and process_identity(child) is not None:
+                                    os.kill(child, signal.SIGKILL)
+                                if controller.poll() is None:
+                                    self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
+                    finally:
+                        unrelated.kill()
+
+    def test_orphan_holds_the_lock_and_pid_reuse_allows_resumption(self):
+        self.init()
+        (self.root / "hold").touch()
+        with self.start_held_cycle() as controller:
+            try:
+                process, worker = self.wait_for_held_harness()
+                os.kill(worker, signal.SIGKILL)
+                controller.wait(timeout=10)
+                self.write("loose.txt", "parcial")
+                before = self.footprint()
+                self.assertIn("ocupado", self.cli(self.runtime, "run", "--resume", "--confirm-partial", code=1))
+                self.assertEqual(self.footprint(), before)
+                self.assertEqual(process_identity(process["pid"]), process["identity"])
+            finally:
+                self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
+        (self.root / "hold").unlink()
+        deadline = time.monotonic() + 10
+        while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIsNone(process_identity(process["pid"]))
+
+        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(25)"]) as unrelated:
+            try:
+                document = self.execution()
+                document["task"]["process"]["pid"] = unrelated.pid
+                self.keep(document)
+                self.assertIn("loose.txt", self.cli(self.runtime, "run", "--resume", code=1))
+                self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--confirm-partial"))
+                self.assertIsNone(unrelated.poll())
+            finally:
+                unrelated.kill()
+
+    def test_run_holds_shared_lock_through_simulated_agent(self):
+        self.init()
+        (self.root / "hold").touch()
+        with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex"), cwd=self.root, env=self.env,
+                              text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as cycle:
+            try:
+                deadline = time.monotonic() + 10
+                while not (self.root / "prompts.jsonl").exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue((self.root / "prompts.jsonl").exists())
+                for checkout, command in ((self.runtime, "promote"),
+                                          (self.runtime, "rollback"),
+                                          (self.runtime, "run"),
+                                          (self.dev, "init")):
+                    args = ("stable-1",) if command == "rollback" else ()
+                    self.assertIn("runtime está ocupado", self.cli(checkout, command, *args, code=1))
+                self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+            finally:
+                (self.root / "resume").touch()
+                output, _ = cycle.communicate(timeout=20)
+        self.assertEqual(cycle.returncode, 0, output)
+        self.assertIn("T001: DONE", output)
+        self.assertIn(self.first, self.cli(self.runtime, "status"))
+
+    def test_status_during_held_cycle_shows_running_task(self):
+        self.init()
+        (self.root / "hold").touch()
+        with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"),
+                              cwd=self.root, env=self.env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as cycle:
+            try:
+                self.wait_for_held_harness()
+                self.assertIn("T001", self.cli(self.runtime, "status"))
+            finally:
+                (self.root / "resume").touch()
+                output, _ = cycle.communicate(timeout=20)
+        self.assertEqual(cycle.returncode, 0, output)
+        self.assertIn("T001: DONE", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

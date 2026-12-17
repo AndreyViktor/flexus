@@ -17,7 +17,7 @@ from runner import gates
 from runner.state import MOMENT
 from runner import telemetry
 from runner.telemetry import MASK, Telemetry, mask
-from test_delivery import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, TESTER, DeliveryCase,
+from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, TESTER, DeliveryCase,
                            case, declare, judge)
 
 TWICE = {role: FULL[:index + 1] + FULL[index:] for index, role in enumerate(FULL)}

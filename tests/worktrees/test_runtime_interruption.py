@@ -1,0 +1,132 @@
+"""Interrupted cycles and the execution state that they leave on disk."""
+import json
+import subprocess
+import time
+import unittest
+
+from worktree_case import BACKLOG, GATE, leaf_values, WorktreeCase
+
+
+class InterruptionTests(WorktreeCase):
+    """Interrupted cycles and the execution state that they leave on disk."""
+
+    def test_interrupted_cycle_leaves_execution_state_on_disk(self):
+        self.init()
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        state = self.dev / ".git/flexus-state/current.json"
+        self.assertTrue(state.exists(), "estado da execução ausente")
+        document = json.loads(state.read_text(encoding="utf-8"))
+        planner, tester = self.git(self.dev, "rev-list", "--reverse", f"{self.first}..HEAD").splitlines()[:2]
+        values = leaf_values(document)
+        for expected in ("T001", "developer", "stopped", "delivery", planner, tester):
+            self.assertIn(expected, values)
+
+    def test_killed_cycle_keeps_the_open_session_in_the_state(self):
+        self.init()
+        (self.root / "hold").touch()
+        path = self.dev / ".git/flexus-state/current.json"
+        with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"), cwd=self.root,
+                              env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              start_new_session=True) as running:
+            try:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    if path.exists() and json.loads(path.read_text())["task"]["session"]:
+                        break
+                    time.sleep(0.02)
+            finally:
+                self.kill_held_cycle(running, path)
+        document = json.loads(path.read_text())
+        self.assertEqual((document["state"], document["cause"], document["task"]["stage"]),
+                         ("running", None, "technical_planner"))
+        self.assertRegex(document["task"]["session"], r"^codex-\d+$")
+        self.assertEqual(document["task"]["roles"],
+                         [{"role": "technical_planner", "base": self.first, "handoff": None, "commit": None}])
+
+    def test_state_describes_the_cycle_and_archives_each_attempt(self):
+        self.init()
+        self.stop_at_gate()
+        stopped = self.state_files()["current.json"]
+        self.git(self.dev, "rm", "-rq", ".")
+        self.git(self.dev, "checkout", self.first, "--", ".")
+        base = self.commit("reverter a entrega parcial e devolver T001")
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002", "--recoveries", "1", "--logs")
+        files = self.state_files()
+        self.assertEqual(sorted(files), ["T001-1.json", "T001-2.json", "current.json"])
+        self.assertEqual(files["T001-1.json"], stopped)
+        second, current = json.loads(files["T001-2.json"]), json.loads(files["current.json"])
+        self.assertEqual((second["task"]["attempt"], second["task"]["stage"], second["cycle"]["queue"]),
+                         (2, "done", ["T002"]))
+        self.assertEqual((current["state"], current["task"]["id"], current["task"]["attempt"], current["task"]["stage"]),
+                         ("finished", "T002", 1, "done"))
+        self.assertEqual(current["cycle"], {
+            "project": str(self.dev), "purpose": "implementation", "branch": "main", "base": base,
+            "runtime": self.first, "harness": "codex", "authorizations": {"recoveries": 1, "logs": True, "overage": False}, "selection": ["T001", "T002"], "queue": [],
+            "limit": 2, "started": 2})
+        self.assertEqual(current["task"]["approved_commit"], self.git(self.dev, "rev-parse", "HEAD"))
+        self.assertEqual(current["task"]["agents"]["developer"],
+                         {"harness": "codex", "model": self.prompts()[-2]["model"], "effort": None})
+
+    def test_run_that_opens_no_task_preserves_the_state(self):
+        self.init()
+        self.stop_at_gate()
+        before = self.state_files()
+
+        def refused(message, *args, code=1):
+            with self.subTest(message=message):
+                self.assertIn(message, self.cli(self.runtime, "run", *args, code=code))
+                self.assertEqual(self.state_files(), before)
+
+        sessions = len(self.prompts())
+        refused("IN_PROGRESS", "--harness", "codex")
+        refused("--max-tasks", "--harness", "codex", "--max-tasks", "0")
+        refused("--recoveries", "--harness", "codex", "--recoveries", "4")
+        backlog = (self.dev / BACKLOG).read_text()
+        (self.dev / "fail-gate").unlink()
+        self.write(BACKLOG, backlog.replace("IN_PROGRESS", "TODO"))
+        self.commit("devolver T001")
+        refused("Próxima tarefa elegível", "--harness", "codex", "--dry-run", code=0)
+        self.write(BACKLOG, backlog.replace("IN_PROGRESS", "DEFERRED"))
+        self.commit("adiar T001")
+        refused("Ciclo concluído", "--harness", "codex", code=0)
+        self.assertEqual(len(self.prompts()), sessions)
+
+    def test_invalid_state_is_refused_before_any_session(self):
+        self.init()
+        path = self.dev / ".git/flexus-state/current.json"
+        path.parent.mkdir()
+        path.write_text("{")
+        output = self.cli(self.runtime, "run", "--harness", "codex", code=1)
+        self.assertIn(str(path), output)
+        self.assertEqual(self.state_files(), {"current.json": b"{"})
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_state_is_private_and_holds_no_text_of_agents_gates_or_errors(self):
+        secret = self.env["FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"
+        self.gates("stable", "import os; print('SAIDA-DO-GATE', os.environ.get('FLEXUS_FAKE_TOKEN')); " + GATE)
+        self.first = self.commit("gate com saída")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        root = self.consumer()
+        (self.root / "speak").touch()
+        (self.root / "flaky-gate").touch()
+        self.run_consumer(root, "--recoveries", "1", code=0)
+        (self.root / "api-error").touch()
+        output = self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T002", code=1)
+        self.assertIn("401 [MASCARADO] ERRO-DA-API", output)
+        directory = root / ".git/flexus-state"
+        self.assertEqual(sorted(self.state_files(root)), ["T001-1.json", "current.json"])
+        for path in directory.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            # Commits, PIDs and temporary paths vary, so each text must be one that none of them can contain.
+            for absent in (secret, "MASCARADO", "DO-AGENTE", "SAIDA-DO-GATE", "ERRO-DA-API", "AssertionError"):
+                self.assertNotIn(absent, path.read_text())
+        self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        for checkout in (root, self.dev, self.runtime):
+            self.assertEqual(self.git(checkout, "status", "--porcelain", "--ignored"), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

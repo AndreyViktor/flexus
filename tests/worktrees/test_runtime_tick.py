@@ -1,0 +1,397 @@
+"""Tick, quota windows, automatic resumption and the scheduled jobs."""
+import fcntl
+import json
+import os
+import plistlib
+from datetime import timedelta
+from shlex import quote as shlex_quote
+import stat
+import subprocess
+import time
+import unittest
+
+from runner.state import process_identity
+
+from worktree_case import BACKLOG, ROLES, WorktreeCase
+
+
+class TickTests(WorktreeCase):
+    """Tick, quota windows, automatic resumption and the scheduled jobs."""
+
+    def test_tick_without_a_recorded_execution_exits_zero_and_opens_no_session(self):
+        self.init()
+        head = self.git(self.dev, "rev-parse", "HEAD")
+        # Nothing is recorded, so tick decides from the state and the clock alone and must not reach the harness.
+        self.cli(self.runtime, "tick")
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), head)
+
+    def simulate_clock(self):
+        """Install a runtime whose clock is a file. Production code has no option for that."""
+        self.clock = self.root / "clock"
+        self.clock.write_text(str(int(time.time())))
+        self.write("runner/state.py", (self.dev / "runner/state.py").read_text() + (
+            "\n\ndef now():\n"
+            f"    seconds = int(Path({str(self.clock)!r}).read_text())\n"
+            "    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(MOMENT)\n"))
+        self.change_agent("int(time.time()) + 3600", 'int((fixture / "clock").read_text()) + 3600')
+        self.first = self.commit("relógio simulado")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+
+    def advance(self, **delta):
+        self.clock.write_text(str(int(self.clock.read_text()) + int(timedelta(**delta).total_seconds())))
+
+    def wait_for_quota(self, *options, at="T001 technical_planner"):
+        """Stop a cycle in a quota wait that renews in one hour."""
+        (self.root / "quota").write_text(at)
+        self.cli(self.runtime, "run", "--harness", "claude-code", *(options or ("--tasks", "T001", "--auto-resume", "1")),
+                 code=3)
+        (self.root / "quota").unlink()
+
+    def events(self, root=None):
+        path = (root or self.dev) / ".git/flexus-runs/events.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def test_three_tasks_cross_two_quota_windows_only_with_tick(self):
+        self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n| T002 | TODO | T001 | second | evidence |\n"
+                            "| T003 | TODO | T002 | third | evidence |\n")
+        self.simulate_clock()
+        self.wait_for_quota("--tasks", "T001", "T002", "T003", "--auto-resume", "2", at="T001 developer")
+        self.advance(minutes=61)
+        self.assertIn("espera por quota até", self.cli(self.runtime, "tick"))
+        self.assertEqual(len(self.prompts()), 3)
+        self.advance(minutes=1)
+        (self.root / "quota").write_text("T002 reviewer")
+        self.assertIn("T001: DONE", self.cli(self.runtime, "tick", code=3))
+        (self.root / "quota").unlink()
+        document = self.execution()
+        self.assertEqual((document["task"]["id"], document["task"]["stage"], document["cycle"]["auto_resume"]),
+                         ("T002", "reviewer", {"limit": 2, "used": 1}))
+        self.advance(minutes=62)
+        self.assertIn("T003: DONE", self.cli(self.runtime, "tick"))
+        self.assertEqual([record["role"] for record in self.prompts()],
+                         ROLES[:3] + ROLES[2:] + ROLES + ROLES[3:] + ROLES)
+        document = self.execution()
+        self.assertEqual((document["state"], document["task"]["recoveries_left"], document["cycle"]["auto_resume"]),
+                         ("finished", 0, {"limit": 2, "used": 2}))
+        self.assertEqual([event["event"] for event in self.events()], ["wait", "resume", "resume"])
+        # The cycle has ended, so another tick has nothing to do.
+        before = self.footprint()
+        self.cli(self.runtime, "tick")
+        self.assertEqual(self.footprint(), before)
+
+    def test_tick_opens_nothing_without_a_wait_that_is_over_and_authorized(self):
+        self.simulate_clock()
+        self.wait_for_quota()
+        for name in ("codex", "claude"):
+            (self.root / name).write_text("#!/bin/sh\nexit 77\n")
+        refs = self.git(self.dev, "for-each-ref")
+        waiting = self.execution()
+        unauthorized = json.loads(json.dumps(waiting))
+        del unauthorized["cycle"]["auto_resume"]
+        for name, document, hours in (("não vencida", waiting, 0), ("finished", {**waiting, "state": "finished"}, 2),
+                                      ("cancelled", {**waiting, "state": "cancelled"}, 0),
+                                      ("sem autorização", unauthorized, 0),
+                                      ("pausada", {**waiting, "state": "paused"}, 0)):
+            with self.subTest(name):
+                self.advance(hours=hours)
+                self.keep(document)
+                state, head = self.state_files(), self.git(self.dev, "rev-parse", "HEAD")
+                for _ in range(2):
+                    self.cli(self.runtime, "tick")
+                self.assertEqual((self.state_files(), self.git(self.dev, "rev-parse", "HEAD"), len(self.prompts())),
+                                 (state, head, 1))
+                self.assertEqual((self.git(self.dev, "for-each-ref"), self.git(self.dev, "status", "--porcelain")),
+                                 (refs, ""))
+        self.assertEqual([event["event"] for event in self.events()], ["wait", "refused"])
+
+    def test_tick_applies_a_pending_pause_instead_of_resuming(self):
+        self.simulate_clock()
+        self.wait_for_quota()
+        self.advance(hours=2)
+        self.request_file().write_text(json.dumps(
+            {"version": "0.1.0", "action": "pause", "requested_at": "2026-12-14T10:00:00Z"}))
+        self.cli(self.runtime, "tick")
+        self.assertEqual((self.execution()["state"], len(self.prompts())), ("paused", 1))
+        self.assertFalse(self.request_file().exists())
+
+    def test_tick_refuses_what_a_resumption_refuses(self):
+        self.simulate_clock()
+        self.wait_for_quota(at="T001 developer")
+        self.advance(hours=2)
+        path = self.dev / ".git/flexus-state/current.json"
+        saved, head = path.read_bytes(), self.git(self.dev, "rev-parse", "HEAD")
+        accepted = "refs/flexus/accepted/T001/2-tester"
+        commit = self.git(self.dev, "rev-parse", accepted)
+
+        def forge(name):
+            def change():
+                document = self.execution()
+                document["cycle"][name] = {"project": str(self.root / "outro"), "runtime": "0" * 40}[name]
+                self.keep(document)
+            return change
+
+        def committed(file, text, message):
+            def change():
+                self.write(file, text)
+                self.commit(message)
+            return change
+
+        def later_change():
+            (self.dev / "loose.txt").write_text("x\n")
+            moment = int(self.clock.read_text())
+            os.utime(self.dev / "loose.txt", (moment, moment))
+
+        def live_group():
+            process = subprocess.Popen(["sleep", "60"], start_new_session=True)
+            self.addCleanup(process.wait)
+            self.addCleanup(process.kill)
+            document = self.execution()
+            document["task"]["process"] = {"pid": process.pid, "identity": process_identity(process.pid)}
+            self.keep(document)
+
+        for name, change, message in (
+            ("projeto", forge("project"), "usa projeto"),
+            ("runtime", forge("runtime"), "usa runtime"),
+            ("branch", lambda: self.git(self.dev, "switch", "-qc", "outra"), "usa branch main"),
+            ("agentes", committed("flexus.yaml", "agents:\n  developer:\n    model: efficient\n", "T001 modelo"),
+             "os agentes de developer diferem"),
+            ("título", committed("solto.txt", "x\n", "sem identificação"), "sem T001 no título"),
+            ("aceite", lambda: self.git(self.dev, "update-ref", "-d", accepted), "não confirma o aceite"),
+            ("alteração local", later_change, "--confirm-partial"),
+            ("grupo ativo", live_group, "continua ativo"),
+        ):
+            with self.subTest(name):
+                self.git(self.dev, "switch", "-qf", "main")
+                self.git(self.dev, "reset", "-q", "--hard", head)
+                self.git(self.dev, "clean", "-fdq")
+                self.git(self.dev, "update-ref", accepted, commit)
+                path.write_bytes(saved)
+                (self.dev / ".git/flexus-runs/events.jsonl").unlink(missing_ok=True)
+                change()
+                before = path.read_bytes()
+                for _ in range(2):
+                    self.assertRegex(self.cli(self.runtime, "tick", code=1), message)
+                self.assertEqual((path.read_bytes(), len(self.prompts())), (before, 3))
+                event, = self.events()
+                self.assertEqual((event["event"], event["used"]), ("refused", 0))
+
+    def test_spent_authorization_leaves_the_execution_to_a_person(self):
+        self.simulate_clock()
+        self.wait_for_quota()
+        self.advance(hours=2)
+        self.wait_again()
+        self.assertEqual(self.execution()["cycle"]["auto_resume"], {"limit": 1, "used": 1})
+        self.advance(hours=2)
+        for _ in range(2):
+            self.assertIn("limite da retomada automática atingido", self.cli(self.runtime, "tick"))
+        self.assertEqual(len(self.prompts()), 2)
+        self.assertEqual([event["event"] for event in self.events()], ["resume", "limit"])
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual(self.execution()["cycle"]["auto_resume"], {"limit": 1, "used": 1})
+
+    def wait_again(self):
+        (self.root / "quota").touch()
+        self.cli(self.runtime, "tick", code=3)
+        (self.root / "quota").unlink()
+
+    def test_auto_resume_outside_the_limits_is_refused_before_any_session(self):
+        self.init()
+        for value in ("-1", "21"):
+            self.assertIn("--auto-resume deve estar entre 0 e 20",
+                          self.cli(self.runtime, "run", "--harness", "codex", f"--auto-resume={value}", code=1))
+        self.assertIn("não aceita --auto-resume", self.cli(self.runtime, "run", "--resume", "--auto-resume", "1", code=1))
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--auto-resume", "0")
+        self.assertNotIn("auto_resume", self.execution()["cycle"])
+
+    def test_simultaneous_ticks_open_one_session_and_a_killed_runner_spends_the_unit(self):
+        self.simulate_clock()
+        self.wait_for_quota()
+        self.advance(hours=2)
+        (self.root / "hold").touch()
+        path = self.dev / ".git/flexus-state/current.json"
+        ticks = [subprocess.Popen(self.command(self.runtime, "tick"), cwd=self.root, env=self.env, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+                 for _ in range(2)]
+        try:
+            deadline = time.monotonic() + 20
+            while not (any(tick.poll() is not None for tick in ticks) and len(self.prompts()) == 2
+                       and self.execution()["task"]["session"]):
+                self.assertLess(time.monotonic(), deadline, "um tick devia terminar com a sessão do outro aberta")
+                time.sleep(0.02)
+            loser, winner = sorted(ticks, key=lambda tick: tick.poll() is None)
+            self.assertEqual((loser.returncode, winner.poll()), (0, None))
+            self.assertIn("ocupado", loser.stdout.read())
+            before = self.execution(), self.events()
+            self.cli(self.runtime, "tick")
+            self.assertEqual((self.execution(), self.events()), before)
+        finally:
+            # The live Runner dies first. Otherwise it would record the death of its session.
+            for tick in sorted(ticks, key=lambda tick: tick.poll() is not None):
+                self.kill_held_cycle(tick, path)
+                tick.wait()
+                tick.stdout.close()
+        (self.root / "hold").unlink()
+        self.assertEqual((self.execution()["state"], self.execution()["cycle"]["auto_resume"]),
+                         ("running", {"limit": 1, "used": 1}))
+        self.advance(hours=2)
+        self.assertIn("exige uma pessoa", self.cli(self.runtime, "tick"))
+        self.assertEqual(len(self.prompts()), 2)
+        self.assertEqual([event["event"] for event in self.events()], ["resume", "refused"])
+
+    def test_tick_resumes_a_consumer_with_its_own_records(self):
+        self.simulate_clock()
+        root = self.consumer()
+        self.wait_for_quota("--project-dir", str(root), "--tasks", "T001", "--auto-resume", "1")
+        self.advance(hours=2)
+        self.cli(self.runtime, "tick")
+        self.assertEqual(len(self.prompts()), 1)
+        # A relative path, as run accepts.
+        self.assertIn("T001: DONE", self.cli(self.runtime, "tick", "--project-dir", root.name))
+        self.assertEqual([event["event"] for event in self.events(root)], ["resume"])
+        self.assertFalse((self.dev / ".git/flexus-state").exists())
+        self.assertFalse((self.dev / ".git/flexus-runs").exists())
+        self.assertIn("não é um diretório", self.cli(self.runtime, "tick", "--project-dir", "ausente", code=1))
+
+    def test_schedule_launchd_prints_a_plist_at_the_runtime(self):
+        self.init()
+        # The definition is printed only; nothing is installed and the project stays untouched.
+        output = self.cli(self.runtime, "schedule", "launchd", "--harness", "claude-code")
+        self.assertIn("<plist", output)
+
+    def test_schedule_writes_and_installs_nothing_while_a_cycle_holds_the_lock(self):
+        self.init()
+        home = self.root / "home"
+        home.mkdir()
+        for name in ("launchctl", "crontab"):
+            (self.root / name).write_text(f"#!/bin/sh\ntouch {shlex_quote(str(self.root / 'installed'))}\n")
+            (self.root / name).chmod(0o700)
+        self.env["HOME"] = str(home)
+
+        def files():
+            return {path: path.read_bytes() for base in (self.dev, self.runtime, home)
+                    for path in base.rglob("*") if path.is_file()}
+
+        before = files()
+        with (self.dev / ".git/flexus-runtime.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for action in ("launchd", "cron", "check"):
+                with self.subTest(action):
+                    output = self.cli(self.runtime, "schedule", action, "--harness", "claude-code")
+                    self.assertNotIn("FALHA", output)
+                    self.assertEqual(files(), before)
+        self.assertFalse((self.root / "installed").exists())
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertIn("informe --harness", self.cli(self.runtime, "schedule", "cron", code=1))
+        self.assertIn("Use a CLI fixada", self.cli(self.dev, "schedule", "cron", "--harness", "codex", code=1))
+        (self.root / "claude").write_text("#!/bin/sh\nexit 1\n")
+        self.assertIn("FALHA · Claude Code",
+                      self.cli(self.runtime, "schedule", "check", "--harness", "claude-code", code=1))
+
+    def scheduled_jobs(self, *options):
+        """Return the process of each printed job, as launchd and cron would start it."""
+        job = plistlib.loads(self.cli(self.runtime, "schedule", "launchd", "--harness", "claude-code",
+                                      *options).encode())
+        line = self.cli(self.runtime, "schedule", "cron", "--harness", "claude-code", *options).strip()
+        command = line.split(" ", 5)[5].replace("\\%", "%")
+        return {"launchd": dict(args=job["ProgramArguments"], env=job["EnvironmentVariables"],
+                                cwd=job["WorkingDirectory"]),
+                "cron": dict(args=["/bin/sh", "-c", command], env={}, cwd="/")}
+
+    def test_printed_jobs_finish_the_task_with_only_the_declared_environment(self):
+        self.simulate_clock()
+        # The job does not receive the variable of the fixture, so the simulated harness sets it.
+        path = self.root / "claude"
+        path.write_text(path.read_text().replace(
+            "exec ", f"export FLEXUS_WORKTREE_FIXTURE={shlex_quote(str(self.root))}\nexec ", 1))
+        consumer = self.consumer()
+        for name, root, options in (("launchd", self.dev, ()), ("cron", consumer, ("--project-dir", str(consumer)))):
+            with self.subTest(name):
+                self.wait_for_quota(*options, "--tasks", "T001", "--auto-resume", "1")
+                self.advance(hours=2)
+                job = self.scheduled_jobs(*options)[name]
+                log = root / ".git/flexus-runs/tick.log"
+                target = self.root / f"alvo-{name}"
+                target.write_text("intacto")
+                log.symlink_to(target)
+                self.assertNotEqual(subprocess.run(**job, capture_output=True, timeout=25).returncode, 0)
+                self.assertEqual((target.read_text(), self.execution(root)["state"]), ("intacto", "waiting_quota"))
+                log.unlink()
+                result = subprocess.run(**job, capture_output=True, text=True, timeout=25, umask=0o022)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                self.assertIn("T001: DONE", log.read_text())
+                self.assertEqual([stat.S_IMODE(item.stat().st_mode) for item in (log, log.parent)], [0o600, 0o700])
+                self.assertEqual(stat.S_IMODE((root / "done/T001").stat().st_mode), 0o644)
+
+    def test_refused_run_points_to_the_resumable_execution(self):
+        self.init()
+        hint = "Há execução retomável: T001, etapa developer, causa delivery. Continue com run --resume."
+        self.stop_at_gate()
+        for options in ((), ("--dry-run",)):
+            self.assertIn(hint, self.cli(self.runtime, "run", "--harness", "codex", *options, code=1))
+        root = self.consumer()
+        (self.root / "break-gate").touch()
+        self.run_consumer(root)
+        (self.root / "break-gate").unlink()
+        self.assertIn(hint, self.run_consumer(root))
+        # The refusal of another task stays as it was.
+        backlog = (self.dev / BACKLOG).read_text()
+        self.write(BACKLOG, backlog.replace("T001 | IN_PROGRESS", "T001 | TODO").replace("T002 | TODO", "T002 | IN_PROGRESS"))
+        self.commit("outra tarefa em andamento")
+        output = self.cli(self.runtime, "run", "--harness", "codex", code=1)
+        self.assertIn("T002", output)
+        self.assertNotIn("retomável", output)
+
+    def test_quota_exhaustion_stops_the_cycle_with_cause_quota(self):
+        self.init()
+        (self.root / "quota").touch()
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=3)
+        document = json.loads((self.dev / ".git/flexus-state/current.json").read_text(encoding="utf-8"))
+        self.assertEqual(document["cause"], "quota")
+        self.assertEqual((document["state"], document["task"]["stage"]), ("waiting_quota", "technical_planner"))
+        record, = self.session_records()
+        self.assertEqual((record["result"], record["cause"], record["limit"], record["overage"]),
+                         ("failed", "quota", "five_hour", False))
+        self.assertEqual(document["wait"], {"cause": "quota", "provider": "claude-code",
+                                            "resumes_at": record["renews_at"], "count": 1})
+        # Another command takes the lock right after the wait.
+        self.cli(self.runtime, "status")
+        (self.root / "quota").unlink()
+        before = self.footprint()
+        for options in ((), ("--dry-run",)):
+            self.assertIn(f"espera por quota até {record['renews_at']}. Faltam ",
+                          self.cli(self.runtime, "run", "--resume", *options, code=1))
+        self.assertIn("--now exige --resume", self.cli(self.runtime, "run", "--now", "--harness", "codex", code=1))
+        self.assertEqual(self.footprint(), before)
+        self.assertIn("Próxima sessão: technical_planner",
+                      self.cli(self.runtime, "run", "--resume", "--now", "--dry-run"))
+        self.assertEqual(self.footprint(), before)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--now"))
+
+    def test_repeated_quota_without_renewal_preserves_partial_work_until_done(self):
+        self.init()
+        for name in ("quota-silent", "quota-partial"):
+            (self.root / name).touch()
+        (self.root / "quota").write_text("T001 developer")
+        options = ("--harness", "claude-code", "--tasks", "T001")
+        for count in (1, 2, 3):
+            output = self.cli(self.runtime, "run", *options, code=3)
+            self.assertIn("Recuperações: 0 · Paradas que exigem uma pessoa: 0", output)
+            document = self.execution()
+            self.assertEqual((document["state"], document["wait"]["resumes_at"], document["wait"]["count"]),
+                             ("waiting_quota", None, count))
+            options = ("--resume",)
+        (self.root / "quota").unlink()
+        # The partial work is older than the recorded stop, so nobody has to confirm it.
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:2] + ["developer"] * 4 + ["reviewer"])
+        refs = self.git(self.dev, "for-each-ref", "--format=%(refname)", "refs/flexus/attempts").splitlines()
+        self.assertTrue(refs)
+        self.assertEqual({self.git(self.dev, "show", f"{ref}:partial.txt") for ref in refs}, {"trabalho parcial"})
+
+
+if __name__ == "__main__":
+    unittest.main()

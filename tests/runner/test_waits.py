@@ -12,7 +12,7 @@ from runner import cycle, state
 from runner.delivery import NoProgress
 from runner.state import StateError
 from runner.telemetry import Telemetry
-from test_delivery import DEVELOPER, PLANNER, REVIEWER, TESTER
+from delivery_case import DEVELOPER, PLANNER, REVIEWER, TESTER
 from test_resume import ResumeCase
 
 START = datetime.datetime(2026, 12, 13, 10, 0, 0)

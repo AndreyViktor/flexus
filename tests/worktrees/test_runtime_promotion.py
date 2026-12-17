@@ -1,0 +1,193 @@
+"""Promotion, activation and rollback of the runtime and the files that it pins."""
+import json
+import re
+import subprocess
+import sys
+import unittest
+
+from worktree_case import BACKLOG, CATALOG, ENTRY, ON_DEMAND_DOCS, ROLES, RULES, WorktreeCase
+
+
+class PromotionTests(WorktreeCase):
+    """Promotion, activation and rollback of the runtime and the files that it pins."""
+
+    def test_runtime_is_detached_and_dry_run_uses_live_backlog(self):
+        self.init()
+        self.assertEqual(self.git(self.runtime, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD")
+        self.assertEqual(self.git(self.runtime, "rev-parse", "--git-common-dir"), str(self.dev / ".git"))
+        self.assertTrue((self.runtime / ".git").is_file())
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.write(BACKLOG, "| T010 | TODO | — | only in dev | evidence |\n")
+        output = self.cli(self.runtime, "run", "--tasks", "T010", "--dry-run")
+        self.assertIn("Sequência selecionada: T010", output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin(self):
+        self.init()
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002")
+        # Each delivery runs the gate after the developer. The concluded commit only changes tracking files
+        # of the task, so it reuses that PASS (T049).
+        self.assertEqual(output.count("Gate stable"), 2)
+        self.assertEqual(len(re.findall(r"(?m)^PASS +stable · .*PASS reaproveitado de [0-9a-f]{12}", output)), 2)
+        self.assertEqual(output.count("RED confirmado · stable"), 2)
+        self.assertIn("T002: DONE", output)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES * 2)
+        for record in self.prompts():
+            for role in ROLES:
+                self.assertEqual(f"## agents/{role}.md" in record["prompt"], role == record["role"])
+            self.assertEqual(record["cwd"], str(self.dev))
+            self.assertIn("METODOLOGIA ESTÁVEL", record["prompt"])
+            self.assertNotIn("METODOLOGIA CANDIDATA", record["prompt"])
+            self.assertIn(self.first, record["prompt"])
+            self.assertIn("# Flexus executor", record["prompt"])
+            self.assertNotIn("PAPEL CANDIDATO", record["prompt"])
+            self.assertNotIn("EXCLUSIVAMENTE na tarefa", record["prompt"])
+            self.assertIn("## Condução da tarefa", record["prompt"])
+            self.assertIn("## docs/ENGINEERING-STANDARDS.md", record["prompt"])
+            self.assertIn("## Commits assinados", record["prompt"])
+            self.assertNotIn("promote HEAD", record["prompt"])
+            for path in ON_DEMAND_DOCS:
+                self.assertNotIn(f"Conteúdo sob demanda de {path}", record["prompt"])
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.assertIn("T002 | TODO", (self.runtime / BACKLOG).read_text())
+        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
+
+    def test_harness_switch_keeps_adapters_pinned_and_yaml_unchanged(self):
+        self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n    effort: max\n  reviewer:\n    provider: codex\n")
+        self.first = self.commit("configuração do projeto")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        output = self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001")
+        self.assertIn("Nova sessão Claude Code para T001", output)
+        # T001 left broken adapters in development. The pinned ones keep running.
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002")
+        self.assertIn("Nova sessão Codex para T002", output)
+        self.assertEqual([(record["harness"], record["model"], record["cwd"]) for record in self.prompts()
+                          if record["role"] == "developer"],
+                         [("claude", "claude-haiku-5-5", str(self.dev)), ("codex", "gpt-6-luna", str(self.dev))])
+        self.assertEqual([record["harness"] for record in self.prompts()], ["claude"] * 3 + ["codex"] * 5)
+        self.assertEqual([[item for item in record["args"] if item in ("max", "model_reasoning_effort=max")]
+                          for record in self.prompts()],
+                         [[], [], ["max"], [], [], [], ["model_reasoning_effort=max"], []])
+        records = [json.loads(line) for path in sorted((self.dev / ".git/flexus-runs").glob("*.jsonl"))
+                   for line in path.read_text().splitlines()]
+        self.assertEqual({(record["role"], record["effort"]) for record in records},
+                         {("technical_planner", None), ("tester", None), ("developer", "max"), ("reviewer", None)})
+        self.assertEqual({(record["harness"], record["alias"], record["model"], record["observed_model"],
+                           record["effort"], record["applied_effort"]) for record in records if record["role"] in (
+                               "developer", "reviewer")},
+                         {("claude-code", "efficient", "claude-haiku-5-5", "claude-haiku-5-5", "max", None),
+                          ("codex", "efficient", "gpt-6-luna", None, "max", None),
+                          ("codex", "reasoning", "gpt-6.2-astra", None, None, None)})
+        self.assertEqual({record["version"] for record in records}, {"0.5.0"})
+        self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
+        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
+
+    def test_execution_requires_an_explicit_known_harness(self):
+        self.init()
+        self.assertIn("informe --harness", self.cli(self.runtime, "run", code=1))
+        self.assertIn("Harness desconhecido", self.cli(self.runtime, "run", "--harness", "outro", code=1))
+        output = self.cli(self.runtime, "run", "--harness", "claude-code", "--dry-run")
+        self.assertIn("claude-opus-5-5", output)
+        self.assertIn("Próxima tarefa elegível: T001", output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_candidate_without_the_execution_state_is_refused(self):
+        self.init()
+        for path in ("runner/state.py", "schemas/execution-0.1.0.schema.json"):
+            with self.subTest(path=path):
+                self.git(self.dev, "rm", "-q", path)
+                self.commit("candidato incompleto")
+                self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+                self.git(self.dev, "reset", "-q", "--hard", self.first)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_promotion_uses_release_stage_and_keeps_stricter_definition(self):
+        self.init()
+        failing = {"id": "stable", "python": ["-c", "raise SystemExit(9)"], "mode": "diagnostic"}
+        unit = {"id": "unit", "python": ["-c", "pass"]}
+        package = {"id": "package", "python": ["-c", "raise SystemExit(8)"], "stages": ["release"]}
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [failing, package, unit]}))
+        self.commit("gate de release falha")
+        self.assertIn("Gate package falhou com código 8", self.cli(self.runtime, "promote", code=1))
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [failing]}))
+        self.commit("sem gate obrigatório no candidato")
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não tem gate obrigatório", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_without_the_session_records_module_is_refused(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "runner/telemetry.py")
+        self.commit("candidato incompleto")
+        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_without_the_price_table_is_refused(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "prices/api.json")
+        self.commit("candidato sem tabela de preços")
+        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_without_the_handoff_schema_is_refused(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "schemas/handoff-0.3.0.schema.json")
+        self.commit("candidato sem schema do handoff")
+        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_operations_leave_runtime_without_bytecode(self):
+        self.init()
+        self.gates("candidate")
+        self.commit("candidato")
+        environment = {key: value for key, value in self.env.items() if key != "PYTHONDONTWRITEBYTECODE"}
+        for arguments in (["promote"], ["run", "--dry-run"], ["status"]):
+            result = subprocess.run([sys.executable, str(self.runtime / ENTRY), *arguments], cwd=self.root,
+                                    env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
+
+    def test_promotion_runs_old_and_new_gates_and_rollback_does_not_move_dev(self):
+        self.init()
+        self.gates("candidate", "pass")
+        second = self.commit("candidato")
+        self.git(self.dev, "tag", "stable-2", second)
+        output = self.cli(self.runtime, "promote", "stable-2")
+        self.assertIn("Gate stable", output)
+        self.assertIn("Gate candidate", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
+        self.cli(self.runtime, "rollback", "stable-1")
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), second)
+
+    def test_dirty_or_failed_candidate_never_activates(self):
+        self.init()
+        self.write("fail-gate", "")
+        self.gates("weaker", "pass")
+        self.assertIn("alterações locais", self.cli(self.runtime, "promote", code=1))
+        second = self.commit("não pode desativar o gate estável")
+        self.assertIn("Gate stable falhou", self.cli(self.runtime, "promote", code=1))
+        output = self.cli(self.runtime, "rollback", second, code=1)
+        self.assertIn("anteriormente validado", output)
+        (self.dev / "fail-gate").unlink()
+        self.gates("broken", "raise SystemExit(3)")
+        self.commit("gate candidato falha")
+        self.assertIn("Gate broken falhou", self.cli(self.runtime, "promote", code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_unmanaged_runtime_changes_are_refused(self):
+        self.init()
+        (self.runtime / RULES).write_text("dirty")
+        output = self.cli(self.runtime, "run", "--dry-run", code=1)
+        self.assertIn("alterações locais", output)
+        self.git(self.runtime, "restore", str(RULES))
+        self.write(RULES, "outro commit")
+        second = self.commit("candidato não validado")
+        self.git(self.runtime, "switch", "--detach", second)
+        output = self.cli(self.runtime, "run", "--dry-run", code=1)
+        self.assertIn("commit validado", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,7 +8,7 @@ from providers import HarnessError
 from providers.contract import CAUSES, Metrics, cause_of
 from runner import state
 from runner.telemetry import Telemetry, load_events
-from test_delivery import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, ROOT, TESTER, DeliveryCase
+from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, ROOT, TESTER, DeliveryCase
 from test_state import CYCLE, Recorder
 
 RENEWS = "2026-12-12T08:10:00Z"
