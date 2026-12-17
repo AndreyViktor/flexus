@@ -144,6 +144,19 @@ class ContextBuilderTests(DeliveryCase):
         self.assertIn("ADR-DA-SECAO", text)
         self.assertIn("caminho fora do projeto recusado", text)
 
+    def test_row_and_section_keep_their_file_lines_and_a_repeated_link_enters_once(self):
+        self.write("docs/specs/total.md", "# Total\n\nIntro.\n\n## Soma\n\nSomar.\n\n## Outra\n")
+        self.backlog("T000 | DONE | — | antes | —",
+                     "T001 | TODO | — | somar | [Soma](specs/total.md#soma), [de novo](specs/total.md#soma)")
+        plan = self.plan([])
+        text = self.build(PLANNER, plan)
+        self.assertIn("### docs/TASKS.md (linhas 2-2)", text)
+        self.assertIn("### docs/specs/total.md#soma (linhas 5-8)", text)
+        self.assertEqual(text.count("### docs/specs/total.md#soma"), 1)
+        small = self.build(PLANNER, plan, limit=0)
+        self.assertIn("docs/TASKS.md: referência: linhas 2-2", small)
+        self.assertIn("docs/specs/total.md#soma: referência: linhas 5-8", small)
+
     def test_reviewer_diff_leaves_out_refused_paths_and_warns(self):
         self.write(".gitignore", "ignorado.txt\n")
         self.commit("docs: ignorar")

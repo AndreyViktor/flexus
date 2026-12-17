@@ -1,0 +1,13 @@
+{
+  "version": "0.3.0",
+  "task": "T035",
+  "role": "developer",
+  "summary": "Correção de R3: a linha do backlog e a seção da especificação entram com o intervalo de linhas do arquivo, no cabeçalho do item e no aviso de referência, e uma seção ligada mais de uma vez entra uma vez.",
+  "evidence": ["docs/evidence/T035.md"],
+  "decisions": ["A posição da seção é a primeira fatia do arquivo igual às linhas que section devolve, que é o primeiro título com a âncora; prompt.section e task_row ficaram sem mudança."],
+  "deviations": [],
+  "components": [{"path": "runner/context.py", "symbols": ["build"]}],
+  "tests_added": [{"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests.test_row_and_section_keep_their_file_lines_and_a_repeated_link_enters_once"]}],
+  "test_changes": [{"path": "tests/runner/test_context.py", "reason": "R3: acrescenta um teste com a linha da tarefa na linha 2, a seção nas linhas 5-8 e o link repetido, no corpo e com limite 0; falha sem a correção."}],
+  "resolutions": [{"finding": "R3", "action": "build grava em Item.lines a linha da tarefa no backlog e o início e fim da seção no arquivo e deduplica a seção por caminho e âncora em Package.seen; coberto pelo teste novo. A vírgula da nota em C2 da evidência também foi corrigida."}]
+}

@@ -191,23 +191,34 @@ def build(root: Path, commit: str, task_id: str, role: str, base: str, stages: S
     package = Package(root, commit)
     if role == PLANNER:
         backlog, problem = read(root, commit, BACKLOG)
-        row = task_row(backlog.decode("utf-8", "replace"), task_id) if backlog is not None else None
+        rows = backlog.decode("utf-8", "replace").splitlines() if backlog is not None else []
+        row = task_row("\n".join(rows), task_id)
         if row is None:
             package.warn(BACKLOG, problem or "linha da tarefa inexistente")
         else:
-            package.add(PROJECT, BACKLOG, "linha da tarefa", content=f"{row}\n".encode("utf-8"))
+            number = rows.index(row) + 1
+            package.seen.add((BACKLOG, None))
+            package.items.append(Item(PROJECT, BACKLOG, "linha da tarefa", f"{row}\n".encode("utf-8"),
+                                      lines=(number, number)))
             # Each ADR link is relative to the file that holds it: docs/ for the row, the spec directory for a section.
             texts = [("docs", row)]
             for path, anchor in linked_sections(row):
+                if (path, anchor) in package.seen:
+                    continue
+                package.seen.add((path, anchor))
                 spec, problem = read(root, commit, path)
-                lines = section(spec.decode("utf-8", "replace"), anchor) if spec is not None else None
+                whole = spec.decode("utf-8", "replace").splitlines() if spec is not None else []
+                lines = section("\n".join(whole), anchor) if spec is not None else None
                 if lines is None:
                     package.warn(f"{path}#{anchor}", problem or "seção inexistente")
                     continue
                 texts.append((os.path.dirname(path), "\n".join(lines)))
+                # section returns the first heading with the anchor, so the first equal slice is its position.
+                start = next(index for index in range(len(whole)) if whole[index:index + len(lines)] == lines) + 1
                 # The section is already the excerpt: the anchor names it, it is not searched as a symbol.
                 package.items.append(Item(PROJECT, path, "seção da especificação",
-                                          "".join(f"{line}\n" for line in lines).encode("utf-8"), anchor))
+                                          "".join(f"{line}\n" for line in lines).encode("utf-8"), anchor,
+                                          (start, start + len(lines) - 1)))
             for folder, text in texts:
                 for target in re.findall(r"\]\(([^)#\s:]*adr/[^)#\s:]+\.md)(?:#[^)\s]*)?\)", text):
                     package.add(PROJECT, target if os.path.isabs(target) else os.path.join(folder, target),
