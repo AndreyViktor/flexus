@@ -1,0 +1,143 @@
+{
+  "version": "0.3.0",
+  "task": "T035",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "A mesma entrada gera o mesmo pacote, byte a byte. O pacote traz um manifesto com uma linha por item, inclusive as regras obrigatórias, com origem (runtime, projeto ou Runner), caminho, commit, hash sha256 do conteúdo lido do commit, tamanho em bytes e motivo. Itens recusados ou sem leitura aparecem como aviso, sem hash.",
+      "verification": "tests/runner/test_context.py: duas chamadas de runner.context.build com o mesmo repositório Git temporário, commit, etapas e regras comparadas byte a byte; o manifesto de cada item confere origem, caminho, commit, sha256 calculado no teste sobre os bytes de git show, tamanho e motivo."
+    },
+    {
+      "id": "C2",
+      "criterion": "O pacote segue o papel. Planner: linha da tarefa em docs/TASKS.md, seções da especificação ligadas por link com âncora, ADRs citados por link nessa linha ou nessas seções e docs/PROGRESS.md. Tester: handoff do plano aceito e os arquivos de teste e fixtures citados em files do plano. Developer: handoff do plano, handoff do tester com o RED e os arquivos citados em files do plano e em tests e fixtures do tester. Reviewer: git diff do commit inicial da tarefa ao HEAD e a evidência docs/evidence/{tarefa}.md, com requisito original e fatos nos blocos de T034, sem duplicar.",
+      "verification": "tests/runner/test_context.py: projeto de teste com backlog, especificação, ADR, PROGRESS, plano 0.3.0, handoff do tester, código, testes e evidência commitados; um teste por papel confere os caminhos do manifesto, na ordem esperada, e a ausência de itens de outros papéis."
+    },
+    {
+      "id": "C3",
+      "criterion": "As regras obrigatórias (instruções do executor, AGENTS, workflow, padrões, metodologia e instrução do papel, as mesmas de hoje) estão sempre inteiras no prompt e no manifesto, fora do limite, mesmo quando sozinhas o excedem. O limite só reduz os itens do papel.",
+      "verification": "tests/runner/test_context.py: para cada um dos quatro papéis, build com limite menor que as regras e que os itens; o texto de cada regra aparece inteiro e cada item do papel vira referência com aviso."
+    },
+    {
+      "id": "C4",
+      "criterion": "Item acima do limite restante vira referência com caminho, símbolo quando houver, intervalo de linhas e tamanho, e o pacote traz aviso. Símbolo não encontrado, arquivo novo ainda ausente e conteúdo que não é UTF-8 também viram aviso. Item que cabe exatamente no limite entra inteiro. Nada é truncado em silêncio.",
+      "verification": "tests/runner/test_context.py: arquivo grande acima do limite gera referência e aviso sem o conteúdo; símbolo inexistente no plano gera aviso; limite igual ao tamanho do item inclui o item inteiro e limite um byte menor o transforma em referência."
+    },
+    {
+      "id": "C5",
+      "criterion": "Caminho absoluto ou fora do projeto, .env e .env.* em qualquer diretório, arquivo ignorado pelo Git, link simbólico e caminho dentro de .git nunca são lidos nem entram no pacote, mesmo citados no plano; aparecem só como aviso. Todo texto incluído passa por runner.telemetry.mask.",
+      "verification": "tests/runner/test_context.py: plano que cita ../fora.txt, caminho absoluto, .env e config/.env.local commitados com -f, arquivo ignorado commitado com -f e link simbólico; nenhum conteúdo deles aparece no pacote e cada um gera aviso. Arquivo citado com credencial de formato conhecido aparece com o marcador de telemetry.mask."
+    },
+    {
+      "id": "C6",
+      "criterion": "O recurso começa desligado: sem a opção, o prompt de cada papel é igual ao atual, byte a byte, e o estado não ganha campo. run --context-builder liga o pacote, grava cycle.context_builder no estado da execução e a retomada usa o valor gravado; --resume com --context-builder é recusado, como --purpose.",
+      "verification": "tests/worktrees/test_runtime_gates.py: ciclo simulado sem a opção, prompt igual ao cabeçalho seguido das instruções na ordem atual, sem o cabeçalho do pacote e sem context_builder no estado; ciclo com --context-builder, prompt com o mesmo início seguido do pacote e manifesto, e cycle.context_builder true; run --resume --context-builder recusado com a mensagem de --resume."
+    }
+  ],
+  "steps": [
+    "Extrair de Flow._requirement (runner/delivery.py) para runner/prompt.py a busca da linha da tarefa e dos links com âncora para .md, como task_row e linked_sections, e usá-las em _requirement sem mudar a saída. O builder reutiliza as duas e prompt.section.",
+    "Criar runner/context.py com LIMIT (40000 bytes UTF-8 de conteúdo de itens), Rule (origem, caminho, commit e texto de uma regra já lida) e build(root, commit, task_id, role, base, stages, rules, limit=LIMIT) que devolve o texto do pacote. stages segue o formato de task.roles do estado, como em roles.altered_tests, e só usa etapas com commit.",
+    "Leitura só do commit: git ls-tree para exigir blob regular (100644 ou 100755) e git cat-file ou git show para o conteúdo, como tracked() em scripts/flexus-worktree.py. Antes de ler, recusar caminho absoluto, com .. após normalização, dentro de .git, com nome .env ou .env.*, ou ignorado por git check-ignore -q --no-index.",
+    "Itens por papel na ordem fixa do critério C2. Arquivo com símbolos gera um trecho por símbolo, localizado por texto; sem símbolos, o arquivo inteiro. Repetições de caminho e símbolo entram uma vez, na primeira posição.",
+    "Montar o texto: cabeçalho ## Contexto inicial do Runner com o commit e a nota de que o repositório continua disponível, manifesto, avisos e os itens incluídos com caminho e intervalo. Aplicar telemetry.mask a cada texto incluído; hash e tamanho vêm dos bytes do commit.",
+    "Em scripts/flexus-worktree.py: incluir runner/context.py em EXECUTION; add_cycle_options ganha --context-builder (store_true); run_cycle acrescenta a opção à lista fixed recusada com --resume, grava context_builder: true em facts só quando ligada e pinned_prompt, com o valor de document['cycle'] na retomada ou da opção, acrescenta context.build ao fim do prompt usando execution.document['task'] (base e roles), o HEAD de target.root e as instruções como Rule, com origem projeto para LOCAL_INSTRUCTIONS de consumidor.",
+    "schemas/execution-0.1.0.schema.json: propriedade opcional context_builder boolean em cycle, como purpose.",
+    "tests/worktrees/worktree_case.py: incluir runner/context.py em RUNTIME_CODE, porque a fixture de runtime só copia os arquivos listados.",
+    "Documentação: docs/adr/0022-pacote-de-contexto-por-papel.md (conteúdo ou referência, limite, regras fora do limite, ativação pela CLI, recusas), linha no índice docs/DECISIONS.md e seção Context Builder em docs/CONFIGURATION.md com a opção, o limite e o formato do manifesto.",
+    "Evidência docs/evidence/T035.md ligando cada critério ao teste, com os limites. Mover a seção de T052 de docs/PROGRESS.md para docs/history/progress/T052.md sem alterar o texto, para o gate progress passar."
+  ],
+  "files": [
+    {"path": "runner/context.py", "symbols": ["LIMIT", "Rule", "build"], "reason": "Context Builder: pacote por papel, manifesto, limite, referências, avisos e recusas de caminho.", "new": true},
+    {"path": "runner/prompt.py", "symbols": ["section", "task_row", "linked_sections"], "reason": "Busca da linha da tarefa e das seções ligadas, compartilhada pelo builder e pelo requisito do reviewer."},
+    {"path": "runner/delivery.py", "symbols": ["Flow._requirement"], "reason": "Passa a usar task_row e linked_sections de runner/prompt.py, sem mudar a saída."},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["EXECUTION", "add_cycle_options", "run_cycle", "pinned_prompt"], "reason": "Opção --context-builder, registro no estado, recusa com --resume e chamada do builder no prompt."},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["cycle.context_builder"], "reason": "Campo opcional que guarda a condição do ciclo para a retomada."},
+    {"path": "tests/runner/test_context.py", "symbols": [], "reason": "RED e cobertura de C1 a C5 com repositório Git temporário.", "new": true},
+    {"path": "tests/worktrees/test_runtime_gates.py", "symbols": ["test_prompt_lists_only_required_task_gates"], "reason": "C6: prompt igual sem a opção, pacote com ela, estado e recusa com --resume. Fica num módulo que já tem gate no runtime ativo."},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["RUNTIME_CODE"], "reason": "A fixture de runtime precisa copiar runner/context.py."},
+    {"path": "docs/adr/0022-pacote-de-contexto-por-papel.md", "symbols": [], "reason": "ADR do pacote exigido pela especificação.", "new": true},
+    {"path": "docs/DECISIONS.md", "symbols": [], "reason": "Índice com o ADR 0022."},
+    {"path": "docs/CONFIGURATION.md", "symbols": [], "reason": "Guia de configuração: opção, limite e manifesto."},
+    {"path": "docs/evidence/T035.md", "symbols": [], "reason": "Evidência por critério exigida pelo gate task-evidence.", "new": true},
+    {"path": "docs/history/progress/T052.md", "symbols": [], "reason": "Seção de T052, concluída, sai do PROGRESS sem alteração para o gate progress.", "new": true},
+    {"path": "docs/PROGRESS.md", "symbols": [], "reason": "Estado da T035 e remoção da seção de T052."},
+    {"path": "docs/TASKS.md", "symbols": [], "reason": "Estado da T035."}
+  ],
+  "patterns": [
+    "runner/delivery.py Flow._requirement: lê a linha da tarefa e as seções ligadas com git show e prompt.section; o builder segue a mesma leitura.",
+    "runner/roles.py altered_tests: consome etapas no formato task.roles do estado, ignorando a etapa sem commit.",
+    "runner/roles.py TEST_FILE: identifica testes e fixtures por caminho.",
+    "runner/telemetry.py mask: mascaramento atual aplicado a texto que sai do Runner.",
+    "scripts/flexus-worktree.py tracked: lê do commit só arquivo regular, conferindo o modo com git ls-tree.",
+    "scripts/flexus-worktree.py --purpose: opção do ciclo gravada em facts, recusada com --resume pela lista fixed e preservada por state.fixed_cycle.",
+    "T052: módulo novo de runner/ entra em EXECUTION e em RUNTIME_CODE de tests/worktrees/worktree_case.py.",
+    "tests/runner/delivery_case.py DeliveryCase.git e commit: montagem de repositório Git temporário para teste.",
+    "tests/worktrees/test_runtime_gates.py test_prompt_lists_only_required_task_gates e worktree_case.prompts: leitura do prompt de um ciclo simulado."
+  ],
+  "constraints": [
+    "Um módulo em runner/, chamado pelo make_prompt do runtime (pinned_prompt). A assinatura make_prompt(task, role, details) de Delivery não muda.",
+    "Lê o commit, não a árvore de trabalho; a única leitura do checkout são as regras de ignore de git check-ignore, com o Git limpo exigido pelo Runner.",
+    "Não executa comando do consumidor, rede nem modelo. Só git.",
+    "Símbolos localizados por texto, sem parser por linguagem.",
+    "Desligado por padrão, com o prompt atual idêntico byte a byte.",
+    "Registros de estado existentes, sem context_builder, continuam válidos.",
+    "Documentação e evidência em português."
+  ],
+  "dependencies": [
+    "T034 concluída: blocos de fatos, alegações e requisito original em runner/delivery.py e runner/prompt.py."
+  ],
+  "decisions": [
+    "Ativação por run --context-builder, gravada em cycle.context_builder do estado, e não por flexus.yaml: uma sessão pode alterar o arquivo, um campo novo do schema só entra depois de promovido e a condição do experimento (T048) é escolha do operador.",
+    "As regras continuam no prompt como hoje, antes do pacote. O manifesto as lista com motivo regra obrigatória e elas não contam no limite.",
+    "LIMIT = 40000 bytes UTF-8, somados só sobre o conteúdo incluído dos itens do papel; manifesto, avisos e cabeçalho ficam fora. Um item cabe quando seu tamanho é menor ou igual ao restante.",
+    "Conteúdo ou referência (decisão em aberto da especificação): trechos por símbolo e arquivos pequenos entram inteiros; o que não cabe vai como caminho, símbolo, intervalo e tamanho.",
+    "Símbolo: usa o último componente de um nome com ponto. Âncora na primeira linha em que o nome aparece como palavra inteira depois só de indentação e palavras (def, class, function, const...), ou na primeira ocorrência como palavra inteira; o trecho vai até antes da próxima linha não vazia com indentação menor ou igual, no máximo 120 linhas.",
+    "Hash é sha256 e tamanho é em bytes do conteúdo lido do commit (arquivo ou trecho), antes do mascaramento; o mascaramento muda só o texto incluído.",
+    "Fontes do pacote: commit = HEAD do projeto no momento do prompt; base e etapas aceitas vêm de execution.document['task'] (base e roles). Sem estado em disco, o pacote não é montado e o prompt fica igual.",
+    "Origem no manifesto: runtime para instruções do Flexus, projeto para arquivos do projeto e regras locais de consumidor, Runner para o diff gerado.",
+    "Reviewer: o requisito original e os fatos ficam nos blocos de T034; o pacote acrescenta só o diff e a evidência docs/evidence/{tarefa}.md do HEAD, com aviso se ausente.",
+    "Backlog e handoff do projeto pelos caminhos fixos docs/TASKS.md e docs/PROGRESS.md, os mesmos de runner/roles.py."
+  ],
+  "test_strategy": [
+    "Unitário em tests/runner/test_context.py com repositório Git temporário e handoffs 0.3.0 commitados, chamando runner.context.build diretamente; cobre C1 a C5. O RED esperado é o gate runner falhando por ausência de runner.context.",
+    "Integração em tests/worktrees/test_runtime_gates.py com o ciclo simulado existente e worktree_case.prompts para C6.",
+    "Determinismo por comparação byte a byte de duas chamadas, sem relógio nem ordem de conjunto.",
+    "Mascaramento com credencial de formato conhecido de telemetry.CREDENTIALS, sem depender de variável de ambiente.",
+    "Regressão: test_facts e test_resume continuam passando após a extração de task_row e linked_sections."
+  ],
+  "edge_cases": [
+    "Planner sem etapas aceitas e tarefa sem link de especificação.",
+    "Tarefa trivial ou plano 0.1.0/0.2.0 sem files: developer recebe aviso de plano sem arquivos.",
+    "Arquivo marcado new no plano e ainda ausente no commit.",
+    "Mesmo caminho em files do plano e em tests do tester.",
+    "Símbolo com ponto, símbolo inexistente e símbolo repetido no arquivo.",
+    "Arquivo binário ou não UTF-8.",
+    "Item exatamente no limite e um byte acima.",
+    "Regras sozinhas acima do limite.",
+    "Link simbólico, .env em subdiretório, arquivo ignorado commitado com -f, caminho com .. e absoluto.",
+    "Evidência ausente na revisão e diff vazio.",
+    "Consumidor com AGENTS.md próprio: origem projeto e commit da base do consumidor."
+  ],
+  "invariants": [
+    "Sem --context-builder, o prompt de todos os papéis e o estado gravado não mudam.",
+    "Regras obrigatórias nunca são cortadas nem viram referência.",
+    "Nenhum conteúdo de caminho recusado chega ao prompt.",
+    "Delivery, Flow e a assinatura de make_prompt continuam iguais; a saída de Flow._requirement não muda.",
+    "Saída de gate e texto livre de erro continuam fora do prompt, como em T034."
+  ],
+  "out_of_scope": [
+    "Validade, invalidação, refazer na retomada e exclusão de tentativas abandonadas (T036).",
+    "Comando do experimento, registro da condição na telemetria e revisão adicional (T048).",
+    "Persistir os manifestos em registro para contagem por hash (T036, T037).",
+    "Campo em flexus.yaml ou mudança no schema de configuração.",
+    "Ligar o recurso por padrão (T037).",
+    "Busca semântica, índice, parser por linguagem e reuso entre tarefas.",
+    "Caminho de backlog configurado por paths.tasks de consumidor.",
+    "Dividir docs/WORKFLOW.md por papel."
+  ],
+  "risks": [
+    "Um estado gravado com context_builder é recusado por um rollback a runtime anterior a T035; só ocorre quando a opção foi usada.",
+    "git check-ignore lê as regras de ignore do checkout, não do commit; o Runner exige Git limpo no HEAD, então coincidem.",
+    "Com o recurso ligado o prompt cresce até o limite; o ganho só é julgado no experimento de T047 e T048."
+  ]
+}
