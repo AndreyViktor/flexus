@@ -13,6 +13,7 @@
     {"id": "worktrees-signals", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-p", "test_runtime_signals.py", "-v"]},
     {"id": "worktrees-tick", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-p", "test_runtime_tick.py", "-v"]},
     {"id": "worktrees-usage", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-p", "test_runtime_usage.py", "-v"]},
-    {"id": "dependencies", "python": ["-m", "pip", "check"]}
+    {"id": "dependencies", "python": ["-m", "pip", "check"]},
+    {"id": "progress", "verifier": "progress", "stages": ["task"]}
   ]
 }
