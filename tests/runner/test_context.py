@@ -47,6 +47,14 @@ class ContextBuilderTests(DeliveryCase):
         self.assertEqual(first, self.build(DEVELOPER, plan))
         self.assertIn(hashlib.sha256(self.blob(plan, PLAN)).hexdigest(), first)
 
+    def test_item_line_names_project_commit_and_hash(self):
+        plan = self.plan([])
+        text = self.build(DEVELOPER, plan)
+        line = next(line for line in text.splitlines() if line.startswith(f"- projeto · {PLAN} · "))
+        self.assertTrue(str(self.root) in line, "raiz do projeto ausente na linha do manifesto")
+        self.assertIn(plan, line)
+        self.assertIn(hashlib.sha256(self.blob(plan, PLAN)).hexdigest(), line)
+
     def test_tester_package_has_plan_and_test_files_but_not_code(self):
         plan = self.plan([{"path": "product.py", "symbols": [], "reason": "soma", "new": False},
                           {"path": OLD_TEST, "symbols": [], "reason": "RED", "new": False}])

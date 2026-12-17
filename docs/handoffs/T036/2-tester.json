@@ -1,0 +1,32 @@
+{
+  "version": "0.3.0",
+  "task": "T036",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_item_line_names_project_commit_and_hash",
+    "cause": "AssertionError: False is not true : raiz do projeto ausente na linha do manifesto"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_context.py",
+      "symbols": ["ContextBuilderTests.test_item_line_names_project_commit_and_hash"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/delivery_case.py", "symbols": ["DeliveryCase", "PLAN_LISTS", "PLANNER", "DEVELOPER"]}
+  ],
+  "limitations": [
+    "Prova só que a linha do manifesto de um item traz a raiz do projeto, o commit e o sha256; não prova runtime nem a versão do pacote, que ficam para o teste de runner/validity.py do developer.",
+    "Não cobre a regra do runtime nem a regra local do projeto, que também exigem identidade no manifesto.",
+    "Não cobre a invalidação por parte alterada (runner/validity.py invalidated), nem a marca de item alterado desde o plano (C2), nem o filtro de tentativas abandonadas (C4) e a autorização --previous-attempts (C5).",
+    "Não cobre a retomada após commit de configuração (C3), que depende de tests/worktrees/test_runtime_resumption.py."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_context.py",
+      "reason": "acrescenta o caso de identidade do item (C1) ao arquivo existente, sem alterar os casos anteriores"
+    }
+  ]
+}
