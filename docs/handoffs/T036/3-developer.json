@@ -1,0 +1,151 @@
+{
+  "version": "0.3.0",
+  "task": "T036",
+  "role": "developer",
+  "summary": "Identidade de item e regra no manifesto com invalidação por dependência, marca de mudança desde o plano para tester, developer e reviewer, pacote refeito do HEAD na retomada, tentativas abandonadas fora do pacote e run --previous-attempts com comparable no task_start 0.6.0 e no relatório.",
+  "evidence": [
+    "docs/evidence/T036.md"
+  ],
+  "decisions": [
+    "Linha do manifesto: origem · caminho · commit · sha256 · projeto · runtime · pacote · bytes · motivo, mantendo caminho, commit e sha256 adjacentes como em T035.",
+    "O filtro de tentativas é por linha e vale para todo item, inclusive o diff do reviewer; a omissão na leitura do plano antigo para a marca não entra na contagem do aviso.",
+    "A marca compara a identidade do item no commit da etapa aceita do planner com validity.invalidated sobre o tipo item do projeto.",
+    "Grupos do relatório nomeiam booleanos como em JSON (true, false), como já faziam com null.",
+    "--previous-attempts sem --context-builder é recusado antes de qualquer sessão; com --resume entra na lista de opções fixas recusadas."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/validity.py",
+      "symbols": [
+        "VERSION",
+        "Identity",
+        "DEPENDS",
+        "invalidated",
+        "abandoned",
+        "omit",
+        "previous_refs"
+      ]
+    },
+    {
+      "path": "runner/context.py",
+      "symbols": [
+        "Item",
+        "Package.identity",
+        "Package.isolate",
+        "Package.add",
+        "Package.files",
+        "Package.mark",
+        "build",
+        "_stage",
+        "_identity",
+        "render"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "EXECUTION",
+        "run_cycle",
+        "pinned_prompt",
+        "add_cycle_options"
+      ]
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "cycle.properties.previous_attempts"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "EVENT_EARLIER",
+        "EVENT_KEYS",
+        "load_events",
+        "Telemetry.begin"
+      ]
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "DIMENSIONS",
+        "_sessions",
+        "_shown",
+        "_key"
+      ]
+    },
+    {
+      "path": "docs/adr/0023-validade-e-isolamento-do-contexto.md",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_validity.py",
+      "symbols": [
+        "InvalidationTests",
+        "AbandonedTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_context.py",
+      "symbols": [
+        "test_rule_and_item_lines_carry_runtime_and_package_version",
+        "test_plan_file_changed_since_the_plan_comes_current_and_marked",
+        "test_abandoned_attempt_never_reaches_the_package"
+      ]
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "test_task_start_records_comparable_and_0_5_0_remains_readable"
+      ]
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [
+        "test_task_not_comparable_is_shown_in_sessions_and_groups"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "test_resume_rebuilds_the_package_for_the_commit_made_during_the_stop"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_context.py",
+      "reason": "acrescenta os casos de C1 (runtime e pacote na linha), C2 (marca desde o plano) e C4 (tentativas abandonadas), sem alterar os anteriores"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "a asserção de versão passa de 0.5.0 a 0.6.0 e a do task_start completo ganha comparable true, risco previsto no plano; acrescenta o caso de C5"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "acrescenta o caso de comparable nas sessões e nos grupos (C5)"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta o caso de --previous-attempts de ponta a ponta (C5)"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "reason": "acrescenta o caso de retomada após commit durante a parada (C3)"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "o runtime de teste copia runner/validity.py"
+    }
+  ]
+}

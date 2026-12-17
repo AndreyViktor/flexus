@@ -102,10 +102,30 @@ class EventTests(DeliveryCase):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
     def test_task_start_is_a_0_3_0_event(self):
-        # Since 0.5.0 the gate event carries started_at and finished_at; 0.4.0 and 0.3.0 events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.5.0")
-        self.assertEqual((telemetry.EVENT_EARLIER["0.4.0"], telemetry.EVENT_EARLIER["0.3.0"]), ((), ()))
-        self.assertIn("task_start", telemetry.EVENT_KEYS)
+        # Since 0.6.0 task_start carries comparable; 0.5.0, 0.4.0 and 0.3.0 events remain readable.
+        self.assertEqual(telemetry.EVENT_VERSION, "0.6.0")
+        self.assertEqual((telemetry.EVENT_EARLIER["0.5.0"], telemetry.EVENT_EARLIER["0.4.0"],
+                          telemetry.EVENT_EARLIER["0.3.0"]), ((), (), ()))
+        self.assertIn("comparable", telemetry.EVENT_KEYS["task_start"])
+
+    def test_task_start_records_comparable_and_0_5_0_remains_readable(self):
+        # T036 C5: the authorization of previous attempts marks the task as not comparable.
+        for authorized, comparable in ((None, True), (True, False)):
+            recorder = Telemetry()
+            cycle = {"purpose": "implementation", **({"previous_attempts": True} if authorized else {})}
+            recorder.begin("T001", {"cycle": cycle, "task": {"attempt": 2}})
+            start, = [event for event in recorder.events if event["event"] == "task_start"]
+            self.assertIs(start["comparable"], comparable)
+        directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
+        self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())
+        path = directory / "old.events.ndjson"
+        earlier = {**start, "version": "0.5.0"}
+        del earlier["comparable"]
+        path.write_text(json.dumps(earlier) + "\n", encoding="utf-8")
+        self.assertEqual(telemetry.load_events(path)[0]["event"], "task_start")
+        path.write_text(json.dumps({**earlier, "version": telemetry.EVENT_VERSION}) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "task_start"):
+            telemetry.load_events(path)
 
     def test_each_reason_has_one_fixed_quality_classification(self):
         self.assertEqual(telemetry.REASONS, {"quality": True, "configuration": False, "experiment": False,
@@ -194,7 +214,7 @@ class TaskStartTests(StateCase):
                 self.assertEqual((event["version"], event["event"], event["task"]), (telemetry.EVENT_VERSION, "task_start", "T001"))
                 self.assertEqual({key: event[key] for key in telemetry.EVENT_KEYS["task_start"]}, {
                     "purpose": "preparation", "task_attempt": 2, "previous_attempt": 1,
-                    "previous_state": "cancelled", "reason": reason, "quality_failure": quality})
+                    "previous_state": "cancelled", "reason": reason, "quality_failure": quality, "comparable": True})
 
     def test_restart_without_a_cancellation_has_no_reason(self):
         event = self.start(stop=True, purpose="experiment")

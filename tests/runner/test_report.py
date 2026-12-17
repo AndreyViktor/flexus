@@ -259,6 +259,23 @@ class CorrectionTests(unittest.TestCase):
         self.assertEqual(groups["model"]["null"]["missing"]["model"], 1)
         self.assertEqual(groups["effort"]["null"]["missing"]["effort"], 1)
 
+    def test_task_not_comparable_is_shown_in_sessions_and_groups(self):
+        # T036 C5: the authorization of previous attempts reaches the report; a 0.5.0 task_start shows null.
+        records = [record("T900", "developer", 1), record("T901", "developer", 1, cycle="c2"),
+                   record("T902", "developer", 1, cycle="c3")]
+        old = {**event("task_start", "2026-01-03T00:00:00Z", task="T902", cycle="c3", task_attempt=1),
+               "version": "0.5.0"}
+        del old["comparable"]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=2, comparable=False),
+                  event("task_start", "2026-01-02T00:00:00Z", task="T901", cycle="c2", task_attempt=1,
+                        comparable=True), old]
+        document = report.build(inputs(records, events))
+        shown = {session["task"]: session["comparable"] for session in document["sessions"]}
+        self.assertEqual(shown, {"T900": False, "T901": True, "T902": None})
+        self.assertEqual({value: group["records"] for value, group in document["groups"]["comparable"].items()},
+                         {"false": 1, "true": 1, "null": 1})
+        self.assertIn("comparable", report.markdown(document))
+
     def test_values_keep_their_origin_across_versions(self):
         estimated = {"usd": 1.5, "prices": "gravada", "approximate": [], "reason": None}
         records = [telemetry.normalize(RECORD),

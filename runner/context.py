@@ -5,7 +5,7 @@ Refused paths are never read: they appear as warnings, like missing files, absen
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import os
@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Sequence
 
-from runner import telemetry
+from runner import telemetry, validity
 from runner.prompt import linked_sections, section, task_row
 from runner.roles import BACKLOG, DEVELOPER, PLANNER, REVIEWER, TEST_FILE, TESTER, TRACKING
 
@@ -45,6 +45,8 @@ class Item:
     content: bytes
     symbol: str | None = None
     lines: tuple[int, int] | None = None
+    # Change since the plan, shown in the manifest and in the title.
+    note: str | None = None
 
 
 def _git(root: Path, *args: str, accepted: tuple[int, ...] = (0,), literal: bool = True
@@ -140,11 +142,32 @@ def _diff(root: Path, base: str, commit: str, package: "Package") -> bytes:
 
 
 class Package:
-    def __init__(self, root: Path, commit: str):
-        self.root, self.commit = root, commit
+    def __init__(self, root: Path, commit: str, task_id: str = "", base: str | None = None, runtime: str | None = None,
+                 attempt: int = 1, previous_attempts: bool = False):
+        self.root, self.commit, self.runtime = root, commit, runtime
+        self.task_id, self.attempt, self.previous_attempts = task_id, attempt, previous_attempts
         self.items: list[Item] = []
         self.warnings: list[str] = []
         self.seen: set[tuple[str, str | None]] = set()
+        self.omitted = 0
+        # Handoffs of an abandoned attempt: never offered without the authorization.
+        self.abandoned = (frozenset() if previous_attempts or base is None or not task_id
+                          else validity.abandoned(root, base, commit, task_id))
+
+    def identity(self, content: bytes) -> validity.Identity:
+        return validity.Identity(str(self.root), self.commit, hashlib.sha256(content).hexdigest(), self.runtime)
+
+    def isolate(self, content: bytes, count: bool = True) -> bytes:
+        """Content without the lines that cite abandoned attempts, unless the person authorized them."""
+        if self.previous_attempts or not self.task_id:
+            return content
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            return content
+        kept, omitted = validity.omit(text, self.abandoned, self.task_id, self.attempt)
+        self.omitted += omitted if count else 0
+        return kept.encode("utf-8")
 
     def warn(self, path: str, reason: str) -> None:
         self.warnings.append(f"{path}: {reason}")
@@ -157,6 +180,10 @@ class Package:
                 self.warn(path, problem)
                 return
             path = os.path.normpath(path)
+        if path in self.abandoned:
+            self.warn(path, "handoff de tentativa abandonada; fora do pacote")
+            return
+        content = self.isolate(content)
         for symbol in symbols or (None,):
             if (path, symbol) in self.seen:
                 continue
@@ -176,19 +203,41 @@ class Package:
             lines = text.splitlines(keepends=True)[span[0] - 1:span[1]]
             self.items.append(Item(origin, path, reason, "".join(lines).encode("utf-8"), symbol, span))
 
-    def files(self, entries: Sequence[dict], reason: str, only_tests: bool = False) -> None:
+    def files(self, entries: Sequence[dict], reason: str, only_tests: bool = False, plan: str | None = None
+              ) -> None:
+        """Add the cited files; with the commit of the plan, mark each item that changed since then."""
         for entry in entries:
             path = entry.get("path", "") if isinstance(entry, dict) else ""
             if only_tests and not TEST_FILE.search(path):
                 continue
+            start = len(self.items)
             self.add(PROJECT, path, reason, [symbol for symbol in entry.get("symbols") or [] if symbol])
+            if plan:
+                self.items[start:] = [self.mark(item, plan) for item in self.items[start:]]
+
+    def mark(self, item: Item, plan: str) -> Item:
+        old, problem = read(self.root, plan, item.path)
+        if old is not None and item.symbol:
+            text = old.decode("utf-8", "replace")
+            span = excerpt(text, item.symbol)
+            old = None if span is None else "".join(text.splitlines(keepends=True)[span[0] - 1:span[1]]).encode()
+        if old is None:
+            return replace(item, note=f"ausente no plano em {plan}")
+        before = replace(self.identity(self.isolate(old, count=False)), commit=plan)
+        if validity.invalidated(before, self.identity(item.content), validity.ITEM):
+            return replace(item, note=f"alterado desde o plano em {plan}, sha256 anterior {before.sha256}")
+        return item
 
 
 def build(root: Path, commit: str, task_id: str, role: str, base: str, stages: Sequence[dict],
-          rules: Sequence[Rule], limit: int = LIMIT) -> str:
-    """Return the text of the package of a role: header, manifest, warnings and the included items."""
+          rules: Sequence[Rule], limit: int = LIMIT, runtime: str | None = None, attempt: int = 1,
+          previous_attempts: bool = False) -> str:
+    """Return the text of the package of a role: header, manifest, warnings and the included items.
+
+    Handoffs of an abandoned attempt and the lines that cite them stay out, unless `previous_attempts` authorizes them.
+    """
     root = Path(root)
-    package = Package(root, commit)
+    package = Package(root, commit, task_id, base, runtime, attempt, previous_attempts)
     if role == PLANNER:
         backlog, problem = read(root, commit, BACKLOG)
         rows = backlog.decode("utf-8", "replace").splitlines() if backlog is not None else []
@@ -239,20 +288,39 @@ def build(root: Path, commit: str, task_id: str, role: str, base: str, stages: S
                 package.add(PROJECT, tested_path, "handoff do tester com o RED")
         if plan is not None and not plan.get("files"):
             package.warn(path, "plano sem arquivos")
-        package.files((plan or {}).get("files") or [], "arquivo do plano", only_tests=role == TESTER)
+        package.files((plan or {}).get("files") or [], "arquivo do plano", only_tests=role == TESTER,
+                      plan=_stage(stages, PLANNER))
         if tested:
             package.files([*(tested.get("tests") or []), *(tested.get("fixtures") or [])], "teste ou fixture do tester")
     elif role == REVIEWER:
         diff = _diff(root, base, commit, package)
         package.add(RUNNER, f"git diff {base}..{commit}", "diferença da tarefa", content=diff)
         package.add(PROJECT, f"docs/evidence/{task_id}.md", "evidência da tarefa")
+        _, plan = _handoff(root, commit, stages, PLANNER)
+        package.files((plan or {}).get("files") or [], "arquivo do plano", plan=_stage(stages, PLANNER))
+    if package.omitted:
+        package.warn("tentativas abandonadas", f"{package.omitted} linha(s) omitida(s) por citarem outra tentativa")
+    if previous_attempts:
+        for ref in validity.previous_refs(root, task_id, attempt):
+            package.warn(ref, "tentativa anterior, consulta autorizada")
     return render(package, commit, rules, limit)
 
 
+def _stage(stages: Sequence[dict], role: str) -> str | None:
+    """Commit of the last accepted stage of a role."""
+    accepted = [stage["commit"] for stage in stages if stage.get("role") == role and stage.get("commit")]
+    return accepted[-1] if accepted else None
+
+
+def _identity(commit: str, digest: str, package: Package) -> str:
+    return (f"{commit} · sha256 {digest} · projeto {package.root} · runtime {package.runtime or 'não informado'} · "
+            f"pacote {validity.VERSION}")
+
+
 def render(package: Package, commit: str, rules: Sequence[Rule], limit: int) -> str:
-    manifest = [f"- {rule.origin} · {rule.path} · {rule.commit} · sha256 "
-                f"{hashlib.sha256(rule.text.encode('utf-8')).hexdigest()} · {len(rule.text.encode('utf-8'))} bytes · "
-                f"{RULE}" for rule in rules]
+    manifest = [f"- {rule.origin} · {rule.path} · "
+                f"{_identity(rule.commit, hashlib.sha256(rule.text.encode('utf-8')).hexdigest(), package)} · "
+                f"{len(rule.text.encode('utf-8'))} bytes · {RULE}" for rule in rules]
     bodies = []
     remaining = limit
     for item in package.items:
@@ -260,8 +328,8 @@ def render(package: Package, commit: str, rules: Sequence[Rule], limit: int) -> 
         text = item.content.decode("utf-8", "replace")
         span = item.lines or (1, max(1, len(text.splitlines())))
         size = len(item.content)
-        line = (f"- {item.origin} · {name} · {commit} · sha256 {hashlib.sha256(item.content).hexdigest()} · "
-                f"{size} bytes · {item.reason}")
+        line = (f"- {item.origin} · {name} · {_identity(commit, hashlib.sha256(item.content).hexdigest(), package)} · "
+                f"{size} bytes · {item.reason}{f' · {item.note}' if item.note else ''}")
         try:
             item.content.decode("utf-8")
         except UnicodeDecodeError:
@@ -271,7 +339,7 @@ def render(package: Package, commit: str, rules: Sequence[Rule], limit: int) -> 
         if size <= remaining:
             remaining -= size
             manifest.append(line)
-            bodies += [f"### {name} (linhas {span[0]}-{span[1]})", telemetry.mask(text).rstrip("\n")]
+            bodies += [f"### {name} (linhas {span[0]}-{span[1]}){f' · {item.note}' if item.note else ''}", telemetry.mask(text).rstrip("\n")]
         else:
             manifest.append(f"{line} · referência")
             package.warn(name, f"referência: linhas {span[0]}-{span[1]}, {size} bytes acima do limite restante "

@@ -17,3 +17,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** `diff-check`, `task-evidence`, `runner`, `providers`, `config`, os `worktrees-*`, `dependencies` e `progress`. RED esperado no gate `runner`, por `tests/runner/test_validity.py` e `tests/runner/test_context.py`.
 
 **Fora da entrega.** Cache de conteúdo, reuso entre tarefas, persistir manifestos para contagem por hash (T037), comando do experimento (T048) e ligar o recurso por padrão.
+
+**Estado.** Implementação do developer entregue: `runner/validity.py`, identidade no manifesto, marca de mudança desde o plano, arquivos do plano ao reviewer, filtro de tentativas abandonadas e `--previous-attempts` com `comparable` no `task_start` 0.6.0. [Evidências](evidence/T036.md) e [ADR 0023](adr/0023-validade-e-isolamento-do-contexto.md). Próximo passo: revisão.

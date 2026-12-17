@@ -33,7 +33,7 @@ ORIGINS = {**dict.fromkeys(TOKENS, REPORTED), "calls": REPORTED, "initial_contex
            "repeated_reads": MEASURED}
 # Values summed in a group. The context fields keep the first and the largest instead.
 SUMMED = (*TOKENS, "calls", "duration_seconds", "cost_usd", "estimated_cost_usd", "recoveries", "repeated_reads")
-DIMENSIONS = ("task", "role", "task_attempt", "model", "effort", "purpose")
+DIMENSIONS = ("task", "role", "task_attempt", "model", "effort", "purpose", "comparable")
 FIELDS = ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "model", "effort", "started_at", "ended_at",
           *TOKENS, "calls", "initial_context_tokens", "max_context_tokens", "duration_seconds", "cost_usd", "partial")
 NOTICES = ("Tarefas diferentes não provam causa: compare configurações com cautela.",
@@ -145,6 +145,7 @@ def _sessions(records: list[dict], events: list[dict], table: dict) -> list[dict
         tool = record["tool_output"]
         session = {key: record.get(key) for key in FIELDS if key in record}
         session.update(task_attempt=start and start["task_attempt"], purpose=start and start["purpose"],
+                       comparable=start.get("comparable") if start else None,
                        estimated_cost_usd=estimate["usd"], prices=estimate["prices"],
                        recoveries=recovered[(record["cycle"], record["task"], record["session"])] if start else None,
                        repeated_reads=repeated,
@@ -154,8 +155,8 @@ def _sessions(records: list[dict], events: list[dict], table: dict) -> list[dict
 
 
 def _shown(session: dict) -> dict:
-    shown = {key: session[key] for key in ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "model",
-                                           "effort", "started_at", "ended_at", "partial", "prices")}
+    shown = {key: session[key] for key in ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "comparable",
+                                           "model", "effort", "started_at", "ended_at", "partial", "prices")}
     for key in (*SUMMED, "initial_context_tokens", "max_context_tokens"):
         shown[key] = _value(session[key], ORIGINS.get(key, MEASURED))
     shown["tool_output"] = _value(session["tool_output"], MEASURED)
@@ -301,7 +302,8 @@ def _rework(sessions: list[dict]) -> dict:
 
 
 def _key(value) -> str:
-    return "null" if value is None else str(value)
+    # Booleans and null are named as in JSON.
+    return json.dumps(value) if value is None or isinstance(value, bool) else str(value)
 
 
 def build(inputs: dict) -> dict:

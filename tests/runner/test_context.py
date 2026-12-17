@@ -184,6 +184,83 @@ class ContextBuilderTests(DeliveryCase):
         self.assertIn("ignorado.txt: arquivo ignorado pelo Git recusado; fora do diff", text)
         self.assertIn("return sum(values)", text)
 
+    def test_rule_and_item_lines_carry_runtime_and_package_version(self):
+        from runner import context, validity
+        plan = self.plan([])
+        rule = context.Rule(context.RUNTIME, "AGENTS.md", plan, "REGRA")
+        text = context.build(root=self.root, commit=plan, task_id="T001", role=DEVELOPER, base=self.base,
+                             stages=[{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}],
+                             rules=[rule], runtime="f" * 40)
+        lines = [line for line in text.splitlines() if line.startswith(("- runtime · ", "- projeto · "))]
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertIn(f"projeto {self.root} · runtime {'f' * 40} · pacote {validity.VERSION}", line)
+
+    def test_plan_file_changed_since_the_plan_comes_current_and_marked(self):
+        self.write("velho.py", "X = 1\n")
+        self.commit("feat: velho")
+        plan = self.plan([{"path": "product.py", "symbols": ["total"], "reason": "soma", "new": False},
+                          {"path": "velho.py", "symbols": [], "reason": "igual", "new": False},
+                          {"path": "novo.py", "symbols": [], "reason": "novo", "new": True}])
+        before = hashlib.sha256(b"def total(values):\n    return 0\n").hexdigest()
+        self.write("product.py", "NAME = 'flexus'\n\n\ndef total(values):\n    return sum(values)\n")
+        self.write("novo.py", "Y = 2\n")
+        self.commit("feat: entrega")
+        head = self.git("rev-parse", "HEAD")
+        from runner import context
+        stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
+        for role in (DEVELOPER, REVIEWER):
+            text = context.build(root=self.root, commit=head, task_id="T001", role=role, base=self.base,
+                                 stages=stages, rules=[])
+            self.assertIn("return sum(values)", text, role)
+            self.assertNotIn("return 0", text.split("### product.py#total")[1].split("###")[0], role)
+            mark = f"alterado desde o plano em {plan}, sha256 anterior {before}"
+            self.assertIn(f"### product.py#total (linhas 4-5) · {mark}", text, role)
+            self.assertRegex(text, rf"- projeto · product.py#total · .* · {mark}")
+            self.assertIn("### velho.py (linhas 1-1)\n", text, role)
+            self.assertIn(f"### novo.py (linhas 1-1) · ausente no plano em {plan}", text, role)
+        review = context.build(root=self.root, commit=head, task_id="T001", role=REVIEWER, base=self.base,
+                               stages=stages, rules=[])
+        self.assertLess(review.index("### git diff"), review.index("### product.py#total"))
+
+    def test_abandoned_attempt_never_reaches_the_package(self):
+        old = "docs/handoffs/T001/3-developer.json"
+        self.write(old, json.dumps({"role": DEVELOPER, "summary": "TENTATIVA-VELHA"}))
+        self.write("docs/PROGRESS.md", f"estado\nver [velho](handoffs/T001/3-developer.json)\n"
+                                       "ref refs/flexus/attempts/T001-1\n")
+        self.commit("docs: tentativa 1")
+        self.git("update-ref", "refs/flexus/attempts/T001-1", "HEAD")
+        self.base = self.git("rev-parse", "HEAD")
+        plan = self.plan([{"path": old, "symbols": [], "reason": "antigo", "new": False},
+                          {"path": "docs/PROGRESS.md", "symbols": [], "reason": "estado", "new": False}])
+        # An indented handoff, as the roles write it: only the line that cites the old handoff is omitted.
+        self.write(PLAN, json.dumps(json.loads(self.blob(plan, PLAN)), indent=2))
+        self.commit("docs: plano indentado")
+        plan = self.git("rev-parse", "HEAD")
+        from runner import context
+        stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
+        for role, omitted in ((PLANNER, 2), (DEVELOPER, 3)):
+            text = context.build(root=self.root, commit=plan, task_id="T001", role=role, base=self.base,
+                                 stages=stages, rules=[], attempt=2)
+            self.assertNotIn("TENTATIVA-VELHA", text, role)
+            self.assertNotIn("refs/flexus/attempts/T001-1", text, role)
+            self.assertNotIn("handoffs/T001/3-developer.json)", text, role)
+            self.assertIn(f"{omitted} linha(s) omitida(s) por citarem outra tentativa", text, role)
+        self.assertIn("### docs/PROGRESS.md", text)
+        self.assertIn(f"{old}: handoff de tentativa abandonada; fora do pacote",
+                      context.build(root=self.root, commit=plan, task_id="T001", role=DEVELOPER, base=self.base,
+                                    stages=stages, rules=[], attempt=2))
+        self.write(old, json.dumps({"role": DEVELOPER, "summary": "TENTATIVA-ATUAL"}))
+        self.commit("docs: tentativa 2")
+        head = self.git("rev-parse", "HEAD")
+        text = context.build(root=self.root, commit=head, task_id="T001", role=DEVELOPER, base=self.base,
+                             stages=stages, rules=[], attempt=2)
+        self.assertIn("TENTATIVA-ATUAL", text)
+        authorized = context.build(root=self.root, commit=plan, task_id="T001", role=DEVELOPER, base=self.base,
+                                   stages=stages, rules=[], attempt=2, previous_attempts=True)
+        self.assertIn("TENTATIVA-VELHA", authorized)
+        self.assertIn("refs/flexus/attempts/T001-1: tentativa anterior, consulta autorizada", authorized)
+
 
 if __name__ == "__main__":
     unittest.main()

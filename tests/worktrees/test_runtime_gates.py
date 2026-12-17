@@ -160,6 +160,28 @@ class CycleGateTests(WorktreeCase):
         for record in packaged:
             self.assertIn("## Contexto inicial do Runner", record["prompt"])
             self.assertIn("· regra obrigatória", record["prompt"])
+    def test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable(self):
+        self.init()
+        self.assertIn("--context-builder", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001",
+                                                    "--previous-attempts", code=1))
+        self.stop_at_gate()
+        self.assertIn("--previous-attempts", self.cli(self.runtime, "run", "--resume", "--previous-attempts", code=1))
+        self.cli(self.runtime, "cancel", "--reason", "scope")
+        (self.root / "prompts.jsonl").unlink()
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
+        # The ref that a stop with partial work keeps for the first attempt.
+        self.git(self.dev, "update-ref", "refs/flexus/attempts/T001-1", self.first)
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder",
+                 "--previous-attempts", code=1)
+        (self.root / "break-gate").unlink()
+        self.assertIs(self.execution()["cycle"]["previous_attempts"], True)
+        for record in self.prompts():
+            self.assertIn("refs/flexus/attempts/T001-1: tentativa anterior, consulta autorizada", record["prompt"])
+        starts = [json.loads(line) for path in (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
+                  for line in path.read_text(encoding="utf-8").splitlines() if '"task_start"' in line]
+        self.assertIn(False, [start["comparable"] for start in starts])
+
 
 if __name__ == "__main__":
     unittest.main()

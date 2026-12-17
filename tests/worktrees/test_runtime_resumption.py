@@ -216,6 +216,25 @@ class ResumptionTests(WorktreeCase):
         self.assertRegex(before, r"(?m)^PASS +stable · .*PASS reaproveitado de [0-9a-f]{12}")
         self.assertNotIn("PASS reaproveitado", output.split("T001: retomada em reviewer", 1)[0])
 
+    def test_resume_rebuilds_the_package_for_the_commit_made_during_the_stop(self):
+        # T036 C3: a configuration commit during the stop; the resumed prompt cites only the new HEAD.
+        self.init()
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder", code=1)
+        (self.root / "break-gate").unlink()
+        stopped = self.git(self.dev, "rev-parse", "HEAD")
+        count = len(self.prompts())
+        self.write("flexus.yaml", "profiles: []\n")
+        head = self.commit("chore(T001): configurar durante a parada")
+
+        self.cli(self.runtime, "run", "--resume")
+
+        resumed = self.prompts()[count]
+        package = resumed["prompt"].split("## Contexto inicial do Runner", 1)[1]
+        self.assertIn(f"Commit: {head}.", package)
+        self.assertRegex(package, rf"- projeto · .* · {head} · sha256 ")
+        self.assertNotIn(stopped, package)
+
     def test_resume_resolves_agents_from_uniformly_indented_yaml(self):
         self.write("flexus.yaml", "  profiles: []\n  agents:\n    developer:\n      model: efficient\n")
         self.first = self.commit("configuração com indentação uniforme")

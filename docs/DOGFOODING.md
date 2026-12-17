@@ -204,11 +204,11 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 Cada ciclo que abre ou adota uma tarefa grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Antes de a primeira tarefa abrir, os eventos ficam em memória, então um comando recusado não grava nada, e os gates do commit inicial só aparecem com a tarefa. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
 
-Todos os eventos têm `version` (`0.5.0`; `load_events` também lê `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+Todos os eventos têm `version` (`0.6.0`; `load_events` também lê `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
 
 | Evento | Campos próprios |
 | --- | --- |
-| `task_start` | `purpose` (finalidade do ciclo), `task_attempt` (tentativa do estado), `previous_attempt`, `previous_state` e `reason` da tentativa anterior da mesma tarefa, e `quality_failure`, pela [classificação do motivo](#finalidade-e-motivo-do-cancelamento). Emitido ao abrir ou adotar a tarefa. Sem tentativa anterior, ou se ela não foi cancelada com motivo, `reason` e `quality_failure` ficam `null` |
+| `task_start` | `purpose` (finalidade do ciclo), `task_attempt` (tentativa do estado), `previous_attempt`, `previous_state` e `reason` da tentativa anterior da mesma tarefa, e `quality_failure`, pela [classificação do motivo](#finalidade-e-motivo-do-cancelamento). Emitido ao abrir ou adotar a tarefa. Sem tentativa anterior, ou se ela não foi cancelada com motivo, `reason` e `quality_failure` ficam `null`. `comparable` é `false` quando o ciclo tem `previous_attempts`, e o relatório o mostra por sessão e por grupo |
 | `session` | nenhum: uma sessão abriu |
 | `gate` | `commit`, `gate`, `gate_stage`, `scope`, `required`, `status`, `duration_seconds` (`null` fora da etapa ou na execução reaproveitada), `excused`, `waiver_expires`, `same_as` (gate cuja execução foi reaproveitada), `definition` (hash do gate e do runtime), `reused_from` (commit do `PASS` reaproveitado, com `duration_seconds` `null`), `started_at` e `finished_at` (UTC, como `at`, `null` quando o gate não rodou) |
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
@@ -276,6 +276,10 @@ O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo
 | `waiting_quota`, `waiting_provider` | [Espera](#espera-de-cota-e-de-provedor) de cota ou de provedor. | Retoma no horário, ou antes com `--now`. |
 | `paused` | [Pausa](#pausa-cancelamento-e-consulta) pedida por uma pessoa. `cause` e o horário de uma espera são mantidos. | Retoma. Se havia espera, vale o horário dela. |
 | `cancelled` | Execução encerrada por uma pessoa. | Recusa. |
+
+### Tentativas anteriores no pacote
+
+Com `run --context-builder`, o pacote de cada papel deixa fora os handoffs da tarefa que já estavam no commit inicial da tentativa e não mudaram, e omite as linhas que os citam ou citam `refs/flexus/attempts/{tarefa}-{n}` de outra tentativa, com aviso da contagem. As refs continuam no Git para análise. Para oferecer as tentativas anteriores, uma pessoa usa `run --context-builder --previous-attempts`: a opção fica em `cycle.previous_attempts`, vale na retomada, é recusada com `--resume` e sem `--context-builder`, lista as refs anteriores nos avisos e grava `comparable: false` no `task_start`. Uma tarefa assim não entra na comparação do experimento.
 
 ### Pausa, cancelamento e consulta
 

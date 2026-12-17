@@ -28,9 +28,9 @@ ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incr
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.5.0"
+EVENT_VERSION = "0.6.0"
 # Earlier versions that load_events still reads, with the events that each one lacks.
-EVENT_EARLIER = {"0.4.0": (), "0.3.0": (), "0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
+EVENT_EARLIER = {"0.5.0": (), "0.4.0": (), "0.3.0": (), "0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
 # Purpose of a cycle, recorded in its state and in each task_start.
 PURPOSES = ("implementation", "preparation", "experiment")
 PURPOSE = "implementation"
@@ -40,7 +40,9 @@ EVENT_COMMON = ("version", "event", "at", "cycle", "task", "role", "stage", "ses
 # Keys of each event besides the common ones. No event carries the output of a gate or an error message.
 EVENT_KEYS = {
     # A task opened or a recorded attempt was adopted, with the attempt that it follows and why that one ended.
-    "task_start": ("purpose", "task_attempt", "previous_attempt", "previous_state", "reason", "quality_failure"),
+    # comparable is false when a person authorized the package to offer earlier attempts (0.6.0).
+    "task_start": ("purpose", "task_attempt", "previous_attempt", "previous_state", "reason", "quality_failure",
+                   "comparable"),
     # A session opened. Its role, stage, number and attempt are the common keys.
     "session": (),
     "gate": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
@@ -201,7 +203,9 @@ def load_events(path: Path) -> list[dict]:
         # The gate gained definition and reused_from in 0.4.0, and started_at and finished_at in 0.5.0.
         # An earlier gate may carry them empty, as built from the current keys; a 0.5.0 gate requires them.
         absent, timing = set(), set()
-        if name == "gate" and version != EVENT_VERSION:
+        if name == "task_start" and version != EVENT_VERSION:
+            absent = {"comparable"}
+        if name == "gate" and version not in (EVENT_VERSION, "0.5.0"):
             timing = {"started_at", "finished_at"}
             absent = {"definition", "reused_from"} if version != "0.4.0" else set()
             if any(event.get(key) is not None for key in timing):
@@ -324,7 +328,8 @@ class Telemetry:
         self._event("task_start", purpose=document["cycle"].get("purpose", PURPOSE) if document else PURPOSE,
                     task_attempt=attempt.get("attempt"), previous_attempt=previous.get("attempt"),
                     previous_state=previous.get("state"), reason=reason,
-                    quality_failure=None if reason is None else REASONS[reason])
+                    quality_failure=None if reason is None else REASONS[reason],
+                    comparable=not (document and document["cycle"].get("previous_attempts")))
 
     def session(self, role: str, stage: int, session: int, attempt: int) -> None:
         """Record that a session opened and attribute the events that follow to it."""

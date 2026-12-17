@@ -33,6 +33,7 @@ EXECUTION = (
     "runner/refs.py",
     "runner/prompt.py",
     "runner/context.py",
+    "runner/validity.py",
     "runner/resumption.py",
     "runner/telemetry.py",
     "runner/prices.py",
@@ -337,8 +338,11 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
                                       ("--recoveries", args.recoveries), ("--harness", args.harness),
                                       ("--auto-resume", args.auto_resume), ("--purpose", args.purpose),
-                                      ("--context-builder", args.context_builder or None))
+                                      ("--context-builder", args.context_builder or None),
+                                      ("--previous-attempts", args.previous_attempts or None))
              if value is not None]
+    if args.previous_attempts and not args.context_builder and not args.resume:
+        raise RuntimeError("--previous-attempts exige --context-builder.")
     if args.confirm_partial and not args.resume:
         raise RuntimeError("--confirm-partial exige --resume.")
     if args.now and not args.resume:
@@ -416,8 +420,11 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                               target.base if path in local else revision, instructions[path])
                  for path in selected if path in instructions]
         stages = recorded.get("task") or {}
+        # Rebuilt from the current HEAD at every prompt, so a resume never offers the commit of the stop.
         package = context.build(target.root, git(target.root, "rev-parse", "HEAD"), task.id, role,
-                                stages.get("base") or target.base, stages.get("roles") or [], rules)
+                                stages.get("base") or target.base, stages.get("roles") or [], rules,
+                                runtime=revision, attempt=stages.get("attempt") or 1,
+                                previous_attempts=bool(recorded["cycle"].get("previous_attempts")))
         return "\n\n".join(("\n".join(header), *texts, package))
 
     def confirm_red(red: dict) -> None:
@@ -524,6 +531,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 "authorizations": authorizations}
             if args.context_builder:
                 facts["context_builder"] = True
+            if args.previous_attempts:
+                facts["previous_attempts"] = True
             if args.auto_resume:
                 facts["auto_resume"] = {"limit": args.auto_resume, "used": 0}
         execution = state.Execution(target.common / state.DIRECTORY, facts, described,
@@ -721,6 +730,9 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
     parser.add_argument("--context-builder", action="store_true",
                         help="acrescenta ao prompt de cada papel o pacote de contexto com manifesto, gravado no "
                              "estado do ciclo")
+    parser.add_argument("--previous-attempts", action="store_true",
+                        help="com --context-builder, autoriza o pacote a oferecer as tentativas anteriores da tarefa; "
+                             "a tarefa fica marcada como não comparável")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--resume", action="store_true",
                         help="continua o ciclo interrompido, com a seleção, os limites e o harness dele. "
