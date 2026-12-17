@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "tasks": [
+    {"id": "T030", "base": "54f230d14cda7a1f4969fb1c3f98afd842d6e959"},
+    {"id": "T026", "base": "5ce3391e3e28a2f17185a5a28bfc806034a431bb"},
+    {"id": "T025", "base": "f9069512c90da43ae95400fe5036c6e310cba421"},
+    {"id": "T027", "base": "2fca7f51978eb8b82508a3eab66469e1b3ac639b"},
+    {"id": "T031", "base": "57bdd6e4da4c543417a200f264dc32da7a9789b5"}
+  ],
+  "order": ["A", "B", "B", "A"],
+  "interval_hours": 2,
+  "additional_review": true
+}

@@ -1,0 +1,31 @@
+{
+  "version": "0.3.0",
+  "task": "T048",
+  "role": "developer",
+  "summary": "Subcomando experiment: sem --authorize-cost mostra o plano e a estimativa sem gravar; com ela, roda a tarefa do protocolo num repositório descartável com finalidade experiment, compara a configuração efetiva com a primeira execução, respeita o intervalo, faz a revisão adicional sem pacote e grava o registro em .git/flexus-experiment.",
+  "evidence": ["docs/evidence/T048.md"],
+  "decisions": [
+    "run_cycle ganhou o alvo experiment: estado no repositório descartável, telemetria e agentes do desenvolvimento, check_base antes da primeira sessão e observe com o nome do ciclo.",
+    "Repetição, intervalo e diferenças são conferidos antes do preparo; uma recusa não abre sessão nem grava registro.",
+    "O registro também guarda cause, o código de saída e o estado da tarefa no backlog descartável, que decide a revisão adicional.",
+    "A estimativa lê report.build(report.collect) e aceita o valor com origem que o relatório mostra.",
+    "O repositório descartável é criado por fetch do commit inicial numa branch experiment, sem FETCH_HEAD, remotos nem reflog."
+  ],
+  "deviations": [
+    {"reason": "o runtime precisa do relatório e da tabela de caminhos para a estimativa do plano; entram em EXECUTION e na cópia do runtime de teste", "paths": ["scripts/flexus-worktree.py", "tests/worktrees/worktree_case.py"]}
+  ],
+  "components": [
+    {"path": "runner/experiment.py", "symbols": ["load_protocol", "executions", "append", "effective", "differences", "reference", "check_interval", "repetition", "estimate", "plan", "destination", "prepare", "discard", "review_result"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["EXECUTION", "run_cycle", "experiment_plan", "check_experiment_task", "additional_review", "run_experiment", "add_experiment_options", "main"]},
+    {"path": "experiments/contexto.json", "symbols": []},
+    {"path": "docs/DOGFOODING.md", "symbols": []}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_experiment.py", "symbols": ["ComparisonTests", "IntervalTests", "EstimateTests", "ReviewTests", "RecordTests", "ProtocolTests"]},
+    {"path": "tests/worktrees/test_runtime_consumer.py", "symbols": ["ConsumerTests.test_experiment_runs_isolated_and_discards_its_repository", "ConsumerTests.test_second_execution_respects_interval_and_sees_nothing_of_the_first", "ConsumerTests.test_divergent_configuration_is_refused_unless_accepted", "ConsumerTests.test_experiment_plan_lists_order_and_estimate_without_writing", "ConsumerTests.test_experiment_refuses_a_task_outside_the_protocol"]}
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_consumer.py", "reason": "acrescenta ao fim de ConsumerTests os casos de C1 a C6 e os auxiliares accepted_task, experiment, experiment_records, backdate e project_snapshot; não altera os testes existentes nem o RED do tester"},
+    {"path": "tests/worktrees/worktree_case.py", "reason": "copia runner/experiment.py, runner/report.py e defaults/paths-0.1.0.json para o runtime de teste e faz a sessão simulada registrar refs, handoffs e diretórios .git/flexus-* vistos (C1, C3); só acrescenta chaves ao registro de prompts"}
+  ]
+}

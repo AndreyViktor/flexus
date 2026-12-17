@@ -27,7 +27,8 @@ RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "r
                 "runner/handoffs.py", "runner/refs.py", "runner/prompt.py", "runner/context.py", "runner/validity.py",
                 "runner/resumption.py",
                 "runner/telemetry.py", "runner/prices.py", "prices/api.json",
-                "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
+                "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "runner/experiment.py", "runner/report.py", "defaults/paths-0.1.0.json",
+                "schemas/execution-0.1.0.schema.json",
                 "schemas/handoff-0.1.0.schema.json", "schemas/handoff-0.2.0.schema.json",
                 "schemas/handoff-0.3.0.schema.json", "agents/technical_planner.md",
                 "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
@@ -77,7 +78,10 @@ with (fixture / "prompts.jsonl").open("a") as log:
     print(json.dumps({"prompt": prompt, "cwd": str(Path.cwd()), "harness": harness, "model": model,
                       "pid": os.getpid(), "worker": os.getppid(),
                       "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
-                      "role": role, "args": sys.argv[1:]}), file=log)
+                      "role": role, "args": sys.argv[1:],
+                      "refs": subprocess.check_output(["git", "for-each-ref", "--format=%(refname)"], text=True).split(),
+                      "handoffs": sorted(str(path) for path in Path("docs/handoffs").rglob("*.json")),
+                      "records": sorted(path.name for path in Path(".git").glob("flexus-*"))}), file=log)
 print(json.dumps(events[0]), flush=True)
 if (fixture / "speak").exists():
     text = f"MENSAGEM-DO-AGENTE {os.environ['FLEXUS_FAKE_TOKEN']}"

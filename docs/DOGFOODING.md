@@ -370,6 +370,39 @@ O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `ref
 
 **Falha de gravação.** O ciclo para e preserva os commits. Corrija a causa, como disco cheio ou permissão, antes de executar.
 
+## Experimento de contexto
+
+O comando `experiment` executa uma tarefa já aceita do protocolo do [ADR 0020](adr/0020-protocolo-do-experimento-de-contexto.md) a partir do commit inicial dela, na condição A (sem o Context Builder) ou B (com ele), sem tocar backlog, handoffs, árvore, branches nem refs do projeto.
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py experiment --task T030 --condition A
+python ../flexus-runtime/scripts/flexus-worktree.py experiment --task T030 --condition A --authorize-cost
+```
+
+| Opção | Efeito |
+| --- | --- |
+| `--task TNNN` | Tarefa do protocolo. Precisa estar `DONE` sem aceite pendente no backlog e `TODO` no commit inicial. |
+| `--condition A\|B` | A roda o ciclo como `run`; B acrescenta `--context-builder`. Nada mais muda, e `--previous-attempts` nunca é usado. |
+| `--authorize-cost` | Autoriza as sessões do modelo. Sem ela, o comando só mostra o plano. |
+| `--accept-difference` | Aceita configuração diferente da primeira execução registrada e grava a diferença. |
+| `--harness NOME` | Harness de origem, como em `run`. Faz parte da configuração comparada. |
+
+**Protocolo.** `experiments/contexto.json`, versão 0.1.0, traz as tarefas com o commit inicial de cada uma, a ordem por tarefa (A, B, B, A), o intervalo em horas e se há revisão adicional. Cada commit é resolvido no carregamento, e um commit inexistente ou ambíguo recusa o comando.
+
+**Plano.** Sem `--authorize-cost`, o comando mostra, para cada tarefa, o commit inicial, as execuções registradas com suas condições, a próxima posição da ordem e a estimativa de custo, além da estimativa das revisões adicionais e do total. A estimativa soma o `estimated_cost_usd` das sessões de linha de base da tarefa no [relatório](#relatório-da-linha-de-base), sem as de finalidade `experiment`, vezes o número de execuções da ordem, mais a média de uma sessão do reviewer vezes o total de execuções. Uma tarefa sem sessão registrada aparece como indisponível, e o total também. O plano não usa o lock, não abre sessão e não grava. A ordem é mostrada, não imposta.
+
+**Execução.** Com `--authorize-cost`, o comando toma o lock do runtime e abre o processo filho, como `run`. Antes de qualquer sessão, confere a tarefa, o intervalo e a configuração. Depois cria um repositório Git novo em `{desenvolvimento}-experiment/{id aleatório}`, com só a história até o commit inicial numa branch `experiment`, sem remotos, sem outras refs e sem `refs/flexus/*`. O caminho não revela a condição. Autor e assinatura vêm da configuração Git do desenvolvimento. Um `git worktree` não serviria, porque compartilha refs e a branch principal, que contém a solução da tarefa. O ciclo roda nesse repositório com finalidade `experiment`, os gates obrigatórios do runtime passam no commit inicial antes da primeira sessão, e os agentes vêm do `flexus.yaml` do desenvolvimento. O estado do ciclo fica no repositório descartável, e a telemetria, em `.git/flexus-runs` do projeto. Ao final, inclusive em erro ou interrupção, o repositório é removido.
+
+**Configuração comparada.** Runtime, harness, o harness, o modelo e esforço de cada papel, gates obrigatórios da etapa task e commit inicial são gravados como valores efetivos e comparados com os da primeira execução registrada, com o commit inicial do protocolo da tarefa. Uma divergência recusa a execução com o campo, sem sessão e sem registro. Com `--accept-difference`, a execução roda e o registro guarda em `differences` o campo, o valor esperado e o efetivo.
+
+**Intervalo.** Uma nova execução da mesma tarefa só começa depois do intervalo do protocolo, contado do fim da anterior, ou do início dela se não houver fim. Antes disso, a recusa traz o horário liberado, sem sessão e sem registro. Outras tarefas não são afetadas.
+
+**Registro.** `.git/flexus-experiment/executions.jsonl`, privado (diretório 0700, arquivo 0600, sem seguir link), ganha uma linha por execução: tarefa, commit inicial, condição, repetição (1 mais as execuções da mesma tarefa e condição), início e fim, nome do ciclo de telemetria, commit final, `state`, `cause` e `reason` do estado do ciclo, código de saída, estado da tarefa no backlog descartável, valores efetivos, diferenças aceitas e revisão adicional. Não entram textos de agentes nem segredos. O relatório junta as sessões pelo nome do ciclo.
+
+**Revisão adicional.** Quando o protocolo a prevê e a tarefa termina `DONE`, uma sessão extra do reviewer avalia o commit final com o Context Builder desligado, sem a condição e sem pacote, e grava `docs/handoffs/{tarefa}/revisao-adicional.json` no repositório descartável. O registro guarda `approved`, a contagem de achados `high`, `medium` e `low` (`note` não conta) e as métricas da sessão. Um handoff ausente ou inválido conta como não aprovado, com a causa. Sem `DONE`, `review` fica nulo. Essa sessão não entra em `.git/flexus-runs`, para não somar ao custo da tarefa.
+
+**Cancelar.** Interrompa o comando com Ctrl+C ou SIGTERM. O controlador repassa o sinal, o ciclo para, o repositório descartável é removido e o registro guarda o estado `interrupted`. Uma execução interrompida não se retoma: o ADR manda repeti-la, respeitando o intervalo. `pause` e `cancel` atuam sobre o estado do projeto, não sobre o do repositório descartável.
+
 ## Promover e reativar
 
 Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.

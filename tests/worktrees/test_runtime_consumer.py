@@ -1,5 +1,7 @@
 """Cycles that target a consumer checkout."""
+import datetime
 import json
+import re
 import unittest
 
 from worktree_case import BACKLOG, GATE, ROLES, WorktreeCase
@@ -247,6 +249,144 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual(self.git(self.dev, "status", "--porcelain"), status)
         self.assertFalse((self.root / "prompts.jsonl").exists())
         self.assertFalse((self.dev / ".git/flexus-experiment").exists())
+
+    def accepted_task(self):
+        """T001 accepted in the backlog, with the protocol pointing at the commit where it was still to do."""
+        base = self.first
+        self.write("experiments/contexto.json", json.dumps({
+            "version": "0.1.0", "tasks": [{"id": "T001", "base": base}],
+            "order": ["A", "B", "B", "A"], "interval_hours": 2, "additional_review": True}))
+        self.write(BACKLOG, (self.dev / BACKLOG).read_text().replace(
+            "| T001 | TODO | — | first | evidence |", "| T001 | DONE | — | first | [Evidências](evidence/T001.md) |"))
+        self.first = self.commit("T001 aceita")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        return base
+
+    def experiment(self, condition, *extra, code=0):
+        return self.cli(self.runtime, "experiment", "--task", "T001", "--condition", condition, "--authorize-cost",
+                        "--harness", "codex", *extra, code=code)
+
+    def experiment_records(self):
+        path = self.dev / ".git/flexus-experiment/executions.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def backdate(self, hours=3):
+        """Move the recorded executions back, as a simulated clock would."""
+        path = self.dev / ".git/flexus-experiment/executions.jsonl"
+        records = self.experiment_records()
+        for record in records:
+            for key in ("started_at", "ended_at"):
+                moment = datetime.datetime.strptime(record[key], "%Y-%m-%dT%H:%M:%SZ")
+                record[key] = (moment - datetime.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        path.write_text("".join(json.dumps(record) + "\n" for record in records))
+
+    def project_snapshot(self):
+        return (self.git(self.dev, "for-each-ref"), self.git(self.dev, "status", "--porcelain"),
+                self.git(self.dev, "rev-parse", "HEAD"),
+                {str(path): path.read_bytes() for path in (self.dev / "docs").rglob("*") if path.is_file()},
+                (self.dev / ".git/flexus-state").exists())
+
+    def test_experiment_runs_isolated_and_discards_its_repository(self):
+        base = self.accepted_task()
+        before = self.project_snapshot()
+        output = self.experiment("A")
+        self.assertIn("T001: DONE", output)
+        self.assertEqual(self.project_snapshot(), before)
+        self.assertFalse(self.dev.with_name(f"{self.dev.name}-experiment").exists())
+        starts = [event for path in (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
+                  for event in map(json.loads, path.read_text().splitlines()) if event["event"] == "task_start"]
+        self.assertEqual([event["purpose"] for event in starts], ["experiment"])
+        [record] = self.experiment_records()
+        self.assertEqual((record["task"], record["base"], record["condition"], record["repetition"],
+                          record["state"], record["task_state"], record["cycle"]),
+                         ("T001", base, "A", 1, "finished", "DONE", starts[0]["cycle"]))
+        self.assertNotEqual(record["commit"], base)
+        self.assertEqual(record["review"]["approved"], True)
+        self.assertEqual(record["review"]["findings"], {"high": 0, "medium": 0, "low": 0})
+        self.assertEqual(record["differences"], [])
+        self.assertEqual(record["effective"]["base"], base)
+        self.assertEqual(oct((self.dev / ".git/flexus-experiment/executions.jsonl").stat().st_mode & 0o777), "0o600")
+        roles = [prompt["role"] for prompt in self.prompts()]
+        self.assertEqual(roles, [*ROLES, "reviewer"])
+        self.assertIn("T001: DONE", self.git(self.dev, "show", "HEAD:docs/TASKS.md").replace("| T001 | DONE |", "T001: DONE"))
+
+    def test_second_execution_respects_interval_and_sees_nothing_of_the_first(self):
+        self.accepted_task()
+        self.experiment("A")
+        first = self.experiment_records()[0]
+        sessions = len(self.prompts())
+        self.assertIn("Intervalo do protocolo", self.experiment("B", code=1))
+        self.assertEqual((len(self.prompts()), len(self.experiment_records())), (sessions, 1))
+        self.backdate()
+        self.experiment("B")
+        self.backdate()
+        self.experiment("B")
+        records = self.experiment_records()
+        self.assertEqual([(record["condition"], record["repetition"]) for record in records],
+                         [("A", 1), ("B", 1), ("B", 2)])
+        later = self.prompts()[sessions:]
+        for prompt in later:
+            # Only the branch of the execution and the refs that its own cycle writes.
+            self.assertEqual([ref for ref in prompt["refs"] if not ref.startswith("refs/flexus/")],
+                             ["refs/heads/experiment"])
+            self.assertNotIn(first["commit"], prompt["prompt"])
+            self.assertNotIn(first["cycle"], prompt["prompt"])
+            self.assertFalse([name for name in prompt["records"] if name in ("flexus-runs", "flexus-experiment")])
+        self.assertEqual(later[0]["handoffs"], [])
+        self.assertEqual(later[0]["refs"], ["refs/flexus/cycle-base", "refs/flexus/task-base/T001",
+                                            "refs/heads/experiment"])
+        # The package goes only to the sessions of B, and never to the additional review.
+        from runner.context import HEADER
+        self.assertTrue(all(HEADER in prompt["prompt"] for prompt in later if prompt["role"] != "reviewer"))
+        reviews = [prompt for prompt in self.prompts() if "Revisão adicional" in prompt["prompt"]]
+        self.assertEqual(len(reviews), 3)
+
+        def normalized(prompt):
+            text = prompt["prompt"].replace(prompt["cwd"], "RAIZ")
+            return re.sub(r"\b[0-9a-f]{40}\b", "COMMIT", text)
+
+        self.assertEqual(len({normalized(prompt) for prompt in reviews}), 1)
+        for prompt in reviews:
+            self.assertNotIn(HEADER, prompt["prompt"])
+            self.assertNotIn("condição", prompt["prompt"].lower().replace("condição de", ""))
+
+    def test_divergent_configuration_is_refused_unless_accepted(self):
+        self.accepted_task()
+        self.experiment("A")
+        self.backdate()
+        sessions = len(self.prompts())
+        self.write("flexus.yaml", "agents:\n  developer:\n    effort: max\n")
+        output = self.experiment("B", code=1)
+        self.assertIn("agents.developer", output)
+        self.assertEqual((len(self.prompts()), len(self.experiment_records())), (sessions, 1))
+        self.experiment("B", "--accept-difference")
+        [difference] = self.experiment_records()[1]["differences"]
+        self.assertEqual((difference["field"], difference["expected"]["effort"], difference["actual"]["effort"]),
+                         ("agents.developer", None, "max"))
+
+    def test_experiment_plan_lists_order_and_estimate_without_writing(self):
+        self.accepted_task()
+        self.experiment("A")
+
+        def written():
+            private = [self.dev / ".git/flexus-runs", self.dev / ".git/flexus-experiment"]
+            return (self.project_snapshot(), len(self.prompts()),
+                    {str(path): path.read_bytes() for directory in private for path in directory.glob("*")})
+
+        before = written()
+        output = self.cli(self.runtime, "experiment", "--task", "T001", "--condition", "B")
+        self.assertIn("A, B, B, A", output)
+        self.assertIn("execuções registradas 1 (A) · próxima B", output)
+        self.assertIn("estimativa", output)
+        self.assertEqual(written(), before)
+
+    def test_experiment_refuses_a_task_outside_the_protocol(self):
+        self.accepted_task()
+        self.assertIn("não está no protocolo", self.cli(
+            self.runtime, "experiment", "--task", "T002", "--condition", "A", "--authorize-cost", code=1))
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertFalse(self.dev.with_name(f"{self.dev.name}-experiment").exists())
 
 
 if __name__ == "__main__":

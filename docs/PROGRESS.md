@@ -19,6 +19,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** Escolher tarefas e critério (T047), decidir (T037), retomar uma execução do experimento, impor a ordem A, B, B, A, consumidor externo, guardar os commits da execução e executar o experimento real.
 
+**Estado.** Implementação entregue pelo developer em [handoff](handoffs/T048/3-developer.json), com [evidências](evidence/T048.md): `runner/experiment.py`, subcomando `experiment` em `scripts/flexus-worktree.py` (alvo descartável em `run_cycle`), protocolo em `experiments/contexto.json` e guia em [DOGFOODING](DOGFOODING.md#experimento-de-contexto). Próximo passo: revisão.
+
 **Riscos.** Nos cinco commits iniciais do ADR só existe `tests/worktrees/test_worktree_runtime.py`, então os gates `worktrees-*` do runtime atual podem não achar testes. O plano roda os gates no commit inicial antes de qualquer sessão, para recusar sem custo, e a decisão sobre isso fica com uma pessoa antes de T037.
 
 **Estado.** Plano registrado. Próximo passo: testes RED.

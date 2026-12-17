@@ -6,6 +6,7 @@ import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 import fcntl
+import json
 import os
 from pathlib import Path
 import signal
@@ -42,6 +43,9 @@ EXECUTION = (
     "runner/state.py",
     "runner/attempts.py",
     "runner/scheduler.py",
+    "runner/experiment.py",
+    "runner/report.py",
+    "defaults/paths-0.1.0.json",
     "schemas/execution-0.1.0.schema.json",
     "schemas/handoff-0.1.0.schema.json",
     "schemas/handoff-0.2.0.schema.json",
@@ -326,8 +330,13 @@ def describe_schedule(event: dict | None) -> str:
     }[event["event"]]
 
 
-def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None) -> int:
-    """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it."""
+def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
+              experiment: Target | None = None, observe: Callable[[str], None] | None = None) -> int:
+    """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it.
+
+    An experiment target is a disposable repository: its agents come from the development configuration and its
+    sessions are recorded in the telemetry of the development. Observe receives the name of the telemetry cycle.
+    """
     # The controller passes its open file description, retaining the same lock in this process.
     lock_stat = worktrees.lock_path.stat()
     inherited_stat = os.fstat(args.lease)
@@ -353,6 +362,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
 
     if args.project_dir:
         target = locate_consumer(worktrees, args.project_dir)
+    elif experiment:
+        target = experiment
     else:
         target = Target(worktrees.development, worktrees.common, revision)
     from runner import attempts, cycle, gates, state, telemetry
@@ -375,6 +386,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             check_consumer(revision, resolve_config(target.root))
         if not args.dry_run and not args.resume:
             require_commit(target.root, target.base)
+    if experiment:
+        require_commit(target.root, target.base)
 
     document = None
     prepare_resume = None
@@ -506,7 +519,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                                                  "--exclude-standard", "-z", "--", "flexus.yaml"))
             if b"flexus.yaml" not in ignored:
                 committed_config = "{}"
-        settings = resolve_config(target.root, committed_config=committed_config,
+        settings = resolve_config(worktrees.development if experiment else target.root,
+                                  committed_config=committed_config,
                                   profile_override=[] if document else None)
         if document and target.consumer:
             check_consumer(revision, settings)
@@ -538,7 +552,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         execution = state.Execution(target.common / state.DIRECTORY, facts, described,
                                     schedule.adopt if schedule else None)
         if not args.dry_run:
-            records = telemetry.Telemetry(target.common / telemetry.DIRECTORY, logs)
+            records = telemetry.Telemetry((worktrees.common if experiment else target.common) / telemetry.DIRECTORY,
+                                          logs)
+            if observe:
+                observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease)
 
@@ -550,10 +567,126 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,
-                           check_base=check_base if target.consumer else None, prepare_resume=prepare_resume,
+                           check_base=check_base if target.consumer or experiment else None, prepare_resume=prepare_resume,
                            records=records)
     worktrees.require_active(revision)
     return result
+
+
+def experiment_plan(worktrees: Worktrees) -> int:
+    """Show the protocol, the recorded executions and the estimate. No lock, no session, nothing written."""
+    from runner import experiment, report
+
+    protocol = experiment.load_protocol(worktrees.development)
+    history = experiment.executions(worktrees.common)
+    sessions = report.build(report.collect(worktrees.development))["sessions"]
+    cost = experiment.estimate(sessions, list(protocol.tasks), len(protocol.order))
+    for line in experiment.plan(protocol, history, cost):
+        print(line)
+    return 0
+
+
+def check_experiment_task(worktrees: Worktrees, task: str, base: str) -> None:
+    """The task is accepted in the current backlog and was still to do at its initial commit."""
+    from runner.backlog import parse_tasks
+    from runner.experiment import ExperimentError
+
+    current = {item.id: item for item in parse_tasks((worktrees.development / "docs/TASKS.md").read_text("utf-8"))}
+    initial = {item.id: item for item in parse_tasks(git(worktrees.development, "show", f"{base}:docs/TASKS.md"))}
+    if task not in current or current[task].state != "DONE" or current[task].acceptance is not None:
+        raise ExperimentError(f"{task} precisa estar DONE sem aceite pendente no backlog de desenvolvimento.")
+    if task not in initial or initial[task].state != "TODO":
+        raise ExperimentError(f"{task} precisa estar TODO no commit inicial {base}.")
+
+
+def additional_review(worktrees: Worktrees, revision: str, root: Path, task: str, base: str, agent,
+                      lease: int) -> dict:
+    """One reviewer session over the final commit, without the package and without the condition."""
+    from runner import experiment, session as sessions
+
+    final = git(root, "rev-parse", "HEAD")
+    path = f"docs/handoffs/{task}/revisao-adicional.json"
+    instructions = read_instructions(worktrees, revision, Target(root, root / ".git", base))
+    selected = (INSTRUCTIONS[0], ROLE_INSTRUCTIONS["reviewer"], *INSTRUCTIONS[1:])
+    required = ", ".join(gate.id for gate in catalog(worktrees, revision).gates
+                         if gate.required and "task" in gate.stages)
+    header = (f"Tarefa: {task}", "Papel: reviewer", f"Desenvolvimento: {root}", f"Runtime: {revision}",
+              f"Gates obrigatórios do runtime: {required}", f"Handoff a gravar: {path}",
+              "Revisão adicional: dê um parecer independente sobre a entrega concluída, sem alterar backlog nem "
+              "handoffs anteriores.",
+              f"Commit inicial da tarefa: {base}", f"Commit final: {final}")
+    prompt = "\n\n".join(("\n".join(header), *(instructions[name] for name in selected if name in instructions)))
+    worktrees.require_active(revision)
+    opened = sessions.open_session(agent, "reviewer", task, prompt, root, lease=lease)
+    handoff = root / path
+    text = handoff.read_text(encoding="utf-8") if handoff.is_file() and not handoff.is_symlink() else None
+    metrics = {key: value for key, value in vars(opened.metrics).items()
+               if isinstance(value, (int, float)) and not isinstance(value, bool)}
+    return {**experiment.review_result(text, task), "commit": final, "metrics": metrics}
+
+
+def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
+    """Run one task of the protocol in a disposable repository and record the execution."""
+    from flexus_config.configuration import resolve_config
+    from providers import resolve_agent
+    from runner import experiment
+    from runner.backlog import parse_tasks
+
+    protocol = experiment.load_protocol(worktrees.development)
+    if args.task not in protocol.tasks:
+        raise experiment.ExperimentError(f"{args.task} não está no protocolo {experiment.PROTOCOL}.")
+    base = protocol.tasks[args.task]
+    check_experiment_task(worktrees, args.task, base)
+    history = experiment.executions(worktrees.common)
+    started = experiment.now()
+    experiment.check_interval(history, args.task, protocol.interval_hours, started)
+    agents = {role: resolve_agent(resolve_config(worktrees.development), role, args.harness)
+              for role in ROLE_INSTRUCTIONS}
+    described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
+                 for role, agent in agents.items()}
+    required = [gate.id for gate in catalog(worktrees, revision).gates if gate.required and "task" in gate.stages]
+    values = experiment.effective(revision, args.harness, described, required, base)
+    expected = experiment.reference(history, base)
+    found = experiment.differences(expected, values) if expected else []
+    if found and not args.accept_difference:
+        fields = ", ".join(item["field"] for item in found)
+        raise experiment.ExperimentError(f"Configuração diferente da primeira execução registrada: {fields}. "
+                                         "Use --accept-difference para registrar a diferença.")
+    cycle_parser = argparse.ArgumentParser()
+    add_cycle_options(cycle_parser, ("experiment",))
+    cycle_args = cycle_parser.parse_args(["--tasks", args.task, "--purpose", "experiment",
+                                          *(["--harness", args.harness] if args.harness else []),
+                                          *(["--context-builder"] if args.condition == "B" else [])])
+    cycle_args.lease = args.lease
+    root = experiment.destination(worktrees.development)
+    names = []
+    record = {"version": experiment.VERSION, "task": args.task, "base": base, "condition": args.condition,
+              "repetition": experiment.repetition(history, args.task, args.condition),
+              "started_at": experiment.moment(started), "ended_at": None, "cycle": None, "commit": None,
+              "state": None, "cause": None, "reason": None, "code": None, "effective": values,
+              "differences": found, "review": None}
+    try:
+        experiment.prepare(worktrees.development, base, root)
+        target = Target(root, root / ".git", base)
+        try:
+            record["code"] = run_cycle(worktrees, revision, cycle_args, experiment=target, observe=names.append)
+        finally:
+            state_path = root / ".git/flexus-state/current.json"
+            document = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
+            record.update(cycle=names[0] if names else None, commit=git(root, "rev-parse", "HEAD"),
+                          state=document.get("state"), cause=document.get("cause"), reason=document.get("reason"))
+            tasks = {item.id: item.state for item in parse_tasks((root / "docs/TASKS.md").read_text("utf-8"))}
+            record["task_state"] = tasks.get(args.task)
+        if protocol.additional_review and record["task_state"] == "DONE":
+            record["review"] = additional_review(worktrees, revision, root, args.task, base, agents["reviewer"],
+                                                 args.lease)
+        return record["code"]
+    finally:
+        record["ended_at"] = experiment.moment(experiment.now())
+        try:
+            experiment.append(worktrees.common, record)
+        finally:
+            experiment.discard(root)
 
 
 def locate_target(worktrees: Worktrees, root: Path | None) -> Target:
@@ -754,6 +887,17 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
                         help="grava mensagens dos agentes e saídas de gates em arquivo privado, com segredos mascarados")
 
 
+def add_experiment_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--task", required=True, metavar="TNNN", help="tarefa do protocolo experiments/contexto.json")
+    parser.add_argument("--condition", required=True, choices=("A", "B"),
+                        help="A sem o Context Builder, B com ele. Nada mais muda")
+    parser.add_argument("--authorize-cost", action="store_true",
+                        help="autoriza as sessões do modelo. Sem ela, só mostra o plano")
+    parser.add_argument("--accept-difference", action="store_true",
+                        help="aceita configuração diferente da primeira execução e grava a diferença no registro")
+    add_harness_option(parser)
+
+
 def main() -> int:
     source = Path(__file__).resolve().parents[1]
     # Modules come from the checkout of this file, which must stay free of bytecode when it is the runtime.
@@ -785,6 +929,10 @@ def main() -> int:
     planned.add_argument("action", choices=("launchd", "cron", "check"))
     add_project_option(planned)
     add_harness_option(planned)
+    trial = commands.add_parser(
+        "experiment", help="executa uma tarefa do protocolo do experimento num repositório descartável. "
+                           "Sem --authorize-cost, só mostra o plano")
+    add_experiment_options(trial)
     # Private entry for the child process launched with the controller's lease.
     if sys.argv[1:2] == ["_cycle"]:
         worker = argparse.ArgumentParser()
@@ -794,11 +942,18 @@ def main() -> int:
         add_cycle_options(worker, PURPOSES)
         args = worker.parse_args(sys.argv[2:])
         args.command = "_cycle"
+    elif sys.argv[1:2] == ["_experiment"]:
+        worker = argparse.ArgumentParser()
+        worker.add_argument("revision")
+        worker.add_argument("lease", type=int)
+        add_experiment_options(worker)
+        args = worker.parse_args(sys.argv[2:])
+        args.command = "_experiment"
     else:
         args = parser.parse_args()
     try:
         worktrees = Worktrees.locate(source)
-        if args.command == "_cycle":
+        if args.command in ("_cycle", "_experiment"):
             if source != worktrees.runtime:
                 raise RuntimeError("A execução interna deve partir do worktree estável.")
             from providers.contract import Waiting
@@ -817,10 +972,16 @@ def main() -> int:
             for kind in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(kind, interrupt)
             try:
+                if args.command == "_experiment":
+                    return run_experiment(worktrees, args.revision, args)
                 return (run_scheduled if args.scheduled else run_cycle)(worktrees, args.revision, args)
             except Waiting as exc:
                 print(f"ESPERA: {exc}", file=sys.stderr)
                 return WAITING_EXIT
+        if args.command == "experiment" and not args.authorize_cost:
+            # Only the plan: no lock, no session and nothing written.
+            os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+            return experiment_plan(worktrees)
         if args.command in ("status", "pause", "cancel", "schedule"):
             # A query must not refresh the index of a checkout that a session may be using.
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
@@ -845,9 +1006,10 @@ def main() -> int:
                 if source != worktrees.runtime:
                     raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
                 active = worktrees.active()
-                if args.command in ("run", "tick"):
+                if args.command in ("run", "tick", "experiment"):
                     # The child starts in the runtime, so a relative path is resolved here and repeated last.
-                    project = ["--project-dir", str(args.project_dir.resolve())] if args.project_dir else []
+                    project = (["--project-dir", str(args.project_dir.resolve())]
+                               if getattr(args, "project_dir", None) else [])
                     scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
                     worker = None
                     pending = None
@@ -863,7 +1025,8 @@ def main() -> int:
                         signal.signal(kind, forward)
                     worker = subprocess.Popen(
                         [sys.executable, "-I", "-B", str(worktrees.runtime / ENTRY),
-                         "_cycle", active, str(lease), *sys.argv[2:], *project, *scheduled],
+                         "_experiment" if args.command == "experiment" else "_cycle", active, str(lease),
+                         *sys.argv[2:], *project, *scheduled],
                         cwd=worktrees.runtime, pass_fds=(lease,),
                     )
                     if pending is not None:
