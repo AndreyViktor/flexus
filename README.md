@@ -1,5 +1,15 @@
 # Flexus
 
+An autonomous software factory. A deterministic runner coordinates tasks, roles and validation gates, while an LLM supervises as the conversational interface and coding agents (Codex CLI, Claude Code) execute. Work only moves forward when the gates pass.
+
+Flexus grew out of the AI assisted methodology I used to build LocalLoop, and it built the Meeting Copilot (shade-assistant), a real time desktop meeting assistant.
+
+Built by Andrey Viktor Kandauroff, Senior Mobile Engineer (Android/Kotlin, React Native), Curitiba, Brazil, remote. Profile: https://github.com/AndreyViktor
+
+---
+
+Detailed working documentation below is in Portuguese.
+
 Plataforma local de engenharia e automação de desenvolvimento de software. O Runner determinístico coordena tarefas, e uma LLM supervisora é a interface conversacional. O Meeting Copilot é o primeiro consumidor.
 
 ## Executar a fase A
@@ -30,9 +40,10 @@ O [guia de gates](docs/GATES.md) mostra como declarar o catálogo de um projeto 
 ## Documentação de trabalho
 
 - [PRD](docs/PRD.md) e [arquitetura](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md), [backlog](docs/TASKS.md), [especificações](docs/specs/README.md) e [handoff](docs/PROGRESS.md)
+- [Roadmap](docs/ROADMAP.md), [backlog](docs/TASKS.md), [especificações](docs/specs/README.md) e [handoff](docs/HANDOFF.md)
 - [Workflow](docs/WORKFLOW.md), [metodologia](methodology/ENGINEERING-STANDARDS.md) e [playbook do piloto](docs/PILOT.md)
 
 ## Referência e histórico
 
-- [Índice de decisões](docs/DECISIONS.md), [inventário da extração](docs/history/EXTRACTION.md) e [evidências](docs/evidence/).
+- [Índice de decisões](docs/DECISIONS.md), [inventário da extração](docs/history/EXTRACTION.md) e [evidências da extração](docs/history/evidence/README.md)
+- [Referências de mercado](docs/research/README.md)
