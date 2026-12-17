@@ -1,0 +1,28 @@
+{
+  "version": "0.3.0",
+  "task": "T035",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "R1, R2 e N1 resolvidos; correção pedida por R3 em C4. Rodei build no HEAD para T043: o planner recebe a seção #t043 e docs/adr/0009-recuperacao-e-observabilidade.md. Num repositório temporário, o diff do reviewer deixa de fora .env.prod apagado, diretório ignorado e *.key commitados com -f, avisa cada um e mascara o token do arquivo aceito. Mas a linha do backlog e a seção da especificação entram fora de Package.add, sem intervalo do arquivo: a linha 30 de TASKS.md aparece como linhas 1-1 e a seção 103-135 como 1-33, no cabeçalho do item e no aviso de referência, e a mesma seção ligada duas vezes entra duas vezes. Nota sem bloqueio: falta uma vírgula na linha C2 de docs/evidence/T035.md.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "test_same_input_gives_same_package_with_hashes: duas chamadas iguais byte a byte e sha256 do plano sobre git show; render monta o manifesto sem relógio nem ordem de conjunto. docs/evidence/T035.md."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_planner_gets_adrs_cited_in_the_row_and_in_spec_sections (seção inteira, ADR da linha e da seção, link fora do projeto recusado), test_tester_package_has_plan_and_test_files_but_not_code, test_developer_items_follow_the_plan_once_and_symbols_become_excerpts e test_reviewer_gets_the_diff_and_planner_gets_backlog_and_progress; conferido com build para T043 no HEAD."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_rules_stay_whole_outside_the_limit_for_every_role com limite 10 nos quatro papéis, agora sem repetição; o texto das regras segue em pinned_prompt e test_context_builder_is_off_by_default_and_recorded_when_chosen confere a regra no prompt de cada papel."},
+    {"criterion": "C4", "status": "not_proven", "evidence": "Arquivos e trechos por símbolo trazem intervalo correto e o teste confere referência e aviso no limite exato e um byte abaixo. Linha do backlog e seção da especificação viram referência com intervalo errado (R3), sem teste."},
+    {"criterion": "C5", "status": "proven", "evidence": "test_refused_paths_never_reach_the_package, test_included_text_is_masked e test_reviewer_diff_leaves_out_refused_paths_and_warns; reproduzi à parte o diff com .env.* apagado, diretório e glob ignorados e token mascarado."},
+    {"criterion": "C6", "status": "proven", "evidence": "test_context_builder_is_off_by_default_and_recorded_when_chosen: sem a opção não há pacote nem campo no estado, --resume --context-builder é recusado e com a opção o prompt do planner é o anterior seguido do pacote; pinned_prompt não mudou nesta correção."}
+  ],
+  "findings": [
+    {"id": "R3", "severity": "low", "category": "implementation_defect", "origin": "implementation", "criterion": "C4", "file": "runner/context.py", "problem": "Em build, a linha do backlog entra por content= e a seção da especificação por package.items.append, ambas sem lines. render usa então 1..n do próprio trecho: para T043 o pacote diz docs/TASKS.md (linhas 1-1) e docs/specs/fase-g-resiliencia.md#t043 (linhas 1-33), quando estão nas linhas 30 e 103-135, e o aviso de referência repete esse intervalo. Como a seção não passa por Package.add, também perde o seen: uma linha com dois links para specs/s.md#t001 inclui a seção duas vezes, contra o plano (repetições entram uma vez).", "correction": "Gravar no Item o intervalo do trecho no arquivo (a linha da tarefa e o início e fim da seção em section) e deduplicar a seção por caminho e âncora; cobrir no teste a referência da linha e da seção com o intervalo do arquivo e o link repetido.", "cause": {"description": "A correção de R1 trocou Package.add com a âncora como símbolo por um append direto, e task_row e section devolvem só o texto, sem a posição; reproduzi as duas saídas com build.", "basis": "confirmed"}}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "O link de ADR é resolvido a partir de docs/ na linha e do diretório da especificação na seção; build no HEAD para T043 inclui docs/adr/0009-recuperacao-e-observabilidade.md, e o teste novo cobre linha, seção e link fora do projeto."},
+    {"finding": "R2", "status": "resolved", "reason": "_diff aplica refusal a cada caminho de git diff --no-renames --name-only e gera o diff só dos aceitos, com aviso para os demais; reproduzi com .env.* apagado, diretório ignorado e *.key sem vazamento."},
+    {"finding": "N1", "status": "resolved", "reason": "O teste confere a marca referência e o aviso com intervalo e limite restante, e a tupla lista cada papel uma vez."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_context.py", "approved": true, "reason": "ba070e2..288150f só acrescenta REVIEWER ao import e três testes; ae0070d..5813ac5 estreita as asserções de C4, tira o REVIEWER repetido e acrescenta os testes de R1 e R2. Nenhum teste do RED foi enfraquecido."},
+    {"path": "tests/worktrees/test_runtime_gates.py", "approved": true, "reason": "ba070e2..288150f só acrescenta test_context_builder_is_off_by_default_and_recorded_when_chosen, sem tocar os existentes."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "ba070e2..288150f só inclui runner/context.py em RUNTIME_CODE, necessário para a fixture copiar o módulo novo."}
+  ]
+}
