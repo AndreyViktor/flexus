@@ -349,6 +349,8 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual(len({normalized(prompt) for prompt in reviews}), 1)
         for prompt in reviews:
             self.assertNotIn(HEADER, prompt["prompt"])
+            # Nothing of the cycle state, which holds the condition, is left in the repository it sees.
+            self.assertEqual(prompt["records"], [])
             self.assertNotIn("condição", prompt["prompt"].lower().replace("condição de", ""))
 
     def test_divergent_configuration_is_refused_unless_accepted(self):

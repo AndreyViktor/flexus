@@ -678,6 +678,7 @@ def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace
             tasks = {item.id: item.state for item in parse_tasks((root / "docs/TASKS.md").read_text("utf-8"))}
             record["task_state"] = tasks.get(args.task)
         if protocol.additional_review and record["task_state"] == "DONE":
+            experiment.conceal(root)
             record["review"] = additional_review(worktrees, revision, root, args.task, base, agents["reviewer"],
                                                  args.lease)
         return record["code"]

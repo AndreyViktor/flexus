@@ -1,0 +1,26 @@
+{
+  "version": "0.3.0",
+  "task": "T048",
+  "role": "developer",
+  "summary": "Correção de R1: antes da revisão adicional, run_experiment lê o estado do ciclo para o registro e remove .git/flexus-* do repositório descartável, de modo que a sessão cega não vê a condição. O teste ponta a ponta confere que as três revisões adicionais não veem nenhum .git/flexus-*; sem a correção ele falha com ['flexus-state'] != []. R3 ficou explícito no guia.",
+  "evidence": ["docs/evidence/T048.md"],
+  "decisions": [
+    "Remover os registros .git/flexus-* em vez de abrir outro repositório: o estado já foi lido para o registro e o repositório é descartado logo depois.",
+    "R3: a posição mostrada continua contando todas as execuções; o guia explica que quem conduz repete a posição das recusadas ou canceladas."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/experiment.py", "symbols": ["conceal"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["run_experiment"]},
+    {"path": "docs/DOGFOODING.md", "symbols": []}
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_consumer.py", "reason": "acrescenta a test_second_execution_respects_interval_and_sees_nothing_of_the_first a verificação de que a revisão adicional não vê .git/flexus-* (R1, C5); nenhuma linha removida"}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "experiment.conceal remove .git/flexus-* antes de additional_review; o teste de C5 exige records vazio nas sessões da revisão adicional e falha sem a correção"},
+    {"finding": "R2", "action": "nota de planejamento fora do escopo de T048; fica para uma pessoa conferir os commits do ADR 0020 antes de autorizar T037, como já está nos limites da evidência"},
+    {"finding": "R3", "action": "guia do plano em DOGFOODING.md explica que a posição conta recusadas e canceladas e que a condição é repetida por --condition"}
+  ]
+}

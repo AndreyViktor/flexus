@@ -239,6 +239,15 @@ def discard(root: Path) -> None:
         root.parent.rmdir()
 
 
+def conceal(root: Path) -> None:
+    """Remove the cycle records (.git/flexus-*) that would reveal the condition to the additional review."""
+    for path in (root / ".git").glob("flexus-*"):
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+
 def review_result(text: str | None, task: str) -> dict:
     """Approval and findings above note of the additional review, without any text of the agent."""
     from flexus_config.configuration import ConfigError
