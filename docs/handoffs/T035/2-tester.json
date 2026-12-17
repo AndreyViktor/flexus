@@ -1,0 +1,31 @@
+{
+  "version": "0.3.0",
+  "task": "T035",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_same_input_gives_same_package_with_hashes",
+    "cause": "ImportError: cannot import name 'context' from 'runner'"
+  },
+  "tests": [
+    {"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests.test_same_input_gives_same_package_with_hashes"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests.test_tester_package_has_plan_and_test_files_but_not_code"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests.test_item_over_limit_becomes_reference_and_exact_fit_is_included"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests.test_refused_paths_never_reach_the_package"], "criteria": ["C5"]},
+    {"path": "tests/runner/test_context.py", "symbols": ["ContextBuilderTests.test_included_text_is_masked"], "criteria": ["C5"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/delivery_case.py", "symbols": ["DeliveryCase"]}
+  ],
+  "limitations": [
+    "O RED é ImportError de runner.context, a ausência do módulo planejado. Os testes ainda não provam o comportamento; ele só será verificado quando o módulo existir.",
+    "C3 não tem teste nesta etapa: regras obrigatórias fora do limite e itens do papel reduzidos a referência.",
+    "C6 não tem teste nesta etapa: prompt igual sem --context-builder, estado com cycle.context_builder e recusa com --resume. Fica para tests/worktrees/test_runtime_gates.py.",
+    "Os testes não fixam o formato da linha do manifesto: conferem hash sha256, tamanho, caminho e ausência do conteúdo recusado.",
+    "Referência acima do limite: intervalo de linhas e símbolo não são conferidos, só o caminho, o tamanho e a ausência do conteúdo.",
+    "Avisos de símbolo não encontrado, arquivo novo ausente e conteúdo que não é UTF-8 não têm teste.",
+    "Localização de símbolo por texto, símbolo com ponto e símbolo repetido não têm teste.",
+    "Mascaramento cobre só a credencial de formato ghp_ do telemetry.CREDENTIALS; variáveis de ambiente sensíveis não são cobertas.",
+    "Ordem dos itens por papel e remoção de repetições de caminho e símbolo não têm teste nesta etapa."
+  ]
+}

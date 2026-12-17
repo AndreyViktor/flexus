@@ -1,0 +1,100 @@
+"""Rehearse the Context Builder: a deterministic package by role, the limit, references and refusals (T035)."""
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from delivery_case import DeliveryCase, DEVELOPER, OLD_TEST, PLAN_LISTS, PLANNER, TESTER
+
+PLAN = "docs/handoffs/T001/1-technical_planner.json"
+MARK = "total soma a lista"
+TOKEN = "ghp_" + "a" * 36
+
+
+class ContextBuilderTests(DeliveryCase):
+    """The package that runner.context.build gives each role, read from Git commits only (T035)."""
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.git("rev-parse", "HEAD")
+
+    def plan(self, files):
+        """Commit a planner handoff 0.3.0 that cites the given files, and return its commit."""
+        self.write(PLAN, json.dumps({
+            "version": "0.3.0", "task": "T001", "role": PLANNER,
+            "criteria": [{"id": "C1", "criterion": MARK, "verification": OLD_TEST}],
+            "steps": ["testar", "implementar"], "files": files, **dict.fromkeys(PLAN_LISTS, []),
+        }))
+        self.commit("docs: plano")
+        return self.git("rev-parse", "HEAD")
+
+    def build(self, role, plan, **fields):
+        from runner import context
+        stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
+        return context.build(root=self.root, commit=plan, task_id="T001", role=role, base=self.base,
+                             stages=stages, rules=[], **fields)
+
+    def blob(self, plan, path):
+        return subprocess.run(["git", "show", f"{plan}:{path}"], cwd=self.root, capture_output=True,
+                              check=True).stdout
+
+    def test_same_input_gives_same_package_with_hashes(self):
+        plan = self.plan([{"path": "product.py", "symbols": ["total"], "reason": "soma", "new": False}])
+        first = self.build(DEVELOPER, plan)
+        self.assertEqual(first, self.build(DEVELOPER, plan))
+        self.assertIn(hashlib.sha256(self.blob(plan, PLAN)).hexdigest(), first)
+
+    def test_tester_package_has_plan_and_test_files_but_not_code(self):
+        plan = self.plan([{"path": "product.py", "symbols": [], "reason": "soma", "new": False},
+                          {"path": OLD_TEST, "symbols": [], "reason": "RED", "new": False}])
+        text = self.build(TESTER, plan)
+        self.assertIn(PLAN, text)
+        self.assertIn("product.NAME, 'flexus'", text)
+        self.assertNotIn("return 0", text)
+
+    def test_item_over_limit_becomes_reference_and_exact_fit_is_included(self):
+        plan = self.plan([])
+        size = len(self.blob(plan, PLAN))
+        self.assertIn(MARK, self.build(TESTER, plan, limit=size))
+        reduced = self.build(TESTER, plan, limit=size - 1)
+        self.assertNotIn(MARK, reduced)
+        self.assertIn(PLAN, reduced)
+        self.assertIn(str(size), reduced)
+
+    def test_refused_paths_never_reach_the_package(self):
+        outside = tempfile.TemporaryDirectory(prefix="flexus-fora-")
+        self.addCleanup(outside.cleanup)
+        absolute = str(Path(outside.name, "fora.txt"))
+        Path(absolute).write_text("SEGREDO-ABSOLUTO\n", encoding="utf-8")
+        self.write(".gitignore", "ignorado.txt\n")
+        self.write(".env", "SEGREDO-ENV\n")
+        self.write("config/.env.local", "SEGREDO-LOCAL\n")
+        self.write("ignorado.txt", "SEGREDO-IGNORADO\n")
+        self.write("secret.txt", "SEGREDO-LINK\n")
+        os.symlink("secret.txt", self.root / "link.txt")
+        self.git("add", "-f", ".gitignore", ".env", "config/.env.local", "ignorado.txt", "secret.txt", "link.txt")
+        self.git("commit", "-qm", "docs: arquivos recusados")
+        refused = [absolute, ".env", "config/.env.local", "ignorado.txt", "link.txt"]
+        plan = self.plan([{"path": path, "symbols": [], "reason": "entrega", "new": False}
+                          for path in [*refused, "product.py"]])
+        text = self.build(DEVELOPER, plan)
+        for secret in ("SEGREDO-ABSOLUTO", "SEGREDO-ENV", "SEGREDO-LOCAL", "SEGREDO-IGNORADO", "SEGREDO-LINK"):
+            self.assertNotIn(secret, text)
+        for path in refused:
+            self.assertIn(path, text)
+        self.assertIn("NAME = 'flexus'", text)
+
+    def test_included_text_is_masked(self):
+        self.write("notes.txt", f"token {TOKEN}\n")
+        self.commit("docs: notas")
+        plan = self.plan([{"path": "notes.txt", "symbols": [], "reason": "entrega", "new": False}])
+        text = self.build(DEVELOPER, plan)
+        self.assertIn("token", text)
+        self.assertNotIn(TOKEN, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
