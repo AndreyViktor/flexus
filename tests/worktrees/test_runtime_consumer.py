@@ -230,6 +230,24 @@ class ConsumerTests(WorktreeCase):
         self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001", code=0)
         self.assertIn("| T001 | DONE |", (root / BACKLOG).read_text())
 
+    def test_experiment_without_cost_authorization_only_shows_the_plan(self):
+        self.write("experiments/contexto.json", json.dumps({
+            "version": "0.1.0", "tasks": [{"id": "T001", "base": self.first}],
+            "order": ["A", "B", "B", "A"], "interval_hours": 2, "additional_review": True}))
+        self.first = self.commit("protocolo do experimento")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        head = self.git(self.dev, "rev-parse", "HEAD")
+        status = self.git(self.dev, "status", "--porcelain")
+
+        output = self.cli(self.runtime, "experiment", "--task", "T001", "--condition", "A")
+
+        self.assertIn("T001", output)
+        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), head)
+        self.assertEqual(self.git(self.dev, "status", "--porcelain"), status)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertFalse((self.dev / ".git/flexus-experiment").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

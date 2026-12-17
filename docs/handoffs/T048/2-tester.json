@@ -1,0 +1,36 @@
+{
+  "version": "0.3.0",
+  "task": "T048",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-consumer",
+    "test": "test_experiment_without_cost_authorization_only_shows_the_plan",
+    "cause": "AssertionError: 2 != 0 : usage: flexus-worktree.py [-h]"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": ["ConsumerTests.test_experiment_without_cost_authorization_only_shows_the_plan"],
+      "criteria": ["C6"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.write", "WorktreeCase.commit", "WorktreeCase.init", "WorktreeCase.cli"]
+    }
+  ],
+  "limitations": [
+    "Cobre só o caminho sem --authorize-cost do critério C6: saída com 0, citação da tarefa e ausência de escrita (HEAD, status, prompts e .git/flexus-experiment). Não cobre a estimativa, a ordem A, B, B, A nem o estado das condições.",
+    "Não cobre C1 a C5 nem C7; o desenvolvedor acrescenta os testes desses critérios no próprio gate worktrees-consumer e em tests/runner/test_experiment.py antes de implementar o comportamento correspondente.",
+    "O protocolo do teste (experiments/contexto.json com tasks, order, interval_hours e additional_review) é uma fixture provisória com as chaves do plano; o desenvolvedor pode nomear as chaves de outro modo, desde que ajuste a fixture no mesmo commit.",
+    "Nenhuma sessão de harness real nem rede; o teste não lê o backlog real nem os commits do ADR 0020.",
+    "A asserção de saída só confere a tarefa T001 em qualquer texto da saída, sem fixar o formato do plano."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "acrescenta ao fim de ConsumerTests o caso de C6 sem autorização de custo; não altera os testes existentes"
+    }
+  ]
+}
