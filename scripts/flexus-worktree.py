@@ -32,6 +32,7 @@ EXECUTION = (
     "runner/handoffs.py",
     "runner/refs.py",
     "runner/prompt.py",
+    "runner/context.py",
     "runner/resumption.py",
     "runner/telemetry.py",
     "runner/prices.py",
@@ -335,7 +336,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     worktrees.require_active(revision)
     fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
                                       ("--recoveries", args.recoveries), ("--harness", args.harness),
-                                      ("--auto-resume", args.auto_resume), ("--purpose", args.purpose))
+                                      ("--auto-resume", args.auto_resume), ("--purpose", args.purpose),
+                                      ("--context-builder", args.context_builder or None))
              if value is not None]
     if args.confirm_partial and not args.resume:
         raise RuntimeError("--confirm-partial exige --resume.")
@@ -403,7 +405,20 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         header = (f"Tarefa: {task.id}", f"Papel: {role}", f"Desenvolvimento: {target.root}",
                   f"Runtime: {revision}", f"Gates obrigatórios do runtime: {required}", *sources, *details)
         selected = (INSTRUCTIONS[0], ROLE_INSTRUCTIONS[role], *INSTRUCTIONS[1:])
-        return "\n\n".join(("\n".join(header), *(instructions[path] for path in selected if path in instructions)))
+        texts = [instructions[path] for path in selected if path in instructions]
+        recorded = execution.document if execution.document else document
+        if not ((recorded or {}).get("cycle") or {}).get("context_builder"):
+            return "\n\n".join(("\n".join(header), *texts))
+        from runner import context
+
+        local = {path for path in LOCAL_INSTRUCTIONS if target.consumer}
+        rules = [context.Rule(context.PROJECT if path in local else context.RUNTIME, path,
+                              target.base if path in local else revision, instructions[path])
+                 for path in selected if path in instructions]
+        stages = recorded.get("task") or {}
+        package = context.build(target.root, git(target.root, "rev-parse", "HEAD"), task.id, role,
+                                stages.get("base") or target.base, stages.get("roles") or [], rules)
+        return "\n\n".join(("\n".join(header), *texts, package))
 
     def confirm_red(red: dict) -> None:
         worktrees.require_active(revision)
@@ -507,6 +522,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 "purpose": args.purpose or telemetry.PURPOSE,
                 "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": harness,
                 "authorizations": authorizations}
+            if args.context_builder:
+                facts["context_builder"] = True
             if args.auto_resume:
                 facts["auto_resume"] = {"limit": args.auto_resume, "used": 0}
         execution = state.Execution(target.common / state.DIRECTORY, facts, described,
@@ -701,6 +718,9 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
     add_project_option(parser)
     parser.add_argument("--purpose", choices=purposes,
                         help="finalidade do ciclo, registrada no estado e nos eventos. Padrão: implementation")
+    parser.add_argument("--context-builder", action="store_true",
+                        help="acrescenta ao prompt de cada papel o pacote de contexto com manifesto, gravado no "
+                             "estado do ciclo")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--resume", action="store_true",
                         help="continua o ciclo interrompido, com a seleção, os limites e o harness dele. "

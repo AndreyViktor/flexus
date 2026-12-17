@@ -1,6 +1,7 @@
 """Text of the session prompt: block headers, Markdown sections and short notes."""
 from __future__ import annotations
 
+import os
 import re
 from typing import Iterable
 
@@ -31,6 +32,17 @@ def section(text: str | None, anchor: str) -> list[str] | None:
                         if (other := re.match(r"(#{1,6})\s", lines[index])) and len(other[1]) <= level), len(lines))
             return lines[start:end]
     return None
+
+
+def task_row(text: str | None, task_id: str) -> str | None:
+    """The backlog row of the task, or None when the text has none."""
+    return next((line for line in (text or "").splitlines() if line.startswith(f"| {task_id} |")), None)
+
+
+def linked_sections(row: str) -> list[tuple[str, str]]:
+    """Path from the project root and anchor of each Markdown link with an anchor in a backlog row."""
+    return [(os.path.normpath(f"docs/{target}"), anchor)
+            for target, anchor in re.findall(r"\]\(([^)#\s:]+\.md)#([^)\s]+)\)", row)]
 
 
 def quoted(lines: Iterable[str]) -> list[str]:

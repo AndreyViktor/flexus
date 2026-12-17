@@ -75,6 +75,7 @@
       ],
       "properties": {
         "purpose": {"enum": ["implementation", "preparation", "experiment"]},
+        "context_builder": {"type": "boolean"},
         "project": {
           "type": "string",
           "pattern": "^/"

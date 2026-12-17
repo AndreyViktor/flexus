@@ -24,7 +24,7 @@ RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
 RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
                 "runner/delivery.py", "runner/outcomes.py", "runner/session.py", "runner/roles.py",
-                "runner/handoffs.py", "runner/refs.py", "runner/prompt.py", "runner/resumption.py",
+                "runner/handoffs.py", "runner/refs.py", "runner/prompt.py", "runner/context.py", "runner/resumption.py",
                 "runner/telemetry.py", "runner/prices.py", "prices/api.json",
                 "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "schemas/execution-0.1.0.schema.json",
                 "schemas/handoff-0.1.0.schema.json", "schemas/handoff-0.2.0.schema.json",

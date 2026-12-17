@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from delivery_case import DeliveryCase, DEVELOPER, OLD_TEST, PLAN_LISTS, PLANNER, TESTER
+from delivery_case import DeliveryCase, DEVELOPER, OLD_TEST, PLAN_LISTS, PLANNER, REVIEWER, TESTER
 
 PLAN = "docs/handoffs/T001/1-technical_planner.json"
 MARK = "total soma a lista"
@@ -94,6 +94,41 @@ class ContextBuilderTests(DeliveryCase):
         text = self.build(DEVELOPER, plan)
         self.assertIn("token", text)
         self.assertNotIn(TOKEN, text)
+
+    def test_rules_stay_whole_outside_the_limit_for_every_role(self):
+        from runner import context
+        plan = self.plan([{"path": "product.py", "symbols": [], "reason": "soma", "new": False}])
+        rule = context.Rule(context.RUNTIME, "AGENTS.md", plan, "REGRA " * 50)
+        stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
+        for role in (PLANNER, REVIEWER, TESTER, DEVELOPER, REVIEWER):
+            text = context.build(root=self.root, commit=plan, task_id="T001", role=role, base=self.base,
+                                 stages=stages, rules=[rule], limit=10)
+            self.assertIn(f"AGENTS.md · {plan} · sha256", text, role)
+            self.assertIn("regra obrigatória", text, role)
+            self.assertIn("referência", text, role)
+            self.assertNotIn("NAME = 'flexus'", text, role)
+
+    def test_developer_items_follow_the_plan_once_and_symbols_become_excerpts(self):
+        plan = self.plan([{"path": "product.py", "symbols": ["total", "falta"], "reason": "soma", "new": False},
+                          {"path": "product.py", "symbols": ["total"], "reason": "soma", "new": False},
+                          {"path": "novo.py", "symbols": [], "reason": "novo", "new": True}])
+        text = self.build(DEVELOPER, plan)
+        self.assertEqual(text.count("### product.py#total"), 1)
+        self.assertIn("def total(values):\n    return 0", text)
+        self.assertNotIn("NAME = 'flexus'", text)
+        self.assertIn("product.py#falta: símbolo não encontrado", text)
+        self.assertIn("novo.py: ausente no commit", text)
+        self.assertLess(text.index(f"### {PLAN}"), text.index("### product.py#total"))
+
+    def test_reviewer_gets_the_diff_and_planner_gets_backlog_and_progress(self):
+        plan = self.plan([])
+        review = self.build(REVIEWER, plan)
+        self.assertIn(f"git diff {self.base}..{plan}", review)
+        self.assertIn("docs/evidence/T001.md: ausente no commit", review)
+        planning = self.build(PLANNER, plan)
+        self.assertIn("| T001 | TODO |", planning)
+        self.assertIn("### docs/PROGRESS.md", planning)
+        self.assertNotIn(f"### {PLAN}", planning)
 
 
 if __name__ == "__main__":

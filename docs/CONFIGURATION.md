@@ -62,3 +62,9 @@ python3 -m venv .venv
 A CLI imprime JSON resolvido no sucesso. Configuração ou manifesto inválido retorna código 1, com o arquivo ou campo pertinente em stderr. Erros de sintaxe da CLI retornam 2. A inspeção lê os arquivos declarados e seus metadados locais, sem carregar `.env`, executar comandos do consumidor ou consultar provedores. A CLI legada `scripts/run-codex-tasks.py` continua usando seu contrato da fase A.
 
 O campo opcional `runtime` guarda o hash completo, com 40 caracteres hexadecimais, do commit do Flexus que executa o ciclo do consumidor com `run --project-dir`. Não use abreviação, tag ou branch. Sem o campo, o projeto continua válido, mas o ciclo o recusa. O `flexus.yaml` do próprio Flexus não recebe o campo.
+
+## Context Builder
+
+`run --context-builder` acrescenta ao prompt de cada papel, depois das regras, o bloco `Contexto inicial do Runner`, montado por `runner/context.py` a partir do HEAD do projeto. A opção fica em `cycle.context_builder` do estado da execução, vale na retomada e não é aceita junto com `--resume`. Sem ela, o prompt é o mesmo de antes.
+
+O bloco traz o commit, o `Manifesto`, os `Avisos` e os itens incluídos com caminho e intervalo de linhas. Cada linha do manifesto segue `- origem · caminho[#símbolo] · commit · sha256 <hash> · <n> bytes · motivo`, com ` · referência` quando o item não coube. A origem é `runtime`, `projeto` ou `Runner`. As regras obrigatórias aparecem com o motivo `regra obrigatória` e não contam no limite de 40.000 bytes (`runner.context.LIMIT`), somado só sobre o conteúdo incluído dos itens do papel. Caminhos recusados, ausentes ou sem leitura aparecem só em `Avisos`, sem hash.

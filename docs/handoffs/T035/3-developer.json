@@ -1,0 +1,94 @@
+{
+  "version": "0.3.0",
+  "task": "T035",
+  "role": "developer",
+  "summary": "Context Builder em runner/context.py, ligado por run --context-builder e gravado em cycle.context_builder; task_row e linked_sections extraídos para runner/prompt.py; ADR 0022, guia de configuração e evidência.",
+  "evidence": [
+    "docs/evidence/T035.md"
+  ],
+  "decisions": [
+    "O manifesto usa a linha '- origem · caminho[#símbolo] · commit · sha256 <hash> · <n> bytes · motivo', com ' · referência' quando o item não coube.",
+    "Leitura por git ls-tree e cat-file do commit; check-ignore roda sem GIT_LITERAL_PATHSPECS, que ele não aceita.",
+    "pinned_prompt lê cycle.context_builder de execution.document, ou do documento retomado, e usa task.base e task.roles do estado como etapas.",
+    "Itens dos handoffs do tester entram com motivo próprio e repetições de caminho e símbolo são ignoradas na primeira posição."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/context.py",
+      "symbols": [
+        "LIMIT",
+        "Rule",
+        "build",
+        "refusal",
+        "read",
+        "excerpt",
+        "render"
+      ]
+    },
+    {
+      "path": "runner/prompt.py",
+      "symbols": [
+        "task_row",
+        "linked_sections"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._requirement"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "EXECUTION",
+        "add_cycle_options",
+        "run_cycle",
+        "pinned_prompt"
+      ]
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "cycle.context_builder"
+      ]
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "RUNTIME_CODE"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_context.py",
+      "symbols": [
+        "ContextBuilderTests.test_rules_stay_whole_outside_the_limit_for_every_role",
+        "ContextBuilderTests.test_developer_items_follow_the_plan_once_and_symbols_become_excerpts",
+        "ContextBuilderTests.test_reviewer_gets_the_diff_and_planner_gets_backlog_and_progress"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.test_context_builder_is_off_by_default_and_recorded_when_chosen"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_context.py",
+      "reason": "Acrescenta casos de C2, C3 e C4 que o tester deixou nas limitações, sem alterar os testes do RED."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "C6 do plano: acrescenta o teste do --context-builder sem alterar os existentes."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "A fixture de runtime copia runner/context.py, previsto no plano."
+    }
+  ]
+}

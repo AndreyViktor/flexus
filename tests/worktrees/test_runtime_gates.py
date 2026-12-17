@@ -139,6 +139,27 @@ class CycleGateTests(WorktreeCase):
         self.assertIn("Gates obrigatórios do runtime: diff-check, task-evidence, stable\n", self.prompts()[0]["prompt"])
         self.assertIn("fora da etapa task", output)
 
+    def test_context_builder_is_off_by_default_and_recorded_when_chosen(self):
+        self.init()
+        self.stop_at_gate()
+        plain = self.prompts()
+        self.assertNotIn("context_builder", self.execution()["cycle"])
+        self.assertTrue(all("## Contexto inicial do Runner" not in record["prompt"] for record in plain))
+        self.assertIn("--context-builder", self.cli(self.runtime, "run", "--resume", "--context-builder", code=1))
+        self.cli(self.runtime, "cancel", "--reason", "scope")
+        (self.root / "prompts.jsonl").unlink()
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder", code=1)
+        (self.root / "break-gate").unlink()
+        self.assertIs(self.execution()["cycle"]["context_builder"], True)
+        packaged = self.prompts()
+        self.assertEqual([record["role"] for record in packaged], [record["role"] for record in plain])
+        # The planner starts from the same commit in both cycles, so its prompt only gains the package at the end.
+        self.assertTrue(packaged[0]["prompt"].startswith(plain[0]["prompt"] + "\n\n## Contexto inicial do Runner\n"))
+        for record in packaged:
+            self.assertIn("## Contexto inicial do Runner", record["prompt"])
+            self.assertIn("· regra obrigatória", record["prompt"])
 
 if __name__ == "__main__":
     unittest.main()

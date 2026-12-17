@@ -22,7 +22,7 @@ from runner.gates import GateFailure, fingerprint, versionable
 from runner.handoffs import HANDOFF_VERSION, plan_criteria, read_handoff, review_counts
 from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, PermissionDenied,
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
-from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section
+from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
 from runner.refs import CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, ref_at, task_base_ref
 from runner.resumption import (GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, check_record, open_commits,
@@ -563,7 +563,7 @@ class Flow:
                 return None
 
         def row(text: str | None) -> str | None:
-            return next((line for line in (text or "").splitlines() if line.startswith(f"| {self.task.id} |")), None)
+            return task_row(text, self.task.id)
 
         def stateless(line: str | None) -> str | None:
             return None if line is None else "|".join(cell for index, cell in enumerate(line.split("|")) if index != 2)
@@ -576,8 +576,7 @@ class Flow:
         diffs = []
         if stateless(original) != stateless(current):
             diffs += difflib.unified_diff([original], [current] if current else [], BACKLOG, BACKLOG, lineterm="")
-        for target, anchor in re.findall(r"\]\(([^)#\s:]+\.md)#([^)\s]+)\)", original):
-            path = os.path.normpath(f"docs/{target}")
+        for path, anchor in linked_sections(original):
             before = section(show(self.base, path), anchor)
             if before is None:
                 lines.append(f"Seção {path}#{anchor} no commit inicial: inexistente")
