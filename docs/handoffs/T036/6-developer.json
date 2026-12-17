@@ -1,0 +1,58 @@
+{
+  "version": "0.3.0",
+  "task": "T036",
+  "role": "developer",
+  "summary": "Retomada após quota da correção de R1 a R4 entregue em fd6648d, sem mudança de código: Package.take recorta o intervalo no conteúdo do commit e só então omite as linhas que citam outra tentativa; add e mark usam a mesma sequência, e o título mantém o intervalo do arquivo e indica as linhas omitidas.",
+  "evidence": [
+    "docs/evidence/T036.md"
+  ],
+  "decisions": [
+    "O título do item indica 'N linha(s) omitida(s)' quando o filtro remove linhas do intervalo; o aviso agregado continua."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/context.py",
+      "symbols": [
+        "Item",
+        "Package.isolate",
+        "Package.take",
+        "Package.add",
+        "Package.mark",
+        "render"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_context.py",
+      "symbols": [
+        "test_omitted_lines_keep_the_file_range_and_never_mark_an_equal_file"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_context.py",
+      "reason": "acrescenta o caso de R1 e R2: linha omitida antes do símbolo, dentro dele e no arquivo inteiro, sem marca para arquivo igual ao do plano"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "Package.take calcula o intervalo do símbolo ou do arquivo inteiro no conteúdo do commit antes de omitir; Item.lines guarda esse intervalo e Item.omitted vai ao título."
+    },
+    {
+      "finding": "R2",
+      "action": "Package.mark usa Package.take sobre o conteúdo do plano, a mesma sequência de add; arquivo igual não é marcado."
+    },
+    {
+      "finding": "R3",
+      "action": "Mantido como contrato para T037, conforme o ADR 0023; limite registrado na evidência."
+    },
+    {
+      "finding": "R4",
+      "action": "Limite das formas curtas de ref e de nome de arquivo registrado na evidência."
+    }
+  ]
+}
