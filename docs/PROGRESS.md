@@ -23,4 +23,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Riscos.** Nos cinco commits iniciais do ADR só existe `tests/worktrees/test_worktree_runtime.py`, então os gates `worktrees-*` do runtime atual podem não achar testes. O plano roda os gates no commit inicial antes de qualquer sessão, para recusar sem custo, e a decisão sobre isso fica com uma pessoa antes de T037.
 
-**Estado.** Plano registrado. Próximo passo: testes RED.
+**Estado.** Revisão com [pedido de correção](handoffs/T048/4-reviewer.json): a revisão adicional roda no repositório descartável que ainda guarda `.git/flexus-state` com a condição (R1). Próximo passo: correção dirigida pelo developer.
