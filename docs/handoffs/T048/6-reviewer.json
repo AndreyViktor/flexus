@@ -1,0 +1,74 @@
+{
+  "version": "0.3.0",
+  "task": "T048",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Conferi o diff 6b7472f..dded8ad e reli runner/experiment.py, run_experiment e os testes de T048. R1 está corrigido: experiment.conceal remove .git/flexus-* depois de ler o estado para o registro e antes de additional_review. Reproduzi sem a chamada (substituída temporariamente e restaurada): test_second_execution_respects_interval_and_sees_nothing_of_the_first falha com ['flexus-state'] != [], e passa com ela. A condição só é gravada em facts do estado do ciclo; refs/flexus/* e o pacote não ficam no disco, e a telemetria do experimento vai para o projeto. Os testes existentes alterados só recebem acréscimos. Limites em docs/evidence/T048.md.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "docs/evidence/T048.md C1: test_experiment_runs_isolated_and_discards_its_repository compara refs, status, HEAD, docs/ e .git/flexus-state do projeto antes e depois, task_start com purpose experiment e diretório -experiment removido; runner/experiment.py prepare busca só o commit inicial numa branch, sem remotos."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "docs/evidence/T048.md C2: test_divergent_configuration_is_refused_unless_accepted recusa effort max do developer sem sessão nem registro e, com --accept-difference, grava differences; ComparisonTests; effective guarda runtime, harness, agentes, gates e base."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "docs/evidence/T048.md C3: test_second_execution_respects_interval_and_sees_nothing_of_the_first confere refs, handoffs e .git/flexus-runs e flexus-experiment vistos pelas sessões seguintes, prompts sem commit e ciclo da primeira, repetições A1, B1, B2 e campos do registro."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "docs/evidence/T048.md C4: IntervalTests com relógio por parâmetro (1 s antes, limite, outra tarefa, sem fim) e recusa ponta a ponta sem sessão nem registro até backdate."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "docs/evidence/T048.md C5: as três revisões adicionais (A, B, B) têm prompts iguais após normalizar raiz e hashes, sem HEADER, e records vazio; reproduzi a falha do teste sem experiment.conceal. ReviewTests cobrem contagem e handoff ausente ou inválido."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "docs/evidence/T048.md C6: test_experiment_without_cost_authorization_only_shows_the_plan (RED) e test_experiment_plan_lists_order_and_estimate_without_writing mostram ordem, posição seguinte e estimativa sem escrita; EstimateTests."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "docs/DOGFOODING.md seção Experimento de contexto, conferida com run_experiment: comando, plano, execução, registro, revisão adicional com a remoção de .git/flexus-*, recusas e cancelamento."
+    }
+  ],
+  "findings": [],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "experiment.conceal remove .git/flexus-* antes de additional_review; o teste exige records vazio nas três revisões adicionais e falha sem a chamada, como reproduzi."
+    },
+    {
+      "finding": "R2",
+      "status": "withdrawn",
+      "reason": "a escolha dos commits é de T047, fora do escopo de T048, e o risco do check_base nesses commits já está nos limites de docs/evidence/T048.md para uma pessoa avaliar antes de T037."
+    },
+    {
+      "finding": "R3",
+      "status": "resolved",
+      "reason": "docs/DOGFOODING.md, parágrafo Plano, explica que a posição conta recusadas e canceladas e que quem conduz repete a posição com --condition, a correção opcional pedida."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "git diff dos três intervalos (tester, developer e correção) só acrescenta imports, auxiliares e casos de T048; nenhuma linha existente removida ou enfraquecida."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "acrescenta runner/experiment.py, runner/report.py e defaults/paths-0.1.0.json à cópia do runtime e as chaves refs, handoffs e records ao registro da sessão simulada; as duas linhas removidas foram reescritas com acréscimos."
+    }
+  ]
+}
