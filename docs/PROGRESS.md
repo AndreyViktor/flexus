@@ -26,4 +26,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Fora da entrega.** `tests/runner/test_resume.py`, `tests/providers/test_adapters.py` e `scripts/flexus-worktree.py` além da lista `EXECUTION`, a divisão da classe `Flow` e do gate `runner`.
 
-**Estado atual.** Plano registrado, com exceção ao RED.
+**Estado atual.** Plano registrado, com exceção ao RED. Implementação do developer: `runner/delivery.py` dividido em `outcomes`, `session`, `roles`, `handoffs`, `refs`, `prompt` e `resumption`; `test_delivery.py` em `delivery_case.py` e cinco módulos de teste; `test_worktree_runtime.py` em `worktree_case.py` e nove módulos `test_runtime_*`; gate `worktrees` trocado por nove `worktrees-*`. Seção de T050 movida para `docs/history/progress/T050.md`. Rodada de gates de 9 min 27 s para 7 min 58 s, agora limitada pelo gate `runner`. Evidências e limites em [T052](evidence/T052.md). Aguarda a revisão.
