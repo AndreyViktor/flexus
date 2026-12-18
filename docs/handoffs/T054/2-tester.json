@@ -1,0 +1,46 @@
+{
+  "version": "0.3.0",
+  "task": "T054",
+  "role": "tester",
+  "red": {
+    "gate": "providers",
+    "test": "test_output_of_a_response_is_the_final_count_of_its_message",
+    "cause": "AssertionError: Lists differ: [['claude-opus-5-5', 3, 0, 0, 3]] != [['claude-opus-5-5', 3, 0, 0, 1200]]"
+  },
+  "tests": [
+    {"path": "tests/providers/test_token_counts.py", "symbols": [
+      "FinalOutputTests.test_output_of_a_response_is_the_final_count_of_its_message",
+      "FinalOutputTests.test_claude_code_streams_partial_messages_to_get_the_final_count",
+      "FinalOutputTests.test_response_without_final_count_has_no_output_and_never_the_initial_one",
+      "FinalOutputTests.test_repeated_assistant_event_of_a_message_keeps_its_final_count",
+      "FinalOutputTests.test_subagent_final_count_stays_with_its_own_message",
+      "FinalOutputTests.test_malformed_final_counts_are_ignored_and_leave_the_response_without_output",
+      "FinalOutputTests.test_interrupted_session_sums_final_counts_and_the_last_known_usage"],
+     "criteria": ["C1", "C2"]},
+    {"path": "tests/runner/test_token_divergence.py", "symbols": [
+      "DifferenceTests.test_difference_is_null_within_five_percent_and_rounded_to_one_decimal",
+      "DifferenceTests.test_difference_is_null_without_both_costs_or_with_a_zero_estimate",
+      "EstimateTests.test_partial_record_is_approximate_for_incremental_reason",
+      "EstimateTests.test_response_without_final_output_keeps_the_estimate_of_its_tokens",
+      "TelemetryTests.test_progress_writes_the_difference_as_version_0_6_0",
+      "TelemetryTests.test_difference_within_five_percent_is_written_as_null",
+      "TelemetryTests.test_partial_session_writes_the_incremental_reason",
+      "TelemetryTests.test_earlier_record_is_read_with_null_difference",
+      "ReportTests.test_each_session_shows_the_difference_and_the_approximation",
+      "ReportTests.test_partial_session_shows_the_incremental_reason",
+      "ReportTests.test_earlier_record_gets_the_difference_computed_by_the_report",
+      "ReportTests.test_markdown_table_of_sessions_shows_the_difference"],
+     "criteria": ["C1", "C2", "C3"]}
+  ],
+  "fixtures": [
+    {"path": "tests/providers/test_adapters.py", "symbols": ["AdapterTests.setUp", "AdapterTests.scenario", "AdapterTests.launch", "AdapterTests.launches", "claude_init", "claude_result"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["record", "versioned", "inputs"]},
+    {"path": "tests/runner/test_token_divergence.py", "symbols": ["TABLE", "SESSIONS", "haiku_record", "haiku_metrics"]}
+  ],
+  "limitations": [
+    "A sessão real de C1 não é coberta: o CLI é simulado com eventos no formato que o plano descreve. A forma do message_delta ainda não foi confirmada num Claude Code real.",
+    "A tabela de preços é fixa e copiada da entrada atual do Haiku. A correção de C4 em prices/api.json não é testada aqui.",
+    "A coluna de aproximação do markdown não é verificada, só o valor da diferença de custo.",
+    "Os testes não medem a evidência de C4 nem o resíduo do custo informado do Haiku; isso fica em docs/evidence/T054.md."
+  ]
+}
