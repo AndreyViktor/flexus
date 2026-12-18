@@ -1,0 +1,17 @@
+{
+  "version": "0.3.0",
+  "task": "T053",
+  "role": "developer",
+  "summary": "O relatório mostra a tentativa aberta como em andamento e estende seu total até o fim da última sessão, atribui cada sessão à tentativa do seu evento session, conta o retrabalho só com as sessões do grupo, acrescenta o grupo configuration e mede commits com o título antigo Txxx Descrição.",
+  "evidence": ["docs/evidence/T053.md"],
+  "decisions": [
+    "_starts associa (ciclo, tarefa, sessão) ao task_start e é calculado uma vez em build, usado por _sessions e _time.",
+    "_time divide os eventos de cada ciclo e tarefa em trechos por task_start; sem task_end, o fim é o maior entre o último evento e o fim das sessões do trecho (_end).",
+    "in_progress é verdadeiro quando nenhum trecho da tentativa tem task_end e null nas linhas ABSENT; o markdown mostra em andamento ou encerrada na coluna situação.",
+    "COMPARED reúne model, effort e configuration, que recebem first_review, corrections, rework e per_thousand_lines.",
+    "O Runner negativo não é truncado, como o plano decidiu."
+  ],
+  "deviations": [],
+  "components": [{"path": "runner/report.py", "symbols": ["TITLE", "DIMENSIONS", "COMPARED", "_starts", "_end", "_sessions", "_time", "_rework", "_size", "build", "markdown"]}],
+  "tests_added": []
+}

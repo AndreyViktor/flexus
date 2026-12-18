@@ -33,12 +33,15 @@ ORIGINS = {**dict.fromkeys(TOKENS, REPORTED), "calls": REPORTED, "initial_contex
            "repeated_reads": MEASURED}
 # Values summed in a group. The context fields keep the first and the largest instead.
 SUMMED = (*TOKENS, "calls", "duration_seconds", "cost_usd", "estimated_cost_usd", "recoveries", "repeated_reads")
-DIMENSIONS = ("task", "role", "task_attempt", "model", "effort", "purpose", "comparable")
+DIMENSIONS = ("task", "role", "task_attempt", "model", "effort", "configuration", "purpose", "comparable")
+# Dimensions that also compare quality, size and rework.
+COMPARED = ("model", "effort", "configuration")
 FIELDS = ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "model", "effort", "started_at", "ended_at",
           *TOKENS, "calls", "initial_context_tokens", "max_context_tokens", "duration_seconds", "cost_usd", "partial")
 NOTICES = ("Tarefas diferentes não provam causa: compare configurações com cautela.",
            "Linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade.")
-TITLE = re.compile(r"^\w+\((T\d{3})\)")
+# Current title tipo(Txxx): and old title "Txxx Descrição".
+TITLE = re.compile(r"^(?:\w+\((T\d{3})\)|(T\d{3}) )")
 
 
 def load_paths(path: Path = PATHS) -> dict:
@@ -125,11 +128,41 @@ def _seconds(stamp: str) -> float:
     return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
-def _sessions(records: list[dict], events: list[dict], table: dict) -> list[dict]:
-    starts = {}
+def _starts(records: list[dict], events: list[dict]) -> dict:
+    """The task_start of the attempt of each session, by (cycle, task, session).
+
+    The session event that follows a task_start decides. Without it, the last task_start of the cycle at or before the
+    start of the session, or else the first one. Events are already ordered by cycle and time.
+    """
+    current, opened, found = {}, defaultdict(list), {}
     for event in events:
+        key = (event["cycle"], event["task"])
         if event["event"] == "task_start":
-            starts[(event["cycle"], event["task"])] = event
+            current[key] = event
+            opened[key].append(event)
+        elif event["event"] == "session" and key in current:
+            found[(*key, event["session"])] = current[key]
+    for record in records:
+        key = (record["cycle"], record["task"], record["session"])
+        candidates = opened.get(key[:2])
+        if key in found or not candidates:
+            continue
+        stamp = record.get("started_at")
+        before = [start for start in candidates if stamp and _seconds(start["at"]) <= _seconds(stamp)]
+        found[key] = before[-1] if before else candidates[0]
+    return found
+
+
+def _end(session: dict) -> float | None:
+    """End of a session line: ended_at or, in a partial line, started_at + duration_seconds."""
+    if session.get("ended_at"):
+        return _seconds(session["ended_at"])
+    if session.get("started_at") and session.get("duration_seconds") is not None:
+        return _seconds(session["started_at"]) + session["duration_seconds"]
+    return None
+
+
+def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict) -> list[dict]:
     recovered = defaultdict(int)
     for event in events:
         if event["event"] == "recovery":
@@ -137,14 +170,16 @@ def _sessions(records: list[dict], events: list[dict], table: dict) -> list[dict
     reads = {(row["task"], row["session"], row["role"]): row for row in telemetry.repeated_reads(records)}
     sessions = []
     for record in records:
-        start = starts.get((record["cycle"], record["task"]))
+        start = starts.get((record["cycle"], record["task"], record["session"]))
         estimate = record["estimated_cost"] or prices.estimate(record, table)
         row = reads.get((record["task"], record["session"], record["role"]), {})
         repeated = None if row.get("session_same") is None else sum(
             row[key] for key in ("session_same", "session_changed", "task_same", "task_changed"))
         tool = record["tool_output"]
         session = {key: record.get(key) for key in FIELDS if key in record}
-        session.update(task_attempt=start and start["task_attempt"], purpose=start and start["purpose"],
+        session.update(session=record["session"],
+                       configuration="/".join(_key(record.get(key)) for key in ("role", "model", "effort")),
+                       task_attempt=start and start["task_attempt"], purpose=start and start["purpose"],
                        comparable=start.get("comparable") if start else None,
                        estimated_cost_usd=estimate["usd"], prices=estimate["prices"],
                        recoveries=recovered[(record["cycle"], record["task"], record["session"])] if start else None,
@@ -182,33 +217,48 @@ def _total(sessions: list[dict]) -> dict:
     return total
 
 
-def _time(events: list[dict], sessions: list[dict]) -> list[dict]:
-    """Time of each task attempt by part, from the events and the times of the sessions of each cycle."""
+def _time(events: list[dict], sessions: list[dict], starts: dict) -> list[dict]:
+    """Time of each task attempt by part, from the events and the times of the sessions of each cycle.
+
+    The events of each cycle and task split at each task_start. A stretch without task_end runs to its last event or
+    to the end of the last session line of its attempt, whichever comes later.
+    """
     cycles = {event["cycle"] for event in events}
     result = defaultdict(lambda: {"total": 0.0, "sessions": 0.0, "gates": defaultdict(float), "red": 0.0,
-                                  "intervals": []})
+                                  "intervals": [], "ended": False})
     for cycle in sorted(cycles):
         own = [event for event in events if event["cycle"] == cycle]
         for task in sorted({event["task"] for event in own if event["task"]}):
-            of_task = [event for event in own if event["task"] == task]
-            start = next((event for event in of_task if event["event"] == "task_start"), None)
-            if start is None:
-                continue
-            end = next((event for event in of_task if event["event"] == "task_end"), of_task[-1])
-            part = result[(task, start["task_attempt"])]
-            part["total"] += _seconds(end["at"]) - _seconds(start["at"])
-            part["sessions"] += sum(session["duration_seconds"] or 0 for session in sessions
-                                    if session["cycle"] == cycle and session["task"] == task)
-            for event in of_task:
-                if event["event"] == "gate":
-                    part["gates"][event["gate"]] += event["duration_seconds"] or 0
-                    if event["duration_seconds"]:
-                        end_at = _seconds(event.get("finished_at") or event["at"])
-                        begin = (_seconds(event["started_at"]) if event.get("started_at")
-                                 else end_at - event["duration_seconds"])
-                        part["intervals"].append((begin, end_at))
-                elif event["event"] == "red":
-                    part["red"] += event["duration_seconds"] or 0
+            stretches = []
+            for event in (event for event in own if event["task"] == task):
+                if event["event"] == "task_start":
+                    stretches.append([event])
+                elif stretches:
+                    stretches[-1].append(event)
+            for stretch in stretches:
+                start = stretch[0]
+                mine = [session for session in sessions if session["cycle"] == cycle and session["task"] == task
+                        and starts.get((cycle, task, session["session"])) is start]
+                part = result[(task, start["task_attempt"])]
+                end = next((event for event in stretch if event["event"] == "task_end"), None)
+                if end is not None:
+                    finish = _seconds(end["at"])
+                    part["ended"] = True
+                else:
+                    finish = max([_seconds(stretch[-1]["at"]),
+                                  *(e for e in map(_end, mine) if e is not None)])
+                part["total"] += finish - _seconds(start["at"])
+                part["sessions"] += sum(session["duration_seconds"] or 0 for session in mine)
+                for event in stretch:
+                    if event["event"] == "gate":
+                        part["gates"][event["gate"]] += event["duration_seconds"] or 0
+                        if event["duration_seconds"]:
+                            end_at = _seconds(event.get("finished_at") or event["at"])
+                            begin = (_seconds(event["started_at"]) if event.get("started_at")
+                                     else end_at - event["duration_seconds"])
+                            part["intervals"].append((begin, end_at))
+                    elif event["event"] == "red":
+                        part["red"] += event["duration_seconds"] or 0
     rows = []
     for (task, attempt), part in sorted(result.items(), key=lambda item: (item[0][0], item[0][1] or 0)):
         gates = {gate: round(seconds, 3) for gate, seconds in sorted(part["gates"].items())}
@@ -222,11 +272,12 @@ def _time(events: list[dict], sessions: list[dict]) -> list[dict]:
         rest = part["total"] - part["sessions"] - elapsed - part["red"]
         rows.append({"task": task, "task_attempt": attempt, "origin": MEASURED, "total": round(part["total"], 3),
                      "sessions": round(part["sessions"], 3), "gates": gates, "gates_elapsed": round(elapsed, 3),
-                     "red": round(part["red"], 3), "runner": round(rest, 3)})
+                     "red": round(part["red"], 3), "runner": round(rest, 3), "in_progress": not part["ended"]})
     timed = {(row["task"]) for row in rows}
     for task in sorted({session["task"] for session in sessions} - timed):
         rows.append({"task": task, "task_attempt": None, "origin": ABSENT, "total": None, "sessions": None,
-                     "gates": None, "gates_elapsed": None, "red": None, "runner": None})
+                     "gates": None, "gates_elapsed": None, "red": None, "runner": None,
+                     "in_progress": None})
     return rows
 
 
@@ -265,7 +316,8 @@ def _approval(quality: dict, tasks: list[str]) -> dict:
 def _size(commits: list[dict], table: dict) -> dict:
     sizes = {}
     for commit in commits:
-        task = TITLE.match(commit["subject"]).group(1)
+        match = TITLE.match(commit["subject"])
+        task = match.group(1) or match.group(2)
         size = sizes.setdefault(task, {"commits": [], "binary": 0, **{
             category: {"added": 0, "removed": 0} for category in (*PATH_CATEGORIES, UNCLASSIFIED)}})
         size["commits"].append(commit["hash"])
@@ -289,12 +341,16 @@ def _per_kloc(total: dict, size: dict | None):
             for key in (*TOKENS, "estimated_cost_usd")}
 
 
-def _rework(sessions: list[dict]) -> dict:
-    """Sessions and cost beyond the first of each role in each task."""
+def _rework(sessions: list[dict], members: list[dict]) -> dict:
+    """Sessions of the group, with their cost, that are not the first of their role in their task.
+
+    The first session of each role is decided among all the sessions of the task.
+    """
+    chosen = {id(session) for session in members}
     seen, count, cost = set(), 0, 0.0
     for session in sorted(sessions, key=lambda s: (s["task"], s["role"], s["started_at"] or "", s["attempt"] or 0)):
         key = (session["task"], session["role"])
-        if key in seen:
+        if key in seen and id(session) in chosen:
             count += 1
             cost += session["estimated_cost_usd"] or 0
         seen.add(key)
@@ -310,7 +366,8 @@ def build(inputs: dict) -> dict:
     """Pure: the same inputs, in any order, give the same document."""
     records = sorted(inputs["records"], key=_canonical)
     events = sorted(inputs["events"], key=lambda event: (event["cycle"], event["at"], _canonical(event)))
-    sessions = sorted(_sessions(records, events, inputs["prices"]), key=lambda s: (
+    opened_by = _starts(records, events)
+    sessions = sorted(_sessions(records, events, inputs["prices"], opened_by), key=lambda s: (
         s["task"] or "", s["cycle"] or "", s["started_at"] or "", s["role"] or "", _canonical(s)))
     task_ids = sorted({session["task"] for session in sessions if session["task"]})
     quality = _quality(events, sessions, task_ids)
@@ -323,13 +380,13 @@ def build(inputs: dict) -> dict:
         for value in values:
             members = [session for session in sessions if _key(session[dimension]) == value]
             group = _total(members)
-            if dimension in ("model", "effort"):
+            if dimension in COMPARED:
                 tasks = sorted({session["task"] for session in members})
                 lines = {category: {"added": sum(sizes.get(task, {}).get(category, {}).get("added", 0)
                                                  for task in tasks)} for category in ("product", "tests")}
                 group.update(per_thousand_lines=_per_kloc(group, lines), first_review=_approval(quality, tasks),
                              corrections=sum(quality["tasks"][task]["corrections"] for task in tasks),
-                             rework=_rework([s for task in tasks for s in by_task[task]]))
+                             rework=_rework([s for task in tasks for s in by_task[task]], members))
             groups[dimension][value] = group
     baseline = {}
     for role in sorted({_key(session["role"]) for session in sessions}):
@@ -354,7 +411,7 @@ def build(inputs: dict) -> dict:
     return {"notices": list(NOTICES), "minimum_tasks": MINIMUM_TASKS, "minimum_lines": MINIMUM_LINES,
             "paths": inputs["paths"]["version"], "prices": inputs["prices"]["version"], "origins": ORIGINS,
             "sessions": [_shown(session) for session in sessions], "groups": groups, "tasks": tasks,
-            "time": _time(events, sessions), "baseline": baseline, "indicator": indicator,
+            "time": _time(events, sessions, opened_by), "baseline": baseline, "indicator": indicator,
             "quality": {"first_review": _approval(quality, task_ids), "restarts": quality["restarts"],
                         "findings": quality["findings"],
                         "corrections": sum(task["corrections"] for task in quality["tasks"].values()),
@@ -398,7 +455,7 @@ def markdown(document: dict) -> str:
                      for role, row in document["baseline"].items()])
     for dimension, groups in document["groups"].items():
         lines += ["", f"## Por {dimension}", ""]
-        extra = dimension in ("model", "effort")
+        extra = dimension in COMPARED
         lines += _table([dimension, *columns, "parciais", *(["por mil linhas", "1ª revisão", "correções",
                                                               "retrabalho"] if extra else [])],
                         [[value, group["records"], *(group[key] for key in keys), group["partial_tokens"],
@@ -410,10 +467,11 @@ def markdown(document: dict) -> str:
                       row["quality"]] for task, row in document["tasks"].items()])
     lines += ["", "## Tempo por tentativa", ""]
     lines += _table(["tarefa", "tentativa", "total", "sessões", "gates", "gates em paralelo", "RED", "Runner",
-                     "origem"],
+                     "situação", "origem"],
                     [[row["task"], row["task_attempt"], row["total"], row["sessions"], row["gates"],
                       row["gates_elapsed"], row["red"],
-                      row["runner"], row["origin"]] for row in document["time"]])
+                      row["runner"], {True: "em andamento", False: "encerrada"}.get(row["in_progress"]),
+                      row["origin"]] for row in document["time"]])
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",
               f"- Rodadas de correção: {quality['corrections']}",

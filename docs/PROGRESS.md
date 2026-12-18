@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T053 · correções do relatório da linha de base
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T053/1-technical_planner.json). Próximo passo: teste RED.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T053/1-technical_planner.json). RED e implementação entregues, com [evidências](evidence/T053.md). Próximo passo: revisão.
 
 **Objetivo.** O relatório de `runner/report.py` mostra a tentativa aberta como em andamento, sem restante negativo, atribui cada sessão só à sua tentativa, conta o retrabalho só com as sessões do grupo, mostra correções e primeira revisão por configuração de papel e mede o tamanho dos commits com o título antigo `Txxx Descrição`.
 
