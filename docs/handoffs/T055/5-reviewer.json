@@ -1,0 +1,15 @@
+{
+  "version": "0.3.0",
+  "task": "T055",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Rodei de novo os testes de C1 e C2 (OK). Removi temporariamente o default_int_handler de scripts/flexus-worktree.py:main e o teste de C2 falhou por tempo, o que prova que ele cobre essa correção e não a de runner.gates. Num probe no macOS, killpg num grupo com líder zumbi e neto vivo matou o neto, e só com zumbis deu EPERM. Assim, a tolerância a PermissionError em runner/gates.py:stop, condicionada a poll(), não deixa processo vivo. Os testes não mudaram depois do tester, e a lista de pontos de entrada confere com os __main__ de runner, scripts e flexus_config. Nota: providers/contract.py:stop, usado por runner/scheduler.py:sign, não tolera o mesmo EPERM. Fica fora do escopo.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/runner/test_gates.py:test_signals_stop_every_running_gate, subteste (2, True) com preexec SIG_IGN: sai com código diferente de zero e os filhos dos dois gates morrem; RED por TimeoutExpired em 450a8eb; runner/gates.py:main instala interrupt para SIGINT e SIGTERM; docs/evidence/T055.md"},
+    {"criterion": "C2", "status": "proven", "evidence": "docs/evidence/T055.md, tabela de pontos de entrada com o tratamento de cada um; tests/worktrees/test_runtime_signals.py:test_promote_started_with_sigint_ignored_stops_on_sigint_without_activation exige 130 e o runtime no commit anterior, e falha por tempo sem o default_int_handler em scripts/flexus-worktree.py:main, conferido nesta revisão"}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_gates.py", "approved": true, "reason": "54c74ff..450a8eb só acrescenta o caso (2, True) e o finally de limpeza; os casos 2 e 15 com o tratamento herdado e as asserções originais continuam iguais"},
+    {"path": "tests/worktrees/test_runtime_signals.py", "approved": true, "reason": "54c74ff..450a8eb só acrescenta imports, ignore_sigint e o teste novo de C2, sem mudar os testes existentes"}
+  ]
+}
