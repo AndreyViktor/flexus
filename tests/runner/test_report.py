@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from runner import prices, report, telemetry
+from runner import ledger, prices, report, telemetry
+from runner.backlog import parse_tasks
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 # A session record without version, so the test needs no other fixture.
@@ -47,6 +48,47 @@ class ReportTests(unittest.TestCase):
             document = report.build(report.collect(self.root))
         self.assertEqual(document["sessions"][0]["task"], "T900")
         self.assertEqual(document["sessions"][0]["cycle"], "c1")
+
+    def test_collect_reads_the_correction_marker_of_the_backlog(self):
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "TASKS.md").write_text(BACKLOG, encoding="utf-8")
+        self.assertEqual(report.collect(self.root)["corrections"], {"T901": ["T900"]})
+
+    def test_new_sections_give_the_same_bytes_in_any_run(self):
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "TASKS.md").write_text(BACKLOG, encoding="utf-8")
+        lines = [supervised("T900", "2026-12-12T00:10:00Z", "2026-12-12T00:00:00Z", "2026-12-12T01:00:00Z")]
+        supervision = self.root / ".git" / "flexus-runs" / ledger.SUPERVISION
+        supervision.write_text("".join(json.dumps(line) + "\n" for line in lines))
+        for options in ((), ("--json",)):
+            with self.subTest(options=options):
+                self.assertEqual(self.generate(*options), self.generate(*options))
+        text = self.generate().decode("utf-8")
+        for section in ("defeito posterior", "Supervisão importada", "Esperas e intervenções"):
+            self.assertIn(section, text)
+
+
+BACKLOG = ("| ID | Estado | Depende de | Entrega | Critério |\n| --- | --- | --- | --- | --- |\n"
+           "| T900 | DONE | — | base | evidência |\n"
+           "| T901 | DONE | — | fix | [CORRIGE:T900] evidência |\n")
+
+
+def supervised(task, at, start, end, model="claude-opus-5-5", uncached=1000, output=100):
+    """A line of supervision.ndjson as ledger.import_supervision writes it: one response, no cache write."""
+    values = dict.fromkeys(ledger.SUPERVISION_KEYS)
+    values.update(version=ledger.VERSION, task=task, to=end, response=f"msg-{at}", at=at, model=model,
+                  uncached_input_tokens=uncached, cache_write_tokens=0, cache_read_tokens=0, output_tokens=output,
+                  cache_write_5m_tokens=0, cache_write_1h_tokens=0)
+    values["from"] = start
+    return values
+
+
+def estimated(at, uncached, output, model="claude-opus-5-5"):
+    """The price of one response, from the table, as prices.estimate gives it to the report."""
+    tokens = {"uncached_input_tokens": uncached, "cache_write_tokens": 0, "cache_read_tokens": 0,
+              "output_tokens": output}
+    return prices.estimate({"started_at": at, "models": {model: tokens}, "cache_write_5m_tokens": 0,
+                            "cache_write_1h_tokens": 0, "responses": [[model, uncached, 0, 0, output]]}, TABLE)["usd"]
 
 
 def git(root, *arguments):
@@ -231,7 +273,8 @@ class BuildTests(unittest.TestCase):
                  "T903": ["TODO", None]}
         document = report.build(inputs(records, tasks=tasks))
         self.assertEqual({name: row["tasks"] for name, row in document["indicator"].items()},
-                         {"DONE": ["T900"], "DONE + ACEITE_PENDENTE": ["T901"], "DONE + ACEITO": ["T902"]})
+                         {"DONE": ["T900"], "DONE + ACEITE_PENDENTE": ["T901"], "DONE + ACEITO": ["T902"],
+                          "defeito posterior": []})
         for notice in report.NOTICES:
             self.assertIn(notice, report.markdown(document))
             self.assertIn(notice, document["notices"])
@@ -481,6 +524,104 @@ class CorrectionTests(unittest.TestCase):
                          (1, 0, 1))
         self.assertEqual(tester["rework"]["sessions"], 0)
         self.assertEqual(configuration["developer"]["rework"]["sessions"], 1)
+
+
+class CorrectionMarkerTests(unittest.TestCase):
+    """C1: a task DONE that corrects an earlier one leaves its state row for the 'defeito posterior' row."""
+
+    def test_the_marker_names_each_corrected_task_once(self):
+        markdown = ("| ID | Estado | Depende de | Entrega | Critério |\n| --- | --- | --- | --- | --- |\n"
+                    "| T900 | DONE | — | base | evidência |\n"
+                    "| T901 | DONE | — | fix | [CORRIGE:T900] evidência |\n"
+                    "| T902 | DONE | — | fix | [CORRIGE:T900] [CORRIGE:T900] |\n")
+        found = {task.id: task.corrects for task in parse_tasks(markdown)}
+        self.assertEqual(found, {"T900": (), "T901": ("T900",), "T902": ("T900",)})
+
+    def test_a_correction_leaves_its_state_row(self):
+        records = [record("T900", "developer", 1), record("T901", "developer", 2, cycle="c2")]
+        tasks = {"T900": ["DONE", None], "T901": ["DONE", "ACEITO"]}
+        document = report.build({**inputs(records, tasks=tasks), "corrections": {"T901": ["T900"]}})
+        indicator = document["indicator"]
+        self.assertEqual(indicator["DONE + ACEITO"]["tasks"], [])
+        self.assertEqual(indicator["DONE"]["tasks"], ["T900"])
+        self.assertEqual((indicator["defeito posterior"]["tasks"], indicator["defeito posterior"]["corrects"]),
+                         (["T901"], {"T901": ["T900"]}))
+        self.assertIn("defeito posterior", report.markdown(document))
+        without = report.build(inputs(records, tasks=tasks))["indicator"]
+        self.assertEqual(without["defeito posterior"]["tasks"], [])
+
+
+class SupervisionTests(unittest.TestCase):
+    """C2: the supervision is priced by window and shown apart from sessions, groups, tasks, time and indicator."""
+
+    def test_each_window_has_its_responses_and_cost(self):
+        start, end = "2026-12-12T00:00:00Z", "2026-12-12T01:00:00Z"
+        lines = [supervised("T900", "2026-12-12T00:10:00Z", start, end),
+                 supervised("T900", "2026-12-12T00:20:00Z", start, end, output=200),
+                 supervised("T901", "2026-12-12T02:10:00Z", "2026-12-12T02:00:00Z", "2026-12-12T03:00:00Z",
+                            model="modelo-fora-da-tabela")]
+        records = [record("T900", "developer", 1), record("T901", "developer", 2, cycle="c2")]
+        plain = report.build(inputs(records))
+        document = report.build({**inputs(records), "supervision": lines})
+        windows = {(window["task"], window["from"]): window for window in document["supervision"]["windows"]}
+        first = windows[("T900", start)]
+        self.assertEqual((first["to"], first["responses"], first["priced_responses"]), (end, 2, 2))
+        expected = estimated("2026-12-12T00:10:00Z", 1000, 100) + estimated("2026-12-12T00:20:00Z", 1000, 200)
+        self.assertAlmostEqual(first["estimated_cost_usd"]["value"], expected, places=6)
+        self.assertEqual(windows[("T901", "2026-12-12T02:00:00Z")]["priced_responses"], 0)
+        for key in ("sessions", "groups", "tasks", "time", "indicator"):
+            with self.subTest(key=key):
+                self.assertEqual(document[key], plain[key])
+
+
+class LifecycleTests(unittest.TestCase):
+    """C3: waits and interventions per task, the wait time measured and apart from the session time."""
+
+    def test_waits_and_interventions_are_counted_per_task(self):
+        records = [record("T900", "developer", 1, duration_seconds=20.0),
+                   record("T900", "reviewer", 2, duration_seconds=30.0),
+                   record("T901", "developer", 3, duration_seconds=5.0)]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("wait", "2026-01-01T00:01:00Z", cause="limit", provider="claude-code",
+                        resumes_at="2026-01-01T00:03:00Z", count=1),
+                  event("wait_end", "2026-01-01T00:03:00Z", cause="limit", provider="claude-code",
+                        started_at="2026-01-01T00:01:00Z", duration_seconds=120.0),
+                  event("resume", "2026-01-01T00:03:00Z", previous_state="waiting", cause="limit",
+                        stopped_at="2026-01-01T00:01:00Z"),
+                  event("configuration", "2026-01-01T00:03:01Z", commits=[], roles=[]),
+                  event("pause", "2026-01-01T00:04:00Z", previous_state="running"),
+                  event("cancel", "2026-01-01T00:05:00Z", previous_state="running", reason="test")]
+        document = report.build(inputs(records, events))
+        row = document["lifecycle"]["T900"]
+        self.assertEqual(row["interventions"], telemetry.interventions(events))
+        self.assertEqual(row["wait_seconds"], {"value": 120.0, "origin": report.MEASURED})
+        self.assertEqual(row["session_seconds"]["value"], 50.0)
+        self.assertEqual(row["events"]["wait"], 1)
+        self.assertEqual(document["lifecycle"]["T901"]["wait_seconds"], {"value": None, "origin": report.ABSENT})
+        without_lifecycle = [item for item in events if item["event"] not in telemetry.LIFECYCLE]
+        self.assertEqual(document["time"], report.build(inputs(records, without_lifecycle))["time"])
+
+
+class OrderTests(unittest.TestCase):
+    """C4: the same input gives the same bytes in any order, with supervision, marker and lifecycle events."""
+
+    def test_new_inputs_in_any_order_give_the_same_bytes(self):
+        start, end = "2026-12-12T00:00:00Z", "2026-12-12T01:00:00Z"
+        records = [record("T900", "developer", 1), record("T901", "reviewer", 2, cycle="c2")]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("wait", "2026-01-01T00:01:00Z", cause="limit", provider="claude-code",
+                        resumes_at="2026-01-01T00:03:00Z", count=1),
+                  event("wait_end", "2026-01-01T00:03:00Z", cause="limit", provider="claude-code",
+                        started_at="2026-01-01T00:01:00Z", duration_seconds=120.0)]
+        supervision = [supervised("T900", "2026-12-12T00:10:00Z", start, end),
+                       supervised("T900", "2026-12-12T00:20:00Z", start, end, output=200)]
+        corrections = {"T901": ["T900"]}
+        first = report.build({**inputs(records, events), "supervision": supervision, "corrections": corrections})
+        self.assertIn("lifecycle", first)
+        second = report.build({**inputs(records[::-1], events[::-1]), "supervision": supervision[::-1],
+                               "corrections": corrections})
+        self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
+        self.assertEqual(report.markdown(first), report.markdown(second))
 
 
 if __name__ == "__main__":

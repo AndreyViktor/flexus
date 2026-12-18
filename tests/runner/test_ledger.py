@@ -175,11 +175,13 @@ class LedgerTests(unittest.TestCase):
         supervision = self.runs / "supervision.ndjson"
         first_bytes = supervision.read_bytes()
         originals = self.originals()
-        self.assertEqual(self.report(), report_without)
+        report_first = self.report()
+        self.assertNotEqual(report_first, report_without)
 
         again = self.run_ledger("supervision", *self.supervision_arguments(transcript))
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(supervision.read_bytes(), first_bytes)
+        self.assertEqual(self.report(), report_first)
 
         overlap = self.run_ledger("supervision", *self.supervision_arguments(transcript, task="T046", end="2026-12-10T13:00:00+00:00"))
         self.assertEqual(overlap.returncode, 0, overlap.stderr)
@@ -191,7 +193,7 @@ class LedgerTests(unittest.TestCase):
                                  ("T045", moment("2026-12-10T11:00:00Z")), ("T046", moment("2026-12-10T12:00:00Z")),
                                  ("T046", moment("2026-12-10T12:30:00Z"))]))
         self.assertEqual(self.originals(), originals)
-        self.assertEqual(self.report(), report_without)
+        self.assertNotEqual(self.report(), report_first)
 
     def test_without_transcript_option_nothing_is_searched_or_written(self):
         home = self.scratch / "home"
