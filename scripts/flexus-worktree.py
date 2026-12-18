@@ -45,6 +45,8 @@ EXECUTION = (
     "runner/scheduler.py",
     "runner/experiment.py",
     "runner/report.py",
+    "runner/report_sections.py",
+    "runner/ledger.py",
     "defaults/paths-0.1.0.json",
     "schemas/execution-0.1.0.schema.json",
     "schemas/handoff-0.1.0.schema.json",

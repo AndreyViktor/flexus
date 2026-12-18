@@ -27,7 +27,7 @@ RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "r
                 "runner/handoffs.py", "runner/refs.py", "runner/prompt.py", "runner/context.py", "runner/validity.py",
                 "runner/resumption.py",
                 "runner/telemetry.py", "runner/prices.py", "prices/api.json",
-                "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "runner/experiment.py", "runner/report.py", "defaults/paths-0.1.0.json",
+                "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "runner/experiment.py", "runner/report.py", "runner/report_sections.py", "runner/ledger.py", "defaults/paths-0.1.0.json",
                 "schemas/execution-0.1.0.schema.json",
                 "schemas/handoff-0.1.0.schema.json", "schemas/handoff-0.2.0.schema.json",
                 "schemas/handoff-0.3.0.schema.json", "agents/technical_planner.md",

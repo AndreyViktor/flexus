@@ -1,0 +1,71 @@
+{
+  "version": "0.3.0",
+  "task": "T046",
+  "role": "developer",
+  "summary": "Recuperação do gate worktrees-consumer: o runtime instalado passa a copiar runner/report_sections.py e runner/ledger.py, de que o relatório ampliado depende. Mantém a entrega anterior: linha 'defeito posterior', supervisão com custo e esperas por tarefa.",
+  "evidence": [
+    "docs/evidence/T046.md"
+  ],
+  "decisions": [
+    "As seções de supervisão e de ciclo de vida ficam em runner/report_sections.py para não crescer runner/report.py, que já mistura coleta, agregação e Markdown.",
+    "O tempo por tentativa (_time) recebe os eventos sem os de telemetry.LIFECYCLE, como exige LifecycleTests: uma espera ou pausa no fim do trecho não estica o total. Antes de 0.7.0 esses eventos não existiam.",
+    "Task.corrects guarda os IDs em ordem, sem repetição e sem o próprio ID; nenhuma validação nova no Runner.",
+    "Tarefa com eventos e sem wait_end tem wait_seconds 0 measured; sem nenhum evento, valores ausentes.",
+    "A causa da falha era a lista de arquivos do runtime em scripts/flexus-worktree.py, sem os módulos importados por runner/report.py; corrigida na lista, não nos chamadores."
+  ],
+  "deviations": [
+    {
+      "reason": "novo módulo para as seções de supervisão e ciclo de vida, que o plano previa como funções _supervision e _lifecycle em runner/report.py",
+      "paths": [
+        "runner/report_sections.py"
+      ]
+    },
+    {
+      "reason": "lista de arquivos copiados para o runtime precisa dos novos módulos importados pelo relatório",
+      "paths": [
+        "scripts/flexus-worktree.py",
+        "tests/worktrees/worktree_case.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/backlog.py",
+      "symbols": [
+        "CORRECTS",
+        "Task",
+        "parse_row"
+      ]
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "LATER_DEFECT",
+        "collect",
+        "build",
+        "markdown"
+      ]
+    },
+    {
+      "path": "runner/report_sections.py",
+      "symbols": [
+        "supervision",
+        "lifecycle"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "runner/report_sections.py",
+        "runner/ledger.py"
+      ]
+    }
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "a lista RUNTIME_CODE da cópia simulada do runtime inclui runner/report_sections.py e runner/ledger.py, como o instalador real"
+    }
+  ]
+}
