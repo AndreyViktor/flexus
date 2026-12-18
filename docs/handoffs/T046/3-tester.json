@@ -1,0 +1,37 @@
+{
+  "version": "0.3.0",
+  "task": "T046",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_the_marker_names_each_corrected_task_once (test_report.CorrectionMarkerTests)",
+    "cause": "AttributeError: 'Task' object has no attribute 'corrects'"
+  },
+  "tests": [
+    {"path": "tests/runner/test_report.py", "symbols": ["CorrectionMarkerTests.test_the_marker_names_each_corrected_task_once"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["CorrectionMarkerTests.test_a_correction_leaves_its_state_row"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["ReportTests.test_collect_reads_the_correction_marker_of_the_backlog"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["BuildTests.test_indicator_separates_states_and_reports_notices"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["SupervisionTests.test_each_window_has_its_responses_and_cost"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_ledger.py", "symbols": ["LedgerTests.test_importing_twice_adds_nothing_and_keeps_the_records"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["LifecycleTests.test_waits_and_interventions_are_counted_per_task"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["OrderTests.test_new_inputs_in_any_order_give_the_same_bytes"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["ReportTests.test_new_sections_give_the_same_bytes_in_any_run"], "criteria": ["C4"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_report.py", "symbols": ["BACKLOG", "supervised", "estimated", "record", "event", "inputs"]}
+  ],
+  "limitations": [
+    "Os nomes de chaves dos novos blocos (supervision.windows, lifecycle por tarefa, defeito posterior.corrects) são escolhidos pelo tester e precisam ser seguidos pelo developer.",
+    "O custo da supervisão é conferido contra prices.estimate de uma resposta por vez; a soma de várias respostas em janela com cache não é coberta.",
+    "Os testes não cobrem marcador malformado, tarefa corrigida fora do backlog, nem tarefa com marcador que não está DONE.",
+    "Os testes não cobrem a seção Markdown de custo da supervisão além da presença do título, nem os valores da seção de esperas.",
+    "A ordem de registros é conferida só com entradas pequenas; não há medição de tamanho nem de desempenho.",
+    "C5 é documental e não tem teste; o reviewer confere a evidência em docs/evidence/T046.md.",
+    "Na execução do gate runner completo, nove testes falharam por ausência do comportamento, sem erro de importação: 4 erros (marcador, esperas, corrections e supervision) e 5 falhas (repetição da importação, tabela do indicador, linha defeito posterior, ordem dos bytes e seções novas)."
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_report.py", "reason": "acrescenta casos de C1 a C4 ao arquivo existente e ajusta test_indicator_separates_states_and_reports_notices para a nova chave 'defeito posterior' (C1)"},
+    {"path": "tests/runner/test_ledger.py", "reason": "ajusta test_importing_twice_adds_nothing_and_keeps_the_records: a primeira importação passa a mudar o relatório e a repetida não (C2)"}
+  ]
+}
