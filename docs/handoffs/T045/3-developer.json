@@ -1,0 +1,21 @@
+{
+  "version": "0.3.0",
+  "task": "T045",
+  "role": "developer",
+  "summary": "runner.ledger com os subcomandos supervision e annotate, leitura da transcrição em providers.claude_code.supervisor_responses, telemetry.runs_directory usado pelo relatório, guia de operação e evidência com a classificação de T008 numa cópia.",
+  "evidence": ["docs/evidence/T045.md"],
+  "decisions": [
+    "A chave do message.id no arquivo é response, para não duplicar entre importações.",
+    "A marca de erro é ignorada nas duas grafias, isApiErrorMessage e is_api_error_message.",
+    "Os argumentos de annotate seguem os testes: --cycle, --task, --attempt, --previous-attempt, --reason e --purpose opcional.",
+    "As tentativas 2 e 3 de T008 foram classificadas como configuration: autorização de assinatura ausente e troca de modelo e esforço."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/ledger.py", "symbols": ["import_supervision", "annotate", "load_supervision", "load_annotations", "main"]},
+    {"path": "providers/claude_code.py", "symbols": ["supervisor_responses"]},
+    {"path": "runner/telemetry.py", "symbols": ["runs_directory"]},
+    {"path": "runner/report.py", "symbols": ["collect"]}
+  ],
+  "tests_added": []
+}

@@ -38,6 +38,39 @@ TOOLS = {"Read": tools.READ, "Grep": tools.SEARCH, "Glob": tools.SEARCH, "Edit":
 LIMITS = ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage")
 
 
+def supervisor_responses(lines: list) -> dict[str, dict]:
+    """Reduce the assistant lines of an interactive transcript to time, model and tokens, keeping the last line of each
+    message.id. Errors, synthetic responses and lines without ID, usage, model or a time with zone stay out. Nothing
+    else of the line is read."""
+    responses = {}
+    for line in lines:
+        if not isinstance(line, dict) or line.get("type") != "assistant":
+            continue
+        message = line.get("message")
+        if line.get("isApiErrorMessage") is True or line.get("is_api_error_message") is True \
+                or not isinstance(message, dict):
+            continue
+        usage, identity, model = message.get("usage"), message.get("id"), model_name(message.get("model"))
+        if not isinstance(usage, dict) or not isinstance(identity, str) or model is None:
+            continue
+        values = [usage.get(key) for key in USAGE]
+        if not all(type(value) is int for value in values):
+            continue
+        try:
+            at = datetime.datetime.fromisoformat(str(line.get("timestamp")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if at.tzinfo is None:
+            continue
+        validity = usage.get("cache_creation") if isinstance(usage.get("cache_creation"), dict) else {}
+        windows = [validity.get(key) for key in ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens")]
+        responses[identity] = {"at": at.astimezone(datetime.timezone.utc), "model": model,
+                               **dict(zip(TOKEN_CATEGORIES, values)),
+                               **dict(zip(("cache_write_5m_tokens", "cache_write_1h_tokens"),
+                                          (value if type(value) is int else None for value in windows)))}
+    return responses
+
+
 class ClaudeTranscript(Transcript):
     # Category of the last API error and details of the last refused limit, until the session answers again.
     category: object = None

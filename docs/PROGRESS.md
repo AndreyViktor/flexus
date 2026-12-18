@@ -13,3 +13,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Obrigatórios do runtime.
 
 **Bloqueios.** Nenhum.
+
+**Estado atual.** Implementação entregue pelo developer, com os testes de `tests/runner/test_ledger.py` aprovados e a classificação de T008 numa cópia na [evidência](evidence/T045.md). Próximo passo: revisão.

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 from typing import IO, Sequence
 
@@ -173,6 +174,14 @@ EARLIER = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "
             "output_tokens", "cost_usd", "denials", "result"},)
 EARLIER += (EARLIER[0] | {"effort"},)
 EARLIER += (EARLIER[1] | {"cause", "renews_at", "limit", "overage"},)
+
+
+def runs_directory(project: Path) -> Path:
+    """Directory of the records of a project, in the shared Git directory."""
+    project = Path(project).resolve()
+    common = Path(subprocess.run(["git", "-C", str(project), "rev-parse", "--git-common-dir"], check=True,
+                                 capture_output=True, text=True).stdout.strip())
+    return (common if common.is_absolute() else project / common) / DIRECTORY
 
 
 def normalize(record: dict) -> dict:

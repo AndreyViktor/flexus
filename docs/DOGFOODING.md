@@ -200,6 +200,23 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 `runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0` e `0.6.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa, com os tipos não nulos, contadas por `runner.telemetry.interventions` sobre os eventos do ciclo: `human_wait` (`task_end` `human_wait`), `acceptance` (`task_end` `done` com `acceptance_pending`), `pause`, `cancel` e `configuration` (o próprio evento) e `stop` (`cycle_end` `stopped` com causa fora de `quota` e `provider`, num ciclo sem `pause` nem `cancel`). Espera de cota ou de provedor e retomada não contam: a parada que exigiu a retomada já contou.
 
+### Supervisão e anotações
+
+`runner.ledger` guarda, ao lado dos registros do Runner, o que uma pessoa acrescenta. Os dois comandos rodam pelo checkout de desenvolvimento, sem lock do ciclo, rede ou modelo, e gravam só em `.git/flexus-runs`, com diretório `0700` e arquivo `0600`. Nenhum arquivo existente é reescrito, e os nomes não casam com `*.jsonl` nem com `*.events.ndjson`, então o relatório, os gates e os registros não mudam. O relatório ainda não os lê: a exibição e o custo da supervisão ficam para [T046](specs/fase-h-telemetria.md#t046).
+
+```sh
+.venv/bin/python -m runner.ledger supervision --project-dir DIR --transcript CAMINHO.jsonl --task T045 \
+  --from 2026-12-10T10:00:00-03:00 --to 2026-12-10T12:00:00-03:00
+.venv/bin/python -m runner.ledger annotate --project-dir DIR --cycle 20261211T222144-54699 --task T008 \
+  --attempt 2 --previous-attempt 1 --reason configuration
+```
+
+- `supervision` lê só a transcrição do Claude Code passada em `--transcript`. O Runner não procura transcrições: não há caminho padrão, busca em `~/.claude` nem variável de ambiente, e o comando sem `--transcript` sai com código 2. Das linhas `assistant`, lê só `timestamp`, `message.id`, `message.model`, `message.usage` e a marca de erro. Texto, ferramentas, resultados, `cwd`, branch, sessão e o caminho da transcrição não chegam à saída nem ao arquivo.
+- Cada resposta com horário no intervalo semiaberto `[from, to)` vira uma linha de `supervision.ndjson` com `version`, `task`, `from`, `to`, `response` (o `message.id`), `at` em UTC, `model`, as quatro categorias de tokens e `cache_write_5m_tokens` e `cache_write_1h_tokens`. Do mesmo `message.id` vale a última linha. Erros sintéticos e respostas sem uso, modelo ou horário com fuso ficam fora.
+- Uma resposta já importada, por qualquer tarefa ou intervalo, não é gravada de novo: vale a primeira atribuição. A saída informa as importadas, as já importadas, as fora do intervalo e as linhas `assistant` descartadas. Tarefa fora de `Txxx`, horário sem fuso, intervalo vazio ou invertido e transcrição inexistente são recusados sem gravar nada.
+- `annotate` classifica a tentativa de uma tarefa num ciclo antigo, sem `task_start` dela, em `annotations.ndjson`, com `version`, `cycle`, `task`, `purpose` (padrão `implementation`), `task_attempt`, `previous_attempt`, `reason` e `quality_failure`, como no `task_start`. `--reason` e `--previous-attempt` vão juntos, e o motivo é um dos de `runner.telemetry.REASONS`. Um ciclo sem registro da tarefa ou com `task_start` dela é recusado. Uma anotação igual à última da mesma chave não é gravada, e uma correção é uma nova linha: vale a última de cada `cycle` e `task`.
+- Limites: o formato da transcrição interativa não é contrato público, e uma mudança de nomes deixaria respostas fora sem erro, visíveis só na contagem de descartadas. Transcrições de subagentes em outros arquivos exigem importação própria. Linhas importadas e anotações não se removem pelo comando.
+
 ### Eventos do ciclo
 
 Cada ciclo que abre ou adota uma tarefa grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Antes de a primeira tarefa abrir, os eventos ficam em memória, então um comando recusado não grava nada, e os gates do commit inicial só aparecem com a tarefa. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.

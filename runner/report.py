@@ -99,8 +99,7 @@ def commits(project: Path) -> list[dict]:
 def collect(project: Path) -> dict:
     """Read every input of the report. Nothing is written."""
     project = Path(project).resolve()
-    common = Path(_git(project, "rev-parse", "--git-common-dir").strip())
-    runs = (common if common.is_absolute() else project / common) / telemetry.DIRECTORY
+    runs = telemetry.runs_directory(project)
     records, events = [], []
     if runs.is_dir():
         for path in sorted(runs.glob("*.jsonl")):
