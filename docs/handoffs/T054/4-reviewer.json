@@ -1,0 +1,24 @@
+{
+  "version": "0.3.0",
+  "task": "T054",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "C1 a C3 comprovados. Li o diff e551c7a..6857627 e os testes novos, que cobrem a final do message_delta, saída null sem final, subagente, formas inválidas, SIGKILL simulado, limites de difference e registro 0.5.0. C4 bloqueia: a evidência conclui que a causa é preço, mas não corrige a tabela, o que o aceite exige. Os preços da faixa não ficam indeterminados: a tabela oficial do Haiku 5.5 dá US$ 0,10/0,50 por milhão até 100K tokens de prompt e 0,50/2,50 acima, o quíntuplo. Recalculei por script com 5x em todas as categorias nas respostas acima de 100K dos registros: o resíduo de T034, T051 e T054 corresponde a 7.449, 7.879 e 16.376 tokens de saída final nessas 12, 11 e 14 respostas, dentro do total da sessão. As 14 sessões sem resposta acima de 100K coincidem. Notas que não bloqueiam: o teste de markdown só procura '86.8' no texto, sem a coluna, e registros 0.5.0 parciais com estimated_cost gravado continuam sem o motivo incremental no relatório.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/providers/test_token_counts.py (FinalOutputTests): uso inicial 3 e message_delta 1200 registram 1200 e incremental_divergence {}; sem final, saída None. docs/evidence/T054.md: sessão real com incremental_divergence {}."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_interrupted_session_sums_final_counts_and_the_last_known_usage: partial True, saída 1207 e None na resposta em andamento. tests/runner/test_token_divergence.py: motivo incremental em estimate, no registro e no relatório."},
+    {"criterion": "C3", "status": "proven", "evidence": "tests/runner/test_token_divergence.py: T030 86,8, T034 131,2 e T034 tester 3 null no registro 0.6.0 e no relatório, registro 0.5.0 com o valor calculado pelo relatório, coluna no markdown. runner/prices.py difference."},
+    {"criterion": "C4", "status": "not_proven", "evidence": "docs/evidence/T054.md conclui que a causa é preço por uma faixa acima de cerca de 100.000 tokens, mas prices/api.json não foi corrigido e os preços da faixa são dados como indeterminados, embora estejam publicados."}
+  ],
+  "findings": [
+    {"id": "R1", "severity": "high", "category": "unproven_acceptance", "origin": "implementation", "criterion": "C4", "file": "docs/evidence/T054.md", "problem": "A evidência atribui o resíduo do Haiku a uma faixa de contexto acima de 100.000 tokens, que é preço, mas deixa prices/api.json sem a faixa e diz que os valores não ficam determinados. O aceite pede a tabela corrigida quando a causa é preço. A estimativa das sessões Haiku acima de 100K continua errada, como T054 tester 1, com 0,0737 estimado e 0,2091 informado.", "correction": "Acrescentar ao Haiku 5.5, com nova vigência e sem reescrever a atual, context_tiers com above_input_tokens 100000 e entrada 0,5 e saída 2,5, pelo preço publicado, e escrita e leitura pela mesma razão 5, declaradas inferidas em basis. Registrar na evidência o recálculo das quatro sessões e corrigir a conclusão. load_table continua aprovando.", "cause": {"description": "A investigação mediu o resíduo só contra a entrada base, viu uma razão de 4,98 a 5,28 que não fechava e não consultou o preço publicado do Haiku 5.5. Com 5x também na saída, o resíduo fecha com a saída final plausível das respostas acima de 100K.", "basis": "confirmed"}}
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "approved": true, "reason": "Linha 579: sem message_delta, a saída de cada resposta em responses passa a None, como pede C1. As demais asserções do teste, inclusive a saída total incremental [1, 6, 9], ficaram iguais."},
+    {"path": "tests/providers/test_token_counts.py", "approved": true, "reason": "O teste do tester passava 4 como saída inicial do subagente, com entrada padrão 3, contra a própria expectativa [HAIKU, 4, 0, 0, 50]. Passar input_tokens=4 corrige a fixture sem mudar a expectativa."},
+    {"path": "tests/runner/test_recovery.py", "approved": true, "reason": "O conjunto de chaves ganha cost_difference e a versão passa a 0.6.0, previstos no plano."},
+    {"path": "tests/runner/test_telemetry.py", "approved": true, "reason": "O literal 0.5.0 passa a telemetry.VERSION, sem mudar o que é verificado."},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "approved": true, "reason": "A versão dos registros passa a 0.6.0, prevista no plano."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "A ajuda simulada lista --include-partial-messages, que Harness.check passa a exigir."}
+  ]
+}
