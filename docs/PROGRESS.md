@@ -13,3 +13,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Obrigatórios do runtime. Nenhum teste muda.
 
 **Bloqueios.** Nenhum. A sandbox não permite abrir porta local, por isso a API simulada é uma porta fechada, que basta para o evento `init`.
+
+**Implementação.** Developer entregou o script `docs/evidence/T022.py`, as [evidências](evidence/T022.md), o [ADR 0025](adr/0025-retomada-nativa-da-sessao.md), a linha em `docs/DECISIONS.md` e a nota em `docs/DOGFOODING.md`. As execuções confirmaram a recusa nos dois harnesses. Nada mudou em `runner/`, `providers/`, `scripts/` ou `tests/`.
+
+**Próximo passo.** Revisão independente, inclusive da exceção ao RED.

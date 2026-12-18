@@ -1,0 +1,18 @@
+{
+  "version": "0.3.0",
+  "task": "T022",
+  "role": "developer",
+  "summary": "Script de evidência com as CLIs reais isoladas e o custo pelos registros, evidência por critério, ADR 0025 recusando a retomada nativa nos dois harnesses, índice de ADRs, nota no guia de operação e handoff do projeto atualizados.",
+  "evidence": ["docs/evidence/T022.md", "docs/evidence/T022.py"],
+  "decisions": [
+    "Recuperado o script da tentativa interrompida (refs/flexus/attempts/T022-1) e corrigida a frase das esperas de provedor, que afirmava 75 min dentro da validade de 1 h.",
+    "As execuções confirmaram as alegações do planner: Claude Code sem esforço e regras no init e aceitando id de outro diretório; Codex recusando --approve-for-me em exec resume.",
+    "Os registros lidos somam 26 arquivos e 196 sessões, menos do que o planner contou; a evidência publica o número observado."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "docs/evidence/T022.py", "symbols": ["claude", "codex", "cost", "first_event"]},
+    {"path": "docs/adr/0025-retomada-nativa-da-sessao.md", "symbols": []}
+  ],
+  "tests_added": []
+}

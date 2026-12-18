@@ -336,6 +336,8 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --resume
 
 Para um consumidor, acrescente `--project-dir` com a mesma raiz. `--dry-run` mostra o registro, as etapas mantidas, a próxima sessão, o que será repetido e os caminhos que seriam preservados. A prévia dispensa a CLI do harness e não grava a ref nem limpa arquivos.
 
+A retomada sempre abre sessão nova do papel pendente. A retomada nativa do harness foi avaliada e recusada, conforme o [ADR 0025](adr/0025-retomada-nativa-da-sessao.md).
+
 O lock permanece com o harness enquanto ele estiver ativo. Se os processos do Runner caírem, aguarde o término da sessão anterior ou encerre-a pelos controles do próprio harness. O Runner confere a identidade de início do processo registrado. `SIGINT` e `SIGTERM` encerram o grupo de processos criado para o harness e aguardam os processos ativos do grupo antes de registrar `interrupted`.
 
 O Runner verifica a compatibilidade da retomada com o HEAD e preserva alterações rastreadas e arquivos novos não ignorados em `refs/flexus/attempts/Txxx-N`, onde `N` é a tentativa. Uma colisão ganha um sufixo numérico. Depois de verificar o conteúdo publicado e conferir de novo os arquivos e o índice, restaura o HEAD. Se a parada não tiver horário conhecido, se o horário de algum caminho for incerto ou se houver alteração posterior, o Runner lista os caminhos. Após revisá-los, confirme a preservação com `run --resume --confirm-partial`. Repita essa opção em cada comando que precisar da confirmação.
