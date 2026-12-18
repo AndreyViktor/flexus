@@ -198,15 +198,16 @@ def normalize(record: dict) -> dict:
     raise ValueError(f"Formato de registro de sessão desconhecido: versão {version!r}.")
 
 
-def read_lines(path: Path) -> list:
-    """Parse each line. A last line without its line break and not valid JSON was cut by a stop: it is skipped and reported."""
+def read_lines(path: Path, shown: str | None = None) -> list:
+    """Parse each line. A last line without its line break and not valid JSON was cut by a stop: it is skipped and reported.
+    The warning names the file by `shown`, when given, instead of its path, which may be private."""
     *lines, last = path.read_text(encoding="utf-8").split("\n")
     values = [json.loads(line) for line in lines if line.strip()]
     if last.strip():
         try:
             values.append(json.loads(last))
         except ValueError:
-            print(f"Aviso: linha final incompleta ignorada em {path}.", file=sys.stderr, flush=True)
+            print(f"Aviso: linha final incompleta ignorada em {path if shown is None else shown}.", file=sys.stderr, flush=True)
     return values
 
 

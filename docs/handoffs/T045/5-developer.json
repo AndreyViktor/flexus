@@ -1,0 +1,19 @@
+{
+  "version": "0.3.0",
+  "task": "T045",
+  "role": "developer",
+  "summary": "Correção de R1 e R2: o aviso da linha final cortada da transcrição não traz o caminho, e o id não textual conta como linha descartada.",
+  "evidence": ["docs/evidence/T045.md"],
+  "decisions": ["telemetry.read_lines recebe o nome a mostrar no aviso; sem ele, os registros do Runner continuam avisando com o caminho."],
+  "deviations": [],
+  "components": [
+    {"path": "runner/telemetry.py", "symbols": ["read_lines"]},
+    {"path": "runner/ledger.py", "symbols": ["import_supervision"]}
+  ],
+  "tests_added": [{"path": "tests/runner/test_ledger.py", "symbols": ["LedgerTests.test_cut_last_line_and_unhashable_id_keep_the_transcript_out_of_the_output"]}],
+  "test_changes": [{"path": "tests/runner/test_ledger.py", "reason": "acrescenta o caso da última linha cortada com o marcador e do id em lista, pedidos em R1 e R2; os casos existentes ficaram iguais"}],
+  "resolutions": [
+    {"finding": "R1", "action": "import_supervision chama read_lines com shown='a transcrição', e o aviso não traz caminho nem conteúdo; o teste confere stdout e stderr sem o marcador e as 3 respostas importadas."},
+    {"finding": "R2", "action": "A contagem de descartadas exige message.id textual antes de consultar as respostas, como supervisor_responses."}
+  ]
+}

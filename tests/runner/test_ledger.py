@@ -152,6 +152,20 @@ class LedgerTests(unittest.TestCase):
         for line in text.splitlines():
             self.assertEqual(set(json.loads(line)), set(ledger.SUPERVISION_KEYS))
 
+    def test_cut_last_line_and_unhashable_id_keep_the_transcript_out_of_the_output(self):
+        lines = transcript_lines() + [assistant(["lista"], "2026-12-10T10:50:00Z", 7)]
+        transcript = self.write_transcript(lines)
+        cut = json.dumps(assistant("msg_cut", "2026-12-10T10:55:00Z", 8))
+        with transcript.open("a") as file:
+            file.write(cut[:len(cut) // 2])
+        result = self.run_ledger("supervision", *self.supervision_arguments(transcript))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(MARKER, result.stdout)
+        self.assertNotIn(MARKER, result.stderr)
+        self.assertIn("linha final incompleta", result.stderr)
+        from runner import ledger
+        self.assertEqual(len(ledger.load_supervision(self.runs / "supervision.ndjson")), 3)
+
     def test_importing_twice_adds_nothing_and_keeps_the_records(self):
         self.write_cycles()
         transcript = self.write_transcript()

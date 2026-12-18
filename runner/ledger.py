@@ -101,11 +101,12 @@ def import_supervision(project: Path, transcript: Path, task: str, start: str, e
     if not transcript.is_file():
         raise ValueError("A transcrição indicada não existe ou não é um arquivo.")
     runs = telemetry.runs_directory(project)
-    lines = telemetry.read_lines(transcript)
+    lines = telemetry.read_lines(transcript, shown="a transcrição")
     responses = supervisor_responses(lines)
     assistant = [line for line in lines if isinstance(line, dict) and line.get("type") == "assistant"]
     discarded = sum(1 for line in assistant
-                    if not isinstance(line.get("message"), dict) or line["message"].get("id") not in responses)
+                    if not isinstance(line.get("message"), dict) or not isinstance(line["message"].get("id"), str)
+                    or line["message"]["id"] not in responses)
     path = runs / SUPERVISION
     known = {line["response"] for line in load_supervision(path)}
     inside = {identity: response for identity, response in responses.items() if first <= response["at"] < last}

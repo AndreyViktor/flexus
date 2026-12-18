@@ -14,4 +14,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Bloqueios.** Nenhum.
 
-**Estado atual.** A [revisão](handoffs/T045/4-reviewer.json) pediu correção: com a última linha da transcrição cortada, o aviso de leitura mostra o caminho da transcrição em stderr, contra C2 (R1). Próximo passo: correção dirigida pelo developer.
+**Estado atual.** A [revisão](handoffs/T045/4-reviewer.json) pediu correção: com a última linha da transcrição cortada, o aviso de leitura mostra o caminho da transcrição em stderr, contra C2 (R1). A [correção](handoffs/T045/5-developer.json) tirou o caminho do aviso e passou a descartar o id não textual (R2). Próximo passo: nova revisão.
