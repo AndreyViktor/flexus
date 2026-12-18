@@ -291,6 +291,10 @@ def stop(process: subprocess.Popen) -> None:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        # macOS refuses the signal to a group whose only member is a gate that already ended and was not reaped.
+        if process.poll() is None:
+            raise
     process.wait()
 
 

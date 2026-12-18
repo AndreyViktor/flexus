@@ -1,0 +1,35 @@
+{
+  "version": "0.3.0",
+  "task": "T055",
+  "role": "developer",
+  "summary": "Recuperação: runner/gates.py:stop passa a tolerar o EPERM que o macOS devolve ao killpg de um gate já terminado e não coletado, causa da falha intermitente do promote com código 1. Mantém o tratamento de SIGINT herdado como ignorado em runner.gates e flexus-worktree.py da entrega anterior.",
+  "evidence": [
+    "docs/evidence/T055.md"
+  ],
+  "decisions": [
+    "PermissionError em stop só é ignorado quando process.poll() confirma o término; caso contrário é propagado, sem esconder falha real de permissão",
+    "signal.default_int_handler no flexus-worktree.py em vez de função nova, como o plano decidiu; os ramos run/tick/experiment e _cycle/_experiment o substituem depois",
+    "SIGTERM fora de run/tick/experiment segue o padrão do sistema, fora do aceite"
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "main",
+        "stop"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "main"
+      ]
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": []
+    }
+  ],
+  "tests_added": []
+}
