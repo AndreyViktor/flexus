@@ -12,6 +12,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Obrigatórios do runtime.
 
-**Estado atual.** Implementação do developer entregue, com [evidências](evidence/T044.md). Próximo passo: revisão.
+**Estado atual.** Implementação do developer entregue, com [evidências](evidence/T044.md). A [revisão](handoffs/T044/4-reviewer.json) pediu correção: C4 não tem teste que prove `acceptance_pending` gravado por uma entrega `DONE + ACEITE_PENDENTE` do ciclo (R1). Próximo passo: correção dirigida pelo developer.
 
 **Bloqueios.** Nenhum.

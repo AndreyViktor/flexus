@@ -1,0 +1,28 @@
+{
+  "version": "0.3.0",
+  "task": "T044",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Bloqueia só C4: removi acceptance_pending=current.acceptance == PENDING de runner/cycle.py finish e test_causes, test_cycle, test_events e test_waits continuaram aprovados; nenhum teste entrega DONE + ACEITE_PENDENTE pelo ciclo e lê o task_end ou o resumo, e o grep de acceptance_pending em tests/ só acha eventos montados à mão. C1, C2, C3 e C5 conferidos no código e nos testes. A mudança do developer em test_events é legítima: a extração do tester (cause or previous_state or reason) contradizia o plano e o próprio C2 (pause com previous_state, resume e wait_end com cause), e a sequência esperada não mudou. Notas sem bloqueio: interventions deixa de contar stop em todo o ciclo que tiver pause ou cancel, inclusive um run --resume que aplica um pedido pendente e depois para por erro de entrega; em run_cycle, um pedido aplicado antes de with records abre o arquivo de eventos e um retorno antecipado (tick sem retomada, refuse_paused) o deixa para o fechamento do processo.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/runner/test_events.py LifecycleEventTests.test_a_lifecycle_is_rebuilt_from_its_events_alone: sequência wait, resume waiting_quota, wait_end, configuration, pause, resume paused, cancel scope lida só por load_events de quatro arquivos; docs/evidence/T044.md"},
+    {"criterion": "C2", "status": "proven", "evidence": "tests/worktrees/test_runtime_resumption.py test_each_command_writes_its_lifecycle_event_and_a_refusal_writes_none: arquivos 0600, pause com previous_state waiting_quota, resume paused, configuration com o commit e developer, cancel scope, footprint igual após retomada recusada e cancel --reason inválido"},
+    {"criterion": "C3", "status": "proven", "evidence": "tests/runner/test_waits.py test_each_quota_wait_has_its_start_end_and_duration_apart_from_sessions (RED): wait count 1 e 2, wait_end 18000 s e 7200 s com started_at igual ao at do wait, sessão do developer depois do segundo wait_end"},
+    {"criterion": "C4", "status": "not_proven", "evidence": "interventions só é testada com eventos montados à mão (test_causes.py). Nenhum teste prova que um DONE + ACEITE_PENDENTE entregue pelo ciclo grava acceptance_pending true e entra no resumo: a mutação que remove o argumento em runner/cycle.py finish passa nos módulos afetados."},
+    {"criterion": "C5", "status": "proven", "evidence": "tests/runner/test_events.py test_task_start_is_a_0_3_0_event e test_lifecycle_events_are_refused_before_0_7_0_and_task_end_0_6_0_stays_readable; docs/DOGFOODING.md, Eventos do ciclo, lista os seis eventos, acceptance_pending e a regra da contagem em Métricas e logs"}
+  ],
+  "findings": [
+    {"id": "R1", "severity": "medium", "category": "missing_coverage", "origin": "testing", "criterion": "C4",
+     "file": "tests/runner/test_causes.py",
+     "problem": "A correção central de C4, contar o aceite pendente, depende de runner/cycle.py finish passar acceptance_pending=current.acceptance == PENDING. Sem esse argumento, task_end grava false e o resumo omite o aceite pendente como antes, mas test_causes, test_cycle, test_events e test_waits continuam aprovados. O plano previa 'T003 entregue como DONE + ACEITE_PENDENTE gera task_end com acceptance_pending true e conta acceptance 1'; os testes só usam listas de eventos e Telemetry.events atribuídos à mão.",
+     "correction": "Um teste de integração no fluxo de DeliveryCase com Telemetry em diretório temporário: uma tarefa TODO + ACEITE_PENDENTE (como o T003 do BACKLOG de test_causes) entregue como DONE + ACEITE_PENDENTE gera, lido por load_events, task_end com acceptance_pending true, e uma entrega DONE comum gera false; o resumo impresso traz acceptance 1. O teste deve falhar com a mutação descrita.",
+     "cause": {"description": "O tester cobriu interventions como unidade e o resumo com eventos fixos, sem exercitar a ligação em cycle.finish; confirmado por mutação local.", "basis": "confirmed"}}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_causes.py", "approved": true, "reason": "Só acrescenta os dois testes de C4 e importações; nenhum teste existente muda (git diff 18c411d..f87fb18)."},
+    {"path": "tests/runner/test_events.py", "approved": true, "reason": "Tester: versão 0.7.0 e testes novos. Developer: EVENT_EARLIER esperado com LIFECYCLE, previsto pelo tester, e a extração da sequência de C1 por chave própria; a extração original contradizia o plano e C2, e a sequência esperada não mudou."},
+    {"path": "tests/runner/test_state.py", "approved": true, "reason": "Recorder só repassa opções a Execution; nenhum teste muda."},
+    {"path": "tests/runner/test_waits.py", "approved": true, "reason": "Só acrescenta o teste de C3 e importações."},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "approved": true, "reason": "Só acrescenta o teste de C2 e importações."}
+  ]
+}
