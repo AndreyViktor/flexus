@@ -13,3 +13,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Obrigatórios do runtime.
 
 **Bloqueios.** Nenhum.
+
+**Developer.** Marcador em `runner/backlog.py`, supervisão e esperas em `runner/report_sections.py`, ligados em `runner/report.py`; documentação e [evidências](evidence/T046.md). O relatório sobre os registros reais falha antes e depois da mudança por dois arquivos de eventos antigos, fora do escopo. Próximo passo: revisão.

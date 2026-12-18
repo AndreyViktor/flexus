@@ -1,0 +1,22 @@
+{
+  "version": "0.3.0",
+  "task": "T046",
+  "role": "developer",
+  "summary": "O relatório separa a linha 'defeito posterior' pelo marcador [CORRIGE:Txxx], mostra a supervisão importada com custo estimado por janela e tarefa e traz esperas e intervenções por tarefa; documentação e evidência atualizadas.",
+  "evidence": ["docs/evidence/T046.md"],
+  "decisions": [
+    "As seções de supervisão e de ciclo de vida ficam em runner/report_sections.py para não crescer runner/report.py, que já mistura coleta, agregação e Markdown.",
+    "O tempo por tentativa (_time) recebe os eventos sem os de telemetry.LIFECYCLE, como exige LifecycleTests: uma espera ou pausa no fim do trecho não estica o total. Antes de 0.7.0 esses eventos não existiam.",
+    "Task.corrects guarda os IDs em ordem, sem repetição e sem o próprio ID; nenhuma validação nova no Runner.",
+    "Tarefa com eventos e sem wait_end tem wait_seconds 0 measured; sem nenhum evento, valores ausentes."
+  ],
+  "deviations": [
+    {"reason": "novo módulo para as seções de supervisão e ciclo de vida, que o plano previa como funções _supervision e _lifecycle em runner/report.py", "paths": ["runner/report_sections.py"]}
+  ],
+  "components": [
+    {"path": "runner/backlog.py", "symbols": ["CORRECTS", "Task", "parse_row"]},
+    {"path": "runner/report.py", "symbols": ["LATER_DEFECT", "collect", "build", "markdown"]},
+    {"path": "runner/report_sections.py", "symbols": ["supervision", "lifecycle"]}
+  ],
+  "tests_added": []
+}

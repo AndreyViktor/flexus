@@ -1,0 +1,81 @@
+"""Parts of the baseline report that stand apart from the sessions: imported supervision and waits per task.
+
+Neither part changes the sessions, groups, tasks, time nor indicator of the report.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+import json
+
+from providers.contract import TOKEN_CATEGORIES
+from runner import prices, telemetry
+
+MEASURED, REPORTED, ESTIMATED, ABSENT = "measured", "harness", "estimated", "absent"
+
+
+def _value(value, origin: str) -> dict:
+    return {"value": value, "origin": origin if value is not None else ABSENT}
+
+
+def _price(line: dict, table: dict) -> dict:
+    """Price of one imported response, as prices.estimate prices a session with a single response."""
+    tokens = {key: line[key] for key in TOKEN_CATEGORIES}
+    return prices.estimate({"started_at": line["at"], "models": {line["model"]: tokens},
+                            "cache_write_5m_tokens": line["cache_write_5m_tokens"],
+                            "cache_write_1h_tokens": line["cache_write_1h_tokens"],
+                            "responses": [[line["model"], *(tokens[key] for key in TOKEN_CATEGORIES)]]}, table)
+
+
+def _sum(lines: list[dict], estimates: list[dict]) -> dict:
+    priced = [estimate["usd"] for estimate in estimates if estimate["usd"] is not None]
+    total = {"responses": len(lines), "priced_responses": len(priced),
+             "estimated_cost_usd": _value(round(sum(priced), 6) if priced else None, ESTIMATED),
+             "approximate": sorted({kind for estimate in estimates for kind in estimate["approximate"]})}
+    for key in TOKEN_CATEGORIES:
+        total[key] = _value(sum(line[key] for line in lines), REPORTED)
+    return total
+
+
+def supervision(lines: list[dict], table: dict) -> dict:
+    """Responses, tokens and estimated cost by task and window (from, to), and a total by task."""
+    ordered = sorted(lines, key=lambda line: json.dumps(line, sort_keys=True))
+    estimates = [_price(line, table) for line in ordered]
+    windows, tasks = defaultdict(list), defaultdict(list)
+    for line, estimate in zip(ordered, estimates):
+        windows[(line["task"], line["from"], line["to"])].append((line, estimate))
+        tasks[line["task"]].append((line, estimate))
+
+    def summed(pairs):
+        return _sum([line for line, _ in pairs], [estimate for _, estimate in pairs])
+
+    return {"windows": [{"task": task, "from": start, "to": end, **summed(pairs)}
+                        for (task, start, end), pairs in sorted(windows.items())],
+            "tasks": {task: summed(pairs) for task, pairs in sorted(tasks.items())}}
+
+
+def lifecycle(events: list[dict], sessions: list[dict]) -> dict:
+    """Lifecycle events, interventions, wait time and session time of each task with sessions or events.
+
+    The wait time sums wait_end.duration_seconds. A task without events has its counts and wait time absent.
+    """
+    by_task = defaultdict(list)
+    for event in events:
+        if event["task"]:
+            by_task[event["task"]].append(event)
+    result = {}
+    for task in sorted(set(by_task) | {session["task"] for session in sessions if session["task"]}):
+        own = by_task.get(task, [])
+        durations = [session["duration_seconds"] for session in sessions
+                     if session["task"] == task and session["duration_seconds"] is not None]
+        session_seconds = _value(round(sum(durations), 3) if durations else None, MEASURED)
+        if not own:
+            result[task] = {"events": None, "interventions": None, "wait_seconds": _value(None, MEASURED),
+                            "session_seconds": session_seconds}
+            continue
+        waits = [event["duration_seconds"] for event in own
+                 if event["event"] == "wait_end" and event.get("duration_seconds") is not None]
+        result[task] = {"events": {name: sum(event["event"] == name for event in own) for name in telemetry.LIFECYCLE},
+                        "interventions": telemetry.interventions(own),
+                        "wait_seconds": _value(round(sum(waits), 3), MEASURED),
+                        "session_seconds": session_seconds}
+    return result

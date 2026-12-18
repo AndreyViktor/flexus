@@ -28,9 +28,10 @@
 
 Decidida em T027: a aprovação admite somente achados `note` ([ADR 0019](../adr/0019-versao-do-handoff.md)).
 
+Decidida em T046: o defeito descoberto após a conclusão usa `[CORRIGE:Txxx]` na linha da tarefa que corrige, escrito no planejamento, só com efeito no relatório ([workflow](../WORKFLOW.md#entrega-por-papéis)).
+
 | Decisão | Recomendação | Decide |
 | --- | --- | --- |
-| Defeito descoberto após a conclusão | Marcador na tarefa que corrige, escrito no planejamento, por exemplo `[CORRIGE:Txxx]`. | T046 |
 | Canal de notificação | Comando local definido pelo operador fora do repositório, porque um comando em `flexus.yaml` permitiria que uma entrega executasse algo pelo Runner. | T029 |
 
 ## H1 · Linha de base

@@ -22,6 +22,8 @@ TASK_ROW = re.compile(
 DEPENDENCY = re.compile(r"(T\d{3})(?::(\w+))?")
 TRIVIAL = re.compile(r"\[TRIVIAL\](\s+[^|\s])?")
 RECORD = re.compile(r"\[Aceite\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
+# Task that this one corrects after it was DONE. Only the report reads it.
+CORRECTS = re.compile(r"\[CORRIGE:(T\d{3})\]")
 
 
 class BacklogViolation(RuntimeError):
@@ -42,6 +44,7 @@ class Task:
     technical: frozenset[str] = frozenset()
     manual: frozenset[str] = frozenset()
     trivial: bool = False
+    corrects: tuple[str, ...] = ()
 
     @property
     def awaits_person(self) -> bool:
@@ -78,7 +81,8 @@ def parse_row(match: re.Match) -> Task:
     return Task(task_id, state, tuple(dependency for dependency, _ in entries), human_wait,
                 split.group(1) if split else None, acceptance, record,
                 # A repeated dependency keeps its strictest kind.
-                frozenset(kinds[TECHNICAL] - kinds[MANUAL] - kinds[""]), frozenset(kinds[MANUAL]), bool(trivial))
+                frozenset(kinds[TECHNICAL] - kinds[MANUAL] - kinds[""]), frozenset(kinds[MANUAL]), bool(trivial),
+                tuple(dict.fromkeys(found for found in CORRECTS.findall(text) if found != task_id)))
 
 
 def parse_tasks(markdown: str) -> list[Task]:

@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 
-from runner import backlog, prices, telemetry
+from runner import backlog, ledger, prices, report_sections, telemetry
 
 PATHS = Path(__file__).resolve().parents[1] / "defaults/paths-0.1.0.json"
 PATH_CATEGORIES = ("product", "tests", "documentation")
@@ -41,6 +41,8 @@ FIELDS = ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "model"
 NOTICES = ("Tarefas diferentes não provam causa: compare configurações com cautela.",
            "Linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade.")
 # Current title tipo(Txxx): and old title "Txxx Descrição".
+# Row of the indicator for the DONE tasks that correct a defect found after another task was DONE.
+LATER_DEFECT = "defeito posterior"
 TITLE = re.compile(r"^(?:\w+\((T\d{3})\)|(T\d{3}) )")
 
 
@@ -112,6 +114,8 @@ def collect(project: Path) -> dict:
     tasks_file = project / "docs/TASKS.md"
     tasks = backlog.parse_tasks(tasks_file.read_text(encoding="utf-8")) if tasks_file.is_file() else []
     return {"records": records, "events": events, "tasks": {task.id: [task.state, task.acceptance] for task in tasks},
+            "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
+            "supervision": ledger.load_supervision(runs / ledger.SUPERVISION),
             "prices": prices.load_table(), "paths": load_paths(), "commits": commits(project)}
 
 
@@ -398,13 +402,16 @@ def build(inputs: dict) -> dict:
         baseline[role] = {"sessions": len(members), "from": min(starts) if starts else None,
                           "to": max(ends) if ends else None,
                           "without_times": sum(not s["started_at"] and not s["ended_at"] for s in members)}
-    states = {"DONE": [], "DONE + ACEITE_PENDENTE": [], "DONE + ACEITO": []}
+    corrections = inputs.get("corrections", {})
+    states = {"DONE": [], "DONE + ACEITE_PENDENTE": [], "DONE + ACEITO": [], LATER_DEFECT: []}
     for task in task_ids:
         state, acceptance = inputs["tasks"].get(task, [None, None])
         if state == "DONE":
-            states["DONE" if acceptance is None else f"DONE + {acceptance}"].append(task)
+            states[LATER_DEFECT if corrections.get(task) else
+                   "DONE" if acceptance is None else f"DONE + {acceptance}"].append(task)
     indicator = {name: {"tasks": tasks, **_total([s for task in tasks for s in by_task[task]])}
                  for name, tasks in states.items()}
+    indicator[LATER_DEFECT]["corrects"] = {task: list(corrections[task]) for task in states[LATER_DEFECT]}
     tasks = {}
     for task in task_ids:
         total = _total(by_task[task])
@@ -413,7 +420,10 @@ def build(inputs: dict) -> dict:
     return {"notices": list(NOTICES), "minimum_tasks": MINIMUM_TASKS, "minimum_lines": MINIMUM_LINES,
             "paths": inputs["paths"]["version"], "prices": inputs["prices"]["version"], "origins": ORIGINS,
             "sessions": [_shown(session) for session in sessions], "groups": groups, "tasks": tasks,
-            "time": _time(events, sessions, opened_by), "baseline": baseline, "indicator": indicator,
+            "time": _time([event for event in events if event["event"] not in telemetry.LIFECYCLE], sessions,
+                          opened_by), "baseline": baseline, "indicator": indicator,
+            "supervision": report_sections.supervision(inputs.get("supervision", []), inputs["prices"]),
+            "lifecycle": report_sections.lifecycle(events, sessions),
             "quality": {"first_review": _approval(quality, task_ids), "restarts": quality["restarts"],
                         "findings": quality["findings"],
                         "corrections": sum(task["corrections"] for task in quality["tasks"].values()),
@@ -448,7 +458,10 @@ def markdown(document: dict) -> str:
              f"Tabela de caminhos {document['paths']} · tabela de preços {document['prices']} · "
              f"amostra mínima {document['minimum_tasks']} tarefas e {document['minimum_lines']} linhas.", ""]
     lines += ["## Indicador principal", ""]
-    lines += _table(["estado", "tarefas", *columns], [[name, ", ".join(row["tasks"]), row["records"],
+    corrects = document["indicator"][LATER_DEFECT]["corrects"]
+    lines += _table(["estado", "tarefas", *columns], [[name, ", ".join(
+        f"{task} (corrige {', '.join(corrects[task])})" if task in corrects and name == LATER_DEFECT else task
+        for task in row["tasks"]), row["records"],
                                                       *(row[key] for key in keys)]
                                                      for name, row in document["indicator"].items()])
     lines += ["", "## Linha de base por papel", ""]
@@ -474,6 +487,22 @@ def markdown(document: dict) -> str:
                       row["gates_elapsed"], row["red"],
                       row["runner"], {True: "em andamento", False: "encerrada"}.get(row["in_progress"]),
                       row["origin"]] for row in document["time"]])
+    tokens = ["uncached_input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens"]
+    supervision = document["supervision"]
+    lines += ["", "## Supervisão importada", "", "Custo estimado pela tabela de preços, fora das sessões e do indicador.",
+              ""]
+    lines += _table(["tarefa", "de", "até", "respostas", "com preço", "entrada sem cache", "cache escrito",
+                     "cache lido", "saída", "custo estimado", "aproximação"],
+                    [*([row["task"], row["from"], row["to"], row["responses"], row["priced_responses"],
+                        *(row[key] for key in tokens), row["estimated_cost_usd"], ", ".join(row["approximate"])]
+                       for row in supervision["windows"]),
+                     *([task, "total", None, row["responses"], row["priced_responses"],
+                        *(row[key] for key in tokens), row["estimated_cost_usd"], ", ".join(row["approximate"])]
+                       for task, row in supervision["tasks"].items())])
+    lines += ["", "## Esperas e intervenções", ""]
+    lines += _table(["tarefa", "eventos", "intervenções", "espera s", "sessões s"],
+                    [[task, row["events"], row["interventions"], row["wait_seconds"], row["session_seconds"]]
+                     for task, row in document["lifecycle"].items()])
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",
               f"- Rodadas de correção: {quality['corrections']}",
