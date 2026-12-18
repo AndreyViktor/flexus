@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,11 @@ STAGES = ("task", "feature", "release")
 
 def day(offset):
     return (datetime.date.today() + datetime.timedelta(days=offset)).isoformat()
+
+
+def ignore_sigint():
+    """Runs in the child before exec, as a launch in the background leaves SIGINT."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
 class GateTests(unittest.TestCase):
@@ -557,7 +563,8 @@ with open({str(self.log)!r}, "a") as log:
         self.assertFalse(marker.exists())
 
     def test_signals_stop_every_running_gate(self):
-        # C3: SIGINT and SIGTERM reach the process groups of all the gates.
+        # C3: SIGINT and SIGTERM reach the process groups of all the gates. C1: SIGINT also does when the
+        # runner was started with SIGINT ignored, as a background launch does.
         pids = [self.root.parent / f"pid-{name}" for name in ("one", "two")]
         def holder(path):
             child = "import time; time.sleep(30)"
@@ -565,30 +572,40 @@ with open({str(self.log)!r}, "a") as log:
                     f"open({str(path)!r}, 'w').write(str(child.pid))\nchild.wait()")
         self.catalog(self.gate("one", holder(pids[0])), self.gate("two", holder(pids[1])))
         self.commit()
-        for number in (2, 15):
-            with self.subTest(signal=number):
+        for number, ignored in ((2, False), (15, False), (2, True)):
+            with self.subTest(signal=number, sigint_ignored=ignored):
                 for path in pids:
                     path.unlink(missing_ok=True)
                 process = subprocess.Popen(
                     [sys.executable, "-B", "-m", "runner.gates", "--project-dir", str(self.root), "--stage", "task",
                      "--base", "HEAD", "--catalog", CATALOG], cwd=ROOT, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL)
-                deadline = time.monotonic() + 20
-                while not all(path.exists() and path.read_text() for path in pids) and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                process.send_signal(number)
-                self.assertNotEqual(process.wait(10), 0)
-                for path in pids:
-                    pid = int(path.read_text())
-                    for _ in range(50):
-                        try:
-                            os.kill(pid, 0)
-                        except ProcessLookupError:
-                            break
-                        time.sleep(0.1)
-                    else:
-                        os.kill(pid, 9)
-                        self.fail(f"filho {pid} sobreviveu ao sinal {number}")
+                    stderr=subprocess.DEVNULL, preexec_fn=ignore_sigint if ignored else None)
+                try:
+                    deadline = time.monotonic() + 20
+                    while not all(path.exists() and path.read_text() for path in pids) and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    process.send_signal(number)
+                    self.assertNotEqual(process.wait(10), 0)
+                    for path in pids:
+                        pid = int(path.read_text())
+                        for _ in range(50):
+                            try:
+                                os.kill(pid, 0)
+                            except ProcessLookupError:
+                                break
+                            time.sleep(0.1)
+                        else:
+                            os.kill(pid, 9)
+                            self.fail(f"filho {pid} sobreviveu ao sinal {number}")
+                finally:
+                    # Leave no process behind when the runner ignored the signal.
+                    if process.poll() is None:
+                        process.kill()
+                    process.wait()
+                    for path in pids:
+                        if path.exists() and path.read_text():
+                            with contextlib.suppress(ProcessLookupError):
+                                os.kill(int(path.read_text()), 9)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,6 @@
 """Signals of the controller, the shared lock and orphan sessions."""
+from contextlib import suppress
+import json
 import os
 import signal
 import subprocess
@@ -8,7 +10,12 @@ import unittest
 
 from runner.state import process_identity
 
-from worktree_case import WorktreeCase
+from worktree_case import CATALOG, GATE, WorktreeCase
+
+
+def ignore_sigint():
+    """Runs in the child before exec, as a launch in the background leaves SIGINT."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
 class SignalTests(WorktreeCase):
@@ -89,6 +96,34 @@ prompt = sys.stdin.read()""")
                                     self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
                     finally:
                         unrelated.kill()
+
+    def test_promote_started_with_sigint_ignored_stops_on_sigint_without_activation(self):
+        # C2: promote stops on SIGINT with code 130 even when it was started with SIGINT ignored.
+        self.init()
+        marker = self.root / "held-started"
+        held = f"import os, time; open({str(marker)!r}, 'w').write(str(os.getpid())); time.sleep(30)"
+        self.write(CATALOG, json.dumps([{"id": "stable", "python": ["-c", GATE]},
+                                        {"id": "held", "python": ["-c", held]}]))
+        self.commit("candidato com gate que dorme")
+        process = subprocess.Popen(self.command(self.runtime, "promote"), cwd=self.root, env=self.env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   start_new_session=True, preexec_fn=ignore_sigint)
+        try:
+            deadline = time.monotonic() + 20
+            while not (marker.exists() and marker.read_text()) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(marker.exists() and marker.read_text(), "o gate do candidato não iniciou")
+            process.send_signal(signal.SIGINT)
+            self.assertEqual(process.wait(10), 130)
+            self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        finally:
+            if process.poll() is None:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+            if marker.exists() and marker.read_text():
+                with suppress(ProcessLookupError):
+                    os.kill(int(marker.read_text()), signal.SIGKILL)
 
     def test_orphan_holds_the_lock_and_pid_reuse_allows_resumption(self):
         self.init()

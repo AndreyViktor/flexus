@@ -1,0 +1,30 @@
+{
+  "version": "0.3.0",
+  "task": "T055",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_signals_stop_every_running_gate",
+    "cause": "subprocess.TimeoutExpired: Command"
+  },
+  "tests": [
+    {"path": "tests/runner/test_gates.py", "symbols": ["GateTests.test_signals_stop_every_running_gate"], "criteria": ["C1"]},
+    {"path": "tests/worktrees/test_runtime_signals.py", "symbols": ["SignalTests.test_promote_started_with_sigint_ignored_stops_on_sigint_without_activation"], "criteria": ["C2"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_gates.py", "symbols": ["GateTests.setUp", "GateTests.catalog", "GateTests.commit", "GateTests.gate"]},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase", "GATE", "CATALOG"]}
+  ],
+  "limitations": [
+    "O RED de C2 também falha: test_promote_started_with_sigint_ignored_stops_on_sigint_without_activation dá TimeoutExpired em 10 s, verificado nesta sessão. O campo red aceita um só gate, e o registrado é o runner.",
+    "C1 usa SIGINT herdado como ignorado por preexec_fn no processo de teste. Não reproduz um nohup em shell real.",
+    "Os testes não cobrem SIGINT antes do primeiro gate, nem o segundo SIGINT durante o stop, nem SIGTERM no promote.",
+    "Não cobrem os demais pontos de entrada de docs/evidence/T055.md, que o developer ainda vai escrever: run, tick, experiment, _cycle, _experiment e os demais comandos.",
+    "Provam só que o código de saída do runner.gates é diferente de zero, sem fixar o valor.",
+    "A limpeza mata por PID os filhos dos gates. Se o runner morrer antes de gravar o PID, o filho pode sobreviver. Não foi possível confirmar a ausência de resíduos: ps é bloqueado pela sandbox."
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_gates.py", "reason": "estende test_signals_stop_every_running_gate com o caso de SIGINT herdado como ignorado (C1), com limpeza dos filhos no finally, e acrescenta o import de signal e a função ignore_sigint"},
+    {"path": "tests/worktrees/test_runtime_signals.py", "reason": "acrescenta test_promote_started_with_sigint_ignored_stops_on_sigint_without_activation (C2) e os imports de json, suppress, CATALOG e GATE"}
+  ]
+}
