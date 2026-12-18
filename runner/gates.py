@@ -616,8 +616,10 @@ def main() -> int:
     def interrupt(number, frame):
         raise KeyboardInterrupt
 
-    # Like the cycle, a termination stops the gates that are running.
-    signal.signal(signal.SIGTERM, interrupt)
+    # Like the cycle, an interruption or termination stops the gates that are running, even when SIGINT was
+    # inherited as ignored, as a launch in the background leaves it.
+    for kind in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(kind, interrupt)
     try:
         root = args.project_dir.resolve()
         paths = resolve_config(root)["paths"]

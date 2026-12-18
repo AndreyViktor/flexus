@@ -1,0 +1,18 @@
+{
+  "version": "0.3.0",
+  "task": "T055",
+  "role": "developer",
+  "summary": "runner.gates trata SIGINT como SIGTERM independente do herdado, e flexus-worktree.py instala default_int_handler para SIGINT antes de qualquer comando, de modo que promote e os demais param com 130.",
+  "evidence": ["docs/evidence/T055.md"],
+  "decisions": [
+    "signal.default_int_handler no flexus-worktree.py em vez de função nova, como o plano decidiu; os ramos run/tick/experiment e _cycle/_experiment o substituem depois",
+    "SIGTERM fora de run/tick/experiment segue o padrão do sistema, fora do aceite"
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/gates.py", "symbols": ["main"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["main"]},
+    {"path": "docs/GATES.md", "symbols": []}
+  ],
+  "tests_added": []
+}

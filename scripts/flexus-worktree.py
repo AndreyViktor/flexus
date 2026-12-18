@@ -952,6 +952,9 @@ def main() -> int:
         args.command = "_experiment"
     else:
         args = parser.parse_args()
+    # SIGINT inherited as ignored, as in a launch in the background, would keep promote and the other commands
+    # from stopping. The branches below that forward or handle it replace this handler.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         worktrees = Worktrees.locate(source)
         if args.command in ("_cycle", "_experiment"):

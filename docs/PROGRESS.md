@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T055 · interrupção dos gates em segundo plano
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T055/1-technical_planner.json).
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T055/1-technical_planner.json). Implementação entregue pelo developer, com [evidências](evidence/T055.md). Próximo passo: revisão.
 
 **Objetivo.** `runner.gates` e os comandos de `scripts/flexus-worktree.py` param por SIGINT mesmo quando foram iniciados com SIGINT herdado como ignorado, como num `nohup … &`.
 
