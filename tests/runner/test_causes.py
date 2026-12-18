@@ -136,6 +136,34 @@ class CauseTests(DeliveryCase):
         self.assertEqual(self.ends(developer=[self.ungreen]),
                          [("interruption", None, None, "delivery"), ("cycle_end", "stopped", None, "delivery")])
 
+    def test_a_delivered_pending_acceptance_is_recorded_and_counted(self):
+        # C4: the cycle itself writes acceptance_pending, read back from the events, and the summary counts it.
+        def accept():
+            self.review()
+            self.replace(BACKLOG, "total soma a lista.", "total soma a lista. [AGUARDA_HUMANO] validar a captura.")
+
+        for row, overrides, pending, counted in (
+                ("TODO + ACEITE_PENDENTE", {REVIEWER: [accept]}, True, 1),
+                ("TODO", {}, False, 0)):
+            with self.subTest(row=row):
+                self.backlog(f"T001 | {row} | — | somar valores | total soma a lista")
+                runs = Path(tempfile.mkdtemp(dir=self.directory))
+                self.sessions.clear()
+                self.records = Telemetry(runs)
+                self.execution = Recorder(self.directory / state.DIRECTORY, CYCLE)
+                start = self.git("rev-parse", "HEAD")
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.run_task(**overrides)
+                    self.records.__exit__(None)
+                self.git("reset", "-q", "--hard", start)
+                path, = runs.glob("*.events.ndjson")
+                ends = [(event["result"], event["acceptance_pending"])
+                        for event in load_events(path) if event["event"] == "task_end"]
+                self.assertEqual(ends, [("done", pending)])
+                line, = [text for text in output.getvalue().splitlines() if "Paradas que exigem uma pessoa" in text]
+                self.assertIn(f"Paradas que exigem uma pessoa: {counted}", line)
+                self.assertEqual("acceptance" in line, pending)
+
     def test_interventions_count_each_kind_and_never_a_quota_or_provider_wait(self):
         # C4: a person is counted by kind, from the events. A quota or provider wait is not a stop by a person.
         def task(result, **fields):
