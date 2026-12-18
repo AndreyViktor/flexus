@@ -2,10 +2,12 @@
 import json
 from shlex import quote as shlex_quote
 import shutil
+import stat
 import subprocess
 import time
 import unittest
 
+from runner import telemetry
 from runner.delivery import completed_ref
 
 from worktree_case import BACKLOG, GATE, ROLES, WorktreeCase
@@ -305,6 +307,39 @@ class ResumptionTests(WorktreeCase):
         developers = [record for record in self.session_records() if record["role"] == "developer"]
         self.assertEqual([(record["harness"], record["effort"]) for record in developers],
                          [("codex", None), ("claude-code", "max"), ("codex", "low")])
+
+    def test_each_command_writes_its_lifecycle_event_and_a_refusal_writes_none(self):
+        # C2: the command that causes an event writes it to .git/flexus-runs with mode 0600.
+        self.init()
+        (self.root / "quota").write_text("T001 developer")
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=3)
+        (self.root / "quota").unlink()
+        self.cli(self.runtime, "pause")
+        refused = self.footprint()
+        self.cli(self.runtime, "run", "--resume", code=1)
+        self.assertEqual(self.footprint(), refused)
+        change = self.configure_developer("claude-code", "efficient", "max")
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--resume", "--accept-config", "--now", code=1)
+        (self.root / "break-gate").unlink()
+        before = self.footprint()
+        self.cli(self.runtime, "cancel", "--reason", "outro", code=2)
+        self.assertEqual(self.footprint(), before)
+        self.cli(self.runtime, "cancel", "--reason", "scope")
+
+        runs = sorted((self.dev / ".git/flexus-runs").glob("*.events.ndjson"))
+        self.assertTrue(runs)
+        for path in runs:
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
+        by_kind = {}
+        for path in runs:
+            for event in telemetry.load_events(path):
+                by_kind.setdefault(event["event"], []).append(event)
+        self.assertLessEqual({"wait", "pause", "resume", "wait_end", "configuration", "cancel"}, set(by_kind))
+        self.assertEqual((by_kind["wait"][0]["cause"], by_kind["pause"][0]["previous_state"]), ("quota", "waiting_quota"))
+        self.assertEqual((by_kind["resume"][0]["previous_state"], by_kind["configuration"][0]["commits"],
+                          by_kind["configuration"][0]["roles"]), ("paused", [change], ["developer"]))
+        self.assertEqual(by_kind["cancel"][0]["reason"], "scope")
 
     def test_resume_reuses_the_developer_pass_before_the_session(self):
         # T049 R1: the gates repeated before the reopened reviewer reuse the PASS of the developer commit.

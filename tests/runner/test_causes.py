@@ -1,4 +1,6 @@
 """Check the cause that each stop leaves in the execution state and in the session record."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -6,8 +8,8 @@ import unittest
 
 from providers import HarnessError
 from providers.contract import CAUSES, Metrics, cause_of
-from runner import state
-from runner.telemetry import Telemetry, load_events
+from runner import state, telemetry
+from runner.telemetry import Record, Telemetry, load_events
 from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, ROOT, TESTER, DeliveryCase
 from test_state import CYCLE, Recorder
 
@@ -133,6 +135,50 @@ class CauseTests(DeliveryCase):
         self.assertEqual(self.ends(), [("task_end", "done", None, None), ("cycle_end", "finished", 0, None)])
         self.assertEqual(self.ends(developer=[self.ungreen]),
                          [("interruption", None, None, "delivery"), ("cycle_end", "stopped", None, "delivery")])
+
+    def test_interventions_count_each_kind_and_never_a_quota_or_provider_wait(self):
+        # C4: a person is counted by kind, from the events. A quota or provider wait is not a stop by a person.
+        def task(result, **fields):
+            return {"event": "task_end", "result": result, **fields}
+
+        def end(result, cause=None):
+            return {"event": "cycle_end", "result": result, "code": None, "cause": cause}
+
+        def interruption(cause):
+            return {"event": "interruption", "cause": cause}
+
+        pause = {"event": "pause", "previous_state": "running"}
+        cases = (
+            ([task("done", acceptance_pending=True), end("finished")], {"acceptance": 1}),
+            ([task("human_wait"), end("finished")], {"human_wait": 1}),
+            ([interruption("quota"), end("stopped", "quota")], {}),
+            ([interruption("provider"), end("stopped", "provider")], {}),
+            ([interruption("delivery"), end("stopped", "delivery")], {"stop": 1}),
+            ([interruption("permission"), end("stopped", "permission")], {"stop": 1}),
+            ([interruption("no_progress"), end("stopped", "no_progress")], {"stop": 1}),
+            ([interruption("interrupted"), end("stopped", "interrupted")], {"stop": 1}),
+            ([pause, interruption("interrupted"), end("stopped", "interrupted")], {"pause": 1}),
+            ([{"event": "configuration", "commits": [], "roles": []}, end("finished")], {"configuration": 1}),
+            ([{"event": "cancel", "previous_state": "stopped", "reason": "scope"}], {"cancel": 1}),
+        )
+        for index, (events, counts) in enumerate(cases):
+            with self.subTest(case=index, counts=counts):
+                self.assertEqual(telemetry.interventions(events),
+                                 {**dict.fromkeys(telemetry.INTERVENTIONS, 0), **counts})
+
+    def test_summary_names_the_kinds_of_the_people_who_were_asked(self):
+        records = Telemetry()
+        records.events = [{"event": "task_end", "result": "done", "acceptance_pending": True},
+                          {"event": "cycle_end", "result": "stopped", "code": None, "cause": "delivery"}]
+        records.records = [Record(task="T003", role="planner", attempt=1, harness="claude-code", model="m", effort=None,
+                                  metrics=Metrics(1.0), result="done")]
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            records.__exit__(None)
+        # The count shares its line with the recoveries, as the summary has always printed it.
+        line, = [text for text in output.getvalue().splitlines() if "Paradas que exigem uma pessoa" in text]
+        self.assertIn("Paradas que exigem uma pessoa: 2", line)
+        self.assertIn("acceptance", line)
+        self.assertIn("stop", line)
 
     def test_unknown_cause_stops_and_is_never_a_wait(self):
         for error in (HarnessError("x"), HarnessError("x", "nova_causa"), HarnessError("x", ["quota"]), RuntimeError("x"),

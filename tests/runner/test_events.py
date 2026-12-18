@@ -1,14 +1,23 @@
 """Rebuild attempts, recoveries, corrections, gates and RED of a simulated cycle from its events alone."""
+import datetime
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from runner import telemetry
+from providers import HarnessError
+from providers.contract import Waiting
+from runner import cycle, telemetry
 from runner.telemetry import Telemetry
 from runner import state
+from runner.state import CANCEL, PAUSE
 from delivery_case import DEVELOPER, PLANNER, REVIEWER, DeliveryCase, finding
+from test_resume import ResumeCase
 from test_state import CYCLE, Recorder, StateCase
+
+START = datetime.datetime(2026, 12, 13, 10, 0, 0)
+LIFECYCLE = ("wait", "wait_end", "resume", "configuration", "pause", "cancel")
 
 
 def rebuild(events):
@@ -103,7 +112,7 @@ class EventTests(DeliveryCase):
 
     def test_task_start_is_a_0_3_0_event(self):
         # Since 0.6.0 task_start carries comparable; 0.5.0, 0.4.0 and 0.3.0 events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.6.0")
+        self.assertEqual(telemetry.EVENT_VERSION, "0.7.0")
         self.assertEqual((telemetry.EVENT_EARLIER["0.5.0"], telemetry.EVENT_EARLIER["0.4.0"],
                           telemetry.EVENT_EARLIER["0.3.0"]), ((), (), ()))
         self.assertIn("comparable", telemetry.EVENT_KEYS["task_start"])
@@ -171,6 +180,23 @@ class EventTests(DeliveryCase):
         with self.assertRaisesRegex(ValueError, "gate"):
             telemetry.load_events(path)
 
+    def test_lifecycle_events_are_refused_before_0_7_0_and_task_end_0_6_0_stays_readable(self):
+        # C5: the six events of the lifecycle do not exist in 0.6.0; a 0.6.0 task_end has no acceptance_pending.
+        directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
+        self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())
+        common = dict.fromkeys(telemetry.EVENT_COMMON)
+        path = directory / "old.events.ndjson"
+        task_end = {**common, "version": "0.6.0", "event": "task_end", **dict.fromkeys(telemetry.EVENT_KEYS["task_end"])}
+        path.write_text(json.dumps(task_end) + "\n", encoding="utf-8")
+        self.assertEqual(telemetry.load_events(path)[0]["event"], "task_end")
+        for name in LIFECYCLE:
+            with self.subTest(name=name):
+                keys = dict.fromkeys(telemetry.EVENT_KEYS.get(name, ()))
+                path.write_text(json.dumps({**common, "version": "0.6.0", "event": name, **keys}) + "\n",
+                                encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, name):
+                    telemetry.load_events(path)
+
     def test_earlier_events_remain_readable_without_task_start(self):
         directory = Path(tempfile.mkdtemp(prefix="flexus-events-"))
         self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())
@@ -186,6 +212,84 @@ class EventTests(DeliveryCase):
                 path.write_text(json.dumps(start) + "\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "task_start"):
                     telemetry.load_events(path)
+
+
+class LifecycleEventTests(ResumeCase):
+    """A wait, a resumption, a pause, a configuration and a cancellation leave events from which the cycle is rebuilt."""
+
+    def setUp(self):
+        super().setUp()
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-lifecycle-")
+        self.addCleanup(temporary.cleanup)
+        self.events = Path(temporary.name)
+        self.time = START
+        clock = patch.object(state, "now", lambda: self.time.strftime(state.MOMENT))
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def failing(self, error):
+        def session():
+            raise error
+        return session
+
+    def request(self, action, reason=None):
+        return lambda: state.Execution(self.directory).request(action, reason)
+
+    def after(self, first, second):
+        return lambda: (first(), second())
+
+    def process(self, name):
+        """One process, one Telemetry: the name of the file is the moment and the PID, so each case names its own."""
+        records = Telemetry(self.events)
+        records.name = name
+        self.records = records
+        self.sessions.clear()
+        return records
+
+    def resume_settled(self, records, **overrides):
+        """Resume as the script does, with the requests that the execution settles written to these records."""
+        document = cycle.recorded_execution(state.Execution(self.directory))
+        fixed = state.fixed_cycle(document)
+        fixed["authorizations"] = {**fixed["authorizations"], "logs": False, "overage": self.allow_overage}
+        self.execution = Recorder(self.directory, fixed, settled=records.request)
+        self.before_action = self.after_commit = lambda: None
+        return self.run_task(resume=document, selected=document["cycle"]["selection"], limit=document["cycle"]["limit"],
+                             **overrides)
+
+    def rebuilt(self):
+        """Only the lifecycle events of the files, by moment; events of one file keep their order."""
+        events = [event for path in sorted(self.events.glob("*.events.ndjson")) for event in telemetry.load_events(path)]
+        return [event for event in sorted(events, key=lambda event: event["at"]) if event["event"] in LIFECYCLE]
+
+    def test_a_lifecycle_is_rebuilt_from_its_events_alone(self):
+        self.process("a")
+        with self.assertRaises(Waiting):
+            self.execute(developer=[self.failing(HarnessError("sem recurso", "quota", renews_at=self.at(hours=5)))])
+
+        self.time += datetime.timedelta(hours=5)
+        records = self.process("b")
+        records.configuration([self.git("rev-parse", "HEAD")], [DEVELOPER])
+        with self.assertRaises(KeyboardInterrupt):
+            self.resume_settled(records, developer=[self.after(self.implement, self.request(PAUSE))])
+        self.assertEqual(self.load()["state"], "paused")
+
+        self.time += datetime.timedelta(minutes=1)
+        self.process("c")
+        with self.assertRaises(KeyboardInterrupt):
+            self.resume_settled(self.records, reviewer=[self.failing(KeyboardInterrupt())])
+
+        self.time += datetime.timedelta(minutes=1)
+        records = self.process("d")
+        state.Execution(self.directory, settled=records.request).apply(CANCEL, "scope")
+
+        sequence = [(event["event"], event.get("cause") or event.get("previous_state") or event.get("reason"))
+                    for event in self.rebuilt()]
+        self.assertEqual(sequence, [("wait", "quota"), ("resume", "waiting_quota"), ("wait_end", None),
+                                    ("configuration", None), ("pause", None), ("resume", "paused"),
+                                    ("cancel", "scope")])
+
+    def at(self, **delta):
+        return (self.time + datetime.timedelta(**delta)).strftime(state.MOMENT)
 
 
 class TaskStartTests(StateCase):

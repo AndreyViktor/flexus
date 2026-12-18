@@ -1,0 +1,59 @@
+{
+  "version": "0.3.0",
+  "task": "T044",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_each_quota_wait_has_its_start_end_and_duration_apart_from_sessions",
+    "cause": "AssertionError: Lists differ: [] != ["
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": ["LifecycleEventTests.test_a_lifecycle_is_rebuilt_from_its_events_alone"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": ["EventTests.test_task_start_is_a_0_3_0_event", "EventTests.test_lifecycle_events_are_refused_before_0_7_0_and_task_end_0_6_0_stays_readable"],
+      "criteria": ["C5"]
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "symbols": ["WaitTests.test_each_quota_wait_has_its_start_end_and_duration_apart_from_sessions"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "symbols": ["CauseTests.test_interventions_count_each_kind_and_never_a_quota_or_provider_wait", "CauseTests.test_summary_names_the_kinds_of_the_people_who_were_asked"],
+      "criteria": ["C4"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": ["ResumptionTests.test_each_command_writes_its_lifecycle_event_and_a_refusal_writes_none"],
+      "criteria": ["C2"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_resume.py", "symbols": ["ResumeCase"]},
+    {"path": "tests/runner/test_state.py", "symbols": ["Recorder"]},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase"]}
+  ],
+  "limitations": [
+    "O RED declarado é o de C3, com asserção. Os de C1 e C4 falham antes por AttributeError, porque Telemetry.configuration e telemetry.interventions ainda não existem.",
+    "O teste de recusa de versões anteriores a 0.7.0 de C5 já passa antes da mudança. O RED de C5 é a asserção de EVENT_VERSION em test_task_start_is_a_0_3_0_event.",
+    "C1 confere a sequência dos eventos pelo campo at e não compara com os estados de Recorder.history. Eventos do mesmo instante em arquivos diferentes não têm ordem definida, e a sequência só depende da ordem dentro de cada arquivo.",
+    "A sequência de C1 exige configuration depois de wait_end, embora o teste chame configuration antes da retomada. A gravação de begin deve colocar resume e wait_end antes do buffer de configuration.",
+    "Ao acrescentar as seis chaves a EVENT_EARLIER de 0.5.0, 0.4.0 e 0.3.0, a asserção de () em test_task_start_is_a_0_3_0_event precisa mudar e ser declarada pelo developer.",
+    "C4 confere o resumo pela linha com 'Paradas que exigem uma pessoa: 2' e pelos nomes acceptance e stop, sem fixar o formato dos tipos.",
+    "C2 usa o harness simulado e um gate que quebra por arquivo. Não prova o provedor real nem a retomada agendada pelo tick.",
+    "Nenhum teste cobre retomada antecipada por espera de cota (wait_end com duração menor que até resumes_at), nem queda por SIGKILL sem cycle_end."
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_events.py", "reason": "Troca a versão esperada de 0.6.0 para 0.7.0 em test_task_start_is_a_0_3_0_event (C5) e acrescenta os testes de C1 e de recusa de 0.7.0. Nenhum outro teste existente muda."},
+    {"path": "tests/runner/test_state.py", "reason": "Recorder repassa opções a Execution, como settled, para o teste de ciclo de C1. Nenhum teste existente muda."},
+    {"path": "tests/runner/test_waits.py", "reason": "Acrescenta o teste de C3 e as importações de Path, tempfile e telemetry. Nenhum teste existente muda."},
+    {"path": "tests/runner/test_causes.py", "reason": "Acrescenta os testes de contagem por tipo e de resumo de C4 e as importações de contextlib, io e telemetry. Nenhum teste existente muda."},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "reason": "Acrescenta o teste de C2 pela CLI e as importações de stat e telemetry. Nenhum teste existente muda."}
+  ]
+}

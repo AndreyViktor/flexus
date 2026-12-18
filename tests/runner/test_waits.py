@@ -3,12 +3,14 @@ import contextlib
 import datetime
 import io
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Waiting
-from runner import cycle, state
+from runner import cycle, state, telemetry
 from runner.delivery import NoProgress
 from runner.state import StateError
 from runner.telemetry import Telemetry
@@ -96,6 +98,40 @@ class WaitTests(ResumeCase):
                         with self.assertRaisesRegex(RuntimeError, "Faltam 0h00min01s"):
                             self.preview()
                     self.rewind(start)
+
+    def test_each_quota_wait_has_its_start_end_and_duration_apart_from_sessions(self):
+        # C3: two quota waits, resumed 5 h and 2 h later. Each wait_end starts when its wait was written.
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-waits-")
+        self.addCleanup(temporary.cleanup)
+        moment = lambda hours: (START + datetime.timedelta(hours=hours)).strftime(state.MOMENT)
+        self.sessions.clear()
+        self.records = Telemetry(Path(temporary.name))
+        self.records.name = "a"
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(Waiting):
+            self.execute(developer=[self.failing("quota", renews_at=self.at(hours=5))])
+        self.time += datetime.timedelta(hours=5)
+        self.records = Telemetry(Path(temporary.name))
+        self.records.name = "b"
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(Waiting):
+            self.resume(developer=[self.failing("quota", renews_at=self.at(hours=2))])
+        self.time += datetime.timedelta(hours=2)
+        self.records = Telemetry(Path(temporary.name))
+        self.records.name = "c"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.resume()[0], 0)
+
+        events = [event for path in sorted(Path(temporary.name).glob("*.events.ndjson"))
+                  for event in telemetry.load_events(path)]
+        ordered = sorted(events, key=lambda event: event["at"])
+        waits = [event for event in ordered if event["event"] == "wait"]
+        ends = [event for event in ordered if event["event"] == "wait_end"]
+        self.assertEqual([(event["cause"], event["provider"], event["resumes_at"], event["count"]) for event in waits],
+                         [("quota", "claude-code", moment(5), 1), ("quota", "claude-code", moment(7), 2)])
+        self.assertEqual([(event["started_at"], event["duration_seconds"]) for event in ends],
+                         [(moment(0), 18000), (moment(5), 7200)])
+        self.assertEqual([event["at"] for event in waits], [event["started_at"] for event in ends])
+        second_end = ordered.index(ends[1])
+        self.assertEqual(next(event["role"] for event in ordered[second_end:] if event["event"] == "session"), DEVELOPER)
 
     def test_quota_without_a_time_can_be_resumed_at_once(self):
         self.assertIsNone(self.waits(self.execute, technical_planner=[self.failing("quota")])["wait"]["resumes_at"])

@@ -33,8 +33,8 @@ BEGIN = {"selection": None, "queue": None, "limit": 1, "started": 1, "correction
 class Recorder(Execution):
     """Keep a copy of every document that reached the disk."""
 
-    def __init__(self, directory, cycle=CYCLE):
-        super().__init__(directory, cycle, AGENTS)
+    def __init__(self, directory, cycle=CYCLE, **options):
+        super().__init__(directory, cycle, AGENTS, **options)
         self.history = []
 
     def _write(self, document):
