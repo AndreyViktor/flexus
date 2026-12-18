@@ -1,0 +1,106 @@
+{
+  "version": "0.3.0",
+  "task": "T054",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "A saída de cada resposta vem da contagem final da mensagem: o Claude Code roda com --include-partial-messages, e o output_tokens do stream_event message_delta substitui o uso inicial do evento assistant em responses e na soma incremental. Sem contagem final, a saída daquela resposta em responses fica null, nunca o valor inicial.", "verification": "Teste novo em tests/providers/test_token_counts.py com o CLI simulado. Uma resposta com uso inicial 3 no assistant e message_delta 1200, com result outputTokens 1200, registra responses [..., 1200], soma 1200 e incremental_divergence {}. Sem message_delta, a saída daquela resposta em responses é None. O comando lançado contém --include-partial-messages. O laço de test_missing_cli_flags_or_failed_probe_are_refused cobre a capacidade ausente. Uma sessão real mínima na evidência mostra incremental_divergence {}."},
+    {"id": "C2", "criterion": "Uma sessão interrompida, sem o result do harness, fica com a soma incremental (partial true). A saída usa a contagem final das respostas concluídas e o último uso conhecido da que estava em andamento, e o custo estimado ganha o motivo incremental em approximate. O relatório mostra essa aproximação na sessão.", "verification": "Teste novo com o CLI simulado que encerra sem result depois de uma resposta com message_delta e de outra só com o uso inicial, como um SIGKILL: partial True, output_tokens igual à final da primeira mais o uso inicial da segunda, e saída null da segunda em responses. Teste novo em tests/runner/test_token_divergence.py: prices.estimate de um registro partial inclui incremental em approximate. A linha de Telemetry.progress e a sessão do relatório trazem o mesmo motivo."},
+    {"id": "C3", "criterion": "O registro, versão 0.6.0, traz cost_difference: a diferença percentual (cost_usd - estimado) / estimado, arredondada a uma casa, quando o módulo passa de 5%. Fica null quando não passa, quando falta um dos custos ou quando o estimado é zero. O relatório mostra o mesmo valor por sessão, inclusive para registros de versões anteriores, e o markdown ganha a coluna na tabela Sessões.", "verification": "Teste novo em tests/runner/test_token_divergence.py com uma tabela de teste fixa, igual à entrada atual do Haiku, e as duas sessões. T030: uncached 54, escrita 1 h 95975, leitura 2147644, saída 33061, cost_usd 0.10687618, resultado 86.8. T034: 46, 101747, 1920818, 36341, cost_usd 0.13347856, resultado 131.2. As duas vão em Telemetry.progress e em report.build. Uma terceira sessão, T034 tester 3 com 38, 50225, 991208, 9037 e cost_usd 0.02447938, fica null. Um registro 0.5.0 normalizado é lido com cost_difference None, e o relatório o calcula."},
+    {"id": "C4", "criterion": "A evidência investiga o custo informado do tester Haiku em T030 (US$ 0,107, estimado 0,057) e T034 (US$ 0,133, estimado 0,058) e conclui com a causa, corrigindo prices/api.json com nova vigência quando for preço, ou com \"não explicada\".", "verification": "Cálculo registrado em docs/evidence/T054.md com os tokens dos registros, o custo por categoria e o resíduo de cada sessão. Se a tabela for corrigida, os testes existentes de load_table continuam aprovando, e a evidência mostra as quatro sessões Haiku com diferença de até 5%."}
+  ],
+  "steps": [
+    "RED (tester): criar tests/providers/test_token_counts.py e tests/runner/test_token_divergence.py, só com testes novos para C1 a C3. No módulo de providers, reutilizar os auxiliares de test_adapters importando o módulo (import test_adapters) e emprestando setUp, scenario e launch de AdapterTests como atributos de uma classe unittest.TestCase nova, sem herdar AdapterTests nem importar o nome da classe, para que discover não rode a suíte duas vezes. Usar claude_init, claude_result e o FAKE_CLI existentes.",
+    "C1 em providers/claude_code.py: acrescentar --include-partial-messages a ClaudeCode.command e a capabilities. Em ClaudeTranscript.read, tratar type stream_event. No message_start, guardar o id de event.message.id como mensagem corrente da chave parent_tool_use_id. No message_delta com usage.output_tokens int, gravar a saída final da mensagem corrente dessa chave e chamar self.progress() quando mudar. O _count do evento assistant continua dando entrada, cache e modelo.",
+    "C1 e C2 em providers/contract.py: Transcript.__init__ ganha um dicionário de saída final por id de mensagem. Em Transcript.measure, a saída de cada resposta é a final, quando existe, senão o último uso conhecido, e essa soma alimenta incremental_divergence e os totais parciais. Em responses, a saída é a final ou None. O filtro de responses aceita None só na posição da saída. Atualizar os comentários de Metrics.responses e Metrics.partial.",
+    "C2 e C3 em runner/prices.py: o novo motivo INCREMENTAL = \"incremental\" entra em approximate quando record.get(\"partial\") is True. Em estimate, o cálculo de matches por resposta passa a tolerar saída None, tratando como não coincidente e caindo na faixa base, sem TypeError. Criar difference(reported, estimated) -> float | None, a fonte única do percentual de C3.",
+    "C3 em runner/telemetry.py: VERSION 0.6.0. ADDED[\"0.5.0\"] = (\"cost_difference\",), encadeado nas versões anteriores como já se faz. A chave cost_difference entra em KEYS logo após estimated_cost. Telemetry.progress grava price_table.difference(values[\"cost_usd\"], values[\"estimated_cost\"][\"usd\"]).",
+    "C2 e C3 em runner/report.py: _sessions acrescenta approximate, do estimate usado, e cost_difference, sempre via prices.difference(cost_usd, estimated usd), também para registros antigos. _shown passa os dois. markdown acrescenta as colunas aproximação e diferença de custo % à tabela Sessões.",
+    "Atualizar os testes existentes que fixam a versão ou o conjunto de chaves do registro, trocando o literal 0.5.0 por telemetry.VERSION ou 0.6.0: tests/runner/test_telemetry.py, linhas 68, 84 e 107, tests/runner/test_recovery.py, linhas 263 a 271, e tests/worktrees/test_runtime_promotion.py, linha 82. Atualizar a expectativa de responses de test_repeated_message_replaces_its_usage_and_subagents_stay_out_of_context (tests/providers/test_adapters.py, linha 579), que passa a ter saída None sem message_delta, e acrescentar --include-partial-messages à ajuda simulada em tests/worktrees/worktree_case.py, linhas 60 e 61. Justificar cada um em test_changes.",
+    "Documentar em docs/DOGFOODING.md, na seção do registro: a versão 0.6.0 com cost_difference, a saída null em responses sem contagem final, o motivo incremental e a leitura de 0.6.0 por runner.telemetry.load.",
+    "C1, sessão real: com aprovação pelo mecanismo normal, porque consome uso pago, rodar uma única sessão mínima de providers.claude_code.ClaudeCode().launch com claude-haiku-5-5, um prompt trivial e um repositório Git temporário em $TMPDIR. Registrar na evidência só números: calls, output_tokens, incremental_divergence e responses. Se a aprovação for recusada, registre o bloqueio e encerre a sessão.",
+    "C4: calcular em docs/evidence/T054.md, para as quatro sessões Haiku aceitas ou recusadas com result (T030 tester 2, T033 tester 2, T034 tester 2 e T034 tester 3), o custo por categoria com a tabela atual e o resíduo diante de cost_usd. Testar hipóteses mensuráveis, como resíduo proporcional a uma categoria ou ligado à saída total acima de 32.000, e concluir com a causa ou com \"não explicada\". Se a causa for preço, acrescentar entrada com nova vigência em prices/api.json, sem reescrever a vigente, com source e basis."
+  ],
+  "files": [
+    {"path": "providers/claude_code.py", "symbols": ["ClaudeCode.command", "ClaudeCode.capabilities", "ClaudeTranscript.read", "ClaudeTranscript._count"], "reason": "C1: flag de mensagens parciais e leitura do message_delta como saída final."},
+    {"path": "providers/contract.py", "symbols": ["Metrics", "Transcript.__init__", "Transcript.measure"], "reason": "C1 e C2: saída final por resposta, None sem final e soma incremental com a final."},
+    {"path": "runner/prices.py", "symbols": ["estimate", "INCREMENTAL", "difference"], "reason": "C2: motivo incremental. C3: percentual entre custo informado e estimado. Tolerar saída None em responses."},
+    {"path": "runner/telemetry.py", "symbols": ["VERSION", "ADDED", "KEYS", "Telemetry.progress"], "reason": "C3: registro 0.6.0 com cost_difference."},
+    {"path": "runner/report.py", "symbols": ["_sessions", "_shown", "markdown"], "reason": "C2 e C3: aproximação e diferença de custo por sessão."},
+    {"path": "docs/DOGFOODING.md", "symbols": [], "reason": "Formato do registro 0.6.0, saída null por resposta e motivo incremental."},
+    {"path": "docs/evidence/T054.md", "symbols": [], "reason": "Evidência de C1 a C4: sessão real, cálculo do Haiku e limites.", "new": true},
+    {"path": "prices/api.json", "symbols": [], "reason": "C4: nova vigência do Haiku, só se a investigação provar que a causa é preço."},
+    {"path": "tests/providers/test_token_counts.py", "symbols": [], "reason": "RED de C1 e C2 no adaptador, com o CLI simulado.", "new": true},
+    {"path": "tests/runner/test_token_divergence.py", "symbols": [], "reason": "RED de C2 e C3 em prices, telemetry e report.", "new": true},
+    {"path": "tests/providers/test_adapters.py", "symbols": ["AdapterTests.test_repeated_message_replaces_its_usage_and_subagents_stay_out_of_context"], "reason": "Expectativa de responses passa a ter saída None sem message_delta."},
+    {"path": "tests/runner/test_telemetry.py", "symbols": [], "reason": "Literal da versão do registro, linhas 68, 84 e 107."},
+    {"path": "tests/runner/test_recovery.py", "symbols": [], "reason": "Conjunto de chaves e versão do registro, linhas 263 a 271."},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": [], "reason": "Versão do registro, linha 82."},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["AGENT"], "reason": "A ajuda simulada do Claude Code precisa listar --include-partial-messages, senão Harness.check recusa o lançamento."}
+  ],
+  "patterns": [
+    "runner/telemetry.py: ADDED encadeado por versão e normalize, que lê cada versão anterior com as chaves novas None. Repetir para 0.6.0.",
+    "runner/prices.py: CONTEXT e CACHE_VALIDITY como constantes de motivo em approximate. INCREMENTAL segue o mesmo formato.",
+    "providers/claude_code.py: ClaudeTranscript._count, que valida tipos e ignora o que está fora do contrato sem exceção. O message_delta segue a mesma defesa.",
+    "tests/runner/test_report.py: record() e versioned(), que constroem registros a partir de telemetry.KEYS e ADDED. Reutilizar em vez de copiar.",
+    "tests/runner/delivery_case.py e tests/worktrees/worktree_case.py: auxiliares compartilhados importados pelo nome do módulo irmão, porque discover usa -s no diretório."
+  ],
+  "constraints": [
+    "Não alterar o adaptador do Codex, que não informa uso por resposta.",
+    "responses mantém 5 posições, [modelo, sem cache, escrita, leitura, saída]. Só a saída pode ser null.",
+    "O total do result continua prevalecendo sobre a soma incremental quando existe (partial false).",
+    "O relatório continua sem rede, modelo nem transcrição. A diferença sai só de cost_usd e do estimado.",
+    "Na investigação de C4, não copie para a evidência nem leia inteira uma transcrição do Claude Code: extraia só números por script, conforme AGENTS.md.",
+    "tests/providers/test_adapters.py tem 45 KB e fica fora do escopo de divisão de T052. Só a expectativa da linha 579 muda, e os testes novos vão em módulo novo.",
+    "A sessão real consome uso pago e exige aprovação pelo mecanismo normal. Uma recusa encerra a sessão."
+  ],
+  "dependencies": [
+    "T024 e T026 estão DONE: registro com soma incremental, partial, incremental_divergence, responses e estimated_cost.",
+    "Claude Code instalado localmente lista --include-partial-messages em claude --help."
+  ],
+  "decisions": [
+    "A contagem final vem do stream_event message_delta, habilitado por --include-partial-messages. O evento assistant traz o uso do message_start, de onde vêm entrada, cache e modelo.",
+    "Numa sessão interrompida, a saída total usa a final das respostas concluídas e o último uso conhecido da resposta em andamento. partial true é a marca da saída aproximada, e incremental, a do custo estimado.",
+    "cost_difference é percentual com uma casa, (informado - estimado) / estimado * 100. Fica null quando |valor| <= 5, quando falta um dos custos ou quando o estimado é 0 ou null. O sinal é mantido.",
+    "cost_difference fica no nível do registro, com a versão 0.6.0, e não dentro de estimated_cost, para não mudar o formato de estimate() nem as asserções existentes sobre ele.",
+    "O relatório recalcula a diferença com prices.difference para todo registro, sem depender da chave gravada, para que registros antigos também a mostrem.",
+    "Os testes de C3 usam uma tabela de preços fixa, para não depender de uma correção de prices/api.json feita em C4."
+  ],
+  "test_strategy": [
+    "Providers: CLI simulado do FAKE_CLI emitindo system init, assistant com usage inicial, stream_event message_start com message.id e stream_event message_delta com usage.output_tokens, e depois result. Asserções sobre metrics.responses, output_tokens e incremental_divergence.",
+    "Providers: mesma sequência sem message_delta, e uma sem result com código de saída diferente de zero, para C2, conferindo HarnessError.metrics.",
+    "Providers: o argumento --include-partial-messages aparece em launches()[-1][\"args\"].",
+    "Runner: prices.estimate com partial True e False, prices.difference nos limites (5.0 null, 5.1 mostrado, -5.1 mostrado, estimado 0 ou None, informado None).",
+    "Runner: Telemetry(directory, prices=tabela_fixa).progress grava version 0.6.0 e cost_difference. report.build e report.markdown mostram cost_difference e approximate na sessão, inclusive com um registro versioned(\"0.5.0\").",
+    "Rodar na sessão só os módulos afetados: tests/providers, tests/runner e o worktrees-promotion e o worktrees-usage, que passam pela ajuda simulada e pela versão. O Runner roda os gates completos."
+  ],
+  "edge_cases": [
+    "message_delta de um subagente intercalado com a sessão principal: a mensagem corrente é chaveada por parent_tool_use_id.",
+    "message_delta sem usage, com output_tokens não inteiro ou sem message_start anterior: ignorado, e a saída daquela resposta fica null em responses.",
+    "message_delta de uma mensagem sem evento assistant, como um erro de API: não conta como resposta em calls.",
+    "Mesma mensagem com vários eventos assistant, um por bloco: a final não é sobrescrita pelo uso inicial repetido.",
+    "Diferença de exatamente 5%: null. Informado abaixo do estimado: percentual negativo.",
+    "Linha parcial com cost_usd null: cost_difference null.",
+    "Registro 0.5.0 sem cost_difference: normalize devolve None, e o relatório calcula o valor."
+  ],
+  "invariants": [
+    "calls, initial_context_tokens e max_context_tokens continuam contados pelo uso de cada evento assistant, uma vez por id.",
+    "Entrada, escrita e leitura de cache por resposta não mudam.",
+    "runner.telemetry.load continua lendo todas as versões anteriores e recusando versão desconhecida.",
+    "A forma de estimate(), {usd, prices, approximate, reason}, não muda.",
+    "Nenhum texto de sessão entra nas métricas: do message_delta, só o inteiro output_tokens."
+  ],
+  "out_of_scope": [
+    "Dividir tests/providers/test_adapters.py, tests/runner/test_resume.py ou scripts/flexus-worktree.py.",
+    "Corrigir o rótulo custo estimado de telemetry.describe, que mostra cost_usd.",
+    "Diferença de custo por grupo ou por tarefa no relatório: o aceite pede registro e relatório por sessão.",
+    "Regenerar relatórios antigos em docs/metrics.",
+    "Mudar o adaptador do Codex ou a escolha de modelos."
+  ],
+  "risks": [
+    "O formato real do stream_event pode diferir do esperado, por exemplo por não haver message_delta para subagentes. A sessão real de C1 confirma o formato. Se faltar a final, a saída fica null, como pede o aceite, e a evidência registra o limite.",
+    "--include-partial-messages aumenta o volume de stdout com deltas de texto. O adaptador ignora os tipos que não usa, e só message_start e message_delta são lidos.",
+    "A sessão real depende de aprovação de custo. Sem ela, C1 fica sem a parte real, e a sessão registra o bloqueio.",
+    "Pista para C4: as duas sessões divergentes são as únicas sessões Haiku com saída total acima de 32.000 (33.061 e 36.341). T033 tester 2 (14.126) e T034 tester 3 (9.037) coincidem exatamente com o estimado. Os resíduos são US$ 0,04966884 e 0,07574588, e o resíduo por token de saída não é constante (1,50e-6 e 2,08e-6), o que descarta um preço único de saída como causa direta.",
+    "Aumentar a versão do registro muda testes de worktrees, que precisam rodar de novo pelos gates worktrees-*."
+  ]
+}
