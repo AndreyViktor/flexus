@@ -1,0 +1,68 @@
+{
+  "version": "0.3.0",
+  "task": "T054",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. R1 resolvido: a referência de preços confirma o Haiku 5.5 a US$ 0,10/0,50 até 100K tokens de prompt e 0,50/2,50 acima, e prices/api.json fecha a vigência de 2026-12-11 e abre a de 2026-12-17 com context_tiers acima de 100000, pela regra de docs/DOGFOODING.md. O limiar soma sem cache, escrita e leitura (runner/prices.py, _prices). Recalculei por script com load_table sobre .git/flexus-runs: estimados com a faixa e saídas implícitas de T034 (7449), T051 (7879) e T054 (16376) coincidem com a evidência. T054 tester 1, registro 0.5.0, cai nos preços base com approximate context, sem erro. Notas que não bloqueiam: as sessões de 2026-12-16 ficam sem o motivo context, pois a faixa só vale a partir de 2026-12-17; T051 tem três registros de tester divergentes e a evidência usa o último; o teste de markdown só procura '86.8' no texto.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/providers/test_token_counts.py (FinalOutputTests): uso inicial 3 e message_delta 1200 registram 1200; sem final, saída None. docs/evidence/T054.md: sessão real com incremental_divergence {}."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/providers/test_token_counts.py: test_interrupted_session_sums_final_counts_and_the_last_known_usage; tests/runner/test_token_divergence.py: motivo incremental em estimate, no registro e no relatório."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_token_divergence.py: T030 86,8, T034 131,2 e T034 tester 3 null no registro 0.6.0 e no relatório; runner/prices.py difference com tolerância 5."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "docs/evidence/T054.md: causa é preço, a faixa do Haiku 5.5 acima de 100K, com recálculo das quatro sessões que reproduzi por script; prices/api.json corrigido com nova vigência e context_tiers, inferidas declaradas em basis."
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "prices/api.json ganhou a vigência de 2026-12-17 do Haiku 5.5 com context_tiers acima de 100000 (entrada 0,5 e saída 2,5 publicadas, escritas e leitura pela razão 5 em basis); load_table aprova e a evidência corrige a conclusão com o recálculo, conferido por script."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "Só a saída por resposta passa a None sem message_delta, como pede C1; a saída total incremental [1, 6, 9] e as demais asserções ficaram iguais."
+    },
+    {
+      "path": "tests/providers/test_token_counts.py",
+      "approved": true,
+      "reason": "A fixture do subagente passa input_tokens=4 para coincidir com a expectativa [HAIKU, 4, 0, 0, 50] do próprio tester, sem mudar a asserção."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "O conjunto de chaves ganha cost_difference e a versão passa a 0.6.0, previstos no plano."
+    },
+    {
+      "path": "tests/runner/test_telemetry.py",
+      "approved": true,
+      "reason": "O literal 0.5.0 passa a telemetry.VERSION, sem mudar o que é verificado."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "A versão dos registros passa a 0.6.0, prevista no plano."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "A ajuda simulada lista --include-partial-messages, que Harness.check passa a exigir."
+    }
+  ]
+}
