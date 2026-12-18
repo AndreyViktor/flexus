@@ -330,6 +330,38 @@ def describe_schedule(event: dict | None) -> str:
     }[event["event"]]
 
 
+def accept_configuration(root: Path, document: dict, described: dict, authorized: bool) -> None:
+    """Compare the agents with the record and, when authorized, adopt the configuration commits made after the stop.
+
+    The document is updated in memory only, so the first write of the resumption records the change with the rest.
+    """
+    from runner.resumption import configuration_commits
+
+    record = document["task"]
+    commits = configuration_commits(root, record["id"], document)
+    changed = [role for role in described if described[role] != record["agents"][role]]
+    if not commits:
+        if changed:
+            raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed)} diferem dos registrados.")
+        return
+    listed = ", ".join(commit[:12] for commit in commits)
+    if not authorized:
+        raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed) or 'nenhum papel'} diferem dos "
+                           f"registrados pelos commits de configuração {listed}. Use --accept-config para aceitá-los.")
+    print(f"Configuração aceita dos commits {listed}:", flush=True)
+    for role in described:
+        before, after = record["agents"][role], described[role]
+        if before != after:
+            print(f"  {role}: {before['harness']} · {before['model']} · {before['effort']} → "
+                  f"{after['harness']} · {after['model']} · {after['effort']}", flush=True)
+    if not changed:
+        print("  nenhum papel muda de harness, modelo ou esforço", flush=True)
+    configurations = record.get("configurations") or [{"session": 1, "commits": [], "agents": record["agents"]}]
+    record["configurations"] = [*configurations, {"session": record["sessions"] + 1, "commits": list(commits),
+                                                  "agents": described}]
+    record["agents"] = described
+
+
 def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
               experiment: Target | None = None, observe: Callable[[str], None] | None = None) -> int:
     """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it.
@@ -356,6 +388,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         raise RuntimeError("--confirm-partial exige --resume.")
     if args.now and not args.resume:
         raise RuntimeError("--now exige --resume.")
+    if args.accept_config and not args.resume:
+        raise RuntimeError("--accept-config exige --resume.")
+    if args.accept_config and schedule:
+        raise RuntimeError("--accept-config exige uma pessoa e não vale para tick.")
     if args.resume and fixed:
         raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
@@ -530,9 +566,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
                      for role, agent in agents.items()}
         if document:
-            changed = [role for role in described if described[role] != document["task"]["agents"][role]]
-            if changed:
-                raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed)} diferem dos registrados.")
+            accept_configuration(target.root, document, described, args.accept_config)
             facts = {**state.fixed_cycle(document), "authorizations": authorizations}
             if schedule:
                 # Written with the adoption, so a killed Runner does not give the unit back.
@@ -875,6 +909,9 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
                         help="confirma a preservação de alterações posteriores à parada ou sem horário comprovado")
     parser.add_argument("--now", action="store_true",
                         help="com --resume, tenta antes do fim da espera registrada")
+    parser.add_argument("--accept-config", action="store_true",
+                        help="com --resume, aceita commits posteriores à parada que mudam só o campo agents de "
+                             "flexus.yaml e continua o papel pendente com a nova configuração")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
     add_harness_option(parser)

@@ -1,0 +1,28 @@
+{
+  "version": "0.3.0",
+  "task": "T017",
+  "role": "developer",
+  "summary": "run --resume --accept-config aceita commits de configuração posteriores à parada que mudam só agents de flexus.yaml, mostra a diferença por papel e continua o papel pendente; recusa sem a opção, com outra mudança ou quando uma sessão altera agents; o estado guarda task.configurations.",
+  "evidence": ["docs/evidence/T017.md"],
+  "decisions": [
+    "accept_configuration fica em scripts/flexus-worktree.py e atualiza o documento em memória, gravado por Execution.adopt sem nova escrita.",
+    "configuration_commits percorre base..HEAD da tarefa e confere de novo os commits registrados; um commit novo precisa vir depois de todo commit de sessão.",
+    "Configuração inválida em qualquer lado conta como agents alterado, recusando a sessão ou o commit.",
+    "Sem commits de configuração novos, a recusa por agentes divergentes continua a mesma de T015.",
+    "task.configurations exige ao menos duas entradas, a original e uma troca; o subesquema de agents é reutilizado por $ref."
+  ],
+  "deviations": [
+    {"reason": "o ponteiro para a tarefa e a seção de implementação no handoff do projeto", "paths": ["docs/TASKS.md", "docs/PROGRESS.md"]}
+  ],
+  "components": [
+    {"path": "runner/resumption.py", "symbols": ["CONFIG", "project_config", "agents_changed", "config_commit", "recorded_configurations", "configuration_commits", "_only_configurations", "check_record", "open_commits"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow._read_result", "Flow._reopen"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["accept_configuration", "run_cycle", "add_cycle_options"]},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["task.configurations"]},
+    {"path": "docs/adr/0024-troca-autorizada-de-configuracao.md", "symbols": []},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Retomada"]},
+    {"path": "docs/CONFIGURATION.md", "symbols": []},
+    {"path": "docs/DECISIONS.md", "symbols": []}
+  ],
+  "tests_added": []
+}

@@ -352,6 +352,34 @@
           "type": "integer",
           "minimum": 0
         },
+        "configurations": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "session",
+              "commits",
+              "agents"
+            ],
+            "properties": {
+              "session": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "commits": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/commit"
+                }
+              },
+              "agents": {
+                "$ref": "#/properties/task/properties/agents"
+              }
+            }
+          }
+        },
         "agents": {
           "type": "object",
           "additionalProperties": false,

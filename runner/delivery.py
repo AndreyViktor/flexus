@@ -25,8 +25,8 @@ from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAut
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
 from runner.refs import CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, ref_at, task_base_ref
-from runner.resumption import (GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, check_record, open_commits,
-                               repeated_evidence, transition)
+from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
+                               check_record, open_commits, repeated_evidence, transition)
 from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, ROLES, TESTER, TEST_FILE, TRACKING,
                           altered_tests, changes, existing_tests, handoff_path, in_scope)
 from runner.session import open_session
@@ -343,7 +343,8 @@ class Flow:
             self.delivery.check_gates(self.root)
         self.delivery.execution.adopt(resumption.document)
         self.delivery.records.begin(self.task.id, self.delivery.execution.document)
-        start = pending["base"] if pending else git(self.root, "rev-parse", "HEAD")
+        # Configuration commits on top of the last accepted stage belong to no role, so the next stage chains to it.
+        start = pending["base"] if pending else resumption.last
         notes = [f"Retomada do ciclo: {resumption.cause}",
                  f"Commits não aceitos: {', '.join(resumption.commits) or 'nenhum'}",
                  f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
@@ -445,6 +446,9 @@ class Flow:
         outside = [path for path in changed if not in_scope(role, path, own, self.task.id)]
         if outside:
             raise ScopeViolation(f"{self.task.id}: {role} alterou arquivos fora do papel: {', '.join(outside)}. Parado.")
+        if CONFIG in changed and agents_changed(self.root, before, git(self.root, "rev-parse", "HEAD")):
+            # Only a person changes the agents, by a commit of its own accepted with run --resume --accept-config.
+            raise ScopeViolation(f"{self.task.id}: {role} alterou o campo agents de {CONFIG}. Parado.")
         state = self._state()
         if role != REVIEWER:
             # An improper state stops the cycle even when the handoff is also wrong.

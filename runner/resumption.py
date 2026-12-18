@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
+import json
 from pathlib import Path
 import re
 
-from flexus_config.configuration import ConfigError
+from jsonschema import Draft202012Validator
+
+from flexus_config.configuration import SCHEMA, ConfigError, read_project_config
 from providers.contract import INTERRUPTED
 from runner.backlog import BASELINE
 from runner.handoffs import read_handoff
@@ -17,6 +21,83 @@ from runner.state import DONE, VERIFICATION
 
 git = BASELINE["git"]
 MAX_CORRECTIONS = 2
+# The project configuration. Only a person, by a commit of its own, changes the agents of a task in progress.
+CONFIG = "flexus.yaml"
+
+
+@cache
+def _validator() -> Draft202012Validator:
+    return Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
+
+
+def project_config(root: Path, commit: str) -> dict | None:
+    """Return the configuration committed at a commit, {} when absent, or None when it is not a valid regular file."""
+    entry = git(root, "ls-tree", commit, "--", CONFIG)
+    if not entry:
+        return {}
+    if not entry.startswith("100"):
+        return None
+    try:
+        return read_project_config(root, _validator(), git(root, "show", f"{commit}:{CONFIG}"))
+    except (ConfigError, UnicodeDecodeError):
+        return None
+
+
+def agents_changed(root: Path, before: str, after: str) -> bool:
+    """Say whether the agents of the configuration differ. An invalid configuration on either side counts as changed."""
+    if not git(root, "diff", "--name-only", before, after, "--", CONFIG):
+        return False
+    old, new = project_config(root, before), project_config(root, after)
+    return old is None or new is None or old.get("agents") != new.get("agents")
+
+
+def _touched(root: Path, commit: str) -> list[str]:
+    return [path for path in git(root, "log", "-1", "--no-show-signature", "--diff-merges=first-parent", "--name-only",
+                                 "--no-renames", "--format=", "-z", commit).split("\0") if path]
+
+
+def config_commit(root: Path, task_id: str, commit: str) -> bool:
+    """A configuration commit has one parent, changes only the agents of flexus.yaml and has no task scope."""
+    parents, _, title = git(root, "log", "-1", "--no-show-signature", "--format=%P%x00%s", commit).partition("\0")
+    if len(parents.split()) != 1 or f"({task_id})" in title or _touched(root, commit) != [CONFIG]:
+        return False
+    old, new = project_config(root, parents), project_config(root, commit)
+    if old is None or new is None or old.get("agents") == new.get("agents"):
+        return False
+    return {**old, "agents": None} == {**new, "agents": None}
+
+
+def recorded_configurations(document: dict) -> set[str]:
+    return {commit for item in document["task"].get("configurations", []) for commit in item["commits"]}
+
+
+def configuration_commits(root: Path, task_id: str, document: dict) -> tuple[str, ...]:
+    """Return the configuration commits made after the stop that the record does not hold yet.
+
+    Git proves each one again: a recorded commit that is not a configuration commit, a session commit that changes the
+    agents and a new configuration commit followed by a session commit are refused.
+    """
+    recorded = recorded_configurations(document)
+    commits = git(root, "log", "--no-show-signature", "--reverse", "--format=%H",
+                  f"{document['task']['base']}..HEAD").split()
+    missing = recorded.difference(commits)
+    if missing:
+        raise refused(task_id, f"commits de configuração registrados fora da tarefa: {', '.join(sorted(missing))}")
+    new = []
+    for commit in commits:
+        pure = config_commit(root, task_id, commit)
+        if commit in recorded:
+            if not pure:
+                raise refused(task_id, f"o commit de configuração registrado {commit[:12]} não altera só os agentes "
+                                       f"de {CONFIG}")
+        elif pure:
+            new.append(commit)
+        elif CONFIG in _touched(root, commit) and agents_changed(root, f"{commit}^", commit):
+            raise refused(task_id, f"o commit {commit[:12]} altera os agentes de {CONFIG} junto com outra mudança "
+                                   "ou como commit de sessão")
+        elif new:
+            raise refused(task_id, f"o commit de configuração {new[-1][:12]} precisa vir depois dos commits de sessão")
+    return tuple(new)
 
 
 @dataclass(frozen=True)
@@ -88,6 +169,7 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
             completed = {**pending, "handoff": path, "commit": head}
             stages, pending = [*stages[:-1], completed], None
     last, number, accepted = record["base"], 0, []
+    recorded = recorded_configurations(document)
     for stage in stages[:-1] if pending else stages:
         role, commit, path = stage["role"], stage["commit"], stage["handoff"]
         if commit is None or path is None:
@@ -110,7 +192,10 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
             raise refused(task_id, f"handoff aceito inválido: {str(exc).rstrip('.')}") from exc
         if handoff.get("verdict") == "approved" and (stage is not stages[-1] or record["stage"] not in (VERIFICATION, DONE)):
             raise refused(task_id, "parecer aprovado fora da etapa de verificação ou conclusão")
-        outside = outside_role(task_id, role, changes(root, last, commit), number, found)
+        changed = changes(root, last, commit)
+        if CONFIG in changed and _only_configurations(root, last, commit, recorded):
+            del changed[CONFIG]
+        outside = outside_role(task_id, role, changed, number, found)
         if outside:
             raise refused(task_id, f"a etapa aceita de {role} alterou arquivos fora do papel: {listed(outside)}")
         # The record alone accepts nothing. An approval needs no ref of its own, because it counts only with the one of
@@ -133,10 +218,17 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
     return Resumption(document, tuple(accepted), last)
 
 
+def _only_configurations(root: Path, start: str, end: str, recorded: set[str]) -> bool:
+    """Say whether every commit of the range that touched the configuration is a recorded configuration commit."""
+    return set(git(root, "log", "--format=%H", f"{start}..{end}", "--", CONFIG).split()) <= recorded
+
+
 def open_commits(root: Path, task_id: str, resumption: Resumption) -> tuple[str, ...]:
     """Return the commits that no session got accepted, when the open role can start from them."""
-    lines = git(root, "log", "--no-show-signature", "--reverse", "--format=%H %s",
-                f"{resumption.last}..HEAD").splitlines()
+    recorded = recorded_configurations(resumption.document)
+    # A recorded configuration commit belongs to no role. configuration_commits proved it before.
+    lines = [line for line in git(root, "log", "--no-show-signature", "--reverse", "--format=%H %s",
+                                  f"{resumption.last}..HEAD").splitlines() if line.partition(" ")[0] not in recorded]
     if not lines:
         return ()
     pending = resumption.pending

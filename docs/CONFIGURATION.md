@@ -38,6 +38,8 @@ agents:
 
 `effort` vira `--effort` no Claude Code e `model_reasoning_effort` no Codex. A variável `CLAUDE_CODE_EFFORT_LEVEL` não chega às sessões, para que valha o esforço configurado.
 
+O ciclo resolve os agentes uma vez e os grava no estado. Para trocar `agents` numa tarefa em andamento, faça um commit só desse campo depois da parada e retome com `run --resume --accept-config`, conforme a [retomada](DOGFOODING.md#retomada). Uma sessão não pode alterar `agents`.
+
 O Flexus declara modelo e esforço dos próprios papéis em [flexus.yaml](../flexus.yaml). Trocar o alias ou o esforço nesse arquivo exige apenas commit. Trocar o modelo de um alias exige commit e promoção. Um campo novo do schema só pode entrar nesse arquivo depois de promovido, porque o runtime ativo valida o arquivo com o próprio schema. Pelo mesmo motivo, um rollback para uma versão sem o campo recusa o arquivo.
 
 Os nomes ficam em [providers](../providers/). Harness não informado, harness ou alias desconhecido e CLI sem as flags exigidas encerram a execução antes da primeira sessão. Um modelo indisponível para a conta encerra a sessão com o erro do harness. Nenhum desses casos troca de modelo ou de harness. O ciclo de dogfooding resolve os quatro papéis antes da primeira sessão e abre uma sessão por [papel](WORKFLOW.md#entrega-por-papéis).

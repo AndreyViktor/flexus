@@ -14,4 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **RED.** Testes de C1 a C4 em `tests/worktrees/test_runtime_resumption.py` e `tests/runner/test_role_scope.py`, com a [declaração do tester](handoffs/T017/2-tester.json). Falham pela opção `--accept-config` ausente e pela sessão do developer que altera `flexus.yaml` sem parada. O caso de `tick` do C2 não foi acrescentado, porque o teste existente `test_tick_refuses_what_a_resumption_refuses` já cobre a recusa.
 
+**Implementação.** `run --resume --accept-config` em `scripts/flexus-worktree.py` (`accept_configuration`), reconhecimento e conferência dos commits de configuração em `runner/resumption.py` (`configuration_commits`, `config_commit`, `agents_changed`), recusa da troca pela sessão em `Flow._read_result`, campo `task.configurations` no schema, documentação em `docs/DOGFOODING.md` e `docs/CONFIGURATION.md` e [ADR 0024](adr/0024-troca-autorizada-de-configuracao.md). [Evidências](evidence/T017.md). Próximo passo: revisão.
+
 **Bloqueios.** Nenhum.
