@@ -1,0 +1,213 @@
+{
+  "version": "0.3.0",
+  "task": "T044",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Espera, retomada, pausa, cancelamento e troca de configuração têm eventos próprios, e um ciclo simulado com todos esses casos é reconstruído só pelos eventos.",
+      "verification": "Em tests/runner/test_events.py, com ResumeCase, relógio de state.now simulado e Telemetry em diretório temporário: developer para por cota (Waiting), retomada com Telemetry.configuration chamado como o script faz no --accept-config, pedido de pausa atendido antes da sessão seguinte por Execution com settled=records.request, nova retomada e cancelamento por Execution.apply(CANCEL, 'scope') com outro Telemetry sem tarefa aberta. Uma função do teste lê só telemetry.load_events de todos os *.events.ndjson, ordena por at e reconstrói a sequência [wait quota, resume waiting_quota, wait_end, configuration, pause, resume paused, cancel scope], que coincide com os estados de Recorder.history. Hoje falha porque esses eventos não existem."
+    },
+    {
+      "id": "C2",
+      "criterion": "A CLI grava os mesmos eventos: pause e cancel aplicados pelo comando, o pedido pendente aplicado por run ou tick e run --resume --accept-config. Um comando recusado continua sem gravar evento.",
+      "verification": "Em tests/worktrees/test_runtime_resumption.py, um teste novo: ciclo parado por cota com o arquivo quota do harness simulado, pause sem ciclo, run --resume --accept-config depois de configure_developer, parada em gate e cancel --reason scope. Os arquivos .git/flexus-runs/*.events.ndjson têm modo 0600 e trazem wait, pause, resume com previous_state paused, wait_end, configuration com o commit e o papel developer, e cancel com reason scope. Um cancel com --reason inválido e uma retomada recusada não mudam o footprint. Hoje falha porque o script não grava esses eventos."
+    },
+    {
+      "id": "C3",
+      "criterion": "A espera por cota tem início, fim e duração, separada do tempo de sessão.",
+      "verification": "Em tests/runner/test_waits.py, um teste novo com o relógio simulado de WaitTests: duas esperas por cota seguidas, retomadas 5 h e 2 h depois. Cada wait traz cause quota, provider, resumes_at e count 1 e 2, e cada wait_end traz started_at igual ao at do wait correspondente e duration_seconds 18000 e 7200. Os registros de sessão e os eventos session não mudam com a espera, e o wait_end vem antes do session da retomada. Hoje falha porque não há wait nem wait_end."
+    },
+    {
+      "id": "C4",
+      "criterion": "A intervenção humana é contada por tipo. DONE + ACEITE_PENDENTE entra na contagem, espera de cota e de provedor não entram, e o resumo do ciclo deixa de contar qualquer erro como parada humana.",
+      "verification": "Em tests/runner/test_causes.py, telemetry.interventions sobre os eventos de cada caso: T003 entregue como DONE + ACEITE_PENDENTE gera task_end com acceptance_pending true e conta acceptance 1; BLOCKED com [AGUARDA_HUMANO] conta human_wait 1; cota e provedor contam zero; delivery, permission, no_progress e KeyboardInterrupt sem pedido contam stop 1; pausa atendida conta pause 1 e nenhum stop; configuration e cancel contam o próprio tipo. O resumo impresso traz 'Paradas que exigem uma pessoa: N' com os tipos não nulos. Hoje falha porque interventions e acceptance_pending não existem e o aceite pendente conta zero."
+    },
+    {
+      "id": "C5",
+      "criterion": "load_events lê a versão 0.7.0 e continua lendo as anteriores, e o guia de operação lista os eventos novos com seus campos e a contagem de intervenções.",
+      "verification": "Em tests/runner/test_events.py, um task_end 0.6.0 sem acceptance_pending é lido, e wait, resume, pause, cancel, wait_end ou configuration com versão anterior a 0.7.0 são recusados com ValueError, como em test_events_0_1_0_remain_readable_without_review. Os testes existentes de leitura e de relatório continuam aprovados sem alteração. O guia em docs/DOGFOODING.md, seção Eventos do ciclo, é conferido pelo reviewer."
+    }
+  ],
+  "steps": [
+    "Tester: RED de C1 em tests/runner/test_events.py, reaproveitando ResumeCase de test_resume.py, Recorder de test_state.py e o padrão de rebuild e test_a_cycle_is_rebuilt_from_its_events. RED de C3 em tests/runner/test_waits.py com WaitTests.failing e o relógio já simulado. RED de C4 em tests/runner/test_causes.py, reaproveitando as paradas de test_every_stop_has_a_cause_of_the_list e o T003 com ACEITE_PENDENTE do fixture. RED de C2 em tests/worktrees/test_runtime_resumption.py com stop_at_gate de worktree_case.py, o arquivo quota do harness simulado e configure_developer, como em test_resume_accepts_a_config_commit_and_continues_with_the_new_developer.",
+    "runner/telemetry.py: EVENT_VERSION 0.7.0; EVENT_KEYS ganha wait (cause, provider, resumes_at, count), wait_end (cause, provider, started_at, duration_seconds), resume (previous_state, cause, stopped_at), pause (previous_state), cancel (previous_state, reason) e configuration (commits, roles); task_end ganha acceptance_pending. EVENT_EARLIER marca os seis eventos novos como ausentes em todas as versões anteriores, e load_events aceita task_end anterior sem acceptance_pending, como já faz com comparable.",
+    "runner/telemetry.py: begin(task, document, resumed=None) grava, depois de task_start, resume com o estado, a causa e o updated_at do documento registrado, wait_end quando ele tem wait, com started_at igual a esse updated_at e duration_seconds até now(), e a troca guardada por configuration(commits, roles). request(action, previous_state, document) grava pause ou cancel; sem tarefa aberta, usa a tarefa e a tentativa do documento e grava na hora, sem task_start nem cycle_end. __exit__ grava wait antes de interruption quando o erro é Waiting e fecha o ciclo uma vez só, de modo que outra chamada só imprime o resumo.",
+    "runner/telemetry.py: INTERVENTIONS = (human_wait, acceptance, pause, cancel, configuration, stop) e interventions(events) -> dict com zero para cada tipo, pelas regras de decisions. _summarize usa interventions(self.events) no lugar de human_wait dos registros mais o parâmetro stopped e mantém o rótulo 'Paradas que exigem uma pessoa: N', seguido dos tipos não nulos.",
+    "runner/state.py: Execution.__init__ aceita settled, callback opcional chamado com (action, previous_state, document) quando settle muda o documento, em apply() e em __exit__, antes da gravação. Segue o padrão do callback adopting.",
+    "runner/cycle.py: finish passa acceptance_pending=current.state == 'DONE' and current.acceptance == PENDING a records.task_end e, ao adotar o documento de uma espera humana, chama records.begin(task_id, execution.document, document). runner/delivery.py: Flow._reopen chama records.begin com resumed=resumption.document.",
+    "scripts/flexus-worktree.py: accept_configuration devolve os commits e os papéis que mudaram, ou None, e run_cycle os passa a records.configuration. Uma única Telemetry com diretório por processo, criada antes de recorded_state.apply_request quando não é dry-run, recebe os pedidos aplicados por recorded_state e por execution via settled. control() abre Telemetry no mesmo diretório e cria Execution com settled=records.request, dentro de with para fechar o arquivo.",
+    "docs/DOGFOODING.md: versão 0.7.0 e linhas dos seis eventos e de acceptance_pending na tabela de Eventos do ciclo, a regra da contagem por tipo no parágrafo de Métricas e logs sobre o resumo, e o limite da espera cancelada. docs/evidence/T044.md com cada critério ligado ao teste e os limites."
+  ],
+  "files": [
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "EVENT_EARLIER",
+        "EVENT_KEYS",
+        "INTERVENTIONS",
+        "interventions",
+        "load_events",
+        "Telemetry.begin",
+        "Telemetry.configuration",
+        "Telemetry.request",
+        "Telemetry.task_end",
+        "Telemetry.__exit__",
+        "Telemetry._summarize"
+      ],
+      "reason": "Formato dos eventos novos, leitura das versões anteriores, contagem de intervenções e resumo corrigido (C1, C3, C4, C5)."
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.__init__",
+        "Execution.apply",
+        "Execution.__exit__",
+        "settle"
+      ],
+      "reason": "Avisa pausa e cancelamento aplicados, pelo comando ou no fechamento do ciclo, sem conhecer a telemetria (C1, C2)."
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run.finish"
+      ],
+      "reason": "acceptance_pending no task_end e documento registrado na adoção da espera humana (C1, C4)."
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._reopen"
+      ],
+      "reason": "Passa o documento registrado a begin, que grava resume e wait_end (C1, C3)."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "accept_configuration",
+        "run_cycle",
+        "control"
+      ],
+      "reason": "Liga configuração aceita, pedidos aplicados por run, tick, pause e cancel à mesma Telemetry do processo (C2)."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "rebuild",
+        "EventTests"
+      ],
+      "reason": "RED de C1 e compatibilidade de C5."
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "symbols": [
+        "WaitTests"
+      ],
+      "reason": "RED de C3 com duas esperas e relógio simulado."
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "symbols": [
+        "test_every_stop_has_a_cause_of_the_list"
+      ],
+      "reason": "RED de C4, intervenções por tipo."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "configure_developer"
+      ],
+      "reason": "RED de C2 pela CLI real, onde já está configure_developer."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Eventos do ciclo",
+        "Métricas e logs"
+      ],
+      "reason": "Lista de eventos exigida pela especificação (C5)."
+    },
+    {
+      "path": "docs/evidence/T044.md",
+      "symbols": [],
+      "reason": "Evidência por critério.",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [
+        "T044"
+      ],
+      "reason": "Estado e link da evidência."
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [
+        "T044"
+      ],
+      "reason": "Handoff do projeto."
+    }
+  ],
+  "patterns": [
+    "runner/telemetry.py: Telemetry.begin e task_start já leem o documento do estado; resume e wait_end seguem o mesmo caminho.",
+    "runner/telemetry.py: eventos em memória até begin, para que um comando recusado não grave nada; configuration usa esse buffer.",
+    "runner/telemetry.py: load_events trata comparable como ausente em task_start anterior; acceptance_pending em task_end segue o mesmo tratamento.",
+    "runner/state.py: o callback adopting de Execution é o modelo do callback settled.",
+    "runner/cycle.py: scheduled_event já usa updated_at do estado como início de uma espera sem horário; wait_end usa o mesmo campo.",
+    "tests/runner/test_events.py: rebuild e test_events_0_1_0_remain_readable_without_review são o modelo da reconstrução e da compatibilidade.",
+    "tests/runner/test_waits.py: WaitTests patcha state.now, que também dá o at dos eventos."
+  ],
+  "constraints": [
+    "As de T025: nenhum evento traz saída de gate, mensagem de erro ou texto de sessão. reason do cancel é da lista fechada REASONS, e roles e commits vêm do Git e da configuração resolvida.",
+    "O schema execution-0.1.0 não muda: o início da espera vem de updated_at, que a pausa preserva.",
+    "Um processo usa uma única Telemetry com diretório, porque o nome do arquivo é data e PID e o segundo open com 'x' falharia.",
+    "O rótulo 'Paradas que exigem uma pessoa: N' continua no resumo, para que as asserções existentes de test_waits, test_recovery e test_runtime_tick continuem sem alteração.",
+    "Arquivos de eventos com modo 0600 e diretório 0700, como hoje."
+  ],
+  "dependencies": [
+    "T025 (DONE): formato e leitor dos eventos do ciclo."
+  ],
+  "decisions": [
+    "Versão de evento 0.7.0. Eventos novos: wait, wait_end, resume, pause, cancel e configuration. task_end ganha acceptance_pending, que fica ausente nas versões anteriores.",
+    "wait é gravado no fechamento do ciclo parado por Waiting, antes de interruption e cycle_end. wait_end e resume são gravados por begin quando uma retomada adota o documento, logo depois de task_start, com started_at e stopped_at iguais a updated_at do registro e duration_seconds até a adoção.",
+    "Uma espera encerrada por cancel não gera wait_end: o fim é o cancel com previous_state waiting_quota, waiting_provider ou paused. A pausa mantém a espera aberta.",
+    "configuration traz só commits e roles que mudaram de harness, modelo ou esforço. Os agentes de cada sessão continuam em task.configurations do estado.",
+    "pause e cancel são gravados por quem aplica o pedido, via settled: no ciclo vão para o arquivo do ciclo antes de wait, interruption e cycle_end do mesmo fechamento; sem ciclo, vão para um arquivo próprio do comando, com a tarefa do estado.",
+    "Intervenção é derivada dos eventos por interventions, sem evento próprio: human_wait = task_end human_wait; acceptance = task_end done com acceptance_pending; pause, cancel e configuration = o evento; stop = cycle_end stopped com causa fora de quota e provider num ciclo sem pause nem cancel.",
+    "Uma retomada não é intervenção: a parada que a exigiu já contou. Uma queda por SIGKILL não tem cycle_end e não conta, limite registrado no guia."
+  ],
+  "test_strategy": [
+    "Unidade de interventions com listas de eventos montadas à mão, um caso por tipo, mais cota e provedor com zero.",
+    "Integração no fluxo simulado de DeliveryCase e ResumeCase, com Telemetry em diretório temporário e leitura só por load_events.",
+    "Relógio simulado de state.now para durações exatas das duas esperas.",
+    "Um teste de ponta a ponta pela CLI em tests/worktrees/test_runtime_resumption.py, só para a ligação do script.",
+    "Regressão: test_events, test_telemetry, test_report, test_requests, test_resume, test_waits e os módulos worktrees continuam aprovados; asserções existentes do resumo ficam sem alteração."
+  ],
+  "edge_cases": [
+    "Pedido de pausa no fechamento de um ciclo parado por cota: pause e wait no mesmo fechamento, contagem pause 1 e stop 0.",
+    "Retomada antecipada com --now: wait_end com duração menor que até resumes_at.",
+    "Retomada de execução interrompida ou parada por erro: resume sem wait_end.",
+    "Retomada recusada depois de accept_configuration: nada gravado, porque configuration fica em memória até begin.",
+    "tick que só aplica um pedido pendente: grava pause ou cancel e nenhum task_start.",
+    "Segunda chamada de Telemetry.__exit__, como em WaitTests.summary: nenhum cycle_end a mais.",
+    "Cancelamento de execução já parada por erro: stop no ciclo anterior e cancel no arquivo do comando, dois tipos distintos."
+  ],
+  "invariants": [
+    "Eventos e chaves de T025 continuam iguais, exceto acceptance_pending em task_end.",
+    "Um comando recusado antes de abrir ou adotar tarefa e sem pedido pendente não grava nada em .git/flexus-runs.",
+    "Os registros de sessão (*.jsonl), events.jsonl da retomada agendada e o relatório de T031 não mudam.",
+    "Estados, causas e códigos de saída do ciclo não mudam."
+  ],
+  "out_of_scope": [
+    "Exibição em status, em T028, e relatório ampliado com esperas e intervenções, em T046.",
+    "Notificações, em T029.",
+    "Novos campos no estado da execução ou no events.jsonl da retomada agendada.",
+    "Distinguir retomada manual de agendada no evento resume: events.jsonl já registra a agendada.",
+    "ADR: o contrato segue o de T025, com versão e leitura das anteriores."
+  ],
+  "risks": [
+    "Criar a Telemetry antes de apply_request em run_cycle muda a ordem de construção; os testes de footprint de tests/worktrees/test_runtime_resumption.py detectam gravação indevida.",
+    "test_waits.summary chama __exit__ de novo; sem o fechamento único, a contagem nova somaria um stop indevido."
+  ]
+}
