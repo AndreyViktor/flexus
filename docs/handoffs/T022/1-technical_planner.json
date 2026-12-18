@@ -1,0 +1,142 @@
+{
+  "version": "0.3.0",
+  "task": "T022",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Com as CLIs reais e API simulada, a evidência mostra, por harness, se modo de permissão, sandbox, regras, modelo, esforço e diretório da sessão retomada são iguais aos exigidos.",
+      "verification": "docs/evidence/T022.py executado contra Claude Code 2.1.346 e codex-cli 0.166.0, com comandos montados por ClaudeCode.command e Codex.command; docs/evidence/T022.md traz a tabela de cada item por harness, com o valor exigido, o observado e a origem (campo do evento init, ajuda da CLI ou erro). Falha se algum dos seis itens ficar sem resultado em algum harness."
+    },
+    {
+      "id": "C2",
+      "criterion": "O custo esperado da retomada nativa e da sessão nova é calculado com os registros existentes, considerando a validade do cache e o tamanho do contexto.",
+      "verification": "docs/evidence/T022.py recalcula a tabela de custo a partir de flexus-runs no diretório Git comum e de prices/api.json; docs/evidence/T022.md traz o comando, as contagens de sessões e a origem de cada número. Falha se reexecutar o comando não reproduzir os valores publicados."
+    },
+    {
+      "id": "C3",
+      "criterion": "Um ADR registra a decisão por harness.",
+      "verification": "Revisão de docs/adr/0025-retomada-nativa-da-sessao.md e da linha em docs/DECISIONS.md: uma decisão para Claude Code e outra para Codex, cada uma ligada aos resultados de C1 e C2."
+    },
+    {
+      "id": "C4",
+      "criterion": "Se aprovada, a retomada nativa é opcional, vale só para interrupção curta da mesma sessão e papel e volta para sessão nova quando qualquer verificação falha.",
+      "verification": "O plano recusa a retomada nativa nos dois harnesses (ver decisions). A revisão confere no ADR que a recusa decorre das evidências de C1 e C2 e, com git diff --name-only 81bfb9c06a60c819d3ac79ec43753324dfe7eba9 HEAD, que runner/, providers/, scripts/ e tests/ não mudaram, de modo que a sessão nova segue como único caminho."
+    }
+  ],
+  "steps": [
+    "Criar docs/evidence/T022.py, no molde de docs/evidence/T008-ensaio.py (script autocontido rodado com .venv/bin/python a partir da raiz), com duas partes: 'retomada' e 'custo'.",
+    "Parte retomada, Claude Code: em diretório temporário, git init de um projeto vazio, CLAUDE_CONFIG_DIR isolado, ANTHROPIC_API_KEY fictícia, ANTHROPIC_BASE_URL=http://127.0.0.1:9 (porta fechada) e ambiente de ClaudeCode.environment. Abrir a primeira sessão com ClaudeCode.command(modelo, esforço), ler o init, encerrar o processo após o init e guardar o session_id. Depois rodar o mesmo comando acrescido de --resume <id> nos casos: flags iguais; modo, modelo e esforço diferentes; cwd diferente; id inexistente. Comparar permissionMode, cwd, model e sandbox_enabled do init com o exigido, reaproveitando a lógica de ClaudeTranscript._verify.",
+    "Parte retomada, Codex: montar Codex.command, trocar 'exec' por 'exec resume <id>' mantendo --approve-for-me e --json, executar com CODEX_HOME isolado e chave fictícia, e registrar a recusa da CLI; registrar também que 'codex exec resume --help' não lista --approve-for-me nem --sandbox.",
+    "Parte custo: ler os registros com runner.telemetry.load sobre $(git rev-parse --git-common-dir)/flexus-runs/*.jsonl e os preços com runner.prices.load_table e runner.prices._entry pela data de cada sessão. Por harness, modelo e papel, tirar mediana e p90 de initial_context_tokens e max_context_tokens; contar sessões interrompidas por causa (quota, provider, unknown) e a distância entre ended_at e renews_at das de cota.",
+    "Calcular, para cada caso, o custo do primeiro pedido: sessão nova = initial_context_tokens x cache_write_1h; retomada após intervalo menor que a validade do cache = max_context_tokens x cache_read; retomada após intervalo maior = max_context_tokens x cache_write_1h. Comparar os intervalos reais (renovação da cota e PROVIDER_WAITS de runner/delivery.py) com a validade de 1 h da escrita usada pelo Claude Code (cache_write_1h_tokens nos registros). Publicar o ponto de equilíbrio e quantas interrupções dos registros cairiam em cada faixa.",
+    "Escrever docs/evidence/T022.md com uma tabela por critério (C1 a C4), as tabelas de C1 por harness e de custo de C2, o comando de reprodução, a origem de cada número, as versões das CLIs e os limites.",
+    "Escrever docs/adr/0025-retomada-nativa-da-sessao.md no formato de docs/adr/0024-troca-autorizada-de-configuracao.md (Estado, Contexto, Decisão, Consequências), com a decisão por harness, e acrescentar a linha 0025 em docs/DECISIONS.md.",
+    "Acrescentar em docs/DOGFOODING.md, na seção '### Retomada', uma frase de que a retomada sempre abre sessão nova do papel pendente e que a retomada nativa do harness foi avaliada e recusada, com link para o ADR 0025.",
+    "Atualizar a seção T022 de docs/PROGRESS.md com implementação, evidências e próximo passo, e ligar as evidências na linha do backlog com [Evidências](evidence/T022.md), mantendo IN_PROGRESS para o reviewer."
+  ],
+  "files": [
+    {
+      "path": "docs/evidence/T022.py",
+      "symbols": [],
+      "reason": "Script reproduzível das execuções de C1 e do cálculo de C2.",
+      "new": true
+    },
+    {
+      "path": "docs/evidence/T022.md",
+      "symbols": [],
+      "reason": "Evidência por critério, tabelas por harness, origem dos números e limites.",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0025-retomada-nativa-da-sessao.md",
+      "symbols": [],
+      "reason": "ADR com a decisão por harness (C3).",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "Linha do ADR 0025 no índice."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "### Retomada"
+      ],
+      "reason": "Guia de operação, exigido pela documentação da especificação."
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [
+        "## T022 · retomada nativa da sessão"
+      ],
+      "reason": "Handoff do projeto com o andamento."
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [
+        "T022"
+      ],
+      "reason": "Link de evidências na linha da tarefa."
+    }
+  ],
+  "patterns": [
+    "docs/evidence/T008-ensaio.py: script de evidência autocontido versionado ao lado do .md da tarefa.",
+    "docs/evidence/T003.md, seção 'CLIs reais com API simulada': configuração isolada, chave fictícia, versões das CLIs e limites declarados.",
+    "docs/evidence/T014.md, 'Origem das amostras': cada número ou amostra com sua origem e o que é suposição.",
+    "docs/adr/0024-troca-autorizada-de-configuracao.md: formato curto Estado, Contexto, Decisão, Consequências; DECISIONS.md com uma linha de resumo por ADR.",
+    "providers/claude_code.py e providers/codex.py (ClaudeCode.command, ClaudeCode.environment, ClaudeTranscript._verify, Codex.command) e runner/prices.py e runner/telemetry.py (load_table, _entry, load): importados pelo script, sem alteração."
+  ],
+  "constraints": [
+    "Nenhum modelo real: chave fictícia, CLAUDE_CONFIG_DIR e CODEX_HOME temporários, nunca a configuração ou as credenciais da pessoa. Não usar dangerouslyDisableSandbox nem acrescentar domínios.",
+    "A sandbox recusa bind em porta local (PermissionError observado), então a API simulada é uma porta fechada em 127.0.0.1:9; o init do Claude Code sai antes da chamada à API e basta para C1.",
+    "Encerrar o processo logo após o init ou com timeout curto: com a porta fechada, o Claude Code repete até 10 vezes com espera crescente (api_retry).",
+    "Não alterar runner/, providers/, scripts/, tests/, schemas/ nem flexus.yaml; a sessão nova continua o único caminho.",
+    "Não retomar entre papéis, provedores ou tentativas (restrição da especificação), nem mesmo no script.",
+    "Nada de texto de agente, prompt, transcrição ou segredo na evidência; só números, nomes de campos e mensagens de erro da CLI.",
+    "Arquivos alterados só os listados em files com new ou como documentação; providers/ e runner/ apenas importados."
+  ],
+  "dependencies": [
+    "T018 DONE: esperas de cota e de provedor (PROVIDER_WAITS em runner/delivery.py) definem os intervalos de interrupção usados em C2.",
+    "Claude Code 2.1.346 e codex-cli 0.166.0 instalados no PATH (conferido pelo planner).",
+    "Registros de sessão em $(git rev-parse --git-common-dir)/flexus-runs (37 arquivos, cerca de 2.965 sessões com max_context_tokens, conferido pelo planner)."
+  ],
+  "decisions": [
+    "Codex: recusar. 'codex exec resume' rejeita --approve-for-me com 'unexpected argument' e não oferece --sandbox; o modo de aprovação e a sandbox exigidos não podem ser garantidos.",
+    "Claude Code: recusar. Observado pelo planner com porta fechada: o --resume aplica modo, modelo e cwd da nova linha de comando e os mostra no init, mas o init traz effort null e não informa as regras de --settings (deny de git push); com --system-prompt-snapshot on, padrão, a retomada reenvia o prompt de sistema gravado na primeira sessão; o id é aceito a partir de outro diretório. O ganho de cache só existe abaixo de 1 h, e a interrupção típica do ciclo é a cota, com renovação em horas, quando a retomada reescreve o contexto inteiro. O developer confirma ou corrige estes fatos pelo script; se os números de C2 contrariarem a recusa, registrar como risco no handoff e no ADR, sem implementar.",
+    "Como nada muda no comportamento do Runner, C4 é cumprido pela recusa fundamentada, e o RED é dispensado por exceção.",
+    "Um único script docs/evidence/T022.py com as duas partes, em vez de testes em tests/: é evidência reproduzível de um estudo, não comportamento do Runner, e não entra nos gates.",
+    "Custo comparado pelo primeiro pedido após a interrupção, com mediana e p90 por modelo e papel; o trabalho perdido desde o último commit é citado qualitativamente, pois a retomada por etapa (ADR 0014) já preserva o que foi commitado.",
+    "Número do ADR: 0025, o próximo livre após 0024."
+  ],
+  "test_strategy": [
+    "Sem testes novos ou alterados (exceção ao RED). A verificação é a reexecução de docs/evidence/T022.py, cuja saída deve coincidir com as tabelas de docs/evidence/T022.md.",
+    "Os gates obrigatórios do runtime devem passar inalterados, comprovando que nada de runner/ e providers/ mudou.",
+    "Na parte retomada, cada caso (flags iguais, divergentes, outro cwd, id inexistente) imprime exigido, observado e se a conferência de ClaudeTranscript._verify passaria."
+  ],
+  "edge_cases": [
+    "Session id inexistente no --resume: registrar o erro ou evento que a CLI emite.",
+    "--resume a partir de outro diretório: o init mostra o cwd novo; registrar que só a conferência do adaptador impediria.",
+    "effort null no init tanto na sessão nova quanto na retomada: registrar que o esforço só é conhecido pela flag passada (applied_effort), igual nos dois casos.",
+    "Registros 0.1.0 a 0.5.0 sem alguns campos (runner.telemetry.ADDED): ignorar sessões sem initial_context_tokens ou max_context_tokens e informar quantas ficaram de fora.",
+    "Sessões Codex sem cache_write: o custo de retomada do Codex é só informativo, pois a decisão vem da recusa da CLI.",
+    "Variáveis de supervisor herdadas (CLAUDECODE etc.): usar ClaudeCode.environment para removê-las, como o adaptador faz."
+  ],
+  "invariants": [
+    "Sessão nova continua o padrão e o único caminho do Runner.",
+    "Nenhum teste existente muda.",
+    "Nenhuma chamada a modelo real, nenhuma credencial da pessoa lida e nenhum dado privado na evidência."
+  ],
+  "out_of_scope": [
+    "Implementar retomada nativa, opção de CLI, campos de estado ou testes de fluxo (só se aprovada, e o plano recusa).",
+    "Modelo real ou servidor local por rede, que exige autorização e permissão de bind.",
+    "Mudar PROVIDER_WAITS, a validade de cache usada pelo Claude Code ou a tabela de preços."
+  ],
+  "risks": [
+    "Com a chave fictícia, o Claude Code tentou também api.anthropic.com:443, negado pela sandbox; registrar na evidência e, se possível, usar CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1.",
+    "Os preços de prices/api.json são inferidos (source inferred); o custo de C2 herda essa incerteza e deve dizê-lo.",
+    "Há poucas interrupções reais nos registros (uma de cota no Claude Code, duas no Codex); a frequência de interrupções curtas é estimada, não medida."
+  ],
+  "exception": "Nenhum teste falharia pela ausência do comportamento: a tarefa é uma avaliação com evidência, cálculo e ADR, e o plano recusa a retomada nativa nos dois harnesses, então runner/, providers/ e tests/ não mudam e o único entregável executável é o script de evidência em docs/evidence."
+}
