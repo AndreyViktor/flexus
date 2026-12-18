@@ -342,7 +342,7 @@ class Flow:
         elif evidence == GATE_EVIDENCE:
             self.delivery.check_gates(self.root)
         self.delivery.execution.adopt(resumption.document)
-        self.delivery.records.begin(self.task.id, self.delivery.execution.document)
+        self.delivery.records.begin(self.task.id, self.delivery.execution.document, resumption.document)
         # Configuration commits on top of the last accepted stage belong to no role, so the next stage chains to it.
         start = pending["base"] if pending else resumption.last
         notes = [f"Retomada do ciclo: {resumption.cause}",

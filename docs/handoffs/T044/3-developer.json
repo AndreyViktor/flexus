@@ -1,0 +1,28 @@
+{
+  "version": "0.3.0",
+  "task": "T044",
+  "role": "developer",
+  "summary": "Eventos 0.7.0 de espera, fim da espera, retomada, pausa, cancelamento e configuração, acceptance_pending no task_end, contagem de intervenções por tipo no resumo e ligação na CLI por um callback settled de Execution e uma Telemetry por processo.",
+  "evidence": ["docs/evidence/T044.md"],
+  "decisions": [
+    "configuration fica em memória e é gravada por begin depois de resume e wait_end, como o tester exigiu na sequência de C1; uma retomada recusada não grava nada.",
+    "wait_end.duration_seconds é inteiro, de updated_at do estado parado até a adoção.",
+    "Sem tarefa aberta, Telemetry.request grava na hora com task e attempt do documento, sem task_start nem cycle_end.",
+    "interventions marca os ciclos com pause ou cancel pelo campo cycle e não conta stop neles.",
+    "load_events aceita task_end anterior a 0.7.0 com acceptance_pending ausente ou nulo, como o gate antigo com campos vazios.",
+    "Telemetry.logging abre o log depois da construção, para que run_cycle crie a Telemetry antes de apply_request sem gravar log num comando recusado."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/telemetry.py", "symbols": ["EVENT_VERSION", "LIFECYCLE", "EVENT_EARLIER", "EVENT_KEYS", "INTERVENTIONS", "interventions", "load_events", "Telemetry.logging", "Telemetry.begin", "Telemetry.configuration", "Telemetry.request", "Telemetry.task_end", "Telemetry.__exit__", "Telemetry._summarize"]},
+    {"path": "runner/state.py", "symbols": ["Execution.__init__", "Execution._settle", "Execution.apply", "Execution.__exit__"]},
+    {"path": "runner/cycle.py", "symbols": ["run.finish"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow._reopen"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["accept_configuration", "run_cycle", "control"]},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Eventos do ciclo", "Métricas e logs"]}
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {"path": "tests/runner/test_events.py", "reason": "test_task_start_is_a_0_3_0_event passa a esperar LIFECYCLE em EVENT_EARLIER de 0.6.0 a 0.3.0, como o tester previu. Em test_a_lifecycle_is_rebuilt_from_its_events_alone, a sequência lia cause antes de previous_state e reason, o que contradiz o plano e C2: resume e wait_end trazem cause quota, pause traz previous_state running. Cada evento agora mostra sua chave própria (wait cause, resume previous_state, cancel reason); a sequência esperada não mudou."}
+  ]
+}

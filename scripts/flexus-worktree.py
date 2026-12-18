@@ -330,10 +330,12 @@ def describe_schedule(event: dict | None) -> str:
     }[event["event"]]
 
 
-def accept_configuration(root: Path, document: dict, described: dict, authorized: bool) -> None:
+def accept_configuration(root: Path, document: dict, described: dict,
+                         authorized: bool) -> tuple[list[str], list[str]] | None:
     """Compare the agents with the record and, when authorized, adopt the configuration commits made after the stop.
 
     The document is updated in memory only, so the first write of the resumption records the change with the rest.
+    Return the accepted commits and the roles that changed, or None when there was nothing to accept.
     """
     from runner.resumption import configuration_commits
 
@@ -343,7 +345,7 @@ def accept_configuration(root: Path, document: dict, described: dict, authorized
     if not commits:
         if changed:
             raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed)} diferem dos registrados.")
-        return
+        return None
     listed = ", ".join(commit[:12] for commit in commits)
     if not authorized:
         raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed) or 'nenhum papel'} diferem dos "
@@ -360,6 +362,7 @@ def accept_configuration(root: Path, document: dict, described: dict, authorized
     record["configurations"] = [*configurations, {"session": record["sessions"] + 1, "commits": list(commits),
                                                   "agents": described}]
     record["agents"] = described
+    return list(commits), changed
 
 
 def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
@@ -404,7 +407,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         target = Target(worktrees.development, worktrees.common, revision)
     from runner import attempts, cycle, gates, state, telemetry
 
-    recorded_state = state.Execution(target.common / state.DIRECTORY)
+    # One per process, created before the pending request so that its application is recorded too.
+    records = (telemetry.Telemetry((worktrees.common if experiment else target.common) / telemetry.DIRECTORY)
+               if not args.dry_run else telemetry.Telemetry())
+    recorded_state = state.Execution(target.common / state.DIRECTORY, settled=records.request)
     if not args.dry_run:
         recorded_state.apply_request()
     elif request := recorded_state.requested():
@@ -545,7 +551,6 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         print(f"Ciclo registrado: {', '.join(selected) if selected else 'ordem do backlog'} · limite {maximum} · "
               f"recuperações {recoveries}", flush=True)
     delivery = None
-    records = telemetry.Telemetry()
     execution = state.Execution(target.common / state.DIRECTORY)
     if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
@@ -566,7 +571,9 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
                      for role, agent in agents.items()}
         if document:
-            accept_configuration(target.root, document, described, args.accept_config)
+            accepted = accept_configuration(target.root, document, described, args.accept_config)
+            if accepted:
+                records.configuration(*accepted)
             facts = {**state.fixed_cycle(document), "authorizations": authorizations}
             if schedule:
                 # Written with the adoption, so a killed Runner does not give the unit back.
@@ -584,10 +591,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             if args.auto_resume:
                 facts["auto_resume"] = {"limit": args.auto_resume, "used": 0}
         execution = state.Execution(target.common / state.DIRECTORY, facts, described,
-                                    schedule.adopt if schedule else None)
+                                    schedule.adopt if schedule else None, settled=records.request)
         if not args.dry_run:
-            records = telemetry.Telemetry((worktrees.common if experiment else target.common) / telemetry.DIRECTORY,
-                                          logs)
+            if logs:
+                records.logging()
             if observe:
                 observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
@@ -823,9 +830,10 @@ def show_decisions(target: Target, document: dict) -> None:
 
 def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, reason: str | None = None) -> None:
     """Apply a pause or a cancellation, or request it from the cycle that holds the lock."""
-    from runner import state
+    from runner import state, telemetry
 
-    execution = state.Execution(target.common / state.DIRECTORY)
+    records = telemetry.Telemetry(target.common / telemetry.DIRECTORY)
+    execution = state.Execution(target.common / state.DIRECTORY, settled=records.request)
     label = {state.PAUSE: "Pausa", state.CANCEL: "Cancelamento"}[action]
     wanted = state.REQUESTED[action]
 
@@ -849,36 +857,38 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
         else:
             print("Continue com run --resume ou encerre com cancel.")
 
-    try:
-        with exclusive(worktrees):
-            return conclude(False)
-    except Busy:
-        pass
-    document = execution.load()
-    runner = document.get("runner") if document else None
-    active = state.recorded_process_active(runner)
-    if document and immediate and not active and document["state"] not in state.ENDED:
-        # The cycle died and its session may be what keeps the lock.
-        state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
-    # Before the signal, so the cycle finds the request when it closes.
-    execution.request(action, reason)
-    signaled = immediate and active
-    if signaled:
-        os.kill(runner["pid"], signal.SIGTERM)
-    deadline = time.monotonic() + (SIGNAL_WAIT if signaled else 0)
-    while True:
+    # Closes the file of the events that this command writes.
+    with records:
         try:
-            # The cycle may also have ended between the first attempt and the request.
             with exclusive(worktrees):
-                return conclude(True)
+                return conclude(False)
         except Busy:
-            if time.monotonic() >= deadline:
-                break
-        time.sleep(0.1)
-    if immediate:
-        raise RuntimeError(f"{label}: pedido registrado e ainda não atendido, porque o runtime continua ocupado. "
-                           "Consulte status.")
-    print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
+            pass
+        document = execution.load()
+        runner = document.get("runner") if document else None
+        active = state.recorded_process_active(runner)
+        if document and immediate and not active and document["state"] not in state.ENDED:
+            # The cycle died and its session may be what keeps the lock.
+            state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
+        # Before the signal, so the cycle finds the request when it closes.
+        execution.request(action, reason)
+        signaled = immediate and active
+        if signaled:
+            os.kill(runner["pid"], signal.SIGTERM)
+        deadline = time.monotonic() + (SIGNAL_WAIT if signaled else 0)
+        while True:
+            try:
+                # The cycle may also have ended between the first attempt and the request.
+                with exclusive(worktrees):
+                    return conclude(True)
+            except Busy:
+                if time.monotonic() >= deadline:
+                    break
+            time.sleep(0.1)
+        if immediate:
+            raise RuntimeError(f"{label}: pedido registrado e ainda não atendido, porque o runtime continua ocupado. "
+                               "Consulte status.")
+        print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
 
 
 def add_project_option(parser: argparse.ArgumentParser) -> None:

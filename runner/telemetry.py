@@ -14,7 +14,7 @@ import stat
 import sys
 from typing import IO, Sequence
 
-from providers.contract import Metrics, Waiting, cause_of
+from providers.contract import PROVIDER, QUOTA, Metrics, Waiting, cause_of
 from runner import prices as price_table
 
 DIRECTORY = "flexus-runs"
@@ -29,9 +29,12 @@ ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incr
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.6.0"
+EVENT_VERSION = "0.7.0"
+# Events of the lifecycle of a cycle, from 0.7.0.
+LIFECYCLE = ("wait", "wait_end", "resume", "pause", "cancel", "configuration")
 # Earlier versions that load_events still reads, with the events that each one lacks.
-EVENT_EARLIER = {"0.5.0": (), "0.4.0": (), "0.3.0": (), "0.2.0": ("task_start",), "0.1.0": ("review", "task_start")}
+EVENT_EARLIER = {"0.6.0": LIFECYCLE, "0.5.0": LIFECYCLE, "0.4.0": LIFECYCLE, "0.3.0": LIFECYCLE,
+                 "0.2.0": ("task_start", *LIFECYCLE), "0.1.0": ("review", "task_start", *LIFECYCLE)}
 # Purpose of a cycle, recorded in its state and in each task_start.
 PURPOSES = ("implementation", "preparation", "experiment")
 PURPOSE = "implementation"
@@ -54,9 +57,24 @@ EVENT_KEYS = {
     # One accepted review. Each count maps every value of a list of the handoff schema, never a free text.
     "review": ("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),
     "interruption": ("cause",),
-    "task_end": ("result", "commit"),
+    # acceptance_pending is true for DONE + ACEITE_PENDENTE (0.7.0).
+    "task_end": ("result", "commit", "acceptance_pending"),
+    # A wait for the provider began when the cycle stopped, and ended when a resumption adopted it.
+    "wait": ("cause", "provider", "resumes_at", "count"),
+    "wait_end": ("cause", "provider", "started_at", "duration_seconds"),
+    # A recorded execution was adopted: the state, the cause and the time of its stop.
+    "resume": ("previous_state", "cause", "stopped_at"),
+    # A request of a person applied to the execution.
+    "pause": ("previous_state",),
+    "cancel": ("previous_state", "reason"),
+    # Configuration commits accepted by the resumption and the roles whose harness, model or effort changed.
+    "configuration": ("commits", "roles"),
     "cycle_end": ("result", "code", "cause"),
 }
+# Kinds of intervention of a person, counted from the events by interventions().
+INTERVENTIONS = ("human_wait", "acceptance", "pause", "cancel", "configuration", "stop")
+# Causes of a stop that wait for the provider, not for a person.
+PROVIDER_WAITS = (QUOTA, PROVIDER)
 # Values of result in task_end and cycle_end.
 DONE = "done"
 FINISHED = "finished"
@@ -206,6 +224,9 @@ def load_events(path: Path) -> list[dict]:
         absent, timing = set(), set()
         if name == "task_start" and version != EVENT_VERSION:
             absent = {"comparable"}
+        if name == "task_end" and version != EVENT_VERSION:
+            # Before 0.7.0; an event built from the current keys may carry it empty.
+            absent = timing = {"acceptance_pending"} if event.get("acceptance_pending") is None else set()
         if name == "gate" and version not in (EVENT_VERSION, "0.5.0"):
             timing = {"started_at", "finished_at"}
             absent = {"definition", "reused_from"} if version != "0.4.0" else set()
@@ -216,6 +237,27 @@ def load_events(path: Path) -> list[dict]:
             raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão "
                              f"{event.get('version') if isinstance(event, dict) else None!r}.")
     return events
+
+
+def interventions(events: Sequence[dict]) -> dict[str, int]:
+    """Count by kind what needed a person. A wait for quota or provider and a resumption are not counted.
+
+    A stop counts in a cycle without a pause or a cancellation, which already count as themselves.
+    """
+    counts = dict.fromkeys(INTERVENTIONS, 0)
+    requested = {event.get("cycle") for event in events if event["event"] in ("pause", "cancel")}
+    for event in events:
+        name = event["event"]
+        if name == "task_end" and event["result"] == HUMAN_WAIT:
+            counts["human_wait"] += 1
+        elif name == "task_end" and event["result"] == DONE and event.get("acceptance_pending"):
+            counts["acceptance"] += 1
+        elif name in ("pause", "cancel", "configuration"):
+            counts[name] += 1
+        elif (name == "cycle_end" and event["result"] == STOPPED and event["cause"] not in PROVIDER_WAITS
+              and event.get("cycle") not in requested):
+            counts["stop"] += 1
+    return counts
 
 
 def repeated_reads(records: Sequence[dict]) -> list[dict]:
@@ -285,7 +327,14 @@ class Telemetry:
         self._open_task = False
         self._ended = True
         self._code: int | None = None
-        if logs and directory:
+        # Configuration accepted before the task is adopted, written after its resumption.
+        self._configuration: dict | None = None
+        if logs:
+            self.logging()
+
+    def logging(self) -> None:
+        """Keep the raw output of the sessions from now on."""
+        if self.directory and not self._log:
             self._log = self._open("log")
             print(f"Logs: {self._log.name}", flush=True)
 
@@ -317,10 +366,11 @@ class Telemetry:
             self._metrics.write(json.dumps({key: values[key] for key in KEYS}) + "\n")
             self._metrics.flush()
 
-    def begin(self, task: str, document: dict | None = None) -> None:
+    def begin(self, task: str, document: dict | None = None, resumed: dict | None = None) -> None:
         """Open or adopt a task. Events kept so far, such as the gates of the initial commit, are written now.
 
         `document` is the recorded state of the execution, when there is one, which tells the purpose and the attempt.
+        `resumed` is the record that a resumption adopted, as it was before the adoption: its stop and its wait end now.
         """
         self._context = {**dict.fromkeys(EVENT_COMMON[3:]), "cycle": self.name, "task": task}
         self._open_task, self._ended = True, False
@@ -332,6 +382,31 @@ class Telemetry:
                     previous_state=previous.get("state"), reason=reason,
                     quality_failure=None if reason is None else REASONS[reason],
                     comparable=not (document and document["cycle"].get("previous_attempts")))
+        if resumed:
+            stopped = resumed["updated_at"]
+            self._event("resume", previous_state=resumed["state"], cause=resumed["cause"], stopped_at=stopped)
+            if wait := resumed.get("wait"):
+                from runner.state import now, parse_moment
+                self._event("wait_end", cause=wait["cause"], provider=wait["provider"], started_at=stopped,
+                            duration_seconds=int((parse_moment(now()) - parse_moment(stopped)).total_seconds()))
+        if self._configuration:
+            self._event("configuration", **self._configuration)
+            self._configuration = None
+
+    def configuration(self, commits: list[str], roles: list[str]) -> None:
+        """Keep the configuration accepted by a resumption until it adopts the task, so a refusal writes nothing."""
+        self._configuration = {"commits": list(commits), "roles": list(roles)}
+
+    def request(self, action: str, previous_state: str, document: dict) -> None:
+        """Record a pause or a cancellation applied to the execution. Without an open task, it is written at once."""
+        values = {"previous_state": previous_state, **({"reason": document.get("reason")} if action == "cancel" else {})}
+        if self._open_task:
+            self._event(action, **values)
+            return
+        self._context = {**dict.fromkeys(EVENT_COMMON[3:]), "cycle": self.name, "task": document["task"]["id"],
+                         "attempt": document["task"]["attempt"]}
+        self._event(action, **values)
+        self._flush()
 
     def session(self, role: str, stage: int, session: int, attempt: int) -> None:
         """Record that a session opened and attribute the events that follow to it."""
@@ -359,8 +434,8 @@ class Telemetry:
     def review(self, round: int, verdict: str, counts: dict[str, dict[str, int]]) -> None:
         self._event("review", round=round, verdict=verdict, **counts)
 
-    def task_end(self, result: str, commit: str) -> None:
-        self._event("task_end", result=result, commit=commit)
+    def task_end(self, result: str, commit: str, acceptance_pending: bool = False) -> None:
+        self._event("task_end", result=result, commit=commit, acceptance_pending=acceptance_pending)
         self._ended = True
 
     def finish(self, code: int) -> None:
@@ -388,6 +463,9 @@ class Telemetry:
     def __exit__(self, kind, error=None, *_) -> None:
         if self._open_task:
             try:
+                if isinstance(error, Waiting):
+                    self._event("wait", cause=error.cause, provider=error.provider, resumes_at=error.resumes_at,
+                                count=error.count)
                 if kind is not None and not self._ended:
                     self._event("interruption", cause=cause_of(error))
                 if kind is None:
@@ -397,13 +475,15 @@ class Telemetry:
             except OSError as exc:
                 # The original error matters more than its record.
                 print(f"Aviso: falha ao registrar o fim do ciclo: {exc.strerror}.", file=sys.stderr, flush=True)
+            # The cycle ends once. A later call only prints the summary.
+            self._open_task = False
         if self.records:
-            self._summarize(stopped=kind is not None and not issubclass(kind, Waiting))
+            self._summarize()
         for file in (self._metrics, self._log, self._events):
             if file:
                 file.close()
 
-    def _summarize(self, stopped: bool) -> None:
+    def _summarize(self) -> None:
         print("Métricas por tarefa e papel:")
         groups: dict[str, dict[str, list[Record]]] = {}
         for record in self.records:
@@ -412,8 +492,10 @@ class Telemetry:
             for role, records in (*roles.items(), ("total", [item for items in roles.values() for item in items])):
                 print(f"{task} · {role} · sessões {len(records)} · recuperações {recoveries(records)} · "
                       f"{describe([record.metrics for record in records])}")
-        waits = sum(record.result == HUMAN_WAIT for record in self.records) + stopped
-        print(f"Recuperações: {recoveries(self.records)} · Paradas que exigem uma pessoa: {waits}")
+        counts = interventions(self.events)
+        kinds = ", ".join(f"{kind} {count}" for kind, count in counts.items() if count)
+        print(f"Recuperações: {recoveries(self.records)} · Paradas que exigem uma pessoa: {sum(counts.values())}"
+              + (f" ({kinds})" if kinds else ""))
         for file in (self._metrics, self._log, self._events):
             if file:
                 print(f"Registro: {file.name}")

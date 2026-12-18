@@ -198,13 +198,13 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 `runner.telemetry.repeated_reads` recebe os registros devolvidos por `load` e conta, por sessão, as releituras na mesma sessão com conteúdo igual e alterado (`session_same`, `session_changed`) e as leituras de arquivos já lidos por sessões anteriores da mesma tarefa (`task_same`, `task_changed`), comparadas com a última leitura. Registros sem `reads` ficam com as quatro contagens `null`.
 
-`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0` e `0.6.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0` e `0.6.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa, com os tipos não nulos, contadas por `runner.telemetry.interventions` sobre os eventos do ciclo: `human_wait` (`task_end` `human_wait`), `acceptance` (`task_end` `done` com `acceptance_pending`), `pause`, `cancel` e `configuration` (o próprio evento) e `stop` (`cycle_end` `stopped` com causa fora de `quota` e `provider`, num ciclo sem `pause` nem `cancel`). Espera de cota ou de provedor e retomada não contam: a parada que exigiu a retomada já contou.
 
 ### Eventos do ciclo
 
 Cada ciclo que abre ou adota uma tarefa grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Antes de a primeira tarefa abrir, os eventos ficam em memória, então um comando recusado não grava nada, e os gates do commit inicial só aparecem com a tarefa. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
 
-Todos os eventos têm `version` (`0.6.0`; `load_events` também lê `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+Todos os eventos têm `version` (`0.7.0`; `load_events` também lê `0.6.0`, cujo `task_end` não tem `acceptance_pending`, e as anteriores, que também não têm os eventos `wait`, `wait_end`, `resume`, `pause`, `cancel` e `configuration`: `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
 
 | Evento | Campos próprios |
 | --- | --- |
@@ -216,10 +216,16 @@ Todos os eventos têm `version` (`0.6.0`; `load_events` também lê `0.5.0`, cuj
 | `correction` | `round`, `findings` (quantidade), `review` (handoff do parecer) |
 | `review` | `round`, `verdict` e contagens com zero para cada valor das listas do [handoff 0.3.0](../schemas/handoff-0.3.0.schema.json), iguais às da 0.2.0: `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Nenhum texto do parecer entra |
 | `interruption` | `cause`: a tarefa aberta parou sem `task_end` |
-| `task_end` | `result` (`done` ou `human_wait`), `commit` |
+| `task_end` | `result` (`done` ou `human_wait`), `commit`, `acceptance_pending` (`true` para `DONE + ACEITE_PENDENTE`) |
+| `wait` | `cause` (`quota` ou `provider`), `provider`, `resumes_at` (`null` sem renovação informada) e `count` (esperas seguidas). Gravado no fechamento do ciclo parado pela espera, antes de `interruption` |
+| `wait_end` | `cause`, `provider`, `started_at` (o `updated_at` do estado na parada, igual ao `at` do `wait`) e `duration_seconds` até a adoção pela retomada. Separado do tempo das sessões |
+| `resume` | `previous_state`, `cause` e `stopped_at` do estado adotado pela retomada, gravado logo depois do `task_start` e antes de `wait_end` |
+| `pause` | `previous_state`: pedido aplicado pelo comando, por `run` ou `tick` ou no fechamento do ciclo |
+| `cancel` | `previous_state`, `reason` (da [lista de motivos](#finalidade-e-motivo-do-cancelamento)) |
+| `configuration` | `commits` aceitos por `run --resume --accept-config` e `roles` cujo harness, modelo ou esforço mudou. Fica em memória até a retomada adotar a tarefa, então uma retomada recusada não grava nada |
 | `cycle_end` | `result` (`finished` com `code`, ou `stopped` com `cause` de T014) |
 
-Um gate que altera o projeto descarta os resultados daquela execução e não gera evento de gate: a parada aparece em `interruption` com `security`. Um Runner encerrado por `SIGKILL` não grava `interruption` nem `cycle_end`, e a ausência de `cycle_end` indica a queda. `runner.telemetry.load_events` recusa versão, evento ou chaves desconhecidos. Ele e `load` ignoram a última linha sem quebra final que não seja JSON válido, cortada por uma parada, e avisam em stderr com o caminho. Qualquer outra linha inválida é recusada.
+Um gate que altera o projeto descarta os resultados daquela execução e não gera evento de gate: a parada aparece em `interruption` com `security`. Um Runner encerrado por `SIGKILL` não grava `interruption` nem `cycle_end`, e a ausência de `cycle_end` indica a queda, que não entra na contagem de intervenções. Pausa e cancelamento aplicados sem ciclo aberto, por `pause`, `cancel` ou pelo pedido pendente que `run` e `tick` aplicam, vão para um arquivo próprio do comando, com a tarefa e a tentativa do estado, sem `task_start` nem `cycle_end`. Uma espera encerrada por cancelamento não tem `wait_end`: o fim é o `cancel` com `previous_state` da espera. A pausa mantém a espera aberta, e o `wait_end` da retomada conta também o tempo pausado. `runner.telemetry.load_events` recusa versão, evento ou chaves desconhecidos. Ele e `load` ignoram a última linha sem quebra final que não seja JSON válido, cortada por uma parada, e avisam em stderr com o caminho. Qualquer outra linha inválida é recusada.
 
 Desde a versão `0.5.0`, o registro também traz:
 

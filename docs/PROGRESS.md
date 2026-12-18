@@ -12,4 +12,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Obrigatórios do runtime.
 
+**Estado atual.** Implementação do developer entregue, com [evidências](evidence/T044.md). Próximo passo: revisão.
+
 **Bloqueios.** Nenhum.

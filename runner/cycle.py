@@ -10,7 +10,7 @@ from typing import Callable, Protocol
 
 from providers import HarnessError
 from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, cause_of
-from runner.backlog import (BASELINE, Task, check_records, effective, parse_tasks, validate_acceptance,
+from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_trivial)
 from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              discard_confirmations, ref_at, task_base_ref)
@@ -301,7 +301,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if current.state == "BLOCKED":
             if document and not execution.document:
                 execution.adopt(document)
-                records.begin(task_id, execution.document)
+                records.begin(task_id, execution.document, document)
                 execution.wait()
             execution.conclude(HUMAN_WAIT, after)
             records.task_end(telemetry.HUMAN_WAIT, after)
@@ -310,7 +310,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if execution.document:
             git(root, "update-ref", completed_ref(task_id), after)
         execution.conclude(DONE, after)
-        records.task_end(telemetry.DONE, after)
+        records.task_end(telemetry.DONE, after, acceptance_pending=current.acceptance == PENDING)
         print(f"{task_id}: DONE, commit local {after[:8]} verificado. Contexto encerrado.", flush=True)
 
     concluded_head = None

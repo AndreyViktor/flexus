@@ -113,8 +113,9 @@ class EventTests(DeliveryCase):
     def test_task_start_is_a_0_3_0_event(self):
         # Since 0.6.0 task_start carries comparable; 0.5.0, 0.4.0 and 0.3.0 events remain readable.
         self.assertEqual(telemetry.EVENT_VERSION, "0.7.0")
-        self.assertEqual((telemetry.EVENT_EARLIER["0.5.0"], telemetry.EVENT_EARLIER["0.4.0"],
-                          telemetry.EVENT_EARLIER["0.3.0"]), ((), (), ()))
+        # 0.6.0 and earlier lack only the events of the lifecycle, added in 0.7.0.
+        self.assertEqual({version: telemetry.EVENT_EARLIER[version] for version in ("0.6.0", "0.5.0", "0.4.0", "0.3.0")},
+                         dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), telemetry.LIFECYCLE))
         self.assertIn("comparable", telemetry.EVENT_KEYS["task_start"])
 
     def test_task_start_records_comparable_and_0_5_0_remains_readable(self):
@@ -282,8 +283,9 @@ class LifecycleEventTests(ResumeCase):
         records = self.process("d")
         state.Execution(self.directory, settled=records.request).apply(CANCEL, "scope")
 
-        sequence = [(event["event"], event.get("cause") or event.get("previous_state") or event.get("reason"))
-                    for event in self.rebuilt()]
+        # The key that tells each event apart: resume and wait_end also carry the cause of the wait.
+        shown = {"wait": "cause", "resume": "previous_state", "cancel": "reason"}
+        sequence = [(event["event"], event.get(shown.get(event["event"]))) for event in self.rebuilt()]
         self.assertEqual(sequence, [("wait", "quota"), ("resume", "waiting_quota"), ("wait_end", None),
                                     ("configuration", None), ("pause", None), ("resume", "paused"),
                                     ("cancel", "scope")])

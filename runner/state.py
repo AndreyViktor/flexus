@@ -139,12 +139,15 @@ class Execution:
     `cycle` holds the facts that stay the same until the end and `agents` describes each role. Nothing on disk changes
     before begin(), adopt() or finish_concluded(), so a run that opens no task and resumes none preserves the state of
     an earlier interruption. `adopting` runs right before adopt() writes, and its failure prevents the adoption.
+    `settled` receives the action, the previous state and the document each time a request changes it, before the write.
     """
 
     def __init__(self, directory: Path | None = None, cycle: dict | None = None, agents: dict | None = None,
-                 adopting: Callable[[], None] | None = None):
+                 adopting: Callable[[], None] | None = None, *,
+                 settled: Callable[[str, str, dict], None] | None = None):
         self.directory = directory
         self.adopting = adopting
+        self.settled = settled
         self.cycle = cycle or {}
         self.agents = agents or {}
         self.document: dict | None = None
@@ -218,7 +221,7 @@ class Execution:
             return False
         if action == CANCEL:
             require_idle(document, "Cancelamento recusado")
-        if not settle(document, action, reason):
+        if not self._settle(document, action, reason):
             return False
         # A pause keeps the time of the stop, which tells later local changes from those of the session.
         self._write(document, touch=action == CANCEL)
@@ -349,7 +352,7 @@ class Execution:
         try:
             request, content = self._requested()
             if request:
-                settle(self.document, request["action"], request.get("reason"))
+                self._settle(self.document, request["action"], request.get("reason"))
         except StateError as exc:
             # The next command with the lock refuses it again.
             print(f"Aviso: {exc}", flush=True)
@@ -365,6 +368,13 @@ class Execution:
                 raise
             # The error that stopped the cycle matters more and keeps propagating.
             print(f"Aviso: {exc}", flush=True)
+
+    def _settle(self, document: dict, action: str, reason: str | None) -> bool:
+        previous = document["state"]
+        changed = settle(document, action, reason)
+        if changed and self.settled:
+            self.settled(action, previous, document)
+        return changed
 
     def _update(self, **fields) -> None:
         if self.document:
