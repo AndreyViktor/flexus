@@ -1,0 +1,36 @@
+{
+  "version": "0.3.0",
+  "task": "T045",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_import_keeps_only_the_window_once_per_response",
+    "cause": "AssertionError: 1 != 0"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_ledger.py",
+      "symbols": [
+        "LedgerTests.test_import_keeps_only_the_window_once_per_response",
+        "LedgerTests.test_output_has_only_usage_model_time_and_id",
+        "LedgerTests.test_importing_twice_adds_nothing_and_keeps_the_records",
+        "LedgerTests.test_without_transcript_option_nothing_is_searched_or_written",
+        "LedgerTests.test_invalid_entries_are_refused_without_writing",
+        "LedgerTests.test_annotates_each_attempt_of_an_old_cycle",
+        "LedgerTests.test_repeated_annotation_is_not_written_and_a_correction_prevails",
+        "LedgerTests.test_refused_annotations_write_nothing"
+      ],
+      "criteria": ["C1", "C2", "C3", "C4", "C5"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "Os testes escrevem uma transcrição fictícia no formato das linhas assistant do Claude Code, com is_api_error_message como em providers/claude_code.py; o formato real da transcrição não é contrato público e não é provado aqui.",
+    "A linha de evento task_start dos ciclos antigos é escrita à mão com as chaves de telemetry.EVENT_KEYS; o papel e a etapa dela são valores simbólicos.",
+    "O modo 0600 é conferido só em supervision.ndjson; annotations.ndjson não tem essa asserção.",
+    "Não há teste de concorrência, de linha cortada no fim do arquivo nem de diretório que seja link, que são limites de telemetry.Events.append e read_lines.",
+    "C6, a documentação e a classificação de T008 na evidência, não é coberto por teste e fica para a revisão.",
+    "A forma dos argumentos annotate (--cycle, --task, --attempt) é escolha do tester, pois o plano fixa só --previous-attempt e --reason; o desenvolvedor deve seguir os testes.",
+    "O RED é uma falha por runner.ledger inexistente: cada teste falha na primeira asserção de código de saída, com 'No module named runner.ledger' na saída do subprocesso. Os testes com importação de runner.ledger só rodam depois dessa asserção."
+  ]
+}
