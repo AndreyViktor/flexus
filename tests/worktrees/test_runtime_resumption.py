@@ -199,6 +199,113 @@ class ResumptionTests(WorktreeCase):
         self.assertFalse(reviewer["dirty"])
         self.assertFalse((self.dev / "parecer.txt").exists())
 
+    def agents_yaml(self, provider, model, effort):
+        return f"agents:\n  developer:\n    provider: {provider}\n    model: {model}\n    effort: {effort}\n"
+
+    def configure_developer(self, provider, model, effort, message="chore(config): modelo do developer"):
+        self.write("flexus.yaml", self.agents_yaml(provider, model, effort))
+        return self.commit(message)
+
+    def test_resume_accepts_a_config_commit_and_continues_with_the_new_developer(self):
+        self.init()
+        self.stop_at_gate()
+        limits = [self.execution()["task"][name] for name in ("recoveries_left", "corrections_left")]
+        change = self.configure_developer("claude-code", "efficient", "max")
+
+        output = self.cli(self.runtime, "run", "--resume", "--accept-config")
+
+        self.assertIn("T001: DONE", output)
+        self.assertIn(change[:7], output)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3] + ROLES[2:])
+        resumed = self.prompts()[-2]
+        self.assertEqual((resumed["harness"], resumed["model"]), ("claude", "claude-haiku-5-5"))
+        self.assertIn("max", resumed["args"])
+        self.assertEqual([self.execution()["task"][name] for name in ("recoveries_left", "corrections_left")], limits)
+
+    def test_resume_dry_run_shows_the_config_change_and_writes_nothing(self):
+        self.init()
+        self.stop_at_gate()
+        change = self.configure_developer("claude-code", "efficient", "max")
+        before = self.footprint()
+
+        output = self.cli(self.runtime, "run", "--resume", "--accept-config", "--dry-run")
+
+        self.assertIn(change[:7], output)
+        self.assertIn("max", output)
+        self.assertEqual(self.footprint(), before)
+
+    def test_resume_refuses_config_changes_without_the_authorization_before_any_session(self):
+        self.init()
+        self.stop_at_gate()
+        path = self.dev / ".git/flexus-state/current.json"
+        saved, head = path.read_bytes(), self.git(self.dev, "rev-parse", "HEAD")
+
+        def other_field():
+            self.write("flexus.yaml", "profiles: []\n")
+            self.commit("chore(config): perfis")
+
+        def other_file():
+            self.write("notas.txt", "x\n")
+            self.commit("chore(config): notas")
+
+        def mixed():
+            self.write("notas.txt", "x\n")
+            self.configure_developer("claude-code", "efficient", "max")
+
+        for name, change, args, message in (
+            ("só agents sem a opção", lambda: self.configure_developer("claude-code", "efficient", "max"),
+             ("--resume",), "--accept-config"),
+            ("outro campo com a opção", other_field, ("--resume", "--accept-config"), None),
+            ("outro arquivo com a opção", other_file, ("--resume", "--accept-config"), None),
+            ("misto com a opção", mixed, ("--resume", "--accept-config"), None),
+            ("opção sem --resume", lambda: None, ("--accept-config",), None),
+        ):
+            with self.subTest(name):
+                self.git(self.dev, "switch", "-qf", "main")
+                self.git(self.dev, "reset", "-q", "--hard", head)
+                self.git(self.dev, "clean", "-fdq")
+                path.write_bytes(saved)
+                change()
+                before = self.footprint()
+                output = self.cli(self.runtime, "run", *args, code=1)
+                if message:
+                    self.assertIn(message, output)
+                self.assertEqual(self.footprint(), before)
+
+    def test_resume_refuses_agent_change_made_by_a_session_even_with_the_flag(self):
+        self.init()
+        self.stop_at_gate()
+        self.write("flexus.yaml", self.agents_yaml("claude-code", "efficient", "max"))
+        self.commit("feat(T001): troca o próprio modelo")
+        before = self.footprint()
+
+        output = self.cli(self.runtime, "run", "--resume", "--accept-config", code=1)
+
+        self.assertIn("flexus.yaml", output)
+        self.assertEqual(self.footprint(), before)
+
+    def test_resume_records_each_configuration_with_its_first_session(self):
+        self.init()
+        self.stop_at_gate()
+        original = self.execution()["task"]["agents"]
+        first = self.configure_developer("claude-code", "efficient", "max", "chore(config): primeira troca")
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--resume", "--accept-config", code=1)
+        (self.root / "break-gate").unlink()
+        second = self.configure_developer("codex", "reasoning", "low", "chore(config): segunda troca")
+
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--accept-config"))
+
+        task = self.execution()["task"]
+        configurations = task["configurations"]
+        self.assertEqual([(item["session"], item["commits"]) for item in configurations],
+                         [(1, []), (4, [first]), (5, [second])])
+        self.assertEqual(configurations[0]["agents"], original)
+        self.assertEqual(task["agents"], configurations[2]["agents"])
+        developers = [record for record in self.session_records() if record["role"] == "developer"]
+        self.assertEqual([(record["harness"], record["effort"]) for record in developers],
+                         [("codex", None), ("claude-code", "max"), ("codex", "low")])
+
     def test_resume_reuses_the_developer_pass_before_the_session(self):
         # T049 R1: the gates repeated before the reopened reviewer reuse the PASS of the developer commit.
         self.init()

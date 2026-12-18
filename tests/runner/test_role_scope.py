@@ -46,6 +46,14 @@ class RoleScopeTests(DeliveryCase):
             with self.subTest(path=path):
                 self.assertStops(f"reviewer.*{re.escape(path)}", FULL, reviewer=[archive(path)])
 
+    def test_developer_cannot_change_its_own_agents_in_flexus_yaml(self):
+        def switch_own_model():
+            self.implement()
+            self.write("flexus.yaml", "agents:\n  developer:\n    model: efficient\n")
+
+        self.assertStops(r"flexus\.yaml.*agents|agents.*flexus\.yaml", FULL[:FULL.index(DEVELOPER) + 1],
+                         developer=[switch_own_model])
+
 
 if __name__ == "__main__":
     unittest.main()

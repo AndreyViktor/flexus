@@ -1,0 +1,73 @@
+{
+  "version": "0.3.0",
+  "task": "T017",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-resumption",
+    "test": "test_resume_accepts_a_config_commit_and_continues_with_the_new_developer",
+    "cause": "AssertionError: 2 != 0"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "ResumptionTests.test_resume_accepts_a_config_commit_and_continues_with_the_new_developer",
+        "ResumptionTests.test_resume_dry_run_shows_the_config_change_and_writes_nothing"
+      ],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": ["ResumptionTests.test_resume_refuses_config_changes_without_the_authorization_before_any_session"],
+      "criteria": ["C2"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": ["ResumptionTests.test_resume_refuses_agent_change_made_by_a_session_even_with_the_flag"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/runner/test_role_scope.py",
+      "symbols": ["RoleScopeTests.test_developer_cannot_change_its_own_agents_in_flexus_yaml"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": ["ResumptionTests.test_resume_records_each_configuration_with_its_first_session"],
+      "criteria": ["C4"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.stop_at_gate", "WorktreeCase.footprint", "WorktreeCase.session_records", "WorktreeCase.commit"]
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": ["DeliveryCase.assertStops", "DeliveryCase.implement"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": ["ResumptionTests.agents_yaml", "ResumptionTests.configure_developer"]
+    }
+  ],
+  "limitations": [
+    "O RED de C1 falha em --accept-config desconhecido (argparse, código 2), e não na aceitação da troca. A aceitação, a diferença por papel e a continuação do papel só serão provadas depois da implementação.",
+    "C2 no tick não recebeu caso novo: test_tick_refuses_what_a_resumption_refuses já recusa commit de agents sem a opção (subtest agentes), e tick não recebe a opção. Um caso novo passaria antes da implementação e não seria RED.",
+    "C2 e C3 conferem código de saída, footprint e as palavras flexus.yaml e --accept-config. A frase exata das recusas com a opção não é fixada.",
+    "C1 confere a diferença pelo prefixo do hash do commit, pelo valor max nos argumentos e pelo harness e modelo da sessão. O formato da tabela de diferença não é fixado.",
+    "C4 fixa as sessões 1, 4 e 5 e o harness e o effort registrados do developer. Se task.sessions contar de outro modo, o planner deve revisar a asserção, e ela não deve ser relaxada.",
+    "Os casos de borda do plano (commit de configuração no meio de commits de sessão, merge, YAML inválido, formatação sem troca resolvida) não têm teste nesta etapa.",
+    "O RED foi confirmado com test_runtime_resumption.py (23 testes, cerca de 166 s) e test_role_scope.py isolados, não com o gate completo do runtime. O Runner repete os gates sobre o commit."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "reason": "acrescenta ao fim de ResumptionTests os testes RED de C1 a C4 e os métodos auxiliares agents_yaml e configure_developer; nenhum teste existente foi alterado"
+    },
+    {
+      "path": "tests/runner/test_role_scope.py",
+      "reason": "acrescenta a RoleScopeTests o RED de C3 na sessão do developer; nenhum teste existente foi alterado"
+    }
+  ]
+}

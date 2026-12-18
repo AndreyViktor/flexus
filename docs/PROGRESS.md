@@ -12,4 +12,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `config`, `worktrees-resumption` e `worktrees-tick`, além dos obrigatórios do runtime.
 
+**RED.** Testes de C1 a C4 em `tests/worktrees/test_runtime_resumption.py` e `tests/runner/test_role_scope.py`, com a [declaração do tester](handoffs/T017/2-tester.json). Falham pela opção `--accept-config` ausente e pela sessão do developer que altera `flexus.yaml` sem parada. O caso de `tick` do C2 não foi acrescentado, porque o teste existente `test_tick_refuses_what_a_resumption_refuses` já cobre a recusa.
+
 **Bloqueios.** Nenhum.
