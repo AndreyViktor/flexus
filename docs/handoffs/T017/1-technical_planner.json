@@ -1,0 +1,193 @@
+{
+  "version": "0.3.0",
+  "task": "T017",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "run --resume --accept-config aceita commits feitos depois da parada que mudam somente o campo agents de flexus.yaml, mostra a diferença por papel (harness, modelo e esforço antes e depois, com os commits) e continua do papel pendente com a nova configuração. Plano e RED aceitos não são repetidos, a numeração dos handoffs continua e recuperações, correções e demais limites seguem os registrados. --dry-run com a opção mostra a mesma diferença sem gravar.",
+      "verification": "Teste novo em tests/worktrees/test_runtime_resumption.py: stop_at_gate (developer pendente), commit chore(config) que troca o alias, o esforço e o provider do developer (codex para claude), run --resume --accept-config termina T001 DONE; a lista de sessões em prompts() é ROLES[:3] + ROLES[2:], a sessão retomada traz harness, modelo e esforço novos, a saída mostra a diferença e o commit, e recoveries_left e corrections_left do estado continuam os registrados. O mesmo cenário com --dry-run mostra a diferença e preserva footprint()."
+    },
+    {
+      "id": "C2",
+      "criterion": "Sem --accept-config, ou com qualquer outro arquivo ou outro campo de flexus.yaml alterado depois da parada, a retomada é recusada antes de qualquer sessão e sem gravar. tick nunca usa a opção e recusa do mesmo jeito. --accept-config sem --resume é recusado.",
+      "verification": "Casos parametrizados em tests/worktrees/test_runtime_resumption.py, todos com footprint() inalterado e sem sessão: commit só de agents sem a opção (mensagem pede --accept-config e mantém 'os agentes de developer diferem'), commit que muda outro campo do YAML (profiles) com a opção, commit de outro arquivo com a opção, commit misto agents mais outro arquivo com a opção, e --accept-config sem --resume. Caso novo em tests/worktrees/test_runtime_tick.py (test_tick_refuses_what_a_resumption_refuses ou teste irmão): espera vencida com commit de configuração pendente, tick sai 1 sem sessão."
+    },
+    {
+      "id": "C3",
+      "criterion": "Uma alteração de agents em flexus.yaml feita por commit de sessão da tarefa é recusada: na sessão em andamento, como violação de escopo, e na retomada, com ou sem --accept-config, quando um commit de sessão (título com o escopo (Txxx) da tarefa, misto ou entre commits de sessão) mudou agents.",
+      "verification": "Teste novo em tests/runner/test_role_scope.py com DeliveryCase: a sessão do developer implementa e também troca o próprio modelo em flexus.yaml; o fluxo para com ScopeViolation citando flexus.yaml/agents e sem reviewer. Teste novo em tests/worktrees/test_runtime_resumption.py: depois de stop_at_gate, commit feat(T001) que troca o modelo do developer; run --resume --accept-config é recusado sem sessão e sem gravar."
+    },
+    {
+      "id": "C4",
+      "criterion": "O estado guarda qual configuração valeu em cada sessão: task.configurations lista, a partir da primeira troca aceita, a configuração original desde a sessão 1 e cada troca com a primeira sessão em que vale, os commits aceitos e os agentes; task.agents passa a ser a configuração vigente. O registro de cada sessão em .git/flexus-runs traz o harness, o modelo e o esforço usados.",
+      "verification": "Teste novo em tests/worktrees/test_runtime_resumption.py com duas trocas: parada no developer, troca 1 com --accept-config, nova parada no developer (gate ainda falhando), troca 2 com --accept-config, conclusão DONE. self.execution()['task']['configurations'] tem três entradas com session, commits e agents corretos, task.agents é a segunda troca, e session_records() mostra os três valores de harness/model/effort nas sessões do developer na ordem. A segunda retomada aceita o commit da primeira troca já registrado sem pedir de novo."
+    }
+  ],
+  "steps": [
+    "RED (tester): testes de C1 a C4 nos arquivos listados, reutilizando WorktreeCase.stop_at_gate, cli, prompts, execution, footprint, session_records, commit e write, e DeliveryCase.assertStops/implement. Os aliases efficient, coding e reasoning e os harnesses simulados codex e claude já existem na fixture.",
+    "runner/resumption.py: acrescentar CONFIG = 'flexus.yaml' e funções pequenas que leem o YAML de um commit com flexus_config.configuration.read_project_config(content=...) (ausente vale {}): agents_changed(root, before, after) compara só project['agents']; config_commit(root, task_id, commit) diz se o commit é de configuração pura (um só pai, só flexus.yaml alterado, YAML válido nos dois lados, campos fora de agents iguais, agents diferente, título sem o escopo '(Txxx)' da tarefa).",
+    "runner/resumption.py: configuration_commits(root, task_id, base, head, recorded) percorre os commits de base..HEAD que tocam flexus.yaml (git log -- flexus.yaml) e devolve os novos commits de configuração. Recusa com refused() um commit de sessão que muda agents, um commit registrado em task.configurations que não seja configuração pura ou não esteja em base..HEAD, e um commit de configuração novo que não esteja depois de todos os commits de sessão.",
+    "runner/resumption.py: open_commits pula os commits de configuração registrados no documento (task.configurations[*].commits) antes de conferir título e escopo, e a recusa 'há commits sem papel aberto' só considera commits de sessão. check_record, ao conferir outside_role de cada etapa aceita, ignora flexus.yaml quando só commits de configuração registrados o tocaram no intervalo base..commit da etapa.",
+    "runner/delivery.py: em Flow._read_result, depois da checagem de escopo, recusar com ScopeViolation quando agents_changed(before, HEAD). Em Flow._reopen, sem papel pendente, start passa a ser resumption.last em vez do HEAD, para a etapa seguinte encadear com a última aceita mesmo com commits de configuração no topo.",
+    "runner/resumption.py: repeated_evidence continua igual, porque resumption.commits passa a conter só commits de sessão; com só commits de configuração depois do tester, o RED é repetido no HEAD.",
+    "scripts/flexus-worktree.py: add_cycle_options ganha --accept-config; run_cycle recusa a opção sem --resume e com schedule. No bloco que hoje recusa 'os agentes de ... diferem dos registrados', chamar configuration_commits; sem commits novos mantém a recusa atual; com commits novos e sem a opção, recusa com a mesma frase mais os commits e a dica de --accept-config; com a opção, imprime a diferença por papel e os commits e atualiza o documento em memória (task.agents e task.configurations, criando a entrada original com session 1 e commits [] na primeira troca) antes de cycle.run, de modo que execution.adopt grave tudo de uma vez.",
+    "schemas/execution-0.1.0.schema.json: propriedade opcional task.configurations, lista de objetos com session (inteiro >= 1), commits (lista de $defs/commit) e agents no mesmo formato de task.agents.",
+    "Documentação: docs/CONFIGURATION.md (troca de agents no meio de uma tarefa), docs/DOGFOODING.md (seção Retomada e opção --accept-config, que tick não usa), ADR docs/adr/0024-troca-autorizada-de-configuracao.md com a linha em docs/DECISIONS.md, e docs/evidence/T017.md vinculando cada critério ao teste."
+  ],
+  "files": [
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "check_record",
+        "open_commits",
+        "configuration_commits",
+        "config_commit",
+        "agents_changed",
+        "CONFIG"
+      ],
+      "reason": "Reconhece e confere os commits de configuração só pelo Git e recusa a troca de agents por commit de sessão (C1 a C4). Fica aqui, e não em módulo novo, para não mudar a lista de arquivos copiados por tests/worktrees/worktree_case.py."
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._read_result",
+        "Flow._reopen"
+      ],
+      "reason": "Recusa a troca de agents pela sessão em andamento (C3) e encadeia a etapa seguinte com a última aceita quando há commits de configuração (C1)."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "add_cycle_options",
+        "run_cycle"
+      ],
+      "reason": "Opção --accept-config, recusas, diferença mostrada e configuração gravada no documento adotado (C1, C2, C4)."
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "task.configurations"
+      ],
+      "reason": "Campo opcional com a configuração de cada sessão (C4); estados antigos continuam válidos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "ResumptionTests"
+      ],
+      "reason": "RED de C1, C2, C3 na retomada e C4."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "test_tick_refuses_what_a_resumption_refuses"
+      ],
+      "reason": "RED de C2: tick recusa commit de configuração sem a opção."
+    },
+    {
+      "path": "tests/runner/test_role_scope.py",
+      "symbols": [
+        "RoleScopeTests"
+      ],
+      "reason": "RED de C3 na sessão em andamento."
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "Documentação exigida pela especificação."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Retomada"
+      ],
+      "reason": "Documentação exigida pela especificação."
+    },
+    {
+      "path": "docs/adr/0024-troca-autorizada-de-configuracao.md",
+      "symbols": [],
+      "reason": "ADR curto da política de aceitar commits de configuração na retomada e do contrato do estado.",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "Linha do ADR 0024."
+    },
+    {
+      "path": "docs/evidence/T017.md",
+      "symbols": [],
+      "reason": "Evidências por critério.",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "scripts/flexus-worktree.py run_cycle: --confirm-partial e --now já são recusados sem --resume com 'X exige --resume.'; seguir a mesma forma.",
+    "runner/resumption.py open_commits: conferência por commit com git log -1 --diff-merges=first-parent --name-only, porque um diff total esconde o que um commit desfaz; usar a mesma ideia para agents.",
+    "runner/outcomes.py refused(task_id, motivo): forma única das recusas da retomada, sem gravar estado.",
+    "scripts/flexus-worktree.py tracked(root, revision, path): leitura de arquivo regular de um commit, que recusa link simbólico; reutilizar a regra para ler flexus.yaml do commit.",
+    "flexus_config/configuration.py read_project_config(root, validator, content): parser estrito com validação do schema, já usado com committed_config na retomada.",
+    "runner/state.py Execution.adopt: a primeira escrita da retomada grava o documento conferido inteiro; acrescentar task.configurations no documento antes, sem nova escrita.",
+    "scripts/flexus-worktree.py experiment com --accept-difference: precedente de aceitar diferença de configuração por opção explícita e registrá-la."
+  ],
+  "constraints": [
+    "O runtime não comprova autoria do commit. A autorização é a opção explícita --accept-config, que tick e o agendador nunca passam, e run_cycle a recusa com schedule.",
+    "O estado orienta e o Git comprova: cada commit listado em task.configurations é conferido de novo como configuração pura a cada retomada; um estado adulterado só pode causar recusa.",
+    "Manter a frase 'os agentes de {papel} diferem dos registrados' nas recusas, porque test_resume_refuses_each_divergence_without_writing e test_resume_uses_ignored_yaml_and_refuses_changed_agents a conferem.",
+    "Nenhuma recusa grava estado, telemetria ou ref, nem abre sessão (footprint() inalterado).",
+    "Exigir o mesmo runtime, projeto e branch, como em T015; --accept-config não muda harness, seleção, limites nem autorizações do ciclo.",
+    "Não promover versão de schema: task.configurations é opcional em execution-0.1.0, como snapshot, process e auto_resume."
+  ],
+  "dependencies": [
+    "T015 (DONE): run --resume, check_record, open_commits, repeated_evidence e o estado task.agents.",
+    "T016 (DONE): preservação do trabalho parcial em prepare_resume, que continua valendo com a árvore limpa depois do commit de configuração.",
+    "T018 (DONE): tick e Schedule, que nunca autorizam a troca."
+  ],
+  "decisions": [
+    "Commit de configuração: um só pai, altera só flexus.yaml, YAML válido antes e depois, só o campo agents muda e o título não tem o escopo '(Txxx)' da tarefa. Um commit com esse escopo é de sessão, como manda a regra de commits do workflow; isso evita recusar um 'chore(config): ... para T017' de uma pessoa.",
+    "Commits de configuração novos precisam vir depois de todos os commits de sessão desde a última etapa aceita ('posteriores à interrupção'); um no meio é recusado.",
+    "Um commit de sessão que altera agents é recusado na retomada mesmo com --accept-config, e na sessão em andamento como ScopeViolation (causa security), comparando agents em before e HEAD.",
+    "Commits aceitos ficam em task.configurations e são reconhecidos nas retomadas seguintes sem nova opção; só commits novos exigem --accept-config.",
+    "task.configurations só aparece na primeira troca aceita, com a entrada original {session: 1, commits: [], agents: task.agents anterior}; cada troca entra com session = task.sessions + 1. Sem o campo, todas as sessões usaram task.agents.",
+    "flexus.yaml ignorado ou não rastreado continua fora: alterar agents sem commit segue recusado como hoje.",
+    "A lógica fica em runner/resumption.py, sem módulo novo, para não alterar a fixture tests/worktrees/worktree_case.py.",
+    "Com só commits de configuração depois do tester, a retomada repete o RED no HEAD; com commits de sessão, vale a regra atual de repeated_evidence."
+  ],
+  "test_strategy": [
+    "Integração pela CLI em tests/worktrees/test_runtime_resumption.py com o harness simulado, reutilizando stop_at_gate (para no developer pelo gate) e os aliases e harnesses da fixture.",
+    "Recusas parametrizadas com subTest no padrão de test_resume_refuses_each_divergence_without_writing: reset do HEAD, estado salvo, mudança, mensagem e footprint() igual.",
+    "C3 na sessão em andamento com DeliveryCase em tests/runner/test_role_scope.py, sem processo real.",
+    "C4 confere o estado com self.execution() e o registro com session_records() depois de duas trocas.",
+    "Rodar na sessão só os módulos afetados: tests/runner/test_role_scope.py, test_resume.py, tests/worktrees/test_runtime_resumption.py e test_runtime_tick.py; o Runner roda os gates completos."
+  ],
+  "edge_cases": [
+    "Troca de provider do papel pendente (codex para claude): o harness novo é conferido por Delivery.check antes da sessão.",
+    "Papel pendente sem commits de sessão e só o commit de configuração: resumption.commits vazio, start da etapa igual a resumption.last.",
+    "Developer com commits não aceitos e depois o commit de configuração: os commits de sessão continuam conferidos por escopo e título; o de configuração é pulado.",
+    "Commit de configuração no meio de commits de sessão, ou merge: recusado.",
+    "Commit que muda agents e um comentário do YAML: aceito, porque os campos fora de agents são iguais depois do parse.",
+    "Commit cujo agents tem o mesmo conteúdo depois do parse (só formatação): não é commit de configuração e segue a regra atual de open_commits, que o recusa sem o ID da tarefa. agents diferente no YAML mas com o mesmo resultado resolvido: aceito com --accept-config, e a diferença mostra que nenhum papel mudou.",
+    "Segunda retomada com o commit da primeira troca já registrado e um novo depois de commits de sessão posteriores: o registrado é reconhecido, o novo exige a opção.",
+    "Estado sem task.configurations (tarefas anteriores a T017): continua válido e sem commits de configuração reconhecidos.",
+    "flexus.yaml removido ou inválido no commit: não é configuração pura; recusado."
+  ],
+  "invariants": [
+    "Plano, RED e etapas aceitas não são repetidos; a numeração dos handoffs continua.",
+    "recoveries_left, corrections_left, seleção, fila, limite, harness do ciclo e auto_resume continuam os registrados.",
+    "run --resume sem mudanças de configuração se comporta como hoje.",
+    "Os papéis que não podem alterar flexus.yaml continuam recusados quando eles mesmos o alteram.",
+    "O registro de sessão em .git/flexus-runs mantém o formato atual."
+  ],
+  "out_of_scope": [
+    "Troca automática de modelo ou esforço (T041).",
+    "Troca sem commit, por flexus.yaml ignorado ou alteração local.",
+    "Mudança de outros campos de flexus.yaml, do harness do ciclo (--harness) ou dos aliases do runtime.",
+    "Retirar flexus.yaml dos arquivos fora do plano informados ao reviewer em Flow._unplanned.",
+    "Retomada nativa da sessão (T022)."
+  ],
+  "risks": [
+    "A conferência por commit percorre só os commits que tocam flexus.yaml, mas o parse do YAML em cada um pode falhar por conteúdo inválido de uma sessão; nesse caso a recusa deve dizer o commit em vez de propagar ConfigError cru.",
+    "Mudar o start de Flow._reopen sem papel pendente pode afetar casos de T015 em que o HEAD já era resumption.last; rodar tests/runner/test_resume.py inteiro."
+  ]
+}
