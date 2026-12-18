@@ -72,7 +72,7 @@ class FinalOutputTests(unittest.TestCase):
     def test_subagent_final_count_stays_with_its_own_message(self):
         self.scenario("claude-code", [
             test_adapters.claude_init(), assistant("m1", 3), message_start("m1"),
-            assistant("s1", 4, parent="sub", model=HAIKU), message_start("s1", parent="sub", model=HAIKU),
+            assistant("s1", 4, input_tokens=4, parent="sub", model=HAIKU), message_start("s1", parent="sub", model=HAIKU),
             message_delta(50, parent="sub"), message_delta(1200),
             test_adapters.claude_result(modelUsage={**usage(OPUS, 3, 1200), **usage(HAIKU, 4, 50)})])
         metrics = self.launch("claude-code").metrics

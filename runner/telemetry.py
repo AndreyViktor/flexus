@@ -19,9 +19,10 @@ from runner import prices as price_table
 
 DIRECTORY = "flexus-runs"
 # Version of the session record. Records without one predate it.
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 # Keys missing from each earlier version, so that a record of that version is read with them as None.
-ADDED = {"0.4.0": ("responses", "estimated_cost")}
+ADDED = {"0.5.0": ("cost_difference",)}
+ADDED["0.4.0"] = ("responses", "estimated_cost", *ADDED["0.5.0"])
 ADDED["0.3.0"] = ("tool_output", "reads", *ADDED["0.4.0"])
 ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial",
                   *ADDED["0.3.0"])
@@ -147,7 +148,7 @@ class Record:
 # Every key of a record, in the order written.
 KEYS = ("version", "cycle", "task", "role", "stage", "session", "session_id", "attempt", "harness", "alias", "model",
         "observed_model", "effort", "applied_effort", "started_at", "ended_at",
-        *(field.name for field in fields(Metrics)), "estimated_cost", "result", "cause", "renews_at", "limit",
+        *(field.name for field in fields(Metrics)), "estimated_cost", "cost_difference", "result", "cause", "renews_at", "limit",
         "overage")
 # Keys of each earlier format, without version: from 5148094, effort from 4fd0d6c and the cause from 8c8ef0c.
 EARLIER = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
@@ -311,6 +312,7 @@ class Telemetry:
             values = asdict(record)
             values.update(values.pop("metrics"), version=VERSION, cycle=self.name)
             values["estimated_cost"] = price_table.estimate(values, self.prices)
+            values["cost_difference"] = price_table.difference(values["cost_usd"], values["estimated_cost"]["usd"])
             # One write per line, so that a stop leaves at most the last line cut.
             self._metrics.write(json.dumps({key: values[key] for key in KEYS}) + "\n")
             self._metrics.flush()

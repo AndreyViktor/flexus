@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T054 · divergências na contagem de tokens
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T054/1-technical_planner.json). RED de C1 a C3 no [handoff do tester](handoffs/T054/2-tester.json), com `tests/providers/test_token_counts.py` e `tests/runner/test_token_divergence.py` falhando pelo comportamento ausente. Próximo passo: implementação (developer), com a atualização dos testes existentes listada no plano.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T054/1-technical_planner.json). RED de C1 a C3 no [handoff do tester](handoffs/T054/2-tester.json), com `tests/providers/test_token_counts.py` e `tests/runner/test_token_divergence.py` falhando pelo comportamento ausente. Implementação no [handoff do developer](handoffs/T054/3-developer.json), com [evidências](evidence/T054.md). Sessão real mínima feita com aprovação: saída final confirmada e `incremental_divergence` vazio. C4 conclui pela faixa de contexto do Haiku acima de cerca de 100.000 tokens, sem preços determináveis, e `prices/api.json` não muda. Próximo passo: revisão.
 
 **Objetivo.** A saída por resposta passa a vir da contagem final de cada mensagem e fica ausente quando o harness não a dá. Uma sessão interrompida marca a saída e o custo estimado como aproximados. O registro e o relatório mostram a diferença entre custo informado e estimado acima de 5%. A evidência investiga o custo informado do tester Haiku em T030 e T034.
 
@@ -12,4 +12,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `providers`, `runner` e `worktrees-*`, além dos obrigatórios do runtime.
 
-**Bloqueios.** A sessão real de C1 consome uso pago e exige aprovação pelo mecanismo normal.
+**Bloqueios.** Nenhum.

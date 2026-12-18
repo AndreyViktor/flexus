@@ -182,6 +182,8 @@ def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict
                        task_attempt=start and start["task_attempt"], purpose=start and start["purpose"],
                        comparable=start.get("comparable") if start else None,
                        estimated_cost_usd=estimate["usd"], prices=estimate["prices"],
+                       approximate=estimate["approximate"],
+                       cost_difference=prices.difference(record.get("cost_usd"), estimate["usd"]),
                        recoveries=recovered[(record["cycle"], record["task"], record["session"])] if start else None,
                        repeated_reads=repeated,
                        tool_output=None if tool is None else {name: tool[name].get("chars") for name in sorted(tool)})
@@ -191,7 +193,8 @@ def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict
 
 def _shown(session: dict) -> dict:
     shown = {key: session[key] for key in ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "comparable",
-                                           "model", "effort", "started_at", "ended_at", "partial", "prices")}
+                                           "model", "effort", "started_at", "ended_at", "partial", "prices",
+                                           "approximate", "cost_difference")}
     for key in (*SUMMED, "initial_context_tokens", "max_context_tokens"):
         shown[key] = _value(session[key], ORIGINS.get(key, MEASURED))
     shown["tool_output"] = _value(session["tool_output"], MEASURED)
@@ -479,9 +482,10 @@ def markdown(document: dict) -> str:
               f"- Reinícios por motivo: {_cell(quality['restarts'])}",
               f"- Achados por origem: {_cell(quality['findings']['origin'])}",
               f"- Achados por categoria: {_cell(quality['findings']['category'])}", "", "## Sessões", ""]
-    lines += _table(["ciclo", "tarefa", "papel", "tentativa", "modelo", "esforço", *columns[1:], "parcial"],
+    lines += _table(["ciclo", "tarefa", "papel", "tentativa", "modelo", "esforço", *columns[1:], "parcial",
+                     "aproximação", "diferença de custo %"],
                     [[s["cycle"], s["task"], s["role"], s["task_attempt"], s["model"], s["effort"],
-                      *(s[key] for key in keys), s["partial"]] for s in document["sessions"]])
+                      *(s[key] for key in keys), s["partial"], ", ".join(s["approximate"]), s["cost_difference"]] for s in document["sessions"]])
     return "\n".join(lines) + "\n"
 
 

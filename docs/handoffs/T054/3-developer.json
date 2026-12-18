@@ -1,0 +1,30 @@
+{
+  "version": "0.3.0",
+  "task": "T054",
+  "role": "developer",
+  "summary": "A saída por resposta vem do message_delta com --include-partial-messages e fica null sem contagem final. Sessão parcial ganha o motivo incremental. Registro 0.6.0 com cost_difference e relatório com diferença e aproximação por sessão. Sessão real confirmou a final. C4 atribui o resíduo do Haiku a uma faixa de contexto acima de cerca de 100.000 tokens, sem preços determináveis.",
+  "evidence": ["docs/evidence/T054.md"],
+  "decisions": [
+    "A mensagem corrente do stream é chaveada por parent_tool_use_id, e o message_delta sem message_start anterior é ignorado.",
+    "Uma resposta com saída null impede o preço por resposta do modelo, que cai nos preços base, sem TypeError.",
+    "prices/api.json não foi corrigido: a causa é uma faixa de contexto, mas os registros 0.5.0 não têm a saída final por resposta para fixar os preços da faixa."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "providers/claude_code.py", "symbols": ["ClaudeCode.command", "ClaudeCode.capabilities", "ClaudeTranscript.read", "ClaudeTranscript._stream"]},
+    {"path": "providers/contract.py", "symbols": ["Metrics", "Transcript.__init__", "Transcript.measure"]},
+    {"path": "runner/prices.py", "symbols": ["INCREMENTAL", "TOLERANCE", "estimate", "difference"]},
+    {"path": "runner/telemetry.py", "symbols": ["VERSION", "ADDED", "KEYS", "Telemetry.progress"]},
+    {"path": "runner/report.py", "symbols": ["_sessions", "_shown", "markdown"]},
+    {"path": "docs/DOGFOODING.md", "symbols": []}
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {"path": "tests/providers/test_token_counts.py", "reason": "test_subagent_final_count_stays_with_its_own_message passava 4 como saída inicial do subagente em vez de entrada, contra a própria expectativa [HAIKU, 4, 0, 0, 50] e o result usage(HAIKU, 4, 50). Passa input_tokens=4."},
+    {"path": "tests/providers/test_adapters.py", "reason": "Linha 579, prevista no plano: sem message_delta, a saída de cada resposta em responses passa a ser None."},
+    {"path": "tests/runner/test_telemetry.py", "reason": "Previsto no plano: o literal 0.5.0 da versão do registro passa a telemetry.VERSION."},
+    {"path": "tests/runner/test_recovery.py", "reason": "Previsto no plano: o conjunto de chaves ganha cost_difference e a versão passa a 0.6.0."},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "reason": "Previsto no plano: a versão do registro passa a 0.6.0."},
+    {"path": "tests/worktrees/worktree_case.py", "reason": "Previsto no plano: a ajuda simulada do Claude Code lista --include-partial-messages, exigida por Harness.check."}
+  ]
+}

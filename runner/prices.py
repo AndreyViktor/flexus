@@ -16,6 +16,10 @@ MILLION = 1_000_000
 # Why an estimate is null, and what makes it approximate.
 NO_PRICE, MISSING_DATE, MISSING_TOKENS = "no_price", "missing_date", "missing_tokens"
 CONTEXT, CACHE_VALIDITY = "context", "cache_validity"
+# The tokens are the incremental sum of an interrupted session, without the total of the harness.
+INCREMENTAL = "incremental"
+# Reported and estimated cost may differ up to this percentage before the difference is shown.
+TOLERANCE = 5
 CATEGORIES = ("uncached_input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
 
 
@@ -78,7 +82,7 @@ def estimate(record: dict, table: dict) -> dict:
     entries = {model: _entry(table, model, day) for model in models}
     if None in entries.values():
         return {**result, "reason": NO_PRICE}
-    approximate = set()
+    approximate = {INCREMENTAL} if record.get("partial") is True else set()
     writers = [model for model, tokens in models.items() if tokens["cache_write_tokens"]]
     split = (record.get("cache_write_5m_tokens"), record.get("cache_write_1h_tokens"))
     exact_split = (len(writers) == 1 and all(type(value) is int for value in split)
@@ -91,7 +95,8 @@ def estimate(record: dict, table: dict) -> dict:
         entry = entries[model]
         write_5m, write_1h = (split if exact_split and model == writers[0] else (0, tokens["cache_write_tokens"]))
         own = [response for response in responses or () if response[0] == model]
-        matches = isinstance(responses, list) and all(
+        # A response without its final output count cannot be priced alone, so the base prices apply.
+        matches = isinstance(responses, list) and all(type(response[4]) is int for response in own) and all(
             sum(response[index + 1] for response in own) == tokens[key] for index, key in enumerate(CATEGORIES))
         if not entry.get("context_tiers") or not matches:
             if entry.get("context_tiers"):
@@ -104,3 +109,11 @@ def estimate(record: dict, table: dict) -> dict:
                            {"uncached_input_tokens": uncached, "cache_read_tokens": read, "output_tokens": output},
                            write_5m * ratio, write_1h * ratio)
     return {**result, "usd": round(total, 6), "approximate": sorted(approximate)}
+
+
+def difference(reported: float | None, estimated: float | None) -> float | None:
+    """Percentage of the reported cost above the estimate, with one decimal, or None within TOLERANCE or without both."""
+    if type(reported) not in (int, float) or type(estimated) not in (int, float) or not estimated:
+        return None
+    percent = round((reported - estimated) / estimated * 100, 1)
+    return percent if abs(percent) > TOLERANCE else None

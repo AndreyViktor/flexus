@@ -44,6 +44,8 @@ class ClaudeTranscript(Transcript):
     refused: dict | None = None
     # Tool calls of the main session waiting for their result: class, directory and candidate paths.
     pending: dict | None = None
+    # Message being streamed by parent_tool_use_id, from its message_start.
+    streaming: dict | None = None
 
     def read(self, event: dict) -> None:
         kind = event.get("type")
@@ -53,6 +55,8 @@ class ClaudeTranscript(Transcript):
             self.start(event["session_id"])
         if kind == "assistant":
             self._count(event)
+        elif kind == "stream_event":
+            self._stream(event)
         if kind == "assistant" and event.get("parent_tool_use_id") is None:
             if event.get("is_api_error_message") is True:
                 self.category = event.get("error") or UNKNOWN
@@ -105,6 +109,24 @@ class ClaudeTranscript(Transcript):
         if self.usage.get(identity) != current:
             self.usage[identity] = current
             self.progress()
+
+    def _stream(self, event: dict) -> None:
+        """Keep the final output count of each message from its message_delta. Any other form is ignored."""
+        inner, parent = event.get("event"), event.get("parent_tool_use_id")
+        if not isinstance(inner, dict):
+            return
+        if self.streaming is None:
+            self.streaming = {}
+        if inner.get("type") == "message_start":
+            identity = inner.get("message", {}).get("id") if isinstance(inner.get("message"), dict) else None
+            if isinstance(identity, str):
+                self.streaming[parent] = identity
+        elif inner.get("type") == "message_delta":
+            usage, identity = inner.get("usage"), self.streaming.get(parent)
+            output = usage.get("output_tokens") if isinstance(usage, dict) else None
+            if identity is not None and type(output) is int and self.final.get(identity) != output:
+                self.final[identity] = output
+                self.progress()
 
     def _call(self, block: dict) -> None:
         identity, name, arguments = block.get("id"), block.get("name"), block.get("input")
@@ -193,13 +215,15 @@ class ClaudeCode(Harness):
     executable = "claude"
     help_command = ("--help",)
     capabilities = ("--print", "--output-format", '"stream-json"', "--verbose", "--model", "--permission-mode",
-                    '"auto"', "--permission-prompts", "--strict-mcp-config", "--settings", "--effort")
+                    '"auto"', "--permission-prompts", "--strict-mcp-config", "--settings", "--effort",
+                    "--include-partial-messages")
     models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-5", "coding": "claude-opus-5-5",
               "efficient": "claude-haiku-5-5"}
     transcript = ClaudeTranscript
 
     def command(self, model: str, effort: str | None = None) -> list[str]:
-        return ["claude", "--print", "--output-format", "stream-json", "--verbose", "--model", model,
+        return ["claude", "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "--model", model,
                 "--permission-mode", PERMISSION_MODE, "--permission-prompts", "none", "--strict-mcp-config",
                 "--settings", json.dumps(SETTINGS), *(("--effort", effort) if effort else ())]
 

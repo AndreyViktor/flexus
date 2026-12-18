@@ -58,7 +58,7 @@ import time
 harness = sys.argv.pop(1)
 if "--help" in sys.argv:
     print("--approve-for-me --json --model --print --output-format \"stream-json\" --verbose --permission-mode"
-          " \"auto\" --permission-prompts --strict-mcp-config --settings --effort --config")
+          " \"auto\" --permission-prompts --strict-mcp-config --settings --effort --config --include-partial-messages")
     raise SystemExit(0)
 model = sys.argv[sys.argv.index("--model") + 1]
 session = f"{harness}-{os.getpid()}"

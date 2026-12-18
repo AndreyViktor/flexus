@@ -188,7 +188,7 @@ Desde a versão `0.3.0`, o registro também traz o consumo medido durante a sess
 - A cada mudança do consumo, o Runner acrescenta uma linha parcial da sessão, com `result` `null`. Se a sessão termina sem total do harness, por `SIGKILL`, cota ou queda do Runner, fica a soma incremental, com `partial` `true`. No fim normal, o total do harness prevalece, com `partial` `false`, e `incremental_divergence` traz, por categoria, o total menos a soma incremental, vazio quando coincidem.
 - O Codex só informa o total, então `calls`, contexto e divergência ficam `null`. Sem nenhum token, `partial` fica `null`.
 
-A saída incremental do Claude Code não foi confirmada em sessão real e pode ser menor que a final.
+O evento `assistant` do Claude Code traz o uso do início da mensagem, com a saída ainda incompleta. Por isso o Runner lança o Claude Code com `--include-partial-messages` e usa o `output_tokens` do `message_delta` de cada mensagem como saída final. Numa sessão interrompida, a soma usa a final das respostas concluídas e o último uso conhecido da que estava em andamento.
 
 Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão principal:
 
@@ -198,7 +198,7 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 `runner.telemetry.repeated_reads` recebe os registros devolvidos por `load` e conta, por sessão, as releituras na mesma sessão com conteúdo igual e alterado (`session_same`, `session_changed`) e as leituras de arquivos já lidos por sessões anteriores da mesma tarefa (`task_same`, `task_changed`), comparadas com a última leitura. Registros sem `reads` ficam com as quatro contagens `null`.
 
-`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0` e `0.5.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
+`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0` e `0.6.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa.
 
 ### Eventos do ciclo
 
@@ -223,8 +223,10 @@ Um gate que altera o projeto descarta os resultados daquela execução e não ge
 
 Desde a versão `0.5.0`, o registro também traz:
 
-- `responses`: o consumo de cada resposta do modelo, da sessão principal e de subagentes, na ordem de chegada, como `[modelo, entrada sem cache, escrita no cache, leitura do cache, saída]`. O Codex não informa respostas, então o campo fica `null`.
+- `responses`: o consumo de cada resposta do modelo, da sessão principal e de subagentes, na ordem de chegada, como `[modelo, entrada sem cache, escrita no cache, leitura do cache, saída]`. O Codex não informa respostas, então o campo fica `null`. Desde a versão `0.6.0`, a saída é a contagem final da mensagem e fica `null` quando o harness não a informou, nunca o uso inicial. Na `0.5.0`, era o uso inicial.
 - `estimated_cost`: o custo equivalente de API calculado por `runner/prices.py` com a tabela `prices/api.json`, com `usd`, `prices`, a versão da tabela, `approximate` e `reason`. É uma estimativa, não cobrança nem cota da assinatura. `cost_usd` continua sendo o custo informado pelo harness, e os dois podem divergir ou faltar de forma independente.
+
+Desde a versão `0.6.0`, o registro também traz `cost_difference`: `(cost_usd - estimado) / estimado * 100`, com uma casa e sinal, por `runner.prices.difference`. Fica `null` quando o módulo não passa de 5%, quando falta um dos custos ou quando o estimado é zero. O relatório recalcula o valor para registros de qualquer versão e mostra, por sessão, a diferença e `approximate`. Em `approximate`, o motivo `incremental` marca uma sessão com `partial` `true`, cujos tokens são a soma incremental.
 
 `reason` explica um `usd` `null`: `no_price`, quando algum modelo da sessão não tem entrada vigente na data de `started_at`, ou de `ended_at` sem início; `missing_date`, sem nenhuma das datas; e `missing_tokens`, sem `models` ou sem alguma das quatro categorias em um modelo. Sessão com dois modelos em que só um tem preço fica `null`. `approximate` lista `context`, quando o modelo tem faixas por tamanho do contexto e o consumo por resposta falta ou não soma o total do modelo, caso em que vale a faixa base, e `cache_validity`, quando a validade da escrita no cache não se separa por modelo, caso em que toda escrita é cobrada pela tarifa de 1 h. Os registros anteriores trazem os dois campos `null`.
 

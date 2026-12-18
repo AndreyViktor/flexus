@@ -576,7 +576,7 @@ class AdapterTests(unittest.TestCase):
                                 "output_tokens": 6},
             "claude-haiku-5-5": {"uncached_input_tokens": 500, "cache_write_tokens": 0, "cache_read_tokens": 0,
                                  "output_tokens": 3}})
-        self.assertEqual(metrics.responses, [["claude-opus-5-5", 1, 0, 0, 6], ["claude-haiku-5-5", 500, 0, 0, 3]])
+        self.assertEqual(metrics.responses, [["claude-opus-5-5", 1, 0, 0, None], ["claude-haiku-5-5", 500, 0, 0, None]])
         self.assertEqual([item.output_tokens for item in progress], [1, 6, 9])
         self.assertTrue(all(item.partial for item in progress))
 

@@ -65,7 +65,7 @@ class ReadTests(unittest.TestCase):
         [record] = telemetry.load(path)
         self.assertEqual((record["version"], record["cycle"], record["stage"], record["session"], record["alias"],
                           record["observed_model"], record["applied_effort"], record["uncached_input_tokens"]),
-                         ("0.5.0", name, 3, 4, "coding", "claude-opus-5-5", None, 16))
+                         (telemetry.VERSION, name, 3, 4, "coding", "claude-opus-5-5", None, 16))
 
     def estimated(self, metrics, model="claude-opus-5-5"):
         with telemetry.Telemetry(self.directory, prices=PRICES) as records:
@@ -81,7 +81,7 @@ class ReadTests(unittest.TestCase):
                                       "output_tokens": 100}}
         both = self.estimated(Metrics(cost_usd=0.5, models=tokens))
         self.assertEqual((both["version"], both["cost_usd"], both["estimated_cost"]),
-                         ("0.5.0", 0.5, {"usd": 0.003, "prices": "teste-1", "approximate": [], "reason": None}))
+                         (telemetry.VERSION, 0.5, {"usd": 0.003, "prices": "teste-1", "approximate": [], "reason": None}))
         computed = self.estimated(Metrics(models=tokens))
         self.assertEqual((computed["cost_usd"], computed["estimated_cost"]["usd"]), (None, 0.003))
         unpriced = self.estimated(Metrics(cost_usd=0.5, models={"outro-modelo": tokens["claude-opus-5-5"]}))
@@ -104,7 +104,7 @@ class ReadTests(unittest.TestCase):
                                                     reads={"a.md": ["0" * 40]}), "accepted", session=1))
         [record] = telemetry.load(next(self.directory.glob("*.jsonl")))
         self.assertEqual((record["version"], record["tool_output"], record["reads"]),
-                         ("0.5.0", {"git": {"calls": 1, "chars": 3}}, {"a.md": ["0" * 40]}))
+                         (telemetry.VERSION, {"git": {"calls": 1, "chars": 3}}, {"a.md": ["0" * 40]}))
 
     def test_repeated_reads_within_the_session_and_across_roles_of_the_task(self):
         same, other, changed = "a" * 40, "b" * 40, "c" * 40

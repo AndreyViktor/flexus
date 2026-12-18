@@ -49,13 +49,15 @@ class Metrics:
     max_context_tokens: int | None = None
     # Total of the harness minus the incremental sum, by token category, for the categories that differ.
     incremental_divergence: dict[str, int] | None = None
-    # True when the tokens are the incremental sum, without the total of the harness. None without any token.
+    # True when the tokens are the incremental sum, without the total of the harness. None without any token. The
+    # output of that sum is the final count of each response, or the last known usage of one still in progress.
     partial: bool | None = None
     # Tool output of the main session by class of providers.tools.CLASSES: {"calls": n, "chars": n}.
     tool_output: dict[str, dict[str, int]] | None = None
     # Tracked file read, relative to the project, to the blob ID of each read, in order.
     reads: dict[str, list[str]] | None = None
     # Each response once, in order of arrival: [model, uncached, cache write, cache read, output]. None without them.
+    # The output is the final count of the message, or null when the harness did not report it.
     responses: list[list] | None = None
 
 
@@ -156,6 +158,8 @@ class Transcript:
         self.observed_model: str | None = None
         # Last usage of each response by message ID: model, TOKEN_CATEGORIES and whether it is of the main session.
         self.usage: dict[str, tuple[str | None, dict[str, int], bool]] = {}
+        # Final output count of each response by message ID, when the harness reports it.
+        self.final: dict[str, int] = {}
         self.progress: Callable[[], None] = lambda: None
         self.tools: dict[str, dict[str, int]] = {}
         self.files = tools.Reads(cwd)
@@ -187,8 +191,11 @@ class Transcript:
             values["models"] = {name: {key: usage[key] for key in TOKEN_CATEGORIES if type(usage.get(key)) is int}
                                 for name, usage in models.items() if model_name(name) and isinstance(usage, dict)}
         reported = any(type(values.get(key)) is int for key in TOKEN_CATEGORIES)
+        # The output of each response is its final count, or the last known usage while it has none.
+        known_usage = {identity: (model, {**usage, **({TOKEN_CATEGORIES[3]: self.final[identity]} if identity in self.final else {})},
+                                  main) for identity, (model, usage, main) in self.usage.items()}
         if self.usage:
-            sums = {key: sum(usage[key] for _, usage, _ in self.usage.values()) for key in TOKEN_CATEGORIES}
+            sums = {key: sum(usage[key] for _, usage, _ in known_usage.values()) for key in TOKEN_CATEGORIES}
             contexts = [sum(usage[key] for key in TOKEN_CATEGORIES[:3]) for _, usage, main in self.usage.values()
                         if main]
             values.update(calls=len(self.usage), initial_context_tokens=contexts[0] if contexts else None,
@@ -198,7 +205,7 @@ class Transcript:
                                                     if type(values.get(key)) is int and values[key] != sums[key]}
             else:
                 by_model: dict[str, dict[str, int]] = {}
-                for model, usage, _ in self.usage.values():
+                for model, usage, _ in known_usage.values():
                     if model_name(model):
                         total = by_model.setdefault(model, dict.fromkeys(TOKEN_CATEGORIES, 0))
                         for key in TOKEN_CATEGORIES:
@@ -212,8 +219,9 @@ class Transcript:
                            if not Path(path).is_absolute() and ".." not in Path(path).parts
                            and all(tools.BLOB.fullmatch(blob) for blob in blobs)}
         if self.usage:
-            values["responses"] = [[model, *(usage[key] for key in TOKEN_CATEGORIES)]
-                                   for model, usage, _ in self.usage.values()
+            # Without a final count, the output of a response is null, never its initial usage.
+            values["responses"] = [[model, *(usage[key] for key in TOKEN_CATEGORIES[:3]), self.final.get(identity)]
+                                   for identity, (model, usage, _) in self.usage.items()
                                    if model_name(model) and all(type(usage[key]) is int for key in TOKEN_CATEGORIES)]
         values["partial"] = False if reported else True if self.usage else None
         return Metrics(duration, **values)
