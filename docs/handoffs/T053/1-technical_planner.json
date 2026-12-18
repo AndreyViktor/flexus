@@ -1,0 +1,78 @@
+{
+  "version": "0.3.0",
+  "task": "T053",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "Uma tentativa sem task_end em nenhum dos seus ciclos aparece como em andamento na tabela de tempo (JSON e markdown). O total de cada trecho sem task_end vai até o último evento do trecho ou até o fim da última linha de sessão do trecho, o que vier depois, e o restante do Runner não fica negativo.", "verification": "Teste em tests/runner/test_report.py: task_start em 0, gate de 5 s em 30, sessão encerrada de 0 a 40 (40 s) e linha parcial iniciada em 50 com ended_at nulo e duration_seconds 30. A linha de tempo tem in_progress true, total 80, sessões 70, runner 5, e o markdown traz em andamento. Hoje o total para no último evento e o runner fica negativo."},
+    {"id": "C2", "criterion": "Cada sessão entra só na linha de tempo e no grupo task_attempt da sua tentativa, inclusive com duas tentativas no mesmo ciclo.", "verification": "Teste com um ciclo: task_start da tentativa 1 em 0, evento session 1, task_end em 100, task_start da tentativa 2 em 200, evento session 2, task_end em 260, sessões de 50 s e 30 s. O tempo tem duas linhas, (1, total 100, sessões 50, runner 50) e (2, total 60, sessões 30, runner 30), e as sessões mostradas têm task_attempt 1 e 2. Hoje sai uma linha com sessões 80."},
+    {"id": "C3", "criterion": "Nos agrupamentos por modelo e esforço, o retrabalho conta só as sessões do grupo que não são a primeira do seu papel na tarefa. Correções e primeira revisão aparecem também por configuração de papel (papel, modelo, esforço), no grupo configuration.", "verification": "Teste com tester Haiku, developer e reviewer Opus, revisão com pedido de correção, correção, segundo developer e segundo reviewer, revisão aprovada: o grupo model do Haiku tem rework 0 sessão, o do Opus tem 2, a configuração do tester Haiku tem corrections 1, first_review com 0 de 1 aprovada e rework 0, e a do developer Opus tem rework 1. Hoje o Haiku tem rework 2 e não há grupo configuration."},
+    {"id": "C4", "criterion": "O tamanho da entrega conta os commits com o título atual tipo(Txxx): e com o título antigo Txxx Descrição, sem contar títulos que só citam um ID no meio.", "verification": "Teste em CommitsTests com repositório de fixture: docs(T900): planejar, T900 Implementa x e docs(specs): especificar T900. O tamanho de T900 lista só os dois primeiros commits e soma as linhas dos dois. Hoje lista só o primeiro."}
+  ],
+  "steps": [
+    "RED: acrescentar a tests/runner/test_report.py um teste por critério (C1 a C3 em CorrectionTests ou numa classe nova com os helpers record, event e inputs; C4 em CommitsTests com o helper commit), sem alterar os testes existentes.",
+    "C2: em runner/report.py, criar uma função que percorre os eventos já ordenados de cada ciclo e associa (ciclo, tarefa, número da sessão) ao task_start mais recente pelo evento session. Sem evento session, usar o último task_start do ciclo com at menor ou igual a started_at, ou o primeiro. Usar essa associação em _sessions no lugar do dicionário starts, que hoje fica com o último task_start do ciclo.",
+    "C1 e C2: reescrever _time para dividir os eventos de cada ciclo e tarefa em trechos que começam em cada task_start. Cada trecho soma ao (tarefa, tentativa) do seu task_start o tempo, as sessões associadas a ele, os gates e o RED dos seus eventos. Sem task_end no trecho, o fim é o maior entre o último evento do trecho e o fim de cada sessão associada (ended_at, ou started_at + duration_seconds quando ended_at é nulo). Manter a soma entre ciclos da mesma tentativa e a união dos intervalos de gates.",
+    "C1: acrescentar à linha de tempo in_progress, verdadeiro quando nenhum trecho da tentativa tem task_end, e null nas linhas ABSENT. Acrescentar a coluna situação à tabela Tempo por tentativa de markdown, com em andamento ou encerrada.",
+    "C3: _rework recebe as sessões da tarefa e as do grupo; a primeira sessão de cada (tarefa, papel) é decidida com todas as sessões da tarefa, e só as sessões do grupo entram na contagem e no custo.",
+    "C3: acrescentar a cada sessão de _sessions o valor configuration, papel/modelo/esforço com _key em cada parte, incluir configuration em DIMENSIONS e tratar configuration como model e effort no build e no markdown (first_review, corrections, rework e per_thousand_lines).",
+    "C4: trocar TITLE por um padrão que aceita tipo(Txxx) e Txxx seguido de espaço no início do título, e ler o ID em _size pelo grupo que casou.",
+    "Evidência em docs/evidence/T053.md: relatório real gerado com python -m runner.report antes e depois, mostrando a tentativa aberta, a contagem de retrabalho do Haiku por modelo e por configuração e o tamanho de T018 a T024 e T032, vinculados a C1 a C4."
+  ],
+  "files": [
+    {"path": "runner/report.py", "symbols": ["TITLE", "DIMENSIONS", "_sessions", "_time", "_rework", "_size", "build", "markdown"], "reason": "Correções de C1 a C4 no relatório."},
+    {"path": "tests/runner/test_report.py", "symbols": ["CommitsTests", "CorrectionTests", "record", "event", "inputs"], "reason": "RED de C1 a C4, só com testes novos."},
+    {"path": "docs/evidence/T053.md", "symbols": [], "reason": "Evidência do relatório real antes e depois, por critério.", "new": true}
+  ],
+  "patterns": [
+    "tests/runner/test_report.py: test_a_resumed_attempt_sums_both_cycles e test_overlapping_gates_count_once_in_the_time_of_the_runner montam a tabela de tempo com os helpers record e event; seguir o mesmo formato.",
+    "tests/runner/test_report.py: test_model_and_effort_groups_compare_quality_and_size mostra como verificar rework, first_review e corrections nos grupos.",
+    "tests/runner/test_report.py: CommitsTests.commit cria commits num repositório temporário sem assinatura.",
+    "runner/report.py: _key nomeia null e booleanos como JSON; usar para cada parte da configuração.",
+    "runner/report.py: build ordena eventos por (ciclo, at, conteúdo canônico); a associação de sessões deve partir dessa ordem para manter o documento determinístico."
+  ],
+  "constraints": [
+    "O relatório continua puro e determinístico: a mesma entrada, em qualquer ordem, gera o mesmo documento e os mesmos bytes.",
+    "Sem rede, transcrição nem escrita; só registros, eventos, backlog, tabelas e Git local.",
+    "Não alterar o formato dos registros nem dos eventos da telemetria.",
+    "Não alterar testes existentes; se um precisar mudar, justificar em test_changes."
+  ],
+  "dependencies": ["T031 DONE: runner/report.py e tests/runner/test_report.py."],
+  "decisions": [
+    "A tentativa de uma sessão vem do evento session do mesmo ciclo, tarefa e número, que segue o task_start da sua tentativa. Os registros não trazem task_attempt.",
+    "O fim de uma linha de sessão é ended_at ou, numa linha parcial com ended_at nulo, started_at + duration_seconds.",
+    "Em andamento é a tentativa sem task_end em todos os seus ciclos, independentemente do result do task_end. Um trecho interrompido de uma tentativa retomada também se estende até o fim da última sessão.",
+    "O restante do Runner não é truncado em zero: o valor correto vem do total correto, e um negativo continua visível como sinal de erro.",
+    "Retrabalho de um grupo: sessões do grupo que não são a primeira do seu papel na tarefa, com a primeira decidida entre todas as sessões da tarefa, na mesma ordem de _rework.",
+    "A configuração de papel é o grupo configuration com chave papel/modelo/esforço. Primeira revisão e correções continuam calculadas pelas tarefas em que o grupo tem sessão, como em model e effort, que mantêm esses campos.",
+    "O título antigo é reconhecido como Txxx seguido de espaço no início do título."
+  ],
+  "test_strategy": [
+    "C1: fixture de tentativa aberta com sessão encerrada, linha parcial e gate; asserções exatas de total, sessões, runner e in_progress, e da situação no markdown.",
+    "C2: fixture de duas tentativas no mesmo ciclo; asserções das duas linhas de tempo e do task_attempt de cada sessão.",
+    "C3: fixture de tester Haiku, developer e reviewer Opus com uma correção; asserções de rework por modelo e de first_review, corrections e rework por configuração.",
+    "C4: repositório de fixture com título atual, antigo e um que só cita o ID; asserções dos commits e das linhas de T900.",
+    "Regressão: tests/runner/test_report.py inteiro e o gate runner, incluindo determinismo, retomada entre ciclos e união dos gates."
+  ],
+  "edge_cases": [
+    "Tentativa retomada em outro ciclo: os trechos somam na mesma linha, como hoje.",
+    "Trecho só com task_start, sem sessão: total zero e em andamento.",
+    "Linha parcial sem started_at: não estende o fim.",
+    "Sessão sem evento session: tentativa pelo horário de início.",
+    "Sessão de um ciclo sem eventos: tentativa nula e linha ABSENT, como hoje.",
+    "Modelo ou esforço nulo na configuração: aparece como null.",
+    "Título que só cita um ID, como docs(specs): especificar T055, não conta."
+  ],
+  "invariants": [
+    "Mesmo documento e mesmo markdown para entradas em qualquer ordem.",
+    "Uma tentativa encerrada por task_end mantém o total de hoje.",
+    "Os demais campos e grupos do relatório continuam com os mesmos valores para os casos já testados."
+  ],
+  "out_of_scope": [
+    "Contagem de tokens por resposta e diferença de custo informado e estimado (T054).",
+    "Mudanças no formato de registros e eventos da telemetria.",
+    "Remover first_review e corrections dos grupos model e effort."
+  ],
+  "risks": [
+    "Se o número da sessão se repetir entre tentativas do mesmo ciclo, telemetry.load já mantém só a última linha; a associação segue o evento session mais recente."
+  ]
+}
