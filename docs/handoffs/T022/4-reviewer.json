@@ -1,0 +1,34 @@
+{
+  "version": "0.3.0",
+  "task": "T022",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Reexecutei docs/evidence/T022.py: 'retomada' (CLIs reais, configuração isolada, chave fictícia, porta fechada) reproduziu as tabelas de Claude Code e Codex sem diferença; 'custo' reproduziu os custos, com uma sessão a mais de reviewer Opus (197 sessões, 34 no grupo), registro de T022 iniciado depois do commit do developer. Conferi que a coluna de conferência replica ClaudeTranscript._verify, as razões 5 % a 8 % e cerca de 2 a 3 vezes, e que o diff desde 81bfb9c não toca runner/, providers/, scripts/, tests/, schemas/ nem flexus.yaml. Notas sem bloqueio: os registros crescem, e a reprodução exata de C2 pediria um corte por data; a linha 'init: chaves' corta a lista em 400 caracteres; o custo da sessão nova ignora o trabalho refeito, o que favorece a sessão nova abaixo de 1 h, mas a recusa no Claude Code se sustenta pela falta de prova de esforço e regras no init.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "docs/evidence/T022.md, tabelas 'C1 · itens exigidos por harness', 'Claude Code' e 'Codex', reproduzidas por mim com docs/evidence/T022.py retomada: os seis itens têm resultado por harness, com Codex recusando --approve-for-me (retorno 2) e sem --sandbox em exec resume."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "docs/evidence/T022.md, 'Custo do primeiro pedido', com fórmula, origem (flexus-runs via runner.telemetry, prices/api.json) e limites; reexecução de T022.py custo coincide nos custos, com uma sessão a mais explicada por registro posterior ao commit."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "docs/adr/0025-retomada-nativa-da-sessao.md com uma decisão para Claude Code e outra para Codex, cada uma citando C1 e C2, e linha 0025 em docs/DECISIONS.md."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Retomada recusada no ADR 0025 com base em C1 e C2; git diff --name-only 81bfb9c HEAD sem arquivos em runner/, providers/, scripts/ ou tests/; docs/DOGFOODING.md registra que a retomada sempre abre sessão nova."
+    }
+  ],
+  "test_changes": [],
+  "exception": {
+    "approved": true,
+    "reason": "A tarefa é uma avaliação que terminou em recusa nos dois harnesses: nenhum comportamento do Runner ou dos adaptadores muda, e confirmei pelo diff que runner/, providers/ e tests/ ficaram intactos, então não há comportamento ausente que um teste pudesse mostrar falhando."
+  }
+}
