@@ -104,6 +104,17 @@ A promoção após T052 corta a linha de base. As sessões anteriores leem o PRO
 | O registro e o relatório mostram a diferença entre custo informado e estimado acima de 5%. | Fixture com as duas sessões abaixo. |
 | A evidência investiga o custo informado do tester Haiku em T030 (US$ 0,107, estimado 0,057) e T034 (US$ 0,133, estimado 0,058). A transcrição tem os mesmos tokens do registro, um único modelo e só escrita de 1 h, e uma faixa de contexto longo não explica a diferença. O resultado é a causa, com a tabela de preços corrigida se for preço, ou "não explicada". | Cálculo registrado na evidência. |
 
+## T055
+
+**Interrupção dos gates em segundo plano.** Um processo iniciado em segundo plano por um shell não interativo herda SIGINT ignorado, e o `runner.gates` só instala tratamento para SIGTERM. Em 2026-12-17, a promoção após T048, iniciada por um script com `nohup … &`, falhou três vezes: em `test_signals_stop_every_running_gate` (sinal 2), o processo dos gates não saiu em 10 s. Iniciada por um shell em primeiro plano, a mesma promoção passou.
+
+| Aceite | Verificação |
+| --- | --- |
+| `runner.gates` trata SIGINT como SIGTERM, mesmo quando foi iniciado com SIGINT ignorado: encerra o grupo de processos de cada gate em andamento e sai com código diferente de zero. | Variante do teste atual com o processo iniciado com SIGINT ignorado. Falha por tempo antes da correção. |
+| Os demais pontos de entrada do Runner que param por SIGINT não dependem do tratamento herdado. | Lista na evidência, com o tratamento de cada um. |
+
+- **Promoção.** Entra no bloco seguinte ao experimento, antes de T053. Até a promoção após o experimento, a promoção é feita por um shell em primeiro plano.
+
 ## Conclusão da fase
 
-A fase termina com T051, T049, T050 e T052 em `DONE`, com o runtime promovido e com uma rodada de gates medida no relatório abaixo de 8 min, sem repetição após aprovação. T053 e T054 concluem as correções de medição.
+A fase termina com T051, T049, T050 e T052 em `DONE`, com o runtime promovido e com uma rodada de gates medida no relatório abaixo de 8 min, sem repetição após aprovação. T053 e T054 concluem as correções de medição, e T055 corrige a interrupção dos gates em segundo plano.
