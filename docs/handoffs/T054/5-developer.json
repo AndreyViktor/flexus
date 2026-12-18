@@ -1,0 +1,13 @@
+{
+  "version": "0.3.0",
+  "task": "T054",
+  "role": "developer",
+  "summary": "Correção de R1: o Haiku 5.5 ganhou em prices/api.json uma nova vigência a partir de 2026-12-17 com a faixa acima de 100.000 tokens de entrada por resposta, e a evidência de C4 corrige a conclusão e registra o recálculo das quatro sessões.",
+  "evidence": ["docs/evidence/T054.md"],
+  "decisions": ["A vigência de 2026-12-11 do Haiku só recebe valid_until 2026-12-17, sem mudar preços; a nova vigência repete os preços base e acrescenta context_tiers acima de 100000.", "Entrada 0,5 e saída 2,5 da faixa são as publicadas; escrita de 5 min 0,625, de 1 h 1 e leitura 0,05 inferidas pela razão 5 e declaradas em basis.", "A versão da tabela passa a 2026-12-17."],
+  "deviations": [{"reason": "R1 pede a tabela de preços corrigida, fora dos arquivos do plano", "paths": ["prices/api.json"]}],
+  "components": [{"path": "prices/api.json", "symbols": ["claude-haiku-5-5"]}],
+  "tests_added": [],
+  "test_changes": [],
+  "resolutions": [{"finding": "R1", "action": "Nova vigência do Haiku 5.5 com context_tiers above_input_tokens 100000 (0,5/0,625/1/0,05/2,5) e basis declarando as inferidas; load_table aprova. docs/evidence/T054.md registra o recálculo de T030, T034, T051 e T054 (saída final implícita 7449, 7879 e 16376 nas respostas acima de 100K; T030 sem responses) e corrige a conclusão."}]
+}

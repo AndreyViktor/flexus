@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-15",
+  "version": "2026-12-17",
   "currency_unit": "per_million_tokens",
   "entries": [
     {
@@ -9,7 +9,13 @@
       "currency": "USD",
       "source": "inferred",
       "basis": "Escrita de 1 h, leitura e saída inferidas no relatório de 2026-12-11. Entrada pelos resíduos das oito sessões Opus. Escrita de 5 min pela razão 1,25 sobre a entrada, sem confirmação oficial.",
-      "prices": {"input": 4, "cache_write_5m": 5, "cache_write_1h": 8, "cache_read": 0.2, "output": 20}
+      "prices": {
+        "input": 4,
+        "cache_write_5m": 5,
+        "cache_write_1h": 8,
+        "cache_read": 0.2,
+        "output": 20
+      }
     },
     {
       "provider": "anthropic",
@@ -18,7 +24,41 @@
       "currency": "USD",
       "source": "inferred",
       "basis": "Escrita de 1 h, leitura e saída inferidas no relatório de 2026-12-11. Entrada e escrita de 5 min pela mesma razão do Opus, sem confirmação oficial.",
-      "prices": {"input": 0.1, "cache_write_5m": 0.125, "cache_write_1h": 0.2, "cache_read": 0.01, "output": 0.5}
+      "prices": {
+        "input": 0.1,
+        "cache_write_5m": 0.125,
+        "cache_write_1h": 0.2,
+        "cache_read": 0.01,
+        "output": 0.5
+      },
+      "valid_until": "2026-12-17"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "valid_from": "2026-12-17",
+      "currency": "USD",
+      "source": "inferred",
+      "basis": "Preços base como na vigência de 2026-12-11. Faixa acima de 100.000 tokens de entrada por resposta: entrada 0,5 e saída 2,5 pelo preço publicado do Haiku 5.5; escrita de 5 min, escrita de 1 h e leitura inferidas pela mesma razão 5, sem confirmação oficial.",
+      "prices": {
+        "input": 0.1,
+        "cache_write_5m": 0.125,
+        "cache_write_1h": 0.2,
+        "cache_read": 0.01,
+        "output": 0.5
+      },
+      "context_tiers": [
+        {
+          "above_input_tokens": 100000,
+          "prices": {
+            "input": 0.5,
+            "cache_write_5m": 0.625,
+            "cache_write_1h": 1,
+            "cache_read": 0.05,
+            "output": 2.5
+          }
+        }
+      ]
     }
   ]
 }
