@@ -1,0 +1,197 @@
+{
+  "version": "0.3.0",
+  "task": "T045",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "python -m runner.ledger supervision --project-dir DIR --transcript PATH --task Txxx --from ISO --to ISO importa de uma transcrição do Claude Code indicada pela pessoa as respostas com horário em [from, to) e grava em .git/flexus-runs/supervision.ndjson, modo 0600, uma linha por message.id com tarefa, intervalo, horário, modelo e tokens por categoria, inclusive a validade da escrita no cache.",
+      "verification": "Em tests/runner/test_ledger.py, transcrição fictícia em diretório temporário com respostas antes, dentro e depois do intervalo, o mesmo message.id em três linhas com output_tokens crescente, uma resposta <synthetic> com isApiErrorMessage e uma sem usage. Saída 0, arquivo 0600 e, por ledger.load_supervision, só as respostas do intervalo, cada uma uma vez, com a última linha do id, model, at em UTC e as quatro categorias, cache_write_5m_tokens e cache_write_1h_tokens. Hoje falha porque runner.ledger não existe."
+    },
+    {
+      "id": "C2",
+      "criterion": "Da transcrição só são lidos uso, modelo e horário, além do message.id usado para não duplicar. Texto, ferramentas, resultados, cwd, branch e o caminho da transcrição não aparecem na saída nem no arquivo gravado.",
+      "verification": "Em tests/runner/test_ledger.py, o marcador SEGREDO-T045 aparece no texto do usuário e do assistente, em tool_use.input, em tool_result, em cwd, gitBranch, numa linha summary e no nome do diretório da transcrição. Depois da importação, o marcador não aparece em stdout, stderr nem em supervision.ndjson, e o arquivo só tem as chaves de ledger.SUPERVISION_KEYS. Hoje falha porque o comando não existe."
+    },
+    {
+      "id": "C3",
+      "criterion": "Importar duas vezes não duplica: uma resposta já importada, por qualquer tarefa ou intervalo, não é gravada de novo. Os registros e eventos originais e o relatório atual não mudam.",
+      "verification": "Em tests/runner/test_ledger.py, a mesma importação repetida deixa supervision.ndjson com os mesmos bytes e informa zero novas; uma segunda importação com intervalo sobreposto e outra tarefa grava só as respostas ainda ausentes. Os bytes de *.jsonl e *.events.ndjson do diretório, comparados antes e depois, e a saída de python -m runner.report --json, com e sem supervision.ndjson e annotations.ndjson, são iguais. Hoje falha porque o comando não existe."
+    },
+    {
+      "id": "C4",
+      "criterion": "O Runner não procura transcrições por conta própria: sem --transcript o comando é recusado. Tarefa fora do formato Txxx, horário sem fuso, intervalo vazio ou invertido e transcrição inexistente são recusados sem gravar nada.",
+      "verification": "Em tests/runner/test_ledger.py, com HOME temporário que contém .claude/projects/x/s.jsonl válida, o comando sem --transcript sai com código 2 e .git/flexus-runs/supervision.ndjson não existe. Cada entrada inválida sai com código diferente de zero, mensagem em stderr sem o conteúdo da transcrição e nenhum arquivo criado. Hoje falha porque o comando não existe."
+    },
+    {
+      "id": "C5",
+      "criterion": "python -m runner.ledger annotate classifica a tentativa de uma tarefa num ciclo antigo, com finalidade, tentativa da tarefa, tentativa anterior e motivo da lista de T030, em .git/flexus-runs/annotations.ndjson, sem alterar os originais. Ciclo sem registro da tarefa e ciclo que já tem task_start da tarefa são recusados.",
+      "verification": "Em tests/runner/test_ledger.py, cópia em diretório temporário de três ciclos de T008 no formato antigo sem versão, como 20261211T220358-94464, 20261211T222144-54699 e 20261212T002658-67179. As tentativas 1, 2 e 3 são anotadas, a 2 e a 3 com --previous-attempt e --reason. ledger.load_annotations devolve as três com quality_failure de telemetry.REASONS, uma anotação idêntica repetida não é gravada de novo e uma correção prevalece sobre a anterior. Os bytes dos originais não mudam. Um ciclo inexistente, um ciclo com task_start de T008 em .events.ndjson, --reason sem --previous-attempt e motivo fora da lista são recusados sem gravar. Hoje falha porque o comando não existe."
+    },
+    {
+      "id": "C6",
+      "criterion": "O guia de operação descreve os dois comandos, os arquivos, as chaves, a recusa de busca automática e os limites, e a evidência liga cada critério ao teste e traz a classificação de T008 feita numa cópia dos registros reais.",
+      "verification": "O reviewer confere em docs/DOGFOODING.md a subseção Supervisão e anotações de Métricas e logs e, em docs/evidence/T045.md, a classificação das três tentativas de T008 com a comparação de sha256 dos originais antes e depois, sem conteúdo de transcrição."
+    }
+  ],
+  "steps": [
+    "Tester: RED de C1 a C5 em tests/runner/test_ledger.py, chamando o comando por subprocess como ReportTests.generate em tests/runner/test_report.py (sys.executable -B -m, cwd=CHECKOUT) e o repositório git init temporário de ReportTests.setUp. Importe runner.ledger dentro de um helper, não no topo do módulo, para cada teste falhar pela asserção e não por erro de importação. A transcrição fictícia é escrita pelo teste, no formato das linhas assistant do Claude Code interativo (type, timestamp, sessionId, cwd, message.id, message.model, message.usage, message.content).",
+    "providers/claude_code.py: função supervisor_responses(lines) que percorre linhas já decodificadas e devolve, por message.id, a última linha assistant válida reduzida a at, model e tokens: reutiliza USAGE para os quatro campos de usage, TOKEN_CATEGORIES para os nomes e model_name, que já recusa <synthetic>. Ignora isApiErrorMessage true, linha sem id, sem as quatro contagens inteiras, sem modelo ou com timestamp sem fuso. A validade do cache vem de usage.cache_creation, como em ClaudeTranscript.read para o result. Não toca em content nem em outro campo.",
+    "runner/telemetry.py: runs_directory(project) com o cálculo hoje inline em report.collect (git rev-parse --git-common-dir mais DIRECTORY). runner/report.py: collect passa a usá-lo, sem outra mudança.",
+    "runner/ledger.py novo: SUPERVISION = 'supervision.ndjson', ANNOTATIONS = 'annotations.ndjson', VERSION '0.1.0', SUPERVISION_KEYS e ANNOTATION_KEYS. import_supervision lê a transcrição com telemetry.read_lines, filtra por intervalo, descarta ids já presentes em load_supervision e acrescenta as novas linhas. annotate valida o ciclo por telemetry.load de {cycle}.jsonl e telemetry.load_events de {cycle}.events.ndjson, monta purpose, task_attempt, previous_attempt, reason e quality_failure de telemetry.REASONS, e não grava se a última anotação da mesma chave for igual. load_supervision e load_annotations recusam versão ou conjunto de chaves desconhecido com ValueError, como telemetry.normalize. A importação informa em stdout as contagens de importadas, já importadas, fora do intervalo e linhas assistant descartadas. main com argparse e os subcomandos supervision e annotate, saída 1 com 'Erro: ...' em stderr como report.main.",
+    "Gravação: append com os mesmos cuidados de telemetry.Events.append (diretório 0700 que não é link, O_APPEND | O_CREAT | O_NOFOLLOW, arquivo regular, modo 0600, quebra de linha antes de uma linha cortada, fsync). Todas as linhas de uma importação numa única escrita. Valide tudo antes de criar o diretório ou o arquivo.",
+    "docs/DOGFOODING.md: subseção Supervisão e anotações em Métricas e logs, com os comandos, os arquivos, as chaves, a regra de não duplicar, a última anotação por chave, a recusa de busca automática, que o relatório ainda não os lê (T046) e os limites. docs/evidence/T045.md com cada critério ligado ao teste e a classificação das três tentativas de T008 numa cópia de .git/flexus-runs em $TMPDIR, com sha256 dos originais antes e depois e o motivo de cada classificação citado de docs/metrics/2026-12-11-uso-de-tokens.md."
+  ],
+  "files": [
+    {
+      "path": "providers/claude_code.py",
+      "symbols": [
+        "supervisor_responses",
+        "USAGE",
+        "model_name"
+      ],
+      "reason": "Leitura de uso, modelo e horário de uma transcrição interativa, no adaptador do harness (C1, C2)."
+    },
+    {
+      "path": "runner/ledger.py",
+      "symbols": [
+        "SUPERVISION",
+        "ANNOTATIONS",
+        "VERSION",
+        "SUPERVISION_KEYS",
+        "ANNOTATION_KEYS",
+        "import_supervision",
+        "annotate",
+        "load_supervision",
+        "load_annotations",
+        "main"
+      ],
+      "reason": "Comandos, gravação sem duplicar e leitura validada dos dois arquivos (C1 a C5).",
+      "new": true
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "runs_directory"
+      ],
+      "reason": "Um único cálculo do diretório dos registros para o relatório e o ledger."
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "collect"
+      ],
+      "reason": "Usa telemetry.runs_directory; o resultado não muda (C3)."
+    },
+    {
+      "path": "tests/runner/test_ledger.py",
+      "symbols": [
+        "SupervisionTests",
+        "AnnotationTests"
+      ],
+      "reason": "RED de C1 a C5.",
+      "new": true
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Métricas e logs",
+        "Supervisão e anotações"
+      ],
+      "reason": "Guia de operação exigido pela especificação (C6)."
+    },
+    {
+      "path": "docs/evidence/T045.md",
+      "symbols": [],
+      "reason": "Evidência por critério e classificação de T008 numa cópia (C6).",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [
+        "T045"
+      ],
+      "reason": "Estado e link da evidência."
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [
+        "T045"
+      ],
+      "reason": "Handoff do projeto."
+    }
+  ],
+  "patterns": [
+    "runner/report.py: main e collect para um comando de módulo sem lock, com --project-dir, saída 1 e 'Erro:' em stderr.",
+    "runner/telemetry.py: Events.append para acrescentar linha com O_NOFOLLOW, 0600, diretório 0700 e linha cortada tratada.",
+    "runner/telemetry.py: read_lines para ignorar com aviso a última linha cortada, caso a sessão supervisora ainda esteja aberta.",
+    "runner/telemetry.py: normalize e load_events para recusar versão ou chaves desconhecidas com ValueError.",
+    "providers/claude_code.py: ClaudeTranscript._count, que guarda o último uso de cada message.id e ignora erro sintético e resposta sem id ou usage.",
+    "runner/telemetry.py: begin monta quality_failure com REASONS[reason]; a anotação repete os campos purpose, task_attempt, previous_attempt e reason do task_start de T030.",
+    "tests/runner/test_report.py: ReportTests.setUp e generate para repositório temporário e chamada do módulo por subprocess."
+  ],
+  "constraints": [
+    "O Runner não procura transcrições: nenhum caminho padrão, glob de ~/.claude ou variável de ambiente; só o --transcript da pessoa.",
+    "Da transcrição só se leem type, timestamp, isApiErrorMessage e, em message, id, model e usage. Nada de content, cwd, gitBranch, sessionId ou do caminho vai para a saída ou para o arquivo.",
+    "Mensagens de erro não citam conteúdo de linha da transcrição; um JSON inválido cita só a posição, como json.loads já faz.",
+    "Python 3.9 do .venv: datetime.fromisoformat não aceita Z, então troque o sufixo por +00:00 como report._seconds.",
+    "Os nomes supervision.ndjson e annotations.ndjson não casam com *.jsonl nem com *.events.ndjson, para o relatório, os gates e o script não os lerem como registros ou eventos.",
+    "Sem rede, modelo, lock do ciclo ou escrita fora de .git/flexus-runs. O comando roda pelo checkout de desenvolvimento, como runner.report.",
+    "Nenhum arquivo existente de .git/flexus-runs é reescrito, renomeado ou alterado."
+  ],
+  "dependencies": [
+    "T030: PURPOSES, PURPOSE e REASONS de runner/telemetry.py e o significado dos campos do task_start."
+  ],
+  "decisions": [
+    "Um módulo runner/ledger.py com dois subcomandos: os dois guardam o que uma pessoa acrescenta ao lado dos registros do Runner e compartilham diretório, gravação e validação.",
+    "Só transcrições do Claude Code: a supervisão observada foi uma sessão interativa do Claude Code, e o Codex saiu do uso.",
+    "Uma linha por resposta, chave message.id, para não duplicar entre importações e permitir ao T046 somar por tarefa e intervalo e estimar o custo com runner.prices.estimate.",
+    "Uma resposta já importada, por qualquer tarefa ou intervalo, é ignorada: a primeira atribuição vale, e o comando informa quantas foram ignoradas.",
+    "Intervalo semiaberto [from, to), com fuso obrigatório. at é gravado em UTC com segundos, como os outros horários; a comparação usa o horário completo.",
+    "--task aceita uma tarefa no formato Txxx; uma supervisão de várias tarefas se divide em intervalos.",
+    "Respostas de subagentes que estejam no arquivo indicado contam; transcrições de subagentes em outros arquivos exigem importação própria.",
+    "A anotação tem a chave (cycle, task), com cycle igual ao nome do arquivo de registros, e só vale para ciclo sem task_start da tarefa, que continua a fonte quando existe.",
+    "Anotações são acrescentadas e a última de cada chave prevalece; uma idêntica à última não é gravada. Sem texto livre, só valores de lista fechada e inteiros.",
+    "--reason exige --previous-attempt e vice-versa, e previous_attempt é menor que task_attempt. purpose padrão é telemetry.PURPOSE.",
+    "O comando não estima custo; a exibição e o custo da supervisão ficam no relatório de T046."
+  ],
+  "test_strategy": [
+    "Testes pelo comando real por subprocess num repositório git temporário, com transcrição e registros fictícios escritos pelo teste. Nenhuma transcrição ou registro real é lido pelos testes.",
+    "C1: uma transcrição com respostas antes, dentro e depois do intervalo e o mesmo id repetido; asserções sobre as linhas de load_supervision e o modo 0600.",
+    "C2: marcador em todos os campos que não são uso, modelo, horário ou id, e no caminho; asserção de ausência em stdout, stderr e no arquivo, e do conjunto exato de chaves.",
+    "C3: hash dos arquivos originais e saída de runner.report --json antes e depois; repetição e sobreposição com outra tarefa.",
+    "C4: HOME temporário com transcrição em .claude/projects; entradas inválidas uma a uma com subTest; ausência de supervision.ndjson depois de cada recusa.",
+    "C5: três ciclos de T008 no formato EARLIER[0] de runner/telemetry.py, anotação de cada tentativa, repetição idêntica, correção e as quatro recusas; bytes dos originais iguais.",
+    "Regressão: tests/runner/test_report.py e tests/providers/test_adapters.py continuam aprovados sem alteração."
+  ],
+  "edge_cases": [
+    "Última linha da transcrição cortada por sessão ainda aberta: ignorada com aviso, como telemetry.read_lines.",
+    "O mesmo message.id em várias linhas com output_tokens crescente: vale a última linha.",
+    "Resposta <synthetic> ou com isApiErrorMessage true: fica fora.",
+    "Resposta sem usage, com contagem não inteira ou sem timestamp: fica fora e não interrompe a importação.",
+    "Resposta exatamente em from entra; exatamente em to fica fora.",
+    "Intervalo sem nenhuma resposta: saída 0, zero importadas e nenhum arquivo criado.",
+    "supervision.ndjson ausente na primeira importação e com última linha cortada numa seguinte.",
+    "Ciclo antigo sem campo cycle nos registros: o ciclo vem do nome do arquivo, como em report.collect.",
+    "Anotação idêntica repetida e correção da mesma chave."
+  ],
+  "invariants": [
+    "Os bytes de *.jsonl, *.events.ndjson e events.jsonl de .git/flexus-runs não mudam com nenhum dos dois comandos.",
+    "A saída de python -m runner.report não muda com supervision.ndjson ou annotations.ndjson presentes.",
+    "Comando recusado não cria diretório nem arquivo.",
+    "Nenhum conteúdo de transcrição chega à saída, aos arquivos ou à evidência.",
+    "telemetry.load, telemetry.load_events e os formatos dos registros e eventos continuam como estão."
+  ],
+  "out_of_scope": [
+    "Exibir a supervisão ou as anotações no relatório e estimar o custo da supervisão: T046.",
+    "Transcrições do Codex e de outras ferramentas externas ao Runner e aos dois harnesses.",
+    "Procurar transcrições, ler ~/.claude ou descobrir a sessão supervisora automaticamente.",
+    "Anotar ciclos novos com task_start ou alterar eventos e registros existentes.",
+    "Remover ou editar linhas importadas ou anotações; a correção é uma nova anotação.",
+    "Classificar no repositório os registros reais de T008: a classificação fica na evidência, feita numa cópia."
+  ],
+  "risks": [
+    "O formato da transcrição interativa do Claude Code não é contrato público; uma mudança de nomes faria respostas ficarem fora sem erro. O comando informa quantas linhas assistant foram descartadas para tornar isso visível.",
+    "T046 não lista as anotações; sem uma decisão da pessoa, elas ficam guardadas mas fora do relatório."
+  ]
+}
