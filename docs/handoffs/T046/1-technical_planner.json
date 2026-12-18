@@ -1,0 +1,103 @@
+{
+  "version": "0.3.0",
+  "task": "T046",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "O indicador principal separa o defeito descoberto depois da conclusão: uma tarefa DONE (com ou sem aceite) cuja linha do backlog traz [CORRIGE:Txxx] sai da linha do seu estado e entra na linha \"defeito posterior\", com as tarefas corrigidas por ela e a soma das suas sessões, no JSON e no Markdown. A linha existe sempre, vazia sem marcador.", "verification": "Em tests/runner/test_report.py: backlog.parse_tasks de uma linha com [CORRIGE:T900] e outra com [CORRIGE:T900] [CORRIGE:T902] dá Task.corrects ('T900',) e ('T900', 'T902'); sem marcador, (). report.build com T900 DONE, T901 DONE + ACEITO e corrections {'T901': ['T900']} dá indicator['DONE']['tasks'] == ['T900'], indicator['DONE + ACEITO']['tasks'] == [], indicator['defeito posterior']['tasks'] == ['T901'], corrects {'T901': ['T900']} e records e input_tokens iguais aos das sessões de T901; report.markdown traz a linha. report.collect num git init temporário com docs/TASKS.md contendo o marcador devolve o mesmo corrections. test_indicator_separates_states_and_reports_notices passa a esperar a chave 'defeito posterior' com lista vazia. Hoje falha: Task não tem corrects e o indicador não tem a linha."},
+    {"id": "C2", "criterion": "O custo da supervisão importada por runner.ledger aparece separado, por tarefa e intervalo (from, to), com número de respostas, tokens por categoria (origem harness) e custo estimado pela tabela de preços (origem estimated, com quantas respostas tiveram preço), e um total por tarefa. A supervisão não entra em sessões, grupos, tarefas, tempo nem no indicador.", "verification": "Em tests/runner/test_report.py: report.build com inputs['supervision'] de três linhas no formato de ledger.SUPERVISION_KEYS, duas de T900 no mesmo intervalo e uma de T901 em outro, uma delas com modelo fora da tabela, dá document['supervision'] com uma linha por (task, from, to), responses 2 e 1, tokens somados, custo igual à soma de prices.estimate de cada resposta com preço e contagem de respostas com preço; o total de T900 confere. document['sessions'], ['groups'], ['tasks'], ['time'] e ['indicator'] são iguais aos do build sem supervisão. Markdown traz a seção. Em tests/runner/test_ledger.py, test_importing_twice_adds_nothing_and_keeps_the_records passa a exigir que o relatório mude após a primeira importação e fique igual após a repetida. Hoje falha: o relatório ignora supervision.ndjson."},
+    {"id": "C3", "criterion": "Por tarefa e por tipo aparecem esperas, fins de espera, retomadas, pausas, cancelamentos e trocas de configuração (os eventos de telemetry.LIFECYCLE) e as intervenções humanas por tipo de telemetry.INTERVENTIONS, com o tempo de espera (soma de wait_end.duration_seconds, origem measured) ao lado do tempo de sessão (soma de duration_seconds das sessões da tarefa). Tarefa com sessões e sem eventos fica com esses valores ausentes. O tempo por tentativa de T031 não muda.", "verification": "Em tests/runner/test_report.py, com eventos 0.7.0 montados pelo helper event: T900 em dois ciclos com wait, wait_end de 120 s, resume, configuration, pause, cancel, task_end human_wait e task_end done com acceptance_pending, e cycle_end stopped por causa que não é cota; T901 só com sessões. document['lifecycle']['T900'] traz as contagens de cada evento, interventions igual a telemetry.interventions dos eventos de T900, wait_seconds 120 com origem measured e session_seconds igual à soma das sessões; T901 com origem absent. document['time'] é igual ao do build sem os eventos de ciclo de vida. Markdown traz a seção. Hoje falha: o documento não tem lifecycle."},
+    {"id": "C4", "criterion": "A mesma entrada continua gerando os mesmos bytes, em Markdown e JSON, com supervisão, marcador e eventos de ciclo de vida, em qualquer ordem de registros, eventos e linhas de supervisão.", "verification": "Em tests/runner/test_report.py: report.build com records, events e supervision invertidos dá o mesmo json.dumps(sort_keys=True) e o mesmo report.markdown. ReportTests com supervision.ndjson e docs/TASKS.md com [CORRIGE:Txxx] no repositório temporário: duas execuções de python -m runner.report, com e sem --json, dão os mesmos bytes e incluem as seções novas. Hoje falha porque as seções novas não existem."},
+    {"id": "C5", "criterion": "O guia de operação descreve as três partes novas do relatório e seus limites, o marcador [CORRIGE:Txxx] fica documentado no workflow e a decisão em aberto da especificação é registrada como tomada em T046.", "verification": "O reviewer confere em docs/DOGFOODING.md (Relatório da linha de base e Supervisão e anotações, sem a frase de que o relatório ainda não lê a supervisão), em docs/WORKFLOW.md (marcador, quem escreve e efeito só no relatório), em docs/specs/fase-h-telemetria.md (tabela Decisões em aberto) e em docs/evidence/T046.md, que liga C1 a C5 aos testes e registra uma execução do relatório sobre os registros reais com contagens das seções novas, sem conteúdo de transcrição."}
+  ],
+  "steps": [
+    "Tester: RED de C1 a C4 em tests/runner/test_report.py, reutilizando os helpers record, event, inputs, TABLE e PATHS e o repositório temporário de ReportTests.setUp. Para C1, acrescentar um caso de backlog.parse_tasks no próprio test_report.py (ou em tests/runner/test_backlog.py, que importa parse_tasks). Ajustar com justificativa test_indicator_separates_states_and_reports_notices (nova chave do indicador) e, em tests/runner/test_ledger.py, test_importing_twice_adds_nothing_and_keeps_the_records (o relatório agora muda com a primeira importação e não com a repetida). Os testes de anotação em test_ledger.py continuam exigindo relatório igual: anotações ficam fora.",
+    "runner/backlog.py: regex CORRECTS = r'\\[CORRIGE:(T\\d{3})\\]' e campo Task.corrects: tuple[str, ...] = (), preenchido em parse_row com os IDs encontrados no texto da linha, sem repetição, em ordem, excluindo o próprio ID. Nenhuma validação nova que interrompa o Runner.",
+    "runner/report.py collect: acrescentar 'corrections' {task.id: list(task.corrects)} só para tarefas com marcador e 'supervision' = ledger.load_supervision(runs / ledger.SUPERVISION) (lista vazia sem arquivo). Manter 'tasks' como {id: [state, acceptance]}, porque os testes atuais montam esse formato.",
+    "runner/report.py build: ler inputs.get('corrections', {}) e inputs.get('supervision', []) para que o helper inputs dos testes existentes continue válido. Ordenar a supervisão por _canonical antes de usar.",
+    "Indicador: a tarefa DONE com corrects não vazio vai para indicator['defeito posterior'] = {'tasks': [...], 'corrects': {Tfix: [Torig]}, **_total(...)} e sai da linha do seu estado; reutilizar _total e by_task. Markdown: a tabela do indicador já itera indicator.items(); mostrar as corrigidas junto da tarefa (por exemplo 'T901 (corrige T900)').",
+    "Supervisão: função _supervision(lines, table) que, para cada linha, monta o registro {'started_at': at, 'models': {model: categorias de providers.contract.TOKEN_CATEGORIES}, 'cache_write_5m_tokens', 'cache_write_1h_tokens', 'responses': [[model, uncached, write, read, output]]} e chama prices.estimate; agrupa por (task, from, to) e por task, somando tokens e custo das respostas com preço e contando responses e as com preço, com _value e origens REPORTED e ESTIMATED como em _total; une os 'approximate' das estimativas. Documento: 'supervision': {'windows': [...ordenadas por task, from, to], 'tasks': {T: total}}. Seção 'Supervisão importada' no Markdown com _table.",
+    "Ciclo de vida: função _lifecycle(events, sessions, task_ids) que, por tarefa com sessões ou eventos, conta cada evento de telemetry.LIFECYCLE, chama telemetry.interventions sobre os eventos da tarefa, soma wait_end.duration_seconds em wait_seconds (MEASURED) e soma duration_seconds das sessões em session_seconds; tarefa sem nenhum evento fica com origem ABSENT e valores None, como em _time. Ignorar eventos com task None. Documento: 'lifecycle': {T: {...}} e um total; seção 'Esperas e intervenções' no Markdown. Não alterar _time.",
+    "Documentação: docs/DOGFOODING.md, em Relatório da linha de base, entradas novas (supervision.ndjson e o marcador do backlog) e três itens (defeito posterior, supervisão, esperas e intervenções) com limites; em Supervisão e anotações, trocar a frase de que o relatório ainda não lê os arquivos (o relatório lê a supervisão; anotações continuam fora). docs/WORKFLOW.md: um item em Entrega por papéis ou junto dos marcadores sobre [CORRIGE:Txxx], escrito no planejamento da tarefa que corrige, só com efeito no relatório. docs/specs/fase-h-telemetria.md: registrar a decisão como 'Decidida em T046', no estilo da linha de T027. docs/evidence/T046.md com cada critério ligado ao teste e uma execução do relatório sobre os registros reais."
+  ],
+  "files": [
+    {"path": "runner/backlog.py", "symbols": ["Task", "parse_row", "CORRECTS"], "reason": "Marcador [CORRIGE:Txxx] lido do backlog, que é onde vivem os outros marcadores da linha (C1)."},
+    {"path": "runner/report.py", "symbols": ["collect", "build", "markdown", "_supervision", "_lifecycle"], "reason": "Leitura de supervision.ndjson e do marcador, linha 'defeito posterior' do indicador, seções de supervisão e de esperas e intervenções (C1 a C4)."},
+    {"path": "tests/runner/test_report.py", "symbols": ["BuildTests", "ReportTests", "test_indicator_separates_states_and_reports_notices"], "reason": "RED de C1 a C4 e ajuste justificado do teste do indicador."},
+    {"path": "tests/runner/test_ledger.py", "symbols": ["test_importing_twice_adds_nothing_and_keeps_the_records"], "reason": "Ajuste justificado: a primeira importação passa a mudar o relatório, a repetida não (C2)."},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Relatório da linha de base", "Supervisão e anotações"], "reason": "Guia de operação (C5)."},
+    {"path": "docs/WORKFLOW.md", "symbols": ["Entrega por papéis"], "reason": "Notação do marcador [CORRIGE:Txxx] (C5)."},
+    {"path": "docs/specs/fase-h-telemetria.md", "symbols": ["Decisões em aberto"], "reason": "Registrar a decisão tomada em T046 (C5)."},
+    {"path": "docs/evidence/T046.md", "symbols": [], "reason": "Evidência por critério (C5).", "new": true}
+  ],
+  "patterns": [
+    "runner/report.py _total e _value: soma com origem e contagem de quantos contribuíram; repetir para a supervisão.",
+    "runner/report.py _time: tarefa sem eventos fica com origem ABSENT e valores None; repetir em lifecycle.",
+    "runner/report.py build: ordena entradas com _canonical antes de agregar para que a ordem não mude os bytes.",
+    "runner/report.py markdown e _table/_cell: cada seção nova é uma tabela; dicts com origin são formatados por _cell.",
+    "runner/backlog.py parse_row: marcadores da linha ([TRIVIAL], [AGUARDA_HUMANO], [CONTINUA:Txxx]) são lidos do texto por regex.",
+    "runner/ledger.py load_supervision: única leitura validada de supervision.ndjson; o relatório não relê o arquivo à mão.",
+    "runner/telemetry.py interventions: contagem por tipo de intervenção; o relatório reutiliza, não reimplementa.",
+    "tests/runner/test_report.py inputs/event/record: fixtures puras para build; ReportTests para a CLI em git init temporário."
+  ],
+  "constraints": [
+    "As de T031: sem rede, modelo nem transcrição; o comando não grava nem usa lock.",
+    "Mesma entrada, mesmos bytes, em qualquer ordem, em Markdown e JSON.",
+    "Custo é preço equivalente de API, origem estimated; nenhuma conversão para cota da assinatura.",
+    "Manter o formato de inputs['tasks'] ({id: [state, acceptance]}) e ler as entradas novas com .get e padrão vazio, para os testes atuais de build continuarem válidos.",
+    "Não alterar registros, eventos, supervision.ndjson nem annotations.ndjson.",
+    "Não mudar o cálculo de _time nem os valores já existentes do documento, exceto a separação das tarefas marcadas no indicador."
+  ],
+  "dependencies": [
+    "T031: runner/report.py (build, collect, indicador, tempo).",
+    "T044: eventos 0.7.0 wait, wait_end, resume, pause, cancel, configuration e telemetry.interventions.",
+    "T045: runner/ledger.py load_supervision, SUPERVISION e SUPERVISION_KEYS."
+  ],
+  "decisions": [
+    "Marcador decidido: [CORRIGE:Txxx] na linha do backlog da tarefa que corrige, escrito no planejamento (pela pessoa ao criar a tarefa ou pelo planner). Pode haver mais de um. Só o relatório o usa; o Runner não o valida nem muda o fluxo.",
+    "O marcador fica em backlog.Task.corrects porque o backlog é o contrato da linha; o relatório recebe {Tfix: [Torig]} em inputs['corrections'].",
+    "A linha 'defeito posterior' do indicador existe sempre e recebe as tarefas DONE, com ou sem aceite, que têm o marcador; elas saem da linha do seu estado para não contar duas vezes. A tarefa corrigida continua na sua linha.",
+    "O custo da supervisão é estimado por resposta com prices.estimate e somado; resposta sem preço fica fora da soma e é contada. Ela não entra no indicador nem nos grupos: aparece separada, como pede o aceite.",
+    "Tempo de espera vem só de wait_end.duration_seconds; uma espera sem wait_end (encerrada por cancelamento ou ainda aberta) conta como espera sem tempo.",
+    "Intervenções por tarefa usam telemetry.interventions sobre os eventos da tarefa; eventos sem tarefa ficam fora.",
+    "Anotações de T045 continuam fora do relatório: o aceite de T046 não as pede e não há decisão de uma pessoa para usá-las.",
+    "Sem ADR: a notação só afeta o relatório; a decisão fica na tabela da especificação e no workflow."
+  ],
+  "test_strategy": [
+    "Unidade de backlog.parse_tasks para o marcador: nenhum, um, dois e o próprio ID.",
+    "Unidade de report.build com fixtures puras para C1, C2 e C3, comparando com o build sem as entradas novas para provar que o resto não muda.",
+    "Unidade de report.build com entradas invertidas para C4, em JSON e Markdown.",
+    "CLI por subprocess em ReportTests com supervision.ndjson e docs/TASKS.md com marcador: duas execuções iguais em Markdown e JSON.",
+    "Ajuste de test_ledger.py para a supervisão mudar o relatório uma vez e a repetição não.",
+    "Rodar os módulos test_report, test_ledger, test_backlog e test_events; o Runner roda os gates completos."
+  ],
+  "edge_cases": [
+    "Tarefa com marcador que não está DONE: fica fora do indicador, como hoje.",
+    "Marcador com o próprio ID: ignorado. Marcador malformado, como [CORRIGE:T31]: não casa e não tem efeito.",
+    "Marcador para tarefa sem sessões ou fora do backlog: listado em corrects como escrito.",
+    "Supervisão de tarefa sem sessões no relatório: aparece na seção de supervisão.",
+    "Resposta de supervisão com modelo fora da tabela ou data fora da vigência: sem preço, contada à parte.",
+    "Sem supervision.ndjson: seção vazia, sem erro. Linha de versão ou chaves desconhecidas: ValueError de load_supervision, saída 1 com 'Erro:'.",
+    "Espera encerrada por cancelamento, sem wait_end: conta a espera, sem tempo.",
+    "Eventos anteriores a 0.7.0: sem eventos de ciclo de vida, contagens zero; tarefa sem nenhum evento: ausente.",
+    "cycle_end parado por cota ou provedor não conta como intervenção; pausa e cancelamento no mesmo ciclo não contam a parada de novo."
+  ],
+  "invariants": [
+    "O relatório não grava nada e não usa rede, modelo nem transcrição.",
+    "Sessões, grupos, tarefas, tempo e qualidade não mudam com supervisão ou eventos de ciclo de vida.",
+    "Sem marcador, as linhas de estado do indicador são as mesmas de hoje.",
+    "Registros, eventos e os arquivos do ledger ficam com os mesmos bytes."
+  ],
+  "out_of_scope": [
+    "Benchmark repetido e recomendação de modelo.",
+    "Usar annotations.ndjson no relatório.",
+    "Validar o marcador no Runner ou mudar o fluxo de uma tarefa que corrige.",
+    "Mudar agents/technical_planner.md ou outro prompt de papel.",
+    "Somar a supervisão ao indicador principal ou aos grupos por modelo e esforço.",
+    "Custo de ferramentas externas ao Runner e aos dois harnesses.",
+    "Exibição na CLI de status (T028) e notificações (T029)."
+  ],
+  "risks": [
+    "O tester precisa alterar dois testes existentes; cada alteração deve ser declarada em test_changes e aprovada na revisão.",
+    "Importar runner.ledger em runner.report puxa providers.claude_code; se isso criar importação circular, importar dentro de collect."
+  ]
+}
