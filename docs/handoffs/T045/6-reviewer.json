@@ -1,0 +1,23 @@
+{
+  "version": "0.3.0",
+  "task": "T045",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Na correção, conferi o diff 93ed2fb..85f5c3e: read_lines ganhou shown só para a transcrição, e os demais chamadores (telemetry.load, load_events e ledger._load) mantêm o aviso com o caminho. Numa cópia do HEAD em $TMPDIR, tests.runner.test_ledger e test_report passaram (34 testes). Desfazer só o shown faz o novo teste falhar com o caminho do diretório SEGREDO-T045 em stderr, e desfazer só o isinstance do id o faz falhar também, então o teste prende R1 e R2. Os sha256 dos três registros reais de T008 em .git/flexus-runs conferem com a evidência. Nota não bloqueante: o aviso diz 'ignorada em a transcrição', com regência estranha ('na transcrição' leria melhor), sem efeito no aceite.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/runner/test_ledger.py LedgerTests.test_import_keeps_only_the_window_once_per_response: bordas from e to, última linha do id, UTC, modelo, validade do cache e modo 0600."},
+    {"criterion": "C2", "status": "proven", "evidence": "LedgerTests.test_output_has_only_usage_model_time_and_id e test_cut_last_line_and_unhashable_id_keep_the_transcript_out_of_the_output: marcador no caminho, nos campos e na linha cortada fora de stdout, stderr e do arquivo; o caso cortado falha sem a correção (reproduzido)."},
+    {"criterion": "C3", "status": "proven", "evidence": "LedgerTests.test_importing_twice_adds_nothing_and_keeps_the_records: mesmos bytes na repetição, sobreposição com outra tarefa grava só as ausentes, originais e runner.report --json iguais."},
+    {"criterion": "C4", "status": "proven", "evidence": "LedgerTests.test_without_transcript_option_nothing_is_searched_or_written (código 2 com transcrição em HOME/.claude/projects) e test_invalid_entries_are_refused_without_writing."},
+    {"criterion": "C5", "status": "proven", "evidence": "LedgerTests.test_annotates_each_attempt_of_an_old_cycle, test_repeated_annotation_is_not_written_and_a_correction_prevails e test_refused_annotations_write_nothing."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/DOGFOODING.md, subseção Supervisão e anotações; docs/evidence/T045.md com a classificação de T008 e sha256 iguais aos atuais dos originais em .git/flexus-runs."}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "import_supervision passa shown='a transcrição' a read_lines; o novo teste com o marcador no diretório e na linha cortada passa e falha sem a mudança."},
+    {"finding": "R2", "status": "resolved", "reason": "A contagem de descartadas exige message.id textual; o id em lista é contado como descartado, e o novo teste falha sem a mudança."}
+  ],
+  "findings": [],
+  "test_changes": [
+    {"path": "tests/runner/test_ledger.py", "approved": true, "reason": "93ed2fb..85f5c3e só acrescenta test_cut_last_line_and_unhashable_id_keep_the_transcript_out_of_the_output, pedido em R1 e R2; os casos existentes ficaram iguais."}
+  ]
+}
