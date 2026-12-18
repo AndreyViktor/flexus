@@ -1,0 +1,74 @@
+{
+  "version": "0.3.0",
+  "task": "T055",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "runner.gates trata SIGINT como SIGTERM, mesmo quando foi iniciado com SIGINT ignorado: encerra o grupo de processos de cada gate em andamento e sai com código diferente de zero.", "verification": "Variante de tests/runner/test_gates.py:test_signals_stop_every_running_gate em que o runner.gates é iniciado com SIGINT ignorado (preexec_fn com signal.SIG_IGN) e recebe o sinal 2: o processo sai com código diferente de zero em até 10 s e os filhos dos dois gates morrem. Antes da correção falha por TimeoutExpired em process.wait(10)."},
+    {"id": "C2", "criterion": "Os demais pontos de entrada do Runner que param por SIGINT não dependem do tratamento herdado.", "verification": "docs/evidence/T055.md lista cada ponto de entrada e o tratamento de SIGINT de cada um. Teste novo em tests/worktrees/test_runtime_signals.py: promote de um candidato cujo gate grava um marcador e dorme, iniciado com SIGINT ignorado, recebe SIGINT depois do marcador e sai com 130 em até 10 s, sem ativar o candidato. Antes da correção falha por tempo."}
+  ],
+  "steps": [
+    "Tester: em tests/runner/test_gates.py, estender test_signals_stop_every_running_gate (ou extrair o corpo num auxiliar e criar um teste irmão) com o caso sinal 2 e SIGINT herdado como ignorado, via preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN) no subprocess.Popen. Reusar holder, os arquivos pid-one/pid-two e a espera pelos filhos do teste atual.",
+    "Tester: em tests/worktrees/test_runtime_signals.py, criar o teste de promote interrompido: self.init(), self.gates('held', código que grava um marcador em self.root e dorme 30 s), self.commit('candidato'), Popen de self.command(self.runtime, 'promote') com cwd=self.root, env=self.env, start_new_session=True e preexec SIG_IGN para SIGINT; esperar o marcador, enviar SIGINT, exigir wait(10) == 130 e self.git(self.runtime, 'rev-parse', 'HEAD') == self.first. No finally, matar o grupo com os.killpg se ainda estiver vivo.",
+    "Developer: em runner/gates.py:main, instalar interrupt para SIGINT e SIGTERM (for kind in (signal.SIGINT, signal.SIGTERM)), como em scripts/flexus-worktree.py:main no ramo _cycle, e ajustar o comentário.",
+    "Developer: em scripts/flexus-worktree.py:main, logo antes do try principal, instalar signal.signal(signal.SIGINT, signal.default_int_handler), para que init, promote, rollback, status, pause, cancel e schedule levantem KeyboardInterrupt e saiam com 130 pelo except existente. Os ramos run/tick/experiment e _cycle/_experiment continuam sobrescrevendo com forward e interrupt.",
+    "Developer: escrever docs/evidence/T055.md com a tabela dos pontos de entrada (runner.gates, flexus-worktree.py controlador de run/tick/experiment, filho _cycle/_experiment, demais comandos do flexus-worktree.py, providers/contract.py durante o Popen, runner.report, flexus_config, scripts/run-codex-tasks.py), o tratamento de SIGINT de cada um e os testes que cobrem C1 e C2; acrescentar [Evidências](evidence/T055.md) na linha de T055.",
+    "Developer: atualizar docs/GATES.md, parágrafo Execução em paralelo, para dizer que SIGINT e SIGTERM encerram os grupos mesmo com SIGINT herdado como ignorado."
+  ],
+  "files": [
+    {"path": "runner/gates.py", "symbols": ["main", "interrupt"], "reason": "C1: instalar o tratamento também para SIGINT, independente do herdado"},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["main"], "reason": "C2: SIGINT explícito para os comandos que hoje dependem do default_int_handler do Python, como promote"},
+    {"path": "tests/runner/test_gates.py", "symbols": ["test_signals_stop_every_running_gate"], "reason": "RED de C1: variante com SIGINT herdado como ignorado"},
+    {"path": "tests/worktrees/test_runtime_signals.py", "symbols": ["SignalTests"], "reason": "RED de C2: promote iniciado com SIGINT ignorado para por SIGINT"},
+    {"path": "docs/evidence/T055.md", "symbols": [], "reason": "C2: lista dos pontos de entrada e do tratamento de cada um", "new": true},
+    {"path": "docs/GATES.md", "symbols": [], "reason": "Documentar que SIGINT também encerra os gates quando herdado como ignorado"},
+    {"path": "docs/TASKS.md", "symbols": ["T055"], "reason": "Estado e link de evidências"},
+    {"path": "docs/PROGRESS.md", "symbols": ["T055"], "reason": "Plano e estado da tarefa"}
+  ],
+  "patterns": [
+    "scripts/flexus-worktree.py:main, ramo _cycle/_experiment: for kind in (signal.SIGINT, signal.SIGTERM): signal.signal(kind, interrupt), com interrupt levantando KeyboardInterrupt",
+    "runner/gates.py:execute e run_command: except BaseException chama stop(process), que faz os.killpg com SIGKILL; KeyboardInterrupt já percorre esse caminho",
+    "tests/worktrees/worktree_case.py:WorktreeCase.gates, command, init, commit e kill_held_cycle para montar e limpar o candidato do promote",
+    "tests/worktrees/test_runtime_promotion.py:test_promotion_runs_old_and_new_gates_and_rollback_does_not_move_dev monta um candidato com gate próprio",
+    "docs/evidence/T052.md: formato da evidência, com critérios do handoff do planner e tabela"
+  ],
+  "constraints": [
+    "Não alterar o resultado atual do sinal 15 nem do sinal 2 herdado como padrão no runner.gates",
+    "O except KeyboardInterrupt de scripts/flexus-worktree.py:main continua devolvendo 130, conforme docs/DOGFOODING.md",
+    "Os testes novos precisam falhar por tempo antes da correção mesmo num shell em primeiro plano, por isso forçam SIG_IGN explicitamente em vez de depender do ambiente",
+    "Testes sem resíduo: matar com os.killpg os processos que sobreviverem, como em kill_held_cycle"
+  ],
+  "dependencies": [
+    "T050 DONE: execute em paralelo com stop por grupo de processos"
+  ],
+  "decisions": [
+    "Pontos de entrada que param por SIGINT: runner.gates e os comandos de scripts/flexus-worktree.py. runner.report, flexus_config e o legado scripts/run-codex-tasks.py não têm tratamento de interrupção nem processos a encerrar; entram na lista da evidência como fora do critério, sem alteração",
+    "No flexus-worktree.py, signal.default_int_handler em vez de uma função nova: reproduz o comportamento de um início em primeiro plano e mantém o except KeyboardInterrupt existente",
+    "Instalar um tratador em Python faz o exec dos filhos voltar a SIG_DFL, então os gates e os testes aninhados deixam de herdar SIGINT ignorado; isso é desejado e explica a falha da promoção após T048",
+    "SIGTERM do flexus-worktree.py fora de run/tick/experiment segue o padrão do sistema; o aceite trata só SIGINT"
+  ],
+  "test_strategy": [
+    "C1: teste de processo real com runner.gates em subprocess, SIGINT ignorado via preexec_fn, dois gates com filhos dormindo; assertNotEqual(process.wait(10), 0) e verificação dos PIDs dos filhos",
+    "C2: teste de processo real do promote no fixture de worktrees, SIGINT ignorado via preexec_fn, gate do candidato que grava marcador e dorme; exigir 130 e runtime no commit anterior",
+    "Rodar os módulos afetados: tests/runner/test_gates.py e tests/worktrees/test_runtime_signals.py"
+  ],
+  "edge_cases": [
+    "SIGINT chega antes de qualquer gate iniciar: KeyboardInterrupt sobe antes do Popen e nada fica para trás",
+    "Segundo SIGINT durante o stop: o interrupt do runner.gates levanta de novo; os grupos já receberam SIGKILL",
+    "SIGTERM continua tratado como antes"
+  ],
+  "invariants": [
+    "O teste atual test_signals_stop_every_running_gate continua aprovando para os sinais 2 e 15 com o tratamento herdado padrão",
+    "Os ramos run/tick/experiment e _cycle/_experiment do flexus-worktree.py mantêm forward e interrupt e o código 130",
+    "O candidato interrompido não é ativado: worktrees.runtime continua no commit anterior"
+  ],
+  "out_of_scope": [
+    "Tratar SIGTERM nos comandos do flexus-worktree.py que não são run/tick/experiment",
+    "Mudar o código de saída do runner.gates interrompido",
+    "Promover o runtime; a promoção com T055 segue a ordem do roadmap",
+    "Tratamento de sinais em runner.report, flexus_config e scripts/run-codex-tasks.py"
+  ],
+  "risks": [
+    "O teste do promote é lento no fixture de worktrees; o gate do candidato deve dormir só até o sinal e o teste deve limitar todas as esperas",
+    "Python sai por KeyboardInterrupt não capturado com código negativo (-2) no runner.gates; o aceite exige só diferente de zero"
+  ]
+}
