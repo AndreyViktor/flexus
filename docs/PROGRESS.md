@@ -14,4 +14,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Bloqueios.** Nenhum.
 
-**Estado atual.** Implementação entregue pelo developer, com os testes de `tests/runner/test_ledger.py` aprovados e a classificação de T008 numa cópia na [evidência](evidence/T045.md). Próximo passo: revisão.
+**Estado atual.** A [revisão](handoffs/T045/4-reviewer.json) pediu correção: com a última linha da transcrição cortada, o aviso de leitura mostra o caminho da transcrição em stderr, contra C2 (R1). Próximo passo: correção dirigida pelo developer.
