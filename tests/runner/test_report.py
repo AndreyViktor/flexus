@@ -99,6 +99,16 @@ class CommitsTests(unittest.TestCase):
         self.assertEqual(document["tasks"]["T901"]["size"]["product"], {"added": 0, "removed": 0})
         self.assertEqual(document["tasks"]["T901"]["per_thousand_lines"], report.INSUFFICIENT)
 
+    def test_the_old_title_counts_and_a_mention_of_the_id_does_not(self):
+        # T053 C4: "T900 Implementa x" is the old title and counts; "docs(specs): especificar T900" only cites T900.
+        first = self.commit("docs(T900): planejar", {"docs/TASKS.md": range(3)})
+        old = self.commit("T900 Implementa x", {"runner/x.py": range(5)})
+        self.commit("docs(specs): especificar T900", {"docs/specs.md": range(7)})
+        size = report.build(inputs([record("T900", "developer", 1)],
+                                   commits=report.commits(self.root)))["tasks"]["T900"]["size"]
+        self.assertEqual(size["commits"], sorted([first, old]))
+        self.assertEqual((size["product"]["added"], size["documentation"]["added"]), (5, 3))
+
 
 TABLE = prices.load_table()
 PATHS = report.load_paths()
@@ -419,6 +429,58 @@ class CorrectionTests(unittest.TestCase):
                 self.assertEqual(one["rework"], {"sessions": 0, "estimated_cost_usd": 0.0})
                 self.assertEqual(two["rework"], {"sessions": 2, "estimated_cost_usd": 0.25})
                 self.assertEqual(two["recoveries"]["value"], 1)
+
+    def test_an_attempt_without_task_end_is_in_progress(self):
+        # T053 C1: the open attempt runs to the end of its partial session, 80 s, and the Runner keeps 5 s.
+        records = [record("T900", "developer", 1, duration_seconds=40.0, started_at="2026-01-01T00:00:00Z",
+                          ended_at="2026-01-01T00:00:40Z"),
+                   record("T900", "reviewer", 2, duration_seconds=30.0, started_at="2026-01-01T00:00:50Z",
+                          ended_at=None, partial=True)]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("gate", "2026-01-01T00:00:30Z", gate="runner", duration_seconds=5.0)]
+        document = report.build(inputs(records, events))
+        row, = document["time"]
+        self.assertIs(row.get("in_progress"), True)
+        self.assertEqual((row["total"], row["sessions"], row["runner"]), (80.0, 70.0, 5.0))
+        self.assertIn("em andamento", report.markdown(document))
+
+    def test_each_session_belongs_to_the_attempt_that_opened_it(self):
+        # T053 C2: two attempts in one cycle; session 1 (50 s) belongs to attempt 1, session 2 (30 s) to attempt 2.
+        records = [record("T900", "developer", 1, duration_seconds=50.0),
+                   record("T900", "reviewer", 2, attempt=2, duration_seconds=30.0)]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("session", "2026-01-01T00:00:01Z", session=1),
+                  event("task_end", "2026-01-01T00:01:40Z"),
+                  event("task_start", "2026-01-01T00:03:20Z", task_attempt=2),
+                  event("session", "2026-01-01T00:03:21Z", session=2),
+                  event("task_end", "2026-01-01T00:04:20Z")]
+        document = report.build(inputs(records, events))
+        rows = [(row["task_attempt"], row["total"], row["sessions"], row["runner"]) for row in document["time"]]
+        self.assertEqual(rows, [(1, 100.0, 50.0, 50.0), (2, 60.0, 30.0, 30.0)])
+        self.assertEqual({s["role"]: s["task_attempt"] for s in document["sessions"]},
+                         {"developer": 1, "reviewer": 2})
+
+    def test_rework_and_configuration_count_only_their_group(self):
+        # T053 C3: the Haiku tester has no rework; the second developer and the second reviewer, both Opus, do.
+        records = [record("T900", "tester", 1, model="claude-haiku-5-5", effort="low"),
+                   record("T900", "developer", 2, model="claude-opus-5-5", effort="high"),
+                   record("T900", "reviewer", 3, model="claude-opus-5-5", effort="high"),
+                   record("T900", "developer", 4, model="claude-opus-5-5", effort="high"),
+                   record("T900", "reviewer", 5, model="claude-opus-5-5", effort="high")]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
+                  event("review", "2026-01-01T00:01:00Z", round=1, verdict="changes_requested"),
+                  event("correction", "2026-01-01T00:02:00Z", round=1, findings=1, review="r1"),
+                  event("review", "2026-01-01T00:03:00Z", round=2, verdict="approved")]
+        groups = report.build(inputs(records, events))["groups"]
+        self.assertEqual(groups["model"]["claude-haiku-5-5"]["rework"]["sessions"], 0)
+        self.assertEqual(groups["model"]["claude-opus-5-5"]["rework"]["sessions"], 2)
+        # The configuration is papel/modelo/esforço; the tester's group holds the correction and the first review.
+        configuration = {key.split("/")[0]: group for key, group in groups["configuration"].items()}
+        tester = configuration["tester"]
+        self.assertEqual((tester["corrections"], tester["first_review"]["approved"], tester["first_review"]["tasks"]),
+                         (1, 0, 1))
+        self.assertEqual(tester["rework"]["sessions"], 0)
+        self.assertEqual(configuration["developer"]["rework"]["sessions"], 1)
 
 
 if __name__ == "__main__":

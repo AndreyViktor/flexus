@@ -1,0 +1,32 @@
+{
+  "version": "0.3.0",
+  "task": "T053",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_an_attempt_without_task_end_is_in_progress",
+    "cause": "AssertionError: None is not True"
+  },
+  "tests": [
+    {"path": "tests/runner/test_report.py", "symbols": ["CorrectionTests.test_an_attempt_without_task_end_is_in_progress"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["CorrectionTests.test_each_session_belongs_to_the_attempt_that_opened_it"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["CorrectionTests.test_rework_and_configuration_count_only_their_group"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["CommitsTests.test_the_old_title_counts_and_a_mention_of_the_id_does_not"], "criteria": ["C4"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_report.py", "symbols": ["record", "event", "inputs"]},
+    {"path": "tests/runner/test_report.py", "symbols": ["CommitsTests.commit"]}
+  ],
+  "limitations": [
+    "Os quatro testes novos falham com AssertionError, cada um pela ausência do comportamento do seu critério; o gate runner executa o módulo inteiro e mostra a primeira falha como causa.",
+    "A chave da configuração é lida como papel antes da primeira barra, conforme o plano (papel/modelo/esforço). A formatação completa da chave não é verificada pelo RED.",
+    "C1 usa só o evento gate e a sessão parcial. Não cobre a tentativa retomada entre ciclos, a linha parcial sem started_at nem a sessão sem evento session.",
+    "C2 cobre duas tentativas no mesmo ciclo. Não cobre tentativa sem sessão nem sessão de ciclo sem eventos.",
+    "C3 não cobre a primeira revisão de um papel repetido em ciclo posterior nem o valor de custo do retrabalho.",
+    "C4 cobre títulos atual, antigo e que só cita o ID. Não cobre títulos sem ID no escopo, como chore(config), que continuam fora do tamanho.",
+    "Nenhum teste prova o texto da coluna situação do markdown além da expressão em andamento, nem a evidência docs/evidence/T053.md, que cabe ao developer."
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_report.py", "reason": "acrescenta um teste por critério C1 a C4 nas classes CorrectionTests e CommitsTests, sem alterar nem remover os testes existentes."}
+  ]
+}
