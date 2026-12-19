@@ -57,6 +57,7 @@ class ReportTests(unittest.TestCase):
     def test_new_sections_give_the_same_bytes_in_any_run(self):
         (self.root / "docs").mkdir()
         (self.root / "docs" / "TASKS.md").write_text(BACKLOG, encoding="utf-8")
+        (self.root / ".git" / "flexus-runs" / "c2.jsonl").write_text(json.dumps({**RECORD, "task": "T901"}) + "\n")
         lines = [supervised("T900", "2026-12-12T00:10:00Z", "2026-12-12T00:00:00Z", "2026-12-12T01:00:00Z")]
         supervision = self.root / ".git" / "flexus-runs" / ledger.SUPERVISION
         supervision.write_text("".join(json.dumps(line) + "\n" for line in lines))
@@ -64,7 +65,7 @@ class ReportTests(unittest.TestCase):
             with self.subTest(options=options):
                 self.assertEqual(self.generate(*options), self.generate(*options))
         text = self.generate().decode("utf-8")
-        for section in ("defeito posterior", "Supervisão importada", "Esperas e intervenções"):
+        for section in ("T901 (corrige T900)", "Supervisão importada", "Esperas e intervenções"):
             self.assertIn(section, text)
 
 
@@ -546,7 +547,8 @@ class CorrectionMarkerTests(unittest.TestCase):
         self.assertEqual(indicator["DONE"]["tasks"], ["T900"])
         self.assertEqual((indicator["defeito posterior"]["tasks"], indicator["defeito posterior"]["corrects"]),
                          (["T901"], {"T901": ["T900"]}))
-        self.assertIn("defeito posterior", report.markdown(document))
+        row = next(line for line in report.markdown(document).splitlines() if line.startswith("| defeito posterior"))
+        self.assertIn("T901 (corrige T900)", row)
         without = report.build(inputs(records, tasks=tasks))["indicator"]
         self.assertEqual(without["defeito posterior"]["tasks"], [])
 
@@ -568,6 +570,10 @@ class SupervisionTests(unittest.TestCase):
         self.assertEqual((first["to"], first["responses"], first["priced_responses"]), (end, 2, 2))
         expected = estimated("2026-12-12T00:10:00Z", 1000, 100) + estimated("2026-12-12T00:20:00Z", 1000, 200)
         self.assertAlmostEqual(first["estimated_cost_usd"]["value"], expected, places=6)
+        self.assertEqual((first["uncached_input_tokens"]["value"], first["output_tokens"]["value"]), (2000, 300))
+        total = document["supervision"]["tasks"]["T900"]
+        self.assertEqual((total["responses"], total["output_tokens"]["value"]), (2, 300))
+        self.assertAlmostEqual(total["estimated_cost_usd"]["value"], expected, places=6)
         self.assertEqual(windows[("T901", "2026-12-12T02:00:00Z")]["priced_responses"], 0)
         for key in ("sessions", "groups", "tasks", "time", "indicator"):
             with self.subTest(key=key):
@@ -580,7 +586,8 @@ class LifecycleTests(unittest.TestCase):
     def test_waits_and_interventions_are_counted_per_task(self):
         records = [record("T900", "developer", 1, duration_seconds=20.0),
                    record("T900", "reviewer", 2, duration_seconds=30.0),
-                   record("T901", "developer", 3, duration_seconds=5.0)]
+                   record("T901", "developer", 3, duration_seconds=5.0),
+                   record("T902", "developer", 4, cycle="c4", duration_seconds=5.0)]
         events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1),
                   event("wait", "2026-01-01T00:01:00Z", cause="limit", provider="claude-code",
                         resumes_at="2026-01-01T00:03:00Z", count=1),
@@ -590,14 +597,24 @@ class LifecycleTests(unittest.TestCase):
                         stopped_at="2026-01-01T00:01:00Z"),
                   event("configuration", "2026-01-01T00:03:01Z", commits=[], roles=[]),
                   event("pause", "2026-01-01T00:04:00Z", previous_state="running"),
-                  event("cancel", "2026-01-01T00:05:00Z", previous_state="running", reason="test")]
+                  event("cancel", "2026-01-01T00:05:00Z", previous_state="running", reason="test"),
+                  event("task_end", "2026-01-01T00:06:00Z", result=telemetry.HUMAN_WAIT, commit="a",
+                        acceptance_pending=False),
+                  event("task_start", "2026-01-02T00:00:00Z", cycle="c2", task_attempt=2),
+                  event("task_end", "2026-01-02T00:01:00Z", cycle="c2", result=telemetry.DONE, commit="b",
+                        acceptance_pending=True),
+                  event("cycle_end", "2026-01-02T00:02:00Z", cycle="c2", result=telemetry.STOPPED, code=None,
+                        cause="failure"),
+                  event("pause", "2026-01-03T00:00:00Z", task="T901", cycle="c3", previous_state="running")]
         document = report.build(inputs(records, events))
         row = document["lifecycle"]["T900"]
-        self.assertEqual(row["interventions"], telemetry.interventions(events))
+        self.assertEqual(row["interventions"], {"human_wait": 1, "acceptance": 1, "pause": 1, "cancel": 1,
+                                                "configuration": 1, "stop": 1})
+        self.assertEqual(document["lifecycle"]["T901"]["interventions"]["pause"], 1)
         self.assertEqual(row["wait_seconds"], {"value": 120.0, "origin": report.MEASURED})
         self.assertEqual(row["session_seconds"]["value"], 50.0)
         self.assertEqual(row["events"]["wait"], 1)
-        self.assertEqual(document["lifecycle"]["T901"]["wait_seconds"], {"value": None, "origin": report.ABSENT})
+        self.assertEqual(document["lifecycle"]["T902"]["wait_seconds"], {"value": None, "origin": report.ABSENT})
         without_lifecycle = [item for item in events if item["event"] not in telemetry.LIFECYCLE]
         self.assertEqual(document["time"], report.build(inputs(records, without_lifecycle))["time"])
 

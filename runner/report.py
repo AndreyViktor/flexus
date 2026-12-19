@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 from runner import backlog, ledger, prices, report_sections, telemetry
+from runner.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 
 PATHS = Path(__file__).resolve().parents[1] / "defaults/paths-0.1.0.json"
 PATH_CATEGORIES = ("product", "tests", "documentation")
@@ -23,8 +24,6 @@ UNCLASSIFIED = "unclassified"
 MINIMUM_TASKS = 5
 MINIMUM_LINES = 20
 INSUFFICIENT = "amostra insuficiente"
-# Origin of each value: measured by the Runner, reported by the harness or estimated from the price table.
-MEASURED, REPORTED, ESTIMATED, ABSENT = "measured", "harness", "estimated", "absent"
 TOKENS = ("input_tokens", "cached_input_tokens", "output_tokens", "uncached_input_tokens", "cache_write_tokens",
           "cache_read_tokens")
 ORIGINS = {**dict.fromkeys(TOKENS, REPORTED), "calls": REPORTED, "initial_context_tokens": REPORTED,
@@ -40,9 +39,9 @@ FIELDS = ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "model"
           *TOKENS, "calls", "initial_context_tokens", "max_context_tokens", "duration_seconds", "cost_usd", "partial")
 NOTICES = ("Tarefas diferentes não provam causa: compare configurações com cautela.",
            "Linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade.")
-# Current title tipo(Txxx): and old title "Txxx Descrição".
 # Row of the indicator for the DONE tasks that correct a defect found after another task was DONE.
 LATER_DEFECT = "defeito posterior"
+# Current title tipo(Txxx): and old title "Txxx Descrição".
 TITLE = re.compile(r"^(?:\w+\((T\d{3})\)|(T\d{3}) )")
 
 
@@ -117,10 +116,6 @@ def collect(project: Path) -> dict:
             "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
             "supervision": ledger.load_supervision(runs / ledger.SUPERVISION),
             "prices": prices.load_table(), "paths": load_paths(), "commits": commits(project)}
-
-
-def _value(value, origin: str) -> dict:
-    return {"value": value, "origin": origin if value is not None else ABSENT}
 
 
 def _ratio(part: int, total: int, count: int):

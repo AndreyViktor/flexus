@@ -1,0 +1,20 @@
+{
+  "version": "0.3.0",
+  "task": "T046",
+  "role": "developer",
+  "summary": "Correção dos achados R1 a R6 da revisão: testes de C1, C2 e C3 fortalecidos, guia corrigido sobre cycle_end e definições de origem sem duplicação.",
+  "evidence": ["docs/evidence/T046.md"],
+  "decisions": ["report.py importa MEASURED, REPORTED, ESTIMATED, ABSENT e _value de report_sections.py, que não pode importar report.py sem ciclo"],
+  "deviations": [],
+  "components": [{"path": "runner/report.py", "symbols": ["LATER_DEFECT", "TITLE"]}, {"path": "runner/report_sections.py", "symbols": ["MEASURED", "_value"]}],
+  "tests_added": [],
+  "test_changes": [{"path": "tests/runner/test_report.py", "reason": "R1: LifecycleTests com human_wait, acceptance e stop em dois ciclos e contagens literais; R2: linha do indicador no Markdown com T901 (corrige T900), com registro de T901 no teste da CLI; R6: tokens da janela e total de T900 da supervisão"}],
+  "resolutions": [
+    {"finding": "R1", "action": "fixture com task_end human_wait, task_end done com acceptance_pending, cycle_end stopped por failure em outro ciclo e pausa de T901; comparação com contagens literais"},
+    {"finding": "R2", "action": "asserção sobre a linha '| defeito posterior' contendo 'T901 (corrige T900)', no build e na CLI"},
+    {"finding": "R3", "action": "DOGFOODING.md diz que o cycle_end leva a tarefa do ciclo e conta como stop quando parado por causa que não é cota nem provedor"},
+    {"finding": "R4", "action": "constantes de origem e _value definidas só em report_sections.py e importadas em report.py"},
+    {"finding": "R5", "action": "LATER_DEFECT movido para antes do comentário de TITLE"},
+    {"finding": "R6", "action": "SupervisionTests confere uncached_input_tokens e output_tokens da janela e responses, saída e custo do total de T900"}
+  ]
+}

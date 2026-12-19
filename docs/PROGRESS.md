@@ -17,3 +17,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Developer.** Marcador em `runner/backlog.py`, supervisão e esperas em `runner/report_sections.py`, ligados em `runner/report.py`; documentação e [evidências](evidence/T046.md). O relatório sobre os registros reais falha antes e depois da mudança por dois arquivos de eventos antigos, fora do escopo. Próximo passo: revisão.
 
 **Revisão.** [Correção pedida](handoffs/T046/7-reviewer.json): o teste de C3 não cobre as intervenções humanas (R1), a asserção de Markdown de C1 passa sempre (R2) e o guia trata `cycle_end` como evento sem tarefa (R3). Próximo passo: correção dirigida pelo developer.
+
+**Correção.** R1 a R6 atendidos: intervenções de C3 com contagens literais em dois ciclos, linha do indicador conferida no Markdown, guia corrigido sobre `cycle_end`, origens e `_value` definidos só em `runner/report_sections.py`, comentário de `TITLE` no lugar e tokens e total da supervisão conferidos. Próximo passo: nova revisão.
