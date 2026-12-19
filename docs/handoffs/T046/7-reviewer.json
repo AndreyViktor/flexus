@@ -1,0 +1,51 @@
+{
+  "version": "0.3.0",
+  "task": "T046",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Implementação correta: rodei test_report, test_ledger e test_backlog (48 OK) e confirmei à mão que lifecycle conta human_wait, acceptance e stop por tarefa. Bloqueia o teste de C3, que não exercita as intervenções humanas: um mutante que entrega a telemetry.interventions só os eventos de LIFECYCLE passa em LifecycleTests e OrderTests. Também bloqueiam a asserção de Markdown de C1, sempre verdadeira, e a frase do guia que trata cycle_end como evento sem tarefa. Notas sem bloqueio: constantes de origem e _value duplicados em report_sections.py, comentário de TITLE deslocado e totais por tarefa da supervisão sem asserção. As mudanças em test_report.py, test_ledger.py e worktree_case.py são justificadas.",
+  "criteria": [
+    {"criterion": "C1", "status": "not_proven", "evidence": "JSON provado por CorrectionMarkerTests e test_collect_reads_the_correction_marker_of_the_backlog; o Markdown não: assertIn('defeito posterior', markdown) passa sempre, porque a linha existe mesmo vazia (R2)."},
+    {"criterion": "C2", "status": "proven", "evidence": "SupervisionTests: janela de T900 com 2 respostas, custo igual à soma de prices.estimate, modelo fora da tabela sem preço e sessions, groups, tasks, time e indicator iguais ao build sem supervisão; test_ledger.test_importing_twice_adds_nothing_and_keeps_the_records muda o relatório uma vez e não na repetição."},
+    {"criterion": "C3", "status": "not_proven", "evidence": "LifecycleTests não tem task_end human_wait, task_end done com acceptance_pending nem cycle_end stopped, previstos no plano; as intervenções humanas ficam 0 dos dois lados da asserção, e um mutante que as descarta passa (R1)."},
+    {"criterion": "C4", "status": "proven", "evidence": "OrderTests.test_new_inputs_in_any_order_give_the_same_bytes com registros, eventos e supervisão invertidos; ReportTests.test_new_sections_give_the_same_bytes_in_any_run com duas execuções da CLI, em Markdown e JSON."},
+    {"criterion": "C5", "status": "not_proven", "evidence": "WORKFLOW.md, a especificação e docs/evidence/T046.md estão conformes, mas o guia em DOGFOODING.md afirma que cycle_end é evento sem tarefa e fica fora, o que é falso (R3)."}
+  ],
+  "findings": [
+    {"id": "R1", "severity": "medium", "category": "defective_test", "origin": "testing", "criterion": "C3",
+     "file": "tests/runner/test_report.py",
+     "problem": "test_waits_and_interventions_are_counted_per_task (linha 580) compara interventions com telemetry.interventions(events) sobre eventos só de pausa, cancelamento e configuração, num único ciclo e numa única tarefa com eventos. human_wait, acceptance e stop ficam 0 dos dois lados. Troquei em report_sections telemetry.interventions por uma versão que só recebe eventos de LIFECYCLE: LifecycleTests e OrderTests continuam verdes.",
+     "correction": "Usar a fixture do plano: T900 em dois ciclos, com task_end human_wait, task_end done com acceptance_pending e cycle_end stopped por causa que não seja cota num ciclo sem pausa nem cancelamento, mais um evento de outra tarefa. Comparar com contagens literais, por exemplo human_wait 1, acceptance 1, pause 1, cancel 1, configuration 1 e stop 1, em vez de comparar com a função que está sendo reutilizada.",
+     "cause": {"description": "o teste compara o resultado com a mesma função sobre uma fixture em que as intervenções humanas são nulas; reproduzido com o mutante", "basis": "confirmed"}},
+    {"id": "R2", "severity": "low", "category": "defective_test", "origin": "testing", "criterion": "C1",
+     "file": "tests/runner/test_report.py",
+     "problem": "test_a_correction_leaves_its_state_row (linha 540) e test_new_sections_give_the_same_bytes_in_any_run conferem o Markdown com assertIn('defeito posterior', ...). A linha existe sempre, então a asserção passa mesmo que T901 e a tarefa corrigida não apareçam na tabela.",
+     "correction": "Conferir a linha da tabela do indicador com a tarefa e a corrigida, por exemplo 'T901 (corrige T900)' na linha que começa por '| defeito posterior'.",
+     "cause": {"description": "build sempre cria indicator['defeito posterior'] e markdown itera todas as linhas, então o texto está sempre presente", "basis": "confirmed"}},
+    {"id": "R3", "severity": "low", "category": "incorrect_documentation", "origin": "documentation", "criterion": "C5",
+     "file": "docs/DOGFOODING.md",
+     "problem": "A linha 287 diz que eventos sem tarefa, 'como o cycle_end', ficam fora. O cycle_end leva a tarefa do contexto (runner/telemetry.py, _context nas linhas 385 e 416, usado em _event), os seis cycle_end reais em .git/flexus-runs têm tarefa, e a intervenção stop da própria evidência vem de um cycle_end.",
+     "correction": "Tirar o exemplo ou dizer que o cycle_end parado por causa que não é cota nem provedor conta como intervenção stop na tarefa do ciclo.",
+     "cause": {"description": "exemplo escrito sem conferir os campos que _event grava", "basis": "confirmed"}},
+    {"id": "R4", "severity": "note", "category": "unnecessary_code", "origin": "implementation", "criterion": null,
+     "file": "runner/report_sections.py",
+     "problem": "MEASURED, REPORTED, ESTIMATED, ABSENT e _value repetem runner/report.py linhas 27 e 122.",
+     "correction": "Definir uma vez, por exemplo em report_sections.py, e importar em report.py, que já depende do módulo.",
+     "cause": {"description": "o módulo novo não pode importar report.py sem ciclo e copiou as definições", "basis": "confirmed"}},
+    {"id": "R5", "severity": "note", "category": "unnecessary_code", "origin": "implementation", "criterion": null,
+     "file": "runner/report.py",
+     "problem": "LATER_DEFECT entrou entre o comentário '# Current title tipo(Txxx)...' e TITLE (linhas 43 a 46), e o comentário ficou longe da regex que descreve.",
+     "correction": "Mover LATER_DEFECT e seu comentário para antes do comentário de TITLE.",
+     "cause": {"description": "inserção no ponto errado", "basis": "confirmed"}},
+    {"id": "R6", "severity": "note", "category": "missing_coverage", "origin": "testing", "criterion": "C2",
+     "file": "tests/runner/test_report.py",
+     "problem": "SupervisionTests não confere os tokens somados por categoria nem supervision['tasks'], que o plano pedia ('o total de T900 confere').",
+     "correction": "Acrescentar no mesmo ajuste uma asserção sobre uncached_input_tokens e output_tokens da janela e sobre o total de T900.",
+     "cause": {"description": "o tester limitou a verificação ao custo e à separação", "basis": "confirmed"}}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_ledger.py", "approved": true, "reason": "97b4d96..d66720f troca a exigência de relatório igual após importar pela de relatório diferente após a primeira importação, igual após a repetida e diferente após a sobreposta; consequência direta de C2, sem enfraquecer o resto."},
+    {"path": "tests/runner/test_report.py", "approved": true, "reason": "97b4d96..d66720f só acrescenta casos e a chave 'defeito posterior' vazia em test_indicator_separates_states_and_reports_notices, exigida por C1; nenhuma asserção anterior foi removida."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "d66720f..8144848 acrescenta runner/report_sections.py e runner/ledger.py à cópia simulada do runtime, espelhando scripts/flexus-worktree.py."}
+  ]
+}
