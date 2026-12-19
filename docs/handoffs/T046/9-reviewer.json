@@ -1,0 +1,34 @@
+{
+  "version": "0.3.0",
+  "task": "T046",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Rodei test_report, test_ledger e test_backlog (48 OK) e refiz os mutantes: entregar a telemetry.interventions só os eventos de LIFECYCLE, ou tirar o cycle_end, agora falha LifecycleTests; trocar em report.py a condição de '(corrige ...)' por False falha dois testes de C1. Conferi que, em LifecycleTests, o stop vem do ciclo c2, sem pausa nem cancelamento, e que a troca de T901 por T902 no caso sem eventos mantém a asserção, porque T901 passou a ter pausa. Nota sem bloqueio em R7. Evidência em docs/evidence/T046.md.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "CorrectionMarkerTests: T901 sai de DONE para 'defeito posterior' com corrects {T901: [T900]} e a linha '| defeito posterior' do Markdown traz 'T901 (corrige T900)'; ReportTests.test_new_sections_give_the_same_bytes_in_any_run confere o mesmo texto pela CLI; test_collect_reads_the_correction_marker_of_the_backlog lê o marcador."},
+    {"criterion": "C2", "status": "proven", "evidence": "SupervisionTests: janela de T900 com 2 respostas, tokens 2000 e 300, custo igual à soma de prices.estimate, total de T900 igual, modelo fora da tabela sem preço e sessions, groups, tasks, time e indicator iguais ao build sem supervisão; test_ledger.test_importing_twice_adds_nothing_and_keeps_the_records."},
+    {"criterion": "C3", "status": "proven", "evidence": "LifecycleTests.test_waits_and_interventions_are_counted_per_task: T900 em dois ciclos com human_wait 1, acceptance 1, pause 1, cancel 1, configuration 1 e stop 1 literais, pausa de T901 separada, espera de 120 s medida ao lado de 50 s de sessão e tempo por tentativa igual sem os eventos de ciclo de vida."},
+    {"criterion": "C4", "status": "proven", "evidence": "OrderTests.test_new_inputs_in_any_order_give_the_same_bytes com registros, eventos e supervisão invertidos; ReportTests.test_new_sections_give_the_same_bytes_in_any_run com duas execuções da CLI em Markdown e JSON."},
+    {"criterion": "C5", "status": "proven", "evidence": "docs/DOGFOODING.md descreve o marcador, a supervisão e as esperas, agora com o cycle_end levando a tarefa do ciclo, conforme runner/telemetry.py _event; docs/WORKFLOW.md define [CORRIGE:Txxx]."}
+  ],
+  "findings": [
+    {"id": "R7", "severity": "note", "category": "regression", "origin": "infrastructure", "criterion": null,
+     "file": "runner/telemetry.py",
+     "problem": "python -m runner.report --project-dir . sobre os registros reais termina com 'Evento desconhecido ... gate, versão 0.6.0': load_events (linha 240) só aceita gate em 0.7.0 e 0.5.0. O arquivo não mudou nesta tarefa, então a falha é anterior, como o developer declarou, mas o relatório ampliado não roda sobre o histórico real.",
+     "correction": "Abrir uma tarefa para aceitar o evento gate da versão 0.6.0 em load_events, com teste de compatibilidade.",
+     "cause": {"description": "EVENT_EARLIER e a checagem de versão do gate não cobrem a 0.6.0; reproduzido no checkout", "basis": "confirmed"}}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "a fixture tem human_wait, acceptance e stop em ciclo próprio com contagens literais; os mutantes que descartam cycle_end ou tudo fora de LIFECYCLE falham."},
+    {"finding": "R2", "status": "resolved", "reason": "as asserções conferem 'T901 (corrige T900)' na linha do indicador e pela CLI; o mutante que omite a tarefa corrigida falha dois testes."},
+    {"finding": "R3", "status": "resolved", "reason": "DOGFOODING.md linha 287 diz que o cycle_end leva a tarefa do ciclo e conta como stop quando parado por causa que não é cota nem provedor."},
+    {"finding": "R4", "status": "resolved", "reason": "MEASURED, REPORTED, ESTIMATED, ABSENT e _value ficam só em report_sections.py e report.py os importa."},
+    {"finding": "R5", "status": "resolved", "reason": "LATER_DEFECT vem antes do comentário de TITLE, que voltou a ficar junto da regex."},
+    {"finding": "R6", "status": "resolved", "reason": "SupervisionTests confere uncached_input_tokens e output_tokens da janela e respostas, saída e custo do total de T900."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_ledger.py", "approved": true, "reason": "97b4d96..d66720f troca a exigência de relatório igual após importar pela de relatório diferente após a primeira importação, igual após a repetida e diferente após a sobreposta; consequência direta de C2, sem enfraquecer o resto."},
+    {"path": "tests/runner/test_report.py", "approved": true, "reason": "97b4d96..d66720f só acrescenta casos e a chave 'defeito posterior'; 0de63ca..c707efc fortalece C1, C2 e C3 e troca T901 por T902 no caso sem eventos, porque T901 ganhou uma pausa; nenhuma asserção foi enfraquecida."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "d66720f..8144848 acrescenta runner/report_sections.py e runner/ledger.py à cópia simulada do runtime, espelhando scripts/flexus-worktree.py."}
+  ]
+}
