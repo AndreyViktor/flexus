@@ -1,0 +1,16 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "developer",
+  "summary": "Correção de R1 e R2: o teste de C1 confere o snapshot de cada sessão (papel, etapa, modelo, etapas concluídas e restantes, recuperações, tempo com momento injetado, tokens 17 e 2) e trechos delimitados do texto; um caso novo prova o filtro dos tokens por tarefa e tentativa e uma recuperação usada. runner/status.py não mudou.",
+  "evidence": ["docs/evidence/T028.md"],
+  "decisions": ["o momento da leitura é task.started_at mais 180 s, para o tempo ser determinístico", "o caso de filtro acrescenta registros às entradas lidas por collect, sem gravar outra tarefa no ciclo simulado"],
+  "deviations": [],
+  "components": [{"path": "runner/status.py", "symbols": ["snapshot", "text"]}],
+  "tests_added": [{"path": "tests/runner/test_status.py", "symbols": ["test_tokens_count_only_this_task_and_attempt_and_used_recoveries_show"]}],
+  "test_changes": [{"path": "tests/runner/test_status.py", "reason": "R1 e R2: test_each_session_shows_its_stage_agent_tokens_and_gates passa a conferir o snapshot e trechos delimitados do texto, com momento injetado; acrescenta o helper started e o caso de filtro e recuperação usada"}],
+  "resolutions": [
+    {"finding": "R1", "action": "tokens conferidos no JSON ({'value': 17, 'origin': 'harness'} e 2), role e stage iguais ao papel, e no texto 'input_tokens 17 · ', 'Papel: {papel} · claude-code · model-{papel} ·' e 'unit PASS'"},
+    {"finding": "R2", "action": "cada sessão confere stages.done e remaining, recoveries {0, 2, 2} e elapsed_seconds 180 com '3 min'; test_tokens_count_only_this_task_and_attempt_and_used_recoveries_show cobre registros de outra tarefa e tentativa fora da soma e 'usadas 1'"}
+  ]
+}
