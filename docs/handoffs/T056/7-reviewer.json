@@ -1,0 +1,88 @@
+{
+  "version": "0.3.0",
+  "task": "T056",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada: R1, R2 e R3 resolvidos e C1 a C7 comprovados (docs/evidence/T056.md). Conferi: cada linha das fixtures de eventos 0.3.0, 0.5.0 e 0.6.0 coincide em chaves, ordem e valores com a primeira linha real do evento em .git/flexus-runs, exceto as chaves substituídas; o recovery 0.5.0 coincide com o 0.6.0 real fora da versão; com EVENT_VERSION em 0.8.0, uma fixture 0.8.0 correta passa e uma com chave trocada ou sem um evento falha; runner.report sai 0 com stderr vazio sobre 13 arquivos de eventos e 33 de registros. Notas sem bloqueio: a evidência de C7 cita 32 arquivos de registros, número que muda a cada ciclo; LaterKeyTests ainda fixa gate, task_start e task_end; o parágrafo de version em docs/DOGFOODING.md ainda enumera à mão o que cada versão não tem.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "runner/telemetry.py deriva EVENT_KEYS, EVENT_EARLIER e LIFECYCLE de versions.EVENT_HISTORY, sem nome de evento nem versão literal em load_events; HistoryTests confere event_keys contra a tabela EXPECTED do teste."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "versions.order compara X.Y.Z numericamente; test_a_new_version_without_format_change_reads_every_fixture lê cada arquivo de fixtures/events com EVENT_VERSION em 0.8.0."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "event_keys separa as chaves posteriores à versão e load_events as aceita só null para qualquer evento; LaterKeyTests.test_later_keys_are_read_empty_and_refused_filled; nenhuma asserção existente mudou e os gates runner e worktrees passaram em 10d5d81."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "runner/telemetry.py:148 EARLIER = versions.record_unversioned() e ADDED vem de RECORD_HISTORY; RecordFixtureTests lê cada arquivo de fixtures/records, inclusive unversioned.jsonl com os três formatos, e confere EARLIER contra record_unversioned()."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Fixtures 0.1.0 a 0.7.0 com cada evento da versão, conferido por versions.event_keys em test_each_fixture_has_every_event_of_its_version sobre cada arquivo; 0.3.0, 0.5.0 e 0.6.0 reproduzem linhas reais com identificadores, datas, commits e caminhos sintéticos, conferido por mim; o RED do gate 0.6.0 continua nas duas primeiras linhas."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "FixturePresenceTests: missing_fixtures vazio hoje e, com EVENT_VERSION 0.8.0 e VERSION 0.7.0, nomeia fixtures/events/0.8.0.ndjson e fixtures/records/0.7.0.jsonl."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "Reproduzi .venv/bin/python -m runner.report --project-dir . com a saída descartada: código 0 e stderr vazio sobre .git/flexus-runs; docs/evidence/T056.md registra a execução sem o conteúdo do relatório."
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "O literal saiu de runner/telemetry.py; EARLIER = versions.record_unversioned() e o teste confere a igualdade com a função."
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "Comparei cada linha das fixtures 0.3.0, 0.5.0 e 0.6.0 com a primeira linha real do evento: mesmas chaves, ordem e valores fora de at, cycle, task, commit, definition, started_at, finished_at, review e duration_seconds; o recovery 0.5.0, sem linha real, está declarado na evidência."
+    },
+    {
+      "finding": "R3",
+      "status": "resolved",
+      "reason": "fixture_paths lê cada arquivo do diretório e os eventos esperados vêm de versions.event_keys; com EVENT_VERSION 0.8.0, uma fixture 0.8.0 com chave trocada ou sem o evento wait fez o teste falhar."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/fixtures/events/0.3.0.ndjson",
+      "approved": true,
+      "reason": "ed4ec5d..10d5d81 troca linhas sintéticas por linhas reais anonimizadas com o mesmo conjunto de eventos, como pedido em R2."
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.5.0.ndjson",
+      "approved": true,
+      "reason": "ed4ec5d..10d5d81 troca linhas sintéticas por linhas reais anonimizadas; recovery a partir do 0.6.0 real, declarado na evidência."
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.6.0.ndjson",
+      "approved": true,
+      "reason": "bb9fcc1..d234247 acrescenta eventos; ed4ec5d..10d5d81 troca as linhas por reais anonimizadas, mantendo gate e task_start 0.6.0 nas duas primeiras, que ainda falhariam antes da correção."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "O RED confere [:2] da fixture, ainda exigindo gate e task_start; a correção troca a lista fixa por fixture_paths e event_keys, o que torna a leitura mais estrita."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "Só acrescenta runner/versions.py a RUNTIME_CODE, como em scripts/flexus-worktree.py; nenhuma asserção mudou."
+    }
+  ]
+}
