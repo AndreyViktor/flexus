@@ -1,0 +1,23 @@
+{
+  "version": "0.3.0",
+  "task": "T056",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_0_6_0_gate_and_task_start_are_read (test_versions.EventFixtureTests)",
+    "cause": "ValueError: Evento desconhecido em"
+  },
+  "tests": [
+    {"path": "tests/runner/test_versions.py", "symbols": ["EventFixtureTests.test_0_6_0_gate_and_task_start_are_read"], "criteria": ["C5"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/fixtures/events/0.6.0.ndjson", "symbols": []}
+  ],
+  "limitations": [
+    "Só o RED do C5 para 0.6.0 foi escrito: gate e task_start. Os demais critérios (C1 a C4, C6 e C7) ainda não têm teste.",
+    "A fixture 0.6.0 tem as mesmas chaves do histórico real, com valores sintéticos; nenhuma linha real foi copiada.",
+    "Não prova a ordem numérica de versões (C2), a derivação de EVENT_KEYS, EVENT_EARLIER e LIFECYCLE (C1), a tolerância a chaves posteriores (C3) nem o relatório sobre os registros reais (C7).",
+    "As fixtures de 0.1.0 a 0.5.0 e 0.7.0 e as de registros de sessão não existem ainda."
+  ],
+  "test_changes": []
+}
