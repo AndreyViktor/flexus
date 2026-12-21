@@ -1,0 +1,123 @@
+{
+  "version": "0.3.0",
+  "task": "T056",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "Os eventos lidos e as chaves de cada um vêm de um único histórico declarado por evento: a versão em que ele surgiu e as chaves acrescentadas em cada versão posterior. EVENT_KEYS, EVENT_EARLIER e as exceções de gate, task_start e task_end em load_events são derivados dele ou removidos.", "verification": "Leitura de runner/telemetry.py:load_events sem nenhum nome de evento nem versão literal. Teste em tests/runner/test_versions.py que confere, para cada evento e cada versão de 0.1.0 a 0.7.0, as chaves derivadas por runner.versions contra uma tabela escrita no teste (None quando o evento não existia), e que EVENT_KEYS, EVENT_EARLIER e LIFECYCLE derivados mantêm os valores e a ordem atuais. Falha antes da correção porque runner.versions não existe."},
+    {"id": "C2", "criterion": "Versões são comparadas pela ordem numérica, nunca por pertencerem a uma lista. Subir EVENT_VERSION sem mudar o formato de nenhum evento não exige outra alteração para os registros anteriores continuarem legíveis.", "verification": "Teste que aplica patch.object(telemetry, 'EVENT_VERSION', '0.8.0') e lê com load_events todas as fixtures de eventos, de 0.1.0 a 0.7.0. Falha antes da correção: 0.7.0 não está em EVENT_EARLIER. Teste de runner.versions.order com '0.10.0' > '0.9.0' e recusa de versão malformada."},
+    {"id": "C3", "criterion": "A tolerância a chaves acrescentadas depois da versão do evento vira uma regra geral do histórico, não uma exceção por evento. O que as suítes atuais aceitam ou recusam continua igual.", "verification": "Suítes runner, worktrees-gates e worktrees-resumption aprovadas sem mudança de asserção em teste existente (test_changes vazio). Teste que, para cada evento do histórico com chave posterior (gate, task_start, task_end) e cada versão anterior a essa chave em que o evento já existia, lê o evento com a chave posterior null e recusa o mesmo evento com a chave posterior não nula ou sem uma chave já exigida na versão."},
+    {"id": "C4", "criterion": "Os registros de sessão seguem o mesmo modelo: ADDED e EARLIER passam a ser derivados de um histórico por versão, e os formatos sem versão continuam legíveis.", "verification": "Teste que lê por telemetry.normalize a fixture de cada versão de registro (0.2.0 a 0.6.0) e os três formatos sem versão, confere a saída na ordem de KEYS com o que faltava em None, repete a leitura com patch.object(telemetry, 'VERSION', '0.7.0') e confere ADDED e EARLIER derivados contra tabelas escritas no teste. Confere também que a união do histórico de registros é igual a set(KEYS)."},
+    {"id": "C5", "criterion": "Há uma fixture versionada por versão de evento e de registro de sessão, de 0.1.0 até a atual, com ao menos um exemplo de cada evento que existia na versão. As das versões gravadas (eventos 0.3.0, 0.5.0 e 0.6.0) partem de linhas reais de .git/flexus-runs, com identificadores, commits e caminhos substituídos por valores sintéticos. As demais são escritas a partir do histórico.", "verification": "Teste que lê todas as fixtures com o código atual e confere que o conjunto de eventos de cada fixture de eventos é igual ao dos eventos existentes na versão segundo o histórico. Falha antes da correção no gate 0.6.0 real e no task_start 0.6.0 real com comparable."},
+    {"id": "C6", "criterion": "Um teste exige a fixture da versão atual e de cada versão anterior. Subir EVENT_VERSION ou VERSION sem acrescentar a fixture da nova versão faz a suíte falhar com mensagem que nomeia o arquivo esperado.", "verification": "Teste que exige, para cada versão declarada no histórico e para a atual, o arquivo da fixture, e teste com EVENT_VERSION e VERSION monkeypatchados para uma versão sem fixture que confere que a verificação acusa o caminho esperado, por exemplo fixtures/events/0.8.0.ndjson."},
+    {"id": "C7", "criterion": "runner.report do desenvolvimento gera o relatório sobre os registros reais do Flexus.", "verification": "Comando .venv/bin/python -m runner.report --project-dir . com a saída descartada, registrado em docs/evidence/T056.md com código 0, a contagem de arquivos lidos e sem o conteúdo do relatório. Hoje sai 1 com Evento desconhecido ... 'gate', versão '0.6.0'."}
+  ],
+  "steps": [
+    "RED: criar tests/runner/test_versions.py com os testes de C1 a C6 e as fixtures. Reusar o padrão de caminho de tests/runner/test_prices.py (FIXTURE = Path(__file__).resolve().parent / 'fixtures/...') e patch.object de unittest.mock, como em tests/runner/test_events.py.",
+    "Fixtures de eventos em tests/runner/fixtures/events/{versão}.ndjson, de 0.1.0 a 0.7.0, uma linha por evento existente na versão. Para 0.3.0, 0.5.0 e 0.6.0, tomar uma linha real de cada evento de .git/flexus-runs/*.events.ndjson e trocar cycle, task, at, commit, definition, reused_from, same_as, started_at e finished_at por valores sintéticos; o recovery 0.5.0 não existe nos registros reais e é escrito a partir do histórico. As versões 0.1.0, 0.2.0, 0.4.0 e 0.7.0 são escritas a partir do histórico.",
+    "Fixtures de registros em tests/runner/fixtures/records/{versão}.jsonl, de 0.2.0 a 0.6.0, e tests/runner/fixtures/records/unversioned.jsonl com os três formatos sem versão. Podem partir dos dicionários BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, VERSION_020, VERSION_030 e VERSION_040 de tests/runner/test_telemetry.py.",
+    "GREEN: criar runner/versions.py com order(version) para 'X.Y.Z' numérico (None para malformada ou não string), o histórico de eventos (para cada evento, em ordem de declaração igual à atual de EVENT_KEYS, um dicionário versão -> chaves acrescentadas, a primeira entrada sendo a versão em que surgiu), o histórico de registros de sessão (formatos sem versão cumulativos, depois versão -> chaves acrescentadas de 0.2.0 a 0.6.0) e funções que derivam as chaves exigidas e as posteriores de um evento numa versão, e as chaves de um registro numa versão, recebendo a versão atual como argumento.",
+    "Em runner/telemetry.py, derivar de runner.versions EVENT_KEYS, EVENT_EARLIER, LIFECYCLE, ADDED e EARLIER com os mesmos valores e ordem atuais, mantendo os nomes públicos usados por runner/report_sections.py, runner/report.py e pelos testes existentes.",
+    "Reescrever telemetry.load_events: o evento é conhecido quando order(version) não é None, não passa de order(EVENT_VERSION) lido no momento da chamada e não é anterior à primeira versão do evento; set(event) deve conter as chaves comuns e as exigidas até a versão, e só pode conter além delas chaves posteriores com valor None. Remover as exceções de gate, task_start e task_end e a tupla (EVENT_VERSION, '0.5.0'). Manter a mensagem Evento desconhecido em {path}: {name!r}, versão {version!r}.",
+    "Reescrever telemetry.normalize: sem versão, set(record) em EARLIER; com versão bem formada entre 0.2.0 e VERSION, lida no momento da chamada, igualdade exata com as chaves acumuladas até a versão, o restante de KEYS em None e a saída na ordem de KEYS. Manter a mensagem Formato de registro de sessão desconhecido: versão {version!r}.",
+    "Rodar .venv/bin/python -m runner.report --project-dir . sobre os registros reais. Se aparecer outra incompatibilidade depois da leitura, corrigi-la no ponto do relatório que a causa e registrar como desvio.",
+    "Documentar em docs/DOGFOODING.md, nas partes do registro de sessão (parágrafo de runner.telemetry.load) e de Eventos do ciclo (parágrafo de version), o histórico em runner/versions.py e como acrescentar uma chave, um evento ou uma versão: a entrada no histórico, a subida de EVENT_VERSION ou VERSION e a fixture da nova versão.",
+    "Registrar docs/evidence/T056.md com o comando do relatório, o código de saída e o número de arquivos de registros e de eventos lidos, por critério, sem conteúdo do relatório nem linhas reais."
+  ],
+  "files": [
+    {"path": "runner/versions.py", "symbols": ["order", "EVENT_HISTORY", "RECORD_HISTORY"], "reason": "Único histórico de versões de eventos e registros de sessão, com a ordem numérica e a derivação das chaves por versão (C1, C2, C4).", "new": true},
+    {"path": "runner/telemetry.py", "symbols": ["EVENT_KEYS", "EVENT_EARLIER", "LIFECYCLE", "ADDED", "EARLIER", "load_events", "normalize"], "reason": "Constantes passam a ser derivadas do histórico, e load_events e normalize perdem as exceções por evento e por versão (C1 a C4)."},
+    {"path": "tests/runner/test_versions.py", "symbols": [], "reason": "RED e regressão de C1 a C6.", "new": true},
+    {"path": "tests/runner/fixtures/events/0.1.0.ndjson", "symbols": [], "reason": "Fixture escrita a partir do histórico (C5).", "new": true},
+    {"path": "tests/runner/fixtures/events/0.2.0.ndjson", "symbols": [], "reason": "Fixture escrita a partir do histórico (C5).", "new": true},
+    {"path": "tests/runner/fixtures/events/0.3.0.ndjson", "symbols": [], "reason": "Fixture a partir de linhas reais com identificadores sintéticos (C5).", "new": true},
+    {"path": "tests/runner/fixtures/events/0.4.0.ndjson", "symbols": [], "reason": "Fixture escrita a partir do histórico (C5).", "new": true},
+    {"path": "tests/runner/fixtures/events/0.5.0.ndjson", "symbols": [], "reason": "Fixture a partir de linhas reais com identificadores sintéticos; recovery escrito a partir do histórico (C5).", "new": true},
+    {"path": "tests/runner/fixtures/events/0.6.0.ndjson", "symbols": [], "reason": "Fixture a partir de linhas reais com identificadores sintéticos; contém o gate e o task_start que hoje são recusados (C5).", "new": true},
+    {"path": "tests/runner/fixtures/events/0.7.0.ndjson", "symbols": [], "reason": "Fixture da versão atual, escrita a partir do histórico, com os eventos do ciclo de vida (C5, C6).", "new": true},
+    {"path": "tests/runner/fixtures/records/unversioned.jsonl", "symbols": [], "reason": "Os três formatos de registro de sessão sem versão (C4).", "new": true},
+    {"path": "tests/runner/fixtures/records/0.2.0.jsonl", "symbols": [], "reason": "Registro de sessão 0.2.0 (C4, C5).", "new": true},
+    {"path": "tests/runner/fixtures/records/0.3.0.jsonl", "symbols": [], "reason": "Registro de sessão 0.3.0 (C4, C5).", "new": true},
+    {"path": "tests/runner/fixtures/records/0.4.0.jsonl", "symbols": [], "reason": "Registro de sessão 0.4.0 (C4, C5).", "new": true},
+    {"path": "tests/runner/fixtures/records/0.5.0.jsonl", "symbols": [], "reason": "Registro de sessão 0.5.0 (C4, C5).", "new": true},
+    {"path": "tests/runner/fixtures/records/0.6.0.jsonl", "symbols": [], "reason": "Registro de sessão da versão atual (C4, C5, C6).", "new": true},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Eventos do ciclo"], "reason": "Como acrescentar uma chave, um evento ou uma versão, exigido pela especificação."},
+    {"path": "docs/evidence/T056.md", "symbols": [], "reason": "Evidência por critério, com o relatório sobre os registros reais (C7).", "new": true},
+    {"path": "docs/TASKS.md", "symbols": ["T056"], "reason": "Estado e link das evidências."},
+    {"path": "docs/PROGRESS.md", "symbols": ["T056"], "reason": "Handoff do projeto."},
+    {"path": "docs/history/progress/T056.md", "symbols": [], "reason": "Seção da tarefa movida pelo reviewer ao aprovar.", "new": true}
+  ],
+  "patterns": [
+    "tests/runner/test_prices.py: FIXTURE = Path(__file__).resolve().parent / 'fixtures/2026-12-11-opus.json' é o modo de localizar fixtures em tests/runner/fixtures.",
+    "tests/runner/test_events.py: test_task_start_records_comparable_and_0_5_0_remains_readable e test_gate_records_when_it_ran_since_0_5_0 gravam eventos em diretório temporário e usam assertRaisesRegex(ValueError, nome do evento) para a recusa.",
+    "tests/runner/test_events.py LifecycleEventTests.setUp usa patch.object(módulo, nome, valor) com start/addCleanup(stop); usar o mesmo para EVENT_VERSION e VERSION.",
+    "tests/runner/test_telemetry.py: BEFORE_EFFORT, WITH_EFFORT, WITH_CAUSE, VERSION_020, VERSION_030 e VERSION_040 descrevem as chaves exatas de cada formato de registro de sessão.",
+    "git show 3a384a5 -- runner/telemetry.py: T049 já teve order(version) e EVENT_ADDED com comparação por ordem, removidos depois; serve de referência para a forma do histórico.",
+    "runner/telemetry.py:ADDED já é cumulativo de trás para frente; o histórico novo inverte isso: cada versão declara só o que acrescentou."
+  ],
+  "constraints": [
+    "Leitura estrita: evento desconhecido, versão malformada, versão acima da atual, versão anterior ao surgimento do evento, chave desconhecida ou chave exigida ausente continuam recusados.",
+    "EVENT_VERSION continua 0.7.0 e VERSION continua 0.6.0. O formato gravado por Telemetry e Record não muda.",
+    "Nenhum arquivo de .git/flexus-runs é alterado. Linhas reais não aparecem em log, handoff ou evidência; só as fixtures sanitizadas entram no Git.",
+    "Fixtures sem texto de agente, saída de comando, caminho fora do repositório nem identificador de sessão real; cycle, task, commit, definition, reused_from, same_as e horários sintéticos.",
+    "Nomes públicos de runner.telemetry usados por código e testes continuam com os mesmos valores e ordem: EVENT_KEYS, EVENT_COMMON, EVENT_EARLIER (para 0.1.0 a 0.6.0), LIFECYCLE, KEYS, ADDED e EARLIER.",
+    "load_events e normalize leem EVENT_VERSION e VERSION do módulo no momento da chamada, para o monkeypatch dos testes C2, C4 e C6 valer.",
+    "runner/versions.py não importa runner.telemetry, para não criar ciclo de importação.",
+    "Nenhum teste existente é alterado: C3 exige as suítes atuais sem mudança de asserção."
+  ],
+  "dependencies": [
+    "T044 está DONE no backlog."
+  ],
+  "decisions": [
+    "O histórico fica em runner/versions.py, separado de runner/telemetry.py (553 linhas), que só deriva os nomes públicos e valida.",
+    "Histórico de eventos: session, gate, red, recovery, correction, interruption, task_end e cycle_end surgem em 0.1.0; review em 0.2.0; task_start em 0.3.0; gate acrescenta definition e reused_from em 0.4.0 e started_at e finished_at em 0.5.0; task_start acrescenta comparable em 0.6.0; task_end acrescenta acceptance_pending em 0.7.0; wait, wait_end, resume, pause, cancel e configuration surgem em 0.7.0. Conferido nos commits adf69f1, bf05b6e, 7087209, 3a384a5, 6185c44, 4f4c2ac e 83533b7.",
+    "Histórico de registros de sessão: três formatos sem versão (5148094, effort em 4fd0d6c, cause, renews_at, limit e overage em 8c8ef0c); 0.2.0 acrescenta o restante das chaves de VERSION_020; 0.3.0 calls, initial_context_tokens, max_context_tokens, incremental_divergence e partial; 0.4.0 tool_output e reads; 0.5.0 responses e estimated_cost; 0.6.0 cost_difference. Não existe registro de sessão 0.1.0, então a fixture de registros começa em 0.2.0 e os formatos sem versão ocupam o lugar das anteriores.",
+    "Uma versão é conhecida pela ordem: 'X.Y.Z' numérico entre a primeira versão do evento (ou 0.2.0 no registro de sessão) e a atual. Uma versão intermediária nunca gravada é lida com o formato da última mudança anterior a ela, como exige a comparação sem lista de C2.",
+    "Regra geral de C3 para eventos: chave acrescentada depois da versão do evento pode aparecer só com valor None. Com valor não nulo, o evento é recusado, porque contradiz a versão declarada.",
+    "Registros de sessão mantêm a igualdade exata de chaves de hoje, sem a tolerância a chaves posteriores null; 'mesmo modelo' em C4 é o histórico por versão e a comparação pela ordem. test_unknown_format_is_refused exige essa estrita.",
+    "load_events continua devolvendo os eventos como lidos, sem preencher as chaves ausentes; o relatório já usa .get para comparable e acceptance_pending.",
+    "A verificação de C6 fica numa função do módulo de teste que lista os caminhos de fixture esperados para as versões do histórico e a atual; o teste normal exige lista vazia de ausentes e o teste com versão monkeypatchada exige o caminho ausente na mensagem.",
+    "Sem ADR: a especificação define a política, e o guia em docs/DOGFOODING.md registra o procedimento."
+  ],
+  "test_strategy": [
+    "C1: tabela literal no teste, por evento e versão de 0.1.0 a 0.7.0, com as chaves exigidas (ou None quando o evento não existia), comparada à derivação de runner.versions; igualdade de EVENT_KEYS, EVENT_EARLIER e LIFECYCLE com os valores atuais.",
+    "C2: patch de telemetry.EVENT_VERSION para '0.8.0' e leitura de todas as fixtures de eventos; order('0.10.0') > order('0.9.0'); '0.6', 'v0.6.0', 6 e None recusados por load_events.",
+    "C3: para gate em 0.1.0 a 0.4.0, task_start em 0.3.0 a 0.5.0 e task_end em 0.1.0 a 0.6.0, evento com as chaves posteriores null é lido; com uma chave posterior não nula ou sem uma exigida é recusado. As suítes atuais rodam sem mudança.",
+    "C4: cada fixture de registros lida por normalize com a ordem de KEYS e os ausentes em None; a mesma leitura com telemetry.VERSION em '0.7.0'; ADDED e EARLIER comparados a tabelas literais; união do histórico igual a set(KEYS); registro '0.1.0' e versão acima da atual recusados.",
+    "C5: cada fixture de eventos lida por load_events e com o conjunto de nomes igual ao dos eventos existentes na versão; o RED falha em 0.6.0 por gate e task_start.",
+    "C6: lista de fixtures ausentes vazia para as versões reais; com EVENT_VERSION em '0.8.0' a lista nomeia fixtures/events/0.8.0.ndjson, e com VERSION em '0.7.0' nomeia fixtures/records/0.7.0.jsonl.",
+    "C7: o developer roda runner.report sobre .git/flexus-runs e registra só o código de saída e as contagens na evidência.",
+    "Gates afetados para rodar na sessão: tests/runner (módulos test_versions, test_events, test_telemetry, test_report, test_reuse, test_causes, test_waits) e tests/worktrees test_runtime_gates e test_runtime_resumption, que leem eventos."
+  ],
+  "edge_cases": [
+    "Versão numérica com dois dígitos: '0.10.0' é posterior a '0.9.0'.",
+    "Versão malformada ('0.6', 'v0.6.0'), não string (6, None) ou acima da atual ('9.0.0') é recusada.",
+    "Evento anterior ao seu surgimento: review em 0.1.0, task_start em 0.1.0 e 0.2.0, eventos do ciclo de vida em 0.6.0 são recusados.",
+    "task_start 0.6.0 com comparable é lido e task_start 0.5.0 sem comparable é lido; task_start 0.7.0 sem comparable é recusado.",
+    "gate 0.4.0 sem started_at e finished_at é lido; gate 0.5.0 sem eles é recusado; gate 0.3.0 sem definition e reused_from é lido.",
+    "task_end 0.6.0 com acceptance_pending null é lido (test_lifecycle_events_are_refused_before_0_7_0_and_task_end_0_6_0_stays_readable).",
+    "Chave extra desconhecida e evento desconhecido continuam recusados (test_events_skip_a_cut_last_line_and_refuse_unknown_ones).",
+    "Registro sem versão com cause mas sem effort continua recusado (test_unknown_format_is_refused).",
+    "Linha final cortada continua ignorada com aviso por read_lines, sem mudança."
+  ],
+  "invariants": [
+    "EVENT_VERSION == '0.7.0' e VERSION == '0.6.0'.",
+    "Eventos e registros gravados pelo Runner têm as mesmas chaves e a mesma ordem de hoje.",
+    "telemetry.normalize devolve as chaves na ordem de KEYS, com o que o formato não tinha em None, sem derivar de outros campos.",
+    "As mensagens de recusa de load_events e normalize mantêm o texto atual, que os testes casam por regex.",
+    "runner.report, runner.status, runner.ledger e scripts/flexus-worktree.py continuam lendo pelos mesmos load_events e load."
+  ],
+  "out_of_scope": [
+    "Gate que lê os registros reais no dogfooding.",
+    "Informar ao developer arquivo e linha de uma falha do diff-check.",
+    "Preencher em load_events as chaves ausentes de eventos anteriores.",
+    "Tolerância a chaves posteriores null nos registros de sessão.",
+    "Versões de state, status, ledger, validity e experiment, que têm seus próprios VERSION.",
+    "Promoção do runtime e reescrita de registros em .git/flexus-runs.",
+    "ADR novo."
+  ],
+  "risks": [
+    "Depois de load_events aceitar os eventos 0.6.0, runner.report pode encontrar outra incompatibilidade nos registros reais; C7 a revela, e a correção mínima no relatório entra como desvio declarado.",
+    "A regra de C3 recusa chave posterior não nula, enquanto o código atual aceitava started_at preenchido em gate anterior e acceptance_pending preenchido em task_end 0.6.0. Se alguma suíte atual depender disso, a regra passa a aceitar qualquer valor e o desvio é registrado, porque C3 exige as suítes sem mudança.",
+    "O ciclo em andamento grava eventos 0.6.0 em .git/flexus-runs pelo runtime promovido; a contagem de arquivos na evidência de C7 depende do momento da execução."
+  ]
+}
