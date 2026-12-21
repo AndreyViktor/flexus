@@ -17,25 +17,28 @@ from typing import IO, Sequence
 
 from providers.contract import PROVIDER, QUOTA, Metrics, Waiting, cause_of
 from runner import prices as price_table
+from runner import versions
+from runner.versions import order
 
 DIRECTORY = "flexus-runs"
 # Version of the session record. Records without one predate it.
 VERSION = "0.6.0"
 # Keys missing from each earlier version, so that a record of that version is read with them as None.
-ADDED = {"0.5.0": ("cost_difference",)}
-ADDED["0.4.0"] = ("responses", "estimated_cost", *ADDED["0.5.0"])
-ADDED["0.3.0"] = ("tool_output", "reads", *ADDED["0.4.0"])
-ADDED["0.2.0"] = ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial",
-                  *ADDED["0.3.0"])
+# Derived from runner.versions.RECORD_HISTORY.
+ADDED = {version: tuple(key for later in versions.record_versions() if order(later) > order(version)
+                        for key in versions.RECORD_HISTORY[later])
+         for version in reversed(versions.record_versions()) if order(version) < order(VERSION)}
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
 EVENT_VERSION = "0.7.0"
 # Events of the lifecycle of a cycle, from 0.7.0.
-LIFECYCLE = ("wait", "wait_end", "resume", "pause", "cancel", "configuration")
-# Earlier versions that load_events still reads, with the events that each one lacks.
-EVENT_EARLIER = {"0.6.0": LIFECYCLE, "0.5.0": LIFECYCLE, "0.4.0": LIFECYCLE, "0.3.0": LIFECYCLE,
-                 "0.2.0": ("task_start", *LIFECYCLE), "0.1.0": ("review", "task_start", *LIFECYCLE)}
+LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
+# Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
+EVENT_EARLIER = {version: tuple(sorted((name for name, history in versions.EVENT_HISTORY.items()
+                                        if order(next(iter(history))) > order(version)),
+                                       key=lambda name: order(next(iter(versions.EVENT_HISTORY[name])))))
+                 for version in reversed(versions.event_versions()) if order(version) < order(EVENT_VERSION)}
 # Purpose of a cycle, recorded in its state and in each task_start.
 PURPOSES = ("implementation", "preparation", "experiment")
 PURPOSE = "implementation"
@@ -43,35 +46,7 @@ PURPOSE = "implementation"
 REASONS = {"quality": True, "configuration": False, "experiment": False, "scope": False, "infrastructure": False}
 EVENT_COMMON = ("version", "event", "at", "cycle", "task", "role", "stage", "session", "attempt")
 # Keys of each event besides the common ones. No event carries the output of a gate or an error message.
-EVENT_KEYS = {
-    # A task opened or a recorded attempt was adopted, with the attempt that it follows and why that one ended.
-    # comparable is false when a person authorized the package to offer earlier attempts (0.6.0).
-    "task_start": ("purpose", "task_attempt", "previous_attempt", "previous_state", "reason", "quality_failure",
-                   "comparable"),
-    # A session opened. Its role, stage, number and attempt are the common keys.
-    "session": (),
-    "gate": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
-             "waiver_expires", "same_as", "definition", "reused_from", "started_at", "finished_at"),
-    "red": ("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),
-    "recovery": ("cause", "used", "limit"),
-    "correction": ("round", "findings", "review"),
-    # One accepted review. Each count maps every value of a list of the handoff schema, never a free text.
-    "review": ("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),
-    "interruption": ("cause",),
-    # acceptance_pending is true for DONE + ACEITE_PENDENTE (0.7.0).
-    "task_end": ("result", "commit", "acceptance_pending"),
-    # A wait for the provider began when the cycle stopped, and ended when a resumption adopted it.
-    "wait": ("cause", "provider", "resumes_at", "count"),
-    "wait_end": ("cause", "provider", "started_at", "duration_seconds"),
-    # A recorded execution was adopted: the state, the cause and the time of its stop.
-    "resume": ("previous_state", "cause", "stopped_at"),
-    # A request of a person applied to the execution.
-    "pause": ("previous_state",),
-    "cancel": ("previous_state", "reason"),
-    # Configuration commits accepted by the resumption and the roles whose harness, model or effort changed.
-    "configuration": ("commits", "roles"),
-    "cycle_end": ("result", "code", "cause"),
-}
+EVENT_KEYS = {name: versions.event_keys(name, EVENT_VERSION, EVENT_VERSION)[0] for name in versions.EVENT_HISTORY}
 # Kinds of intervention of a person, counted from the events by interventions().
 INTERVENTIONS = ("human_wait", "acceptance", "pause", "cancel", "configuration", "stop")
 # Causes of a stop that wait for the provider, not for a person.
@@ -191,10 +166,8 @@ def normalize(record: dict) -> dict:
     version = record.get("version")
     if version is None and set(record) in EARLIER:
         return {**dict.fromkeys(KEYS), **record}
-    if version == VERSION and set(record) == set(KEYS):
-        return {key: record[key] for key in KEYS}
-    if version in ADDED and set(record) == set(KEYS) - set(ADDED[version]):
-        return {**dict.fromkeys(KEYS), **record}
+    if version is not None and set(record) == versions.record_keys(version, VERSION):
+        return {**dict.fromkeys(KEYS), **{key: record[key] for key in KEYS if key in record}}
     raise ValueError(f"Formato de registro de sessão desconhecido: versão {version!r}.")
 
 
@@ -227,25 +200,11 @@ def load_events(path: Path) -> list[dict]:
     for event in events:
         name = event.get("event") if isinstance(event, dict) else None
         version = event.get("version") if isinstance(event, dict) else None
-        known = version == EVENT_VERSION or (isinstance(version, str) and version in EVENT_EARLIER
-                                             and name not in EVENT_EARLIER[version])
-        # The gate gained definition and reused_from in 0.4.0, and started_at and finished_at in 0.5.0.
-        # An earlier gate may carry them empty, as built from the current keys; a 0.5.0 gate requires them.
-        absent, timing = set(), set()
-        if name == "task_start" and version != EVENT_VERSION:
-            absent = {"comparable"}
-        if name == "task_end" and version != EVENT_VERSION:
-            # Before 0.7.0; an event built from the current keys may carry it empty.
-            absent = timing = {"acceptance_pending"} if event.get("acceptance_pending") is None else set()
-        if name == "gate" and version not in (EVENT_VERSION, "0.5.0"):
-            timing = {"started_at", "finished_at"}
-            absent = {"definition", "reused_from"} if version != "0.4.0" else set()
-            if any(event.get(key) is not None for key in timing):
-                timing = set()
-        if (name not in EVENT_KEYS or not known
-                or set(event) - timing != {*EVENT_COMMON, *EVENT_KEYS[name]} - absent - timing):
-            raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão "
-                             f"{event.get('version') if isinstance(event, dict) else None!r}.")
+        keys = versions.event_keys(name, version, EVENT_VERSION)
+        # A key added after the version of the event may appear only empty, as built from the current keys.
+        later = {key for key in keys[1] if event.get(key, False) is None} if keys else set()
+        if keys is None or set(event) - later != {*EVENT_COMMON, *keys[0]}:
+            raise ValueError(f"Evento desconhecido em {path}: {name!r}, versão {version!r}.")
     return events
 
 

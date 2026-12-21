@@ -1,17 +1,188 @@
 """Read the events recorded in each version of the event format, as the cycle wrote them."""
+import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from runner import telemetry
+from runner import telemetry, versions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures/events"
+RECORDS = Path(__file__).resolve().parent / "fixtures/records"
+VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0")
+LIFECYCLE = ("wait", "wait_end", "resume", "pause", "cancel", "configuration")
+GATE = ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused", "waiver_expires",
+        "same_as")
+TASK_START = ("purpose", "task_attempt", "previous_attempt", "previous_state", "reason", "quality_failure")
+# Required keys of each event in each version, None when the event did not exist.
+EXPECTED = {
+    "task_start": (None, None, TASK_START, TASK_START, TASK_START, (*TASK_START, "comparable"),
+                   (*TASK_START, "comparable")),
+    "session": ((),) * 7,
+    "gate": (GATE, GATE, GATE, (*GATE, "definition", "reused_from"),
+             *((*GATE, "definition", "reused_from", "started_at", "finished_at"),) * 3),
+    "red": (("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),) * 7,
+    "recovery": (("cause", "used", "limit"),) * 7,
+    "correction": (("round", "findings", "review"),) * 7,
+    "review": (None, *(("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),) * 6),
+    "interruption": (("cause",),) * 7,
+    "task_end": (*(("result", "commit"),) * 6, ("result", "commit", "acceptance_pending")),
+    "wait": (None,) * 6 + (("cause", "provider", "resumes_at", "count"),),
+    "wait_end": (None,) * 6 + (("cause", "provider", "started_at", "duration_seconds"),),
+    "resume": (None,) * 6 + (("previous_state", "cause", "stopped_at"),),
+    "pause": (None,) * 6 + (("previous_state",),),
+    "cancel": (None,) * 6 + (("previous_state", "reason"),),
+    "configuration": (None,) * 6 + (("commits", "roles"),),
+    "cycle_end": (("result", "code", "cause"),) * 7,
+}
+# Keys of the session record that each version lacks, and the formats without version.
+UNVERSIONED = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
+                "output_tokens", "cost_usd", "denials", "result"},)
+UNVERSIONED += (UNVERSIONED[0] | {"effort"}, UNVERSIONED[0] | {"effort", "cause", "renews_at", "limit", "overage"})
+ADDED = {"0.5.0": ("cost_difference",), "0.4.0": ("responses", "estimated_cost", "cost_difference"),
+         "0.3.0": ("tool_output", "reads", "responses", "estimated_cost", "cost_difference"),
+         "0.2.0": ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial",
+                   "tool_output", "reads", "responses", "estimated_cost", "cost_difference")}
+
+
+def missing_fixtures() -> list[str]:
+    """Fixtures expected for each version of the histories and for the current ones, that do not exist."""
+    events = {*versions.event_versions(), telemetry.EVENT_VERSION}
+    records = {*versions.record_versions(), telemetry.VERSION}
+    paths = [FIXTURES / f"{version}.ndjson" for version in sorted(events, key=versions.order)]
+    paths += [RECORDS / f"{version}.jsonl" for version in sorted(records, key=versions.order)]
+    return [str(path.relative_to(FIXTURES.parent.parent)) for path in paths if not path.exists()]
 
 
 class EventFixtureTests(unittest.TestCase):
     def test_0_6_0_gate_and_task_start_are_read(self):
         # C5: the gate and the task_start that the 0.6.0 cycles wrote are refused by load_events today.
         events = telemetry.load_events(FIXTURES / "0.6.0.ndjson")
-        self.assertEqual([event["event"] for event in events], ["gate", "task_start"])
+        self.assertEqual([event["event"] for event in events][:2], ["gate", "task_start"])
+
+    def test_each_fixture_has_every_event_of_its_version(self):
+        # C5
+        for index, version in enumerate(VERSIONS):
+            with self.subTest(version=version):
+                events = telemetry.load_events(FIXTURES / f"{version}.ndjson")
+                self.assertEqual({event["event"] for event in events},
+                                 {name for name, keys in EXPECTED.items() if keys[index] is not None})
+                self.assertEqual({event["version"] for event in events}, {version})
+
+    def test_a_new_version_without_format_change_reads_every_fixture(self):
+        # C2
+        with patch.object(telemetry, "EVENT_VERSION", "0.8.0"):
+            for version in VERSIONS:
+                with self.subTest(version=version):
+                    self.assertTrue(telemetry.load_events(FIXTURES / f"{version}.ndjson"))
+
+
+class HistoryTests(unittest.TestCase):
+    def test_keys_of_each_event_and_version_come_from_the_history(self):
+        # C1
+        for name, expected in EXPECTED.items():
+            for version, keys in zip(VERSIONS, expected):
+                with self.subTest(name=name, version=version):
+                    derived = versions.event_keys(name, version, "0.7.0")
+                    self.assertEqual(None if derived is None else derived[0], keys)
+
+    def test_public_names_keep_their_values_and_order(self):
+        # C1
+        self.assertEqual(list(telemetry.EVENT_KEYS), list(EXPECTED))
+        self.assertEqual(telemetry.EVENT_KEYS, {name: keys[-1] for name, keys in EXPECTED.items()})
+        self.assertEqual(telemetry.LIFECYCLE, LIFECYCLE)
+        self.assertEqual(telemetry.EVENT_EARLIER, {**dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), LIFECYCLE),
+                                                   "0.2.0": ("task_start", *LIFECYCLE),
+                                                   "0.1.0": ("review", "task_start", *LIFECYCLE)})
+        self.assertEqual(list(telemetry.EVENT_EARLIER), ["0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"])
+
+    def test_versions_are_compared_by_numeric_order(self):
+        # C2
+        self.assertGreater(versions.order("0.10.0"), versions.order("0.9.0"))
+        for malformed in ("0.6", "v0.6.0", 6, None):
+            with self.subTest(version=malformed):
+                self.assertIsNone(versions.order(malformed))
+
+    def test_malformed_later_or_too_early_versions_are_refused(self):
+        # C2 and the strict reading
+        gate = json.loads((FIXTURES / "0.7.0.ndjson").read_text().splitlines()[2])
+        review = json.loads((FIXTURES / "0.2.0.ndjson").read_text().splitlines()[5])
+        cases = [{**gate, "version": value} for value in ("0.6", "v0.6.0", 6, None, "9.0.0")]
+        cases += [{**review, "version": "0.1.0"}, {**gate, "unknown": None}, {**gate, "event": "other"}]
+        for event in cases:
+            with self.subTest(event=event), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "events.ndjson"
+                path.write_text(json.dumps(event) + "\n")
+                with self.assertRaisesRegex(ValueError, "Evento desconhecido em"):
+                    telemetry.load_events(path)
+
+
+class LaterKeyTests(unittest.TestCase):
+    """C3: a key added after the version of the event may appear only empty."""
+
+    def read(self, event: dict) -> list:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "events.ndjson"
+            path.write_text(json.dumps(event) + "\n")
+            return telemetry.load_events(path)
+
+    def test_later_keys_are_read_empty_and_refused_filled(self):
+        current = {json.loads(line)["event"]: json.loads(line)
+                   for line in (FIXTURES / "0.7.0.ndjson").read_text().splitlines()}
+        for name in ("gate", "task_start", "task_end"):
+            for version in VERSIONS[:-1]:
+                keys = versions.event_keys(name, version, "0.7.0")
+                if keys is None or not keys[1]:
+                    continue
+                with self.subTest(name=name, version=version):
+                    event = {**current[name], "version": version, **dict.fromkeys(keys[1])}
+                    self.assertEqual(self.read(event), [event])
+                    with self.assertRaisesRegex(ValueError, name):
+                        self.read({**event, keys[1][0]: current[name][keys[1][0]] or True})
+                    required = {key: value for key, value in event.items() if key != keys[0][-1]}
+                    with self.assertRaisesRegex(ValueError, name):
+                        self.read(required)
+
+
+class RecordFixtureTests(unittest.TestCase):
+    """C4: the session records follow the same history."""
+
+    def check(self):
+        for path in [RECORDS / "unversioned.jsonl", *(RECORDS / f"{v}.jsonl" for v in ("0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0"))]:
+            with self.subTest(path=path.name):
+                for raw, record in zip(telemetry.read_lines(path), telemetry.load(path)):
+                    self.assertEqual(list(record), list(telemetry.KEYS))
+                    self.assertEqual(record, {key: raw.get(key) for key in telemetry.KEYS})
+
+    def test_each_record_fixture_is_read(self):
+        self.assertEqual(len(telemetry.read_lines(RECORDS / "unversioned.jsonl")), 3)
+        self.check()
+        with patch.object(telemetry, "VERSION", "0.7.0"):
+            self.check()
+
+    def test_added_and_earlier_are_derived(self):
+        self.assertEqual(telemetry.ADDED, ADDED)
+        self.assertEqual(telemetry.EARLIER, UNVERSIONED)
+        history = set().union(*versions.RECORD_UNVERSIONED, *versions.RECORD_HISTORY.values())
+        self.assertEqual(history, set(telemetry.KEYS))
+
+    def test_unknown_versions_are_refused(self):
+        record = telemetry.read_lines(RECORDS / "0.6.0.jsonl")[0]
+        for version in ("0.1.0", "0.7.0", "0.6", None):
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(ValueError, "Formato de registro de sessão desconhecido"):
+                    telemetry.normalize({**record, "version": version})
+
+
+class FixturePresenceTests(unittest.TestCase):
+    """C6: every version of the histories and the current one have their fixture."""
+
+    def test_every_version_has_its_fixture(self):
+        self.assertEqual(missing_fixtures(), [])
+
+    def test_a_raised_version_without_fixture_names_the_file(self):
+        with patch.object(telemetry, "EVENT_VERSION", "0.8.0"), patch.object(telemetry, "VERSION", "0.7.0"):
+            self.assertEqual(missing_fixtures(), ["fixtures/events/0.8.0.ndjson", "fixtures/records/0.7.0.jsonl"])
 
 
 if __name__ == "__main__":

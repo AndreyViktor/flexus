@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T056 · compatibilidade de versões dos registros
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T056/1-technical_planner.json). RED confirmado em `tests/runner/test_versions.py`: `load_events` recusa o gate 0.6.0 da fixture `tests/runner/fixtures/events/0.6.0.ndjson`. Próximo passo: GREEN.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T056/1-technical_planner.json). GREEN entregue pelo developer: histórico em `runner/versions.py`, `load_events` e `normalize` sem exceções por evento, fixtures de eventos 0.1.0 a 0.7.0 e de registros, e `runner.report` sai 0 sobre os registros reais. [Evidências](evidence/T056.md). Próximo passo: revisão.
 
 **Objetivo.** `runner.report` do desenvolvimento lê os registros reais. Hoje `load_events` recusa o `gate` 0.6.0 (fora da tupla `(EVENT_VERSION, "0.5.0")`) e também o `task_start` 0.6.0, que já traz `comparable` mas só é aceito com ele na versão atual. A compatibilidade passa a vir de um só histórico por evento e por registro de sessão, com versões comparadas pela ordem numérica e uma fixture por versão.
 
