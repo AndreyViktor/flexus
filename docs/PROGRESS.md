@@ -12,6 +12,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Obrigatórios do runtime.
 
-**Developer.** Implementação em `runner/status.py`, `schemas/status-0.1.0.schema.json` e `scripts/flexus-worktree.py`, guia em `docs/DOGFOODING.md` e [evidências](evidence/T028.md). Próximo passo: revisão.
+**Developer.** Implementação em `runner/status.py`, `schemas/status-0.1.0.schema.json` e `scripts/flexus-worktree.py`, guia em `docs/DOGFOODING.md` e [evidências](evidence/T028.md).
+
+**Revisão.** [Pedido de correção](handoffs/T028/6-reviewer.json): C1 sem prova para tokens, recuperações, etapas e tempo (R1 e R2). Próximo passo: correção dirigida pelo developer.
 
 **Bloqueios.** Nenhum.

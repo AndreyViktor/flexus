@@ -1,0 +1,32 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "C1 não está provado: rodei mutações de runner/status.py numa cópia de HEAD e tests/runner/test_status.py continuou verde com tokens dobrados (o '17' casou com o horário T17:57 do texto), recuperações zeradas, etapas concluídas e restantes vazias, tempo zerado e tokens somados sem filtro de tarefa e tentativa. A troca do nome do gate falhou, como esperado. C2 a C6 conferem com o código, os testes e docs/DOGFOODING.md. Notas que não bloqueiam: com --follow --json a chave ignora só 'at', mas elapsed_seconds muda a cada leitura, então sai uma linha por leitura, ao contrário da decisão do developer; footprint() de C5 não compara .git/index nem o git status do runtime, como o plano previa; C4 usa claude-code no lugar do Codex simulado, sem efeito porque status não depende do harness; collect repete o laço de leitura de runner/report.collect, que poderia virar uma função compartilhada.",
+  "criteria": [
+    {"criterion": "C1", "status": "not_proven", "evidence": "test_each_session_shows_its_stage_agent_tokens_and_gates só confere modelo, harness, esforço, '17', 'unit' e 'PASS' no texto; recuperações, etapas concluídas e restantes, tempo e filtro da tentativa não têm asserção, e o '17' casa com o horário (achados R1 e R2). Causa e retomada estão cobertas por test_stopped_cycle_shows_its_cause e test_waiting_execution_is_shown_and_keeps_its_time_when_paused."},
+    {"criterion": "C2", "status": "proven", "evidence": "tests/worktrees/test_runtime_control.py test_follow_reprints_the_change_and_ends_with_the_cycle (processo real com --follow até o fim, saída 0, JSON validado durante e depois) e tests/runner/test_status.py test_every_snapshot_validates_against_the_schema (inclusive sem execução)."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_idle_cycle_warns_after_ten_minutes_and_never_shows_agent_text: aviso 'sem atividade há 15 min' e idle_minutes 15, nenhum aviso a 2 min, marcador presente no log e ausente do texto e do JSON; _activity em runner/status.py usa só nome do evento, mtime e updated_at."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_missing_values_read_as_not_informed_and_default_effort_as_the_harness: 'não informado', 'padrão do harness' e origin absent antes do primeiro registro; runner/status.py não depende do harness, então o caso vale para o Codex sem registro."},
+    {"criterion": "C5", "status": "proven", "evidence": "test_status_calls_no_harness_and_never_waits_for_the_lock: status e status --json do desenvolvimento e do runtime e --follow com o ciclo segurado, PATH com codex e claude que falham sem marcador, footprint igual e processo segurado com a mesma identidade; show_execution não chama exclusive() e mantém GIT_OPTIONAL_LOCKS=0."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/DOGFOODING.md, subseção 'Acompanhamento do ciclo' e tabela de status: comandos, --json, --follow, --interval (5, mínimo 1), campos, limite de 10 min, 'não informado', schema e recomendação da supervisora só em exceção ou no fim, conferidos contra runner/status.py e scripts/flexus-worktree.py."}
+  ],
+  "findings": [
+    {"id": "R1", "severity": "medium", "category": "defective_test", "origin": "testing", "criterion": "C1",
+     "file": "tests/runner/test_status.py",
+     "problem": "assertIn('17', status.text(snapshots[1])) aceita uma soma errada sempre que um horário do texto tem 17 (hora, minuto, segundo ou dia). Com input_tokens dobrado para 34 o teste passou às 17h UTC, porque 'atualizada em 2026-12-21T17:57:56Z' contém 17. assertIn(role, text) também não discrimina, porque a linha de etapas cita todos os papéis em toda sessão.",
+     "correction": "Conferir o snapshot: execution.tokens.input_tokens == {'value': 17, 'origin': 'harness'} e output_tokens 2 na sessão do tester, execution.role e execution.stage iguais ao papel da sessão, e no texto um trecho delimitado como 'input_tokens 17 '.",
+     "cause": {"description": "a asserção busca uma substring curta num texto que também traz horários", "basis": "confirmed"}},
+    {"id": "R2", "severity": "medium", "category": "missing_coverage", "origin": "testing", "criterion": "C1",
+     "file": "tests/runner/test_status.py",
+     "problem": "O aceite pede recuperações, etapas concluídas e restantes e tempo em cada etapa do ciclo simulado, e o plano previa elapsed, done e remaining. Nenhuma asserção cobre esses campos nem o filtro dos tokens pela tarefa e tentativa: as mutações que zeram recuperações, esvaziam etapas, zeram elapsed ou somam todos os registros passam nos 5 testes.",
+     "correction": "Em cada sessão, conferir stages.done == ROLES[:i] e stages.remaining == ROLES[i:], recoveries == {used 0, left 2, limit 2} e um caso com uma recuperação usada, elapsed_seconds com now injetado a partir de task.started_at (por exemplo 180 e '3 min' no texto) e um registro de outra tarefa ou tentativa fora da soma.",
+     "cause": {"description": "o RED cobriu só papel, agente, tokens e gate, e a implementação não acrescentou testes; a evidência reconhece a falta do tempo", "basis": "confirmed"}}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_status.py", "approved": true, "reason": "301eddd..39ddac9 só passa CYCLE e AGENTS ao Execution e remove a linha em branco final; sem eles Execution.begin não tem os fatos do ciclo, e as asserções do tester ficam iguais."},
+    {"path": "tests/worktrees/test_runtime_control.py", "approved": true, "reason": "7255059..301eddd acrescenta dois casos, helpers e importações sem mudar os casos existentes; 301eddd..39ddac9 troca dev por runtime só nas consultas depois do release, porque worktree_case.py sobrescreve runner/state.py e runner/telemetry.py do desenvolvimento com SystemExit(99), e mantém as asserções."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "RUNTIME_CODE só ganha runner/status.py e schemas/status-0.1.0.schema.json, que EXECUTION passa a exigir, como o plano previa."}
+  ]
+}
