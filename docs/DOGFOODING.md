@@ -321,7 +321,7 @@ Os três comandos aceitam `--project-dir` e funcionam durante um ciclo.
 
 | Comando | Com ciclo ativo | Sem ciclo ativo |
 | --- | --- | --- |
-| `status` | Mostra runtime, estado, tarefa, etapa, causa, horário de retomada e pedido pendente. Não usa o lock nem grava. | Igual. Avisa se o estado é `running` e o Runner registrado não está ativo. |
+| `status` | Mostra runtime, estado, tarefa, etapa, causa, horário de retomada, pedido pendente e o [andamento](#acompanhamento-do-ciclo). Não usa o lock, não grava e não chama o harness. | Igual. Avisa se o estado é `running` e o Runner registrado não está ativo. |
 | `pause` | Registra o pedido e sai com 0. A sessão atual termina e, se for aceita, conta como etapa concluída. Nenhuma outra abre. | Muda `running` e as duas esperas para `paused`. |
 | `pause --now` | Encerra a sessão atual e espera o ciclo terminar. O trabalho parcial fica na árvore, e a [retomada](#retomada) o preserva em uma ref. | Igual a `pause`. |
 | `cancel --reason MOTIVO` | Encerra a sessão atual e a execução, com o motivo. | Muda qualquer execução não encerrada para `cancelled` e grava `reason`. |
@@ -333,6 +333,32 @@ O ciclo pausado ou cancelado sai com 130. Um `pause` feito durante a última ses
 **Pedido pendente.** O pedido fica em `.git/flexus-state/request.json` até ser atendido. Um `pause` não substitui um `cancel` pendente. `pause --now` e `cancel` só sinalizam o Runner registrado na execução do projeto. Se o lock estiver com outro projeto ou o ciclo não terminar em 30 segundos, saem com 1 e o pedido continua registrado. O ciclo desse projeto o atende antes da próxima sessão. Sem ciclo, `run`, `tick`, `pause` ou `cancel` o aplicam assim que obtêm o lock. `run --dry-run` apenas o informa. Um pedido ilegível ou em link simbólico impede novas sessões: confira o arquivo e remova-o.
 
 **Sessão ainda ativa.** Se o Runner e o processo inicial do harness morrerem, mas outro processo do grupo continuar, `run --resume`, `pause --now` e `cancel` são recusados com o PID do grupo. Encerre esse processo antes de repetir.
+
+#### Acompanhamento do ciclo
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py status --follow
+python ../flexus-runtime/scripts/flexus-worktree.py status --json
+python ../flexus-runtime/scripts/flexus-worktree.py status --follow --json --interval 10
+```
+
+`status` lê só `.git/flexus-state` e os registros de sessão e eventos de `.git/flexus-runs`, nunca os logs nem transcrições. Não grava, não disputa o lock e não chama o harness, então pode rodar a qualquer momento de um ciclo. Além das linhas acima, mostra:
+
+| Campo | Origem |
+| --- | --- |
+| Papel, harness, modelo e esforço | Agente da etapa em `task.agents`. Esforço `null` aparece como `padrão do harness`. Etapas `verification`, `done` e `human_wait` não têm papel. |
+| Tempo desde o início da tentativa | `task.started_at` até a consulta, em minutos. |
+| Tokens da tentativa | Soma por categoria dos registros de sessão dos ciclos cujo `task_start` é da mesma tarefa e tentativa, inclusive a linha parcial da sessão em andamento, com `(parcial)` quando alguma é parcial. Não é convertido em cota da assinatura. |
+| Gates | Último resultado de cada gate nos eventos da tentativa. |
+| Recuperações | Usadas, restantes e limite de `run --recoveries`. |
+| Etapas | Concluídas, pelos papéis com commit aceito, e restantes, na ordem planner, tester, developer e reviewer a partir da etapa atual. É previsão: a exceção ao RED só aparece quando o developer vira a etapa. |
+| Última atividade | Tipo e horário UTC do mais recente entre o último evento da tentativa (tipo = nome do evento), a modificação do arquivo de registros de sessão (`usage`) e `updated_at` do estado (`state`). Com o estado `running` e mais de 10 minutos sem atividade, acrescenta `sem atividade há N min`. |
+
+Um valor que o harness não informou aparece como `não informado` no texto e como `{"value": null, "origin": "absent"}` no JSON, como no [relatório](#relatório-da-linha-de-base). O Codex só informa o consumo no fim da sessão, então a sessão em andamento fica sem tokens e pode parecer silenciosa. Um registro de telemetria ilegível é ignorado com aviso em stderr. O estado ilegível continua recusado com código 1.
+
+`--json` imprime um objeto conforme [`schemas/status-0.1.0.schema.json`](../schemas/status-0.1.0.schema.json), com `version` `0.1.0`, `runtime` (commit ativo), `execution` (`null` sem execução registrada), `request`, `last_activity` e `idle_minutes`. `--follow` relê a cada `--interval` segundos, padrão 5 e mínimo 1, reimprime o andamento quando ele muda e termina com 0 quando não há execução, o estado deixa `running` ou o Runner registrado não está ativo. Com `--json`, emite uma linha JSON compacta por mudança. Ctrl-C encerra o acompanhamento com 130, sem afetar o ciclo.
+
+Use o acompanhamento pela CLI no lugar de uma supervisora por modelo. Acione a supervisora só em exceção, como parada, espera sem horário ou silêncio prolongado, ou no fim do ciclo, para não gastar consumo comentando eventos de rotina.
 
 #### Finalidade e motivo do cancelamento
 

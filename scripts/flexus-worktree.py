@@ -46,6 +46,8 @@ EXECUTION = (
     "runner/experiment.py",
     "runner/report.py",
     "runner/report_sections.py",
+    "runner/status.py",
+    "schemas/status-0.1.0.schema.json",
     "runner/ledger.py",
     "defaults/paths-0.1.0.json",
     "schemas/execution-0.1.0.schema.json",
@@ -782,30 +784,33 @@ def show_runtime(worktrees: Worktrees) -> None:
         print(f"Commits validados:\n{versions}")
 
 
-def show_execution(target: Target) -> None:
+def show_execution(worktrees: Worktrees, target: Target, args: argparse.Namespace) -> int:
     """Describe the recorded execution. It takes no lock and writes nothing, so a cycle may be running."""
-    from runner import state
+    import datetime
+    from runner import status
 
-    execution = state.Execution(target.common / state.DIRECTORY)
-    document, request = execution.load(), execution.requested()
-    if document:
-        task, wait = document["task"], document.get("wait")
-        print(f"Execução: {document['state']} · {task['id']} · etapa {task['stage']} · tentativa {task['attempt']} · "
-              f"atualizada em {document['updated_at']}")
-        if document["cause"]:
-            print(f"Causa: {document['cause']}")
-        if wait and document["state"] != "running":
-            print(f"Retomada a partir de: {wait['resumes_at'] or 'renovação não informada'}")
-        if document["state"] == "running":
-            try:
-                active = state.recorded_process_active(document.get("runner"))
-            except (state.StateError, OSError):
-                print("Atividade do Runner não verificada.")
-            else:
-                if not active:
-                    print("O Runner registrado não está ativo. Continue com run --resume ou encerre com cancel.")
-    if request:
-        print(f"Pedido pendente: {request['action']}, de {request['requested_at']}")
+    runtime = {"commit": worktrees.active() if worktrees.runtime.exists() else None}
+
+    def read() -> dict:
+        found = status.snapshot(status.collect(target.common), datetime.datetime.now(datetime.timezone.utc))
+        return {**found, "runtime": runtime}
+
+    key = None
+    if args.json:
+        def render(found: dict) -> str:
+            return json.dumps(found, sort_keys=True, ensure_ascii=False, indent=None if args.follow else 2)
+
+        def key(found: dict) -> str:
+            # The time of the query alone does not make a new line of --follow.
+            return render({**found, "at": None})
+    else:
+        show_runtime(worktrees)
+        render = status.text
+    if args.follow:
+        return status.follow(read, render, args.interval, key=key, write=lambda line: print(line, flush=True))
+    if rendered := render(read()):
+        print(rendered)
+    return 0
 
 
 def show_decisions(target: Target, document: dict) -> None:
@@ -893,6 +898,13 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
         print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
 
 
+def interval(text: str) -> float:
+    seconds = float(text)
+    if not seconds >= 1:
+        raise argparse.ArgumentTypeError("o intervalo mínimo é 1 segundo")
+    return seconds
+
+
 def add_project_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--project-dir", type=Path, metavar="CAMINHO",
                         help="raiz Git do consumidor. Padrão: o próprio Flexus")
@@ -958,8 +970,14 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    add_project_option(commands.add_parser(
-        "status", help="mostra o runtime e a execução registrada, mesmo durante um ciclo, sem gravar"))
+    query = commands.add_parser(
+        "status", help="mostra o runtime e o andamento da execução registrada, mesmo durante um ciclo, sem gravar")
+    add_project_option(query)
+    query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.1.0")
+    query.add_argument("--follow", action="store_true",
+                       help="reimprime o andamento quando ele muda e termina com 0 no fim do ciclo")
+    query.add_argument("--interval", type=interval, default=5, metavar="SEGUNDOS",
+                       help="intervalo entre as leituras de --follow. Padrão: 5, mínimo 1")
     pause = commands.add_parser("pause", help="pausa a execução antes da próxima sessão")
     add_project_option(pause)
     pause.add_argument("--now", action="store_true", help="encerra a sessão atual e preserva o trabalho parcial")
@@ -1040,9 +1058,7 @@ def main() -> int:
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
             if args.command == "status":
                 target = locate_target(worktrees, args.project_dir)
-                show_runtime(worktrees)
-                show_execution(target)
-                return 0
+                return show_execution(worktrees, target, args)
             if source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
             if args.command == "schedule":

@@ -16,6 +16,10 @@ from runner.telemetry import Telemetry
 SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.1.0.schema.json"
 ROLES = (PLANNER, TESTER, DEVELOPER, REVIEWER)
 MARKER = "marcador-do-agente-123"
+# The recorded state needs the facts of the cycle and the agent of each role, as in test_state.
+AGENTS = {role: {"harness": "claude-code", "model": f"model-{role}", "effort": None} for role in ROLES}
+CYCLE = {"project": "/projeto", "branch": "main", "base": "a" * 40, "runtime": "b" * 40, "harness": "claude-code",
+         "authorizations": {"recoveries": 2, "logs": False, "overage": False}}
 
 
 class StatusTests(DeliveryCase):
@@ -25,7 +29,7 @@ class StatusTests(DeliveryCase):
         super().setUp()
         self.common = self.root / ".git"
         self.records = Telemetry(self.common / telemetry.DIRECTORY)
-        self.execution = Execution(self.common / state.DIRECTORY)
+        self.execution = Execution(self.common / state.DIRECTORY, CYCLE, AGENTS)
 
     def module(self):
         """A missing module fails the test by its name, before any cycle starts."""

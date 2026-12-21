@@ -1,0 +1,450 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Flexus status 0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "at",
+    "runtime",
+    "execution",
+    "request",
+    "last_activity",
+    "idle_minutes"
+  ],
+  "properties": {
+    "version": {
+      "const": "0.1.0"
+    },
+    "at": {
+      "$ref": "#/$defs/moment"
+    },
+    "runtime": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "commit"
+          ],
+          "properties": {
+            "commit": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/commit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "execution": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/execution"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "requested_at"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "pause",
+                "cancel"
+              ]
+            },
+            "requested_at": {
+              "$ref": "#/$defs/moment"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_activity": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "at"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,32}(?![\\s\\S])"
+            },
+            "at": {
+              "$ref": "#/$defs/moment"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "idle_minutes": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 10
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "moment": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z(?![\\s\\S])"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})(?![\\s\\S])"
+    },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "origin"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "integer",
+            "number",
+            "null"
+          ]
+        },
+        "origin": {
+          "enum": [
+            "measured",
+            "harness",
+            "absent"
+          ]
+        }
+      }
+    },
+    "role": {
+      "enum": [
+        "technical_planner",
+        "tester",
+        "developer",
+        "reviewer"
+      ]
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "cause",
+        "updated_at",
+        "task",
+        "attempt",
+        "stage",
+        "role",
+        "agent",
+        "started_at",
+        "elapsed_seconds",
+        "tokens",
+        "partial",
+        "gates",
+        "recoveries",
+        "stages",
+        "wait",
+        "runner_active"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "running",
+            "waiting_quota",
+            "waiting_provider",
+            "interrupted",
+            "paused",
+            "stopped",
+            "cancelled",
+            "finished"
+          ]
+        },
+        "cause": {
+          "enum": [
+            "quota",
+            "provider",
+            "delivery",
+            "configuration",
+            "permission",
+            "security",
+            "human",
+            "no_progress",
+            "interrupted",
+            "unknown",
+            null
+          ]
+        },
+        "updated_at": {
+          "$ref": "#/$defs/moment"
+        },
+        "task": {
+          "type": "string",
+          "pattern": "^T[0-9]{3}(?![\\s\\S])"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stage": {
+          "enum": [
+            "technical_planner",
+            "tester",
+            "developer",
+            "reviewer",
+            "verification",
+            "done",
+            "human_wait"
+          ]
+        },
+        "role": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "harness",
+                "model",
+                "effort"
+              ],
+              "properties": {
+                "harness": {
+                  "$ref": "#/$defs/name"
+                },
+                "model": {
+                  "$ref": "#/$defs/name"
+                },
+                "effort": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/name"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at": {
+          "$ref": "#/$defs/moment"
+        },
+        "elapsed_seconds": {
+          "$ref": "#/$defs/value"
+        },
+        "tokens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input_tokens",
+            "cached_input_tokens",
+            "output_tokens",
+            "uncached_input_tokens",
+            "cache_write_tokens",
+            "cache_read_tokens"
+          ],
+          "properties": {
+            "input_tokens": {
+              "$ref": "#/$defs/value"
+            },
+            "cached_input_tokens": {
+              "$ref": "#/$defs/value"
+            },
+            "output_tokens": {
+              "$ref": "#/$defs/value"
+            },
+            "uncached_input_tokens": {
+              "$ref": "#/$defs/value"
+            },
+            "cache_write_tokens": {
+              "$ref": "#/$defs/value"
+            },
+            "cache_read_tokens": {
+              "$ref": "#/$defs/value"
+            }
+          }
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "gates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "gate",
+              "status",
+              "commit",
+              "at"
+            ],
+            "properties": {
+              "gate": {
+                "$ref": "#/$defs/name"
+              },
+              "status": {
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "NOT_APPLICABLE",
+                  "BLOCKED"
+                ]
+              },
+              "commit": {
+                "$ref": "#/$defs/commit"
+              },
+              "at": {
+                "$ref": "#/$defs/moment"
+              }
+            }
+          }
+        },
+        "recoveries": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "used",
+            "left",
+            "limit"
+          ],
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "left": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "stages": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "done",
+            "remaining"
+          ],
+          "properties": {
+            "done": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/role"
+              }
+            },
+            "remaining": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/role"
+              }
+            }
+          }
+        },
+        "wait": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "cause",
+                "provider",
+                "resumes_at",
+                "count"
+              ],
+              "properties": {
+                "cause": {
+                  "enum": [
+                    "quota",
+                    "provider"
+                  ]
+                },
+                "provider": {
+                  "$ref": "#/$defs/name"
+                },
+                "resumes_at": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/moment"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runner_active": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][^\\s]{0,199}(?![\\s\\S])"
+    }
+  }
+}

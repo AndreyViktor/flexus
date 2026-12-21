@@ -228,8 +228,9 @@ class ControlTests(WorktreeCase):
         states = [line for line in report.read_text(encoding="utf-8").splitlines() if line.startswith("Execução:")]
         self.assertIn("etapa technical_planner", states[0])
         self.assertNotIn("running", states[-1])
-        self.validated_status(self.cli(self.dev, "status", "--json"))
-        lines = self.cli(self.dev, "status", "--follow", "--json", "--interval", "1").splitlines()
+        # The simulated T001 replaces the modules of the development checkout, so later queries use the runtime.
+        self.validated_status(self.cli(self.runtime, "status", "--json"))
+        lines = self.cli(self.runtime, "status", "--follow", "--json", "--interval", "1").splitlines()
         self.assertTrue(lines)
         for line in lines:
             self.validated_status(line)
