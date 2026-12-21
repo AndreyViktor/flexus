@@ -115,6 +115,30 @@ A promoção após T052 corta a linha de base. As sessões anteriores leem o PRO
 
 - **Promoção.** Entra no bloco seguinte ao experimento, antes de T053. Até a promoção após o experimento, a promoção é feita por um shell em primeiro plano.
 
+## T056
+
+**Compatibilidade de versões dos registros declarada em um só lugar.** Em 2026-12-21, `python -m runner.report --project-dir .` no checkout de desenvolvimento parou com `Evento desconhecido ... 'gate', versão '0.6.0'` sobre 8 arquivos reais de eventos. T036 escreveu em `load_events` a condição `version not in (EVENT_VERSION, "0.5.0")` quando `EVENT_VERSION` era 0.6.0. T044 subiu `EVENT_VERSION` para 0.7.0 sem mudar a tupla. O gate 0.6.0, que tem o mesmo formato do 0.5.0, passou a ser lido como anterior a 0.4.0, sem `definition` e `reused_from`, e é recusado. Nenhum teste lia um gate gravado em 0.6.0. O runtime promovido, ainda em 0.6.0, lê os mesmos arquivos.
+
+A causa é estrutural. A compatibilidade está em quatro mecanismos mantidos à mão: `EVENT_EARLIER`, a exceção do `gate`, as exceções de `task_start` e `task_end` em `load_events`, e `ADDED` dos registros de sessão. Cada mudança de versão precisa lembrar de todos. `ADDED` tem a mesma armadilha: `VERSION` é 0.6.0 sem entrada para ela, e os registros 0.6.0 serão recusados quando `VERSION` subir sem que alguém a acrescente.
+
+Versões gravadas em `.git/flexus-runs` em 2026-12-21: eventos 0.3.0, 0.5.0 e 0.6.0. A 0.7.0 existe só nos testes.
+
+| Aceite | Verificação |
+| --- | --- |
+| Os eventos lidos e as chaves de cada um vêm de um único histórico declarado por evento: a versão em que ele surgiu e as chaves acrescentadas em cada versão posterior. `EVENT_KEYS`, `EVENT_EARLIER` e as exceções de `gate`, `task_start` e `task_end` em `load_events` são derivados dele ou removidos. | Leitura do código. Teste que confere, para cada evento e cada versão conhecida, as chaves derivadas contra uma tabela escrita no teste. |
+| Versões são comparadas pela ordem numérica, nunca por pertencerem a uma lista. Subir `EVENT_VERSION` sem mudar o formato de nenhum evento não exige outra alteração para os registros anteriores continuarem legíveis. | Teste que monkeypatcha `EVENT_VERSION` para uma versão posterior e lê as fixtures de todas as versões. Falha antes da correção. |
+| A tolerância a chaves acrescentadas depois da versão do evento, que hoje existe só para `acceptance_pending`, o tempo do gate e `comparable`, vira uma regra geral do histórico, não uma exceção por evento. O que as suítes atuais aceitam ou recusam continua igual. | Suítes de eventos existentes sem mudança de asserção. Evento de versão anterior com chave posterior `null` lido para cada evento do histórico. |
+| Os registros de sessão seguem o mesmo modelo: `ADDED` e `EARLIER` passam a ser derivados de um histórico por versão, e os formatos sem versão continuam legíveis. | Registro de cada versão e dos três formatos sem versão lido pelo `normalize`. |
+| Há uma fixture versionada por versão de evento e de registro de sessão, de 0.1.0 até a atual, com ao menos um exemplo de cada evento que existia na versão. As das versões gravadas (eventos 0.3.0, 0.5.0 e 0.6.0) partem de linhas reais de `.git/flexus-runs`, com identificadores, commits e caminhos substituídos por valores sintéticos. As demais são escritas a partir do histórico. | Teste que lê todas as fixtures com o código atual. O gate 0.6.0 real falha antes da correção. |
+| Um teste exige a fixture da versão atual e de cada versão anterior. Subir `EVENT_VERSION` ou `VERSION` sem acrescentar a fixture da nova versão faz a suíte falhar com mensagem que nomeia o arquivo esperado. | Teste com `EVENT_VERSION` monkeypatchado para uma versão sem fixture. |
+| `runner.report` do desenvolvimento gera o relatório sobre os registros reais do Flexus. | Comando sobre `.git/flexus-runs` registrado na evidência, com saída 0 e sem o conteúdo do relatório. |
+
+- **Marcador.** A linha do backlog leva `[CORRIGE:T044]`.
+- **Restrições.** A leitura continua estrita: evento, versão ou conjunto de chaves desconhecido continua recusado. O formato gravado não muda, `EVENT_VERSION` e `VERSION` continuam 0.7.0 e 0.6.0, e nenhum registro em `.git/flexus-runs` é alterado. Fixtures não trazem texto de agente, saída de comando, caminho fora do repositório nem identificador de sessão real.
+- **Documentação.** `docs/DOGFOODING.md`, na parte de eventos e registros: como acrescentar uma chave, um evento ou uma versão.
+- **Fora do escopo.** Gate que lê os registros reais no dogfooding. Informar ao developer arquivo e linha de uma falha do `diff-check`.
+- **Promoção.** Até a promoção após o experimento, o relatório sobre registros com eventos 0.6.0 continua sendo gerado pelo runtime promovido. T037 precisa do relatório do desenvolvimento: T056 entra antes dela.
+
 ## Conclusão da fase
 
-A fase termina com T051, T049, T050 e T052 em `DONE`, com o runtime promovido e com uma rodada de gates medida no relatório abaixo de 8 min, sem repetição após aprovação. T053 e T054 concluem as correções de medição, e T055 corrige a interrupção dos gates em segundo plano.
+A fase termina com T051, T049, T050 e T052 em `DONE`, com o runtime promovido e com uma rodada de gates medida no relatório abaixo de 8 min, sem repetição após aprovação. T053 e T054 concluem as correções de medição, T055 corrige a interrupção dos gates em segundo plano, e T056 declara em um só lugar a compatibilidade de versões dos registros.

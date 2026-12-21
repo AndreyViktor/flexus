@@ -23,7 +23,7 @@ O [backlog](TASKS.md) contém dependências e aceites verificáveis.
 | I | 3 · [Engenharia de contexto](specs/fase-i-contexto.md) | T033 a T037, T047 e T048 | Protocolo do experimento, handoffs reutilizáveis, fatos do Runner, pacote por papel, validade do contexto, execução controlada e decisão com dados. |
 | H2 | 4 · [Observabilidade avançada](specs/fase-h-telemetria.md#h2--observabilidade-avançada) | T028, T029 e T044 a T046 | Acompanhamento pela CLI, notificações, eventos detalhados, supervisão e relatório ampliado. |
 | J | 5 · [Perfis de workflow](specs/fase-j-perfis.md) | T038 a T042 | Perfis declarativos, seleção auditável, verificação adicional e escalonamento. |
-| K | [Eficiência do ciclo](specs/fase-k-eficiencia.md) | T049 a T055 | PROGRESS só com o que está em andamento, gates sem repetição e em paralelo, arquivos divididos por responsabilidade e correções de medição. |
+| K | [Eficiência do ciclo](specs/fase-k-eficiencia.md) | T049 a T056 | PROGRESS só com o que está em andamento, gates sem repetição e em paralelo, arquivos divididos por responsabilidade, correções de medição e compatibilidade de versões dos registros. |
 
 Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base de consumo, contexto e execução dos agentes, depois implementar as melhorias de contexto e usar os dados para comprovar se houve ganho. A observabilidade avançada vem depois. Por decisão de 2026-12-12, as fases G a J não esperam a conclusão de T008. Elas partem do código de T008 já presente em `main`. A conclusão do piloto no Meeting Copilot (T012) e T009 dependem dela e de suas próprias autorizações. Cada especificação define quando a fase está concluída.
 
@@ -34,7 +34,7 @@ Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base
 3. **K:** T051, T049, T050 e T052, por decisão de uma pessoa em 2026-12-16, com promoção ao final.
 4. **I:** T035, T036 e T048.
 5. **Experimento:** com o runtime promovido após T048 e o custo autorizado, uma pessoa executa as tarefas do protocolo de T047 nas condições A e B.
-6. **Avaliação:** T037. Com amostra insuficiente, o pacote continua desligado.
+6. **Avaliação:** T056, por decisão de uma pessoa em 2026-12-21, porque o relatório do desenvolvimento precisa ler os registros reais, e T037. Com amostra insuficiente, o pacote continua desligado.
 7. **Depois:** T055, T053, T054, T017, T022 e H2.
 8. **J:** T038 a T042.
 
@@ -76,6 +76,7 @@ flowchart LR
   T050 --> T055
   T031 --> T053
   T024 --> T054
+  T044 --> T056 --> T037
   T026 --> T054
 ```
 
