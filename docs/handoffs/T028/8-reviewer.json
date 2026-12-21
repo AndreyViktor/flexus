@@ -1,0 +1,31 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "C1 continua sem prova só no filtro dos tokens pela tentativa. Repeti as mutações de runner/status.py numa cópia de HEAD: tokens dobrados, recuperações zeradas, etapas concluídas ou restantes vazias, tempo zerado no snapshot ou no texto e a soma sem o filtro de tarefa ou de ciclo agora falham em tests/runner/test_status.py. A remoção de 'and event[\"task_attempt\"] == task[\"attempt\"]' em snapshot passa nos 6 testes, e nenhum teste de tests/worktrees confere tokens do status. O registro 'outra-tentativa' do caso novo é de um ciclo sem task_start, excluído pelo filtro de ciclo e não pelo de tentativa, então a frase de docs/evidence/T028.md de que registros de outra tentativa ficam fora da soma não é provada. C2 a C6 não mudaram desde a revisão anterior e seguem conferidos. A mudança em test_status.py só reforça asserções.",
+  "criteria": [
+    {"criterion": "C1", "status": "not_proven", "evidence": "test_each_session_shows_its_stage_agent_tokens_and_gates prova papel, etapa, agente, etapas concluídas e restantes, recuperações, tempo, tokens 17 e 2 e unit PASS, e test_tokens_count_only_this_task_and_attempt_and_used_recoveries_show prova o filtro por tarefa e a recuperação usada; falta o filtro dos tokens pela tentativa que o plano pede ('tokens registrados da tentativa'), cuja remoção passa nos testes (R2)."},
+    {"criterion": "C2", "status": "proven", "evidence": "tests/worktrees/test_runtime_control.py test_follow_reprints_the_change_and_ends_with_the_cycle e tests/runner/test_status.py test_every_snapshot_validates_against_the_schema; código e schema sem mudança desde a revisão anterior."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_idle_cycle_warns_after_ten_minutes_and_never_shows_agent_text: 'sem atividade há 15 min', idle_minutes 15, nenhum aviso a 2 min e o marcador do log ausente do texto e do JSON."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_missing_values_read_as_not_informed_and_default_effort_as_the_harness: 'não informado', 'padrão do harness' e origin absent antes do primeiro registro; runner/status.py não depende do harness."},
+    {"criterion": "C5", "status": "proven", "evidence": "test_status_calls_no_harness_and_never_waits_for_the_lock em tests/worktrees/test_runtime_control.py: harness que falha sem marcador, footprint igual e processo segurado com a mesma identidade; show_execution não abre o lock."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/DOGFOODING.md, subseção 'Acompanhamento do ciclo', sem mudança desde a revisão anterior e conferida contra runner/status.py e scripts/flexus-worktree.py."}
+  ],
+  "findings": [
+    {"id": "R2", "severity": "medium", "category": "missing_coverage", "origin": "testing", "criterion": "C1",
+     "file": "tests/runner/test_status.py",
+     "problem": "O filtro dos tokens pela tentativa não tem teste. Sem 'and event[\"task_attempt\"] == task[\"attempt\"]' em runner/status.snapshot os 6 testes passam, e uma tarefa reiniciada (nova tentativa em outro ciclo, com o ciclo antigo ainda em flexus-runs) somaria os tokens e gates da tentativa anterior. O registro com cycle 'outra-tentativa' do caso novo não tem task_start, então cai pelo filtro de ciclo, e a evidência afirma um filtro que o teste não exercita.",
+     "correction": "No caso de filtro, acrescentar a inputs['events'] um task_start da mesma tarefa com task_attempt diferente de task.attempt num ciclo próprio e um registro desse ciclo com tokens, e conferir que input_tokens continua 17; ajustar a frase de C1 em docs/evidence/T028.md.",
+     "cause": {"description": "o registro de outra tentativa foi modelado como ciclo desconhecido, sem o task_start que distingue a tentativa; confirmado por mutação", "basis": "confirmed"}}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "o teste confere tokens no snapshot ({'value': 17, 'origin': 'harness'} e 2), role e stage por sessão e trechos delimitados do texto; a mutação que dobra a soma falha em 2 testes."},
+    {"finding": "R2", "status": "persists", "reason": "recuperações, etapas, tempo e o filtro por tarefa e por ciclo agora falham sob mutação; o filtro pela tentativa continua sem teste."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_status.py", "approved": true, "reason": "301eddd..39ddac9 só passa CYCLE e AGENTS ao Execution e remove a linha em branco final; e4f6f51..fb35337 troca substrings soltas por asserções no snapshot e trechos delimitados, mantém as verificações anteriores e acrescenta o helper started e um caso novo, sem enfraquecer nada."},
+    {"path": "tests/worktrees/test_runtime_control.py", "approved": true, "reason": "7255059..301eddd acrescenta dois casos e helpers sem mudar os existentes; 301eddd..39ddac9 troca dev por runtime só nas consultas depois do release, porque worktree_case.py sobrescreve módulos do desenvolvimento com SystemExit(99), e mantém as asserções."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "RUNTIME_CODE só ganha runner/status.py e schemas/status-0.1.0.schema.json, que EXECUTION passa a exigir, como o plano previa."}
+  ]
+}

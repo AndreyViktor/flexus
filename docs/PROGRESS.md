@@ -14,6 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Developer.** Implementação em `runner/status.py`, `schemas/status-0.1.0.schema.json` e `scripts/flexus-worktree.py`, guia em `docs/DOGFOODING.md` e [evidências](evidence/T028.md).
 
-**Revisão.** [Pedido de correção](handoffs/T028/6-reviewer.json): C1 sem prova para tokens, recuperações, etapas e tempo (R1 e R2). Correção dirigida no [handoff do developer](handoffs/T028/7-developer.json): asserções sobre o snapshot e um caso de filtro dos tokens e recuperação usada. Próximo passo: nova revisão.
+**Revisão.** [Pedido de correção](handoffs/T028/6-reviewer.json): C1 sem prova para tokens, recuperações, etapas e tempo (R1 e R2). Correção dirigida no [handoff do developer](handoffs/T028/7-developer.json): asserções sobre o snapshot e um caso de filtro dos tokens e recuperação usada. [Segunda revisão](handoffs/T028/8-reviewer.json): R1 resolvido; R2 persiste só no filtro dos tokens pela tentativa, que nenhum teste distingue. Próximo passo: segunda correção dirigida pelo developer.
 
 **Bloqueios.** Nenhum.
