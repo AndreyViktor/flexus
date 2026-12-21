@@ -1,0 +1,96 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "status mostra, no texto e no JSON, tarefa, tentativa, etapa, papel, harness, modelo e esforço do papel da etapa, tempo desde o início da tentativa, tokens registrados da tentativa por categoria, gates (último resultado de cada gate), recuperações usadas, restantes e limite, etapas concluídas e restantes, causa da parada e retomada prevista. Os textos de T019 continuam iguais.", "verification": "tests/runner/test_status.py (novo), sobre DeliveryCase com Telemetry e Execution gravando num diretório comum temporário: before_action chama status.snapshot(status.collect(comum), now fixo) em cada sessão do ciclo simulado e confere planner, tester, developer e reviewer: role e stage, agent de task.agents, elapsed, tokens somados das sessões anteriores (self.metrics com valores), gate unit PASS depois do developer, done e remaining. Documentos waiting_quota com wait.resumes_at e stopped com cause delivery dão cause e resumes_at no snapshot e no texto. Os testes de status de tests/worktrees/test_runtime_control.py seguem passando sem alteração. Hoje falha: runner.status não existe."},
+    {"id": "C2", "criterion": "status --follow reimprime o andamento quando ele muda e termina com 0 no fim do ciclo (sem execução, estado diferente de running ou Runner registrado inativo). status --json devolve um objeto com version 0.1.0 válido por schemas/status-0.1.0.schema.json; com --follow, uma linha JSON por mudança.", "verification": "tests/worktrees/test_runtime_control.py: com held_at('technical_planner'), um Popen de status --follow --interval 1 mostra 'etapa technical_planner'; após release o processo de acompanhamento sai com 0 dentro do timeout e a última saída mostra o estado final. status --json durante e depois do ciclo e cada linha de status --follow --json validam com Draft202012Validator contra o schema. Em tests/runner/test_status.py, cada snapshot de C1 valida contra o schema. Hoje falha: as opções não existem (argparse sai com 2) e o schema não existe."},
+    {"id": "C3", "criterion": "A última atividade traz tipo e horário UTC, sem texto do agente: o mais recente entre o último evento do ciclo (tipo = nome do evento), a modificação do arquivo de registros de sessão do ciclo (tipo usage) e updated_at do estado (tipo state). Com o estado running e a atividade há mais de IDLE_MINUTES (10), o texto mostra 'sem atividade há N min' e o JSON traz idle_minutes.", "verification": "tests/runner/test_status.py: ciclo com o último evento e o mtime do .jsonl (os.utime) 15 min antes do now injetado dá last_activity com tipo e horário e o texto 'sem atividade há 15 min'; a 2 min não há aviso; com estado finished não há aviso. Com Telemetry(logs=True) e um log contendo um marcador, o marcador não aparece no texto nem no JSON. Hoje falha: runner.status não existe."},
+    {"id": "C4", "criterion": "Valor ausente aparece como 'não informado' no texto e como null com origin absent no JSON, como em runner.report_sections._value. Esforço null do agente aparece como 'padrão do harness'.", "verification": "tests/runner/test_status.py: Codex simulado (agents com harness codex) durante a primeira sessão, sem registro, e depois de uma sessão com Metrics só de duração: tokens null com origin absent no JSON e 'não informado' no texto; esforço null dá 'padrão do harness'. Hoje falha: runner.status não existe."},
+    {"id": "C5", "criterion": "O acompanhamento não grava, não disputa o lock e não chama o harness: status, status --json e status --follow rodam com o ciclo segurando o lock, terminam sem esperá-lo e deixam .git e as árvores de desenvolvimento e runtime iguais.", "verification": "tests/worktrees/test_runtime_control.py: durante held_at, status, status --json e status --follow (encerrado depois do release) rodam com um PATH cujo codex e claude gravam um marcador e saem com 1; o marcador não existe ao fim, o processo do harness segurado mantém a identidade, e os bytes de .git (index, current.json, *.jsonl, *.events.ndjson) e git status --porcelain do desenvolvimento e do runtime ficam iguais antes e depois de cada consulta, enquanto o ciclo está segurado. Hoje falha pelas opções inexistentes."},
+    {"id": "C6", "criterion": "O guia de operação documenta status, --json, --follow e --interval, os campos, o limite de silêncio, o 'não informado', o schema e a recomendação de acionar a supervisora só em exceção ou no fim do ciclo.", "verification": "Revisão de docs/DOGFOODING.md, seção 'Pausa, cancelamento e consulta' e a subseção nova de acompanhamento, conferida contra runner/status.py e o schema. Falha se faltar qualquer item listado ou se o texto divergir do código."}
+  ],
+  "steps": [
+    "Tester: RED em tests/runner/test_status.py (C1, C3, C4 e a validação de C2) sobre tests/runner/delivery_case.DeliveryCase, com self.records = Telemetry(comum/'flexus-runs') e self.execution = Execution(comum/'flexus-state', CYCLE, AGENTS) como em tests/runner/test_state.py, e self.before_action para consultar a cada sessão. Casos de worktree de C2 e C5 em tests/worktrees/test_runtime_control.py, reutilizando held_at, release e o helper files() de test_status_describes_a_held_cycle_without_writing. Gate do RED: runner.",
+    "Developer: criar runner/status.py com collect(common) (lê state.Execution(common/state.DIRECTORY).load() e requested(), state.recorded_process_active, e os arquivos de common/telemetry.DIRECTORY como runner.report.collect, só de leitura), snapshot(inputs, now) puro, text(snapshot) e follow(...). Os valores numéricos usam runner.report_sections._value com MEASURED, REPORTED e ABSENT.",
+    "Developer: escopo da tentativa = ciclos cujo task_start tem task igual e task_attempt igual a task.attempt do estado; tokens são a soma por categoria dos registros (telemetry.load, última linha por sessão) desses ciclos com a mesma tarefa, com partial quando algum registro é parcial.",
+    "Developer: criar schemas/status-0.1.0.schema.json (Draft 2020-12, additionalProperties false) para o JSON de snapshot, inclusive o caso sem execução (execution null) e o runtime ativo.",
+    "Developer: em scripts/flexus-worktree.py, acrescentar runner/status.py e o schema em EXECUTION; no parser de status, --json, --follow e --interval SEGUNDOS (padrão 5, mínimo 1); trocar show_execution pela renderização de runner.status mantendo as linhas de T019; manter GIT_OPTIONAL_LOCKS=0 e nenhuma chamada a exclusive().",
+    "Developer: acrescentar runner/status.py e schemas/status-0.1.0.schema.json a RUNTIME_CODE em tests/worktrees/worktree_case.py, porque o catálogo exige os arquivos de EXECUTION no commit da fixture; justificar em test_changes.",
+    "Developer: documentar em docs/DOGFOODING.md e gravar docs/evidence/T028.md com o vínculo de cada evidência a C1 a C6 e o limite de que o ciclo é simulado."
+  ],
+  "files": [
+    {"path": "runner/status.py", "symbols": ["VERSION", "IDLE_MINUTES", "collect", "snapshot", "text", "follow"], "reason": "Leitura do estado e da telemetria e montagem do andamento, sem gravar, sem lock e sem harness (C1 a C5).", "new": true},
+    {"path": "schemas/status-0.1.0.schema.json", "symbols": [], "reason": "Formato versionado de status --json (C2).", "new": true},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["EXECUTION", "show_execution", "main"], "reason": "Opções --json, --follow e --interval, renderização por runner.status e módulo e schema copiados para o runtime (C1, C2, C5)."},
+    {"path": "tests/runner/test_status.py", "symbols": [], "reason": "RED de C1, C3, C4 e da validação por schema de C2 em ciclo simulado.", "new": true},
+    {"path": "tests/worktrees/test_runtime_control.py", "symbols": ["ControlTests", "held_at", "release"], "reason": "Casos novos de --follow e --json com processo real (C2) e de não gravar, não disputar o lock e não chamar o harness (C5)."},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["RUNTIME_CODE"], "reason": "A fixture precisa dos dois arquivos novos que EXECUTION passa a exigir."},
+    {"path": "docs/DOGFOODING.md", "symbols": [], "reason": "Guia de operação do acompanhamento e recomendação sobre a supervisora (C6)."},
+    {"path": "docs/evidence/T028.md", "symbols": [], "reason": "Evidências por critério.", "new": true},
+    {"path": "docs/TASKS.md", "symbols": [], "reason": "Estado da tarefa."},
+    {"path": "docs/PROGRESS.md", "symbols": [], "reason": "Handoff do projeto."}
+  ],
+  "patterns": [
+    "runner/report.py: collect lê *.jsonl de flexus-runs, exceto telemetry.EVENTS, e *.events.ndjson com telemetry.load e telemetry.load_events, sem gravar.",
+    "runner/report_sections.py: _value e as origens MEASURED, REPORTED, ESTIMATED e ABSENT marcam a origem de cada número.",
+    "scripts/flexus-worktree.py: show_execution lê state.Execution.load e requested sem lock; manter o texto e a verificação por state.recorded_process_active.",
+    "runner/state.py: Draft202012Validator sobre schemas/execution-0.1.0.schema.json é o padrão de validação de JSON versionado.",
+    "runner/report.py main: --json com json.dumps(sort_keys=True).",
+    "tests/runner/delivery_case.py: DeliveryCase com before_action, metrics por sessão e run_task simula o ciclo completo.",
+    "tests/worktrees/test_runtime_control.py: held_at, release e files() comparam .git com o ciclo segurado."
+  ],
+  "constraints": [
+    "Amplia o status de T019: mantém as linhas existentes ('Execução: ...', 'Causa: ...', 'Retomada a partir de: ...', 'O Runner registrado não está ativo...', 'Atividade do Runner não verificada.', 'Pedido pendente: ...') e o código 1 com 'recusado' para estado ilegível.",
+    "Nenhuma gravação em disco, nenhum exclusive() ou fcntl, nenhum import ou chamada de providers para abrir sessão; GIT_OPTIONAL_LOCKS=0 continua definido antes de qualquer git.",
+    "Lê só campos numéricos, horários, nomes de eventos e valores de listas fechadas; nunca os arquivos .log nem transcrições.",
+    "Não muda os formatos de registro de sessão, de eventos nem do estado (sem nova versão em runner/telemetry.py ou runner/state.py).",
+    "Nenhum cálculo converte tokens em consumo de cota da assinatura, conforme os contratos da fase H.",
+    "Sem dependência nova: biblioteca padrão e jsonschema, que o projeto já usa."
+  ],
+  "dependencies": [
+    "T024 (DONE): registros incrementais de consumo durante a sessão, via Telemetry.progress.",
+    "T044 (DONE): eventos de espera, retomada, pausa, cancelamento e configuração em *.events.ndjson."
+  ],
+  "decisions": [
+    "'Tokens disponíveis' são os tokens já registrados da tentativa atual da tarefa, inclusive os parciais da sessão em andamento, somados por categoria (input, cached, output, uncached, cache_write, cache_read), com a origem e a marca partial.",
+    "A última atividade vem só de fontes do Runner: último evento do ciclo, mtime do .jsonl de sessões do ciclo e updated_at do estado. IDLE_MINUTES = 10 fixo, aviso só com o estado running.",
+    "--follow reimprime o bloco só quando o texto muda (o tempo aparece em minutos) e termina com 0 quando não há execução, o estado deixa running ou o Runner registrado está inativo. Interrupção por Ctrl-C sai com 130, sem traceback.",
+    "--json com --follow emite uma linha JSON compacta por mudança; sem --follow, um objeto com sort_keys. O JSON traz runtime (commit ativo ou null) e execution (null sem estado).",
+    "Etapas restantes seguem a ordem technical_planner, tester, developer, reviewer a partir da etapa atual, como previsão: a exceção ao RED só aparece quando o developer vira a etapa.",
+    "Um arquivo de telemetria ilegível é ignorado com aviso em stderr e os campos dele ficam não informados; o estado ilegível continua recusado com código 1.",
+    "Os testes de worktree ficam em tests/worktrees/test_runtime_control.py, já coberto pelo gate worktrees-control, para não mudar o catálogo de gates.",
+    "Esforço null significa o padrão do harness (comentário de telemetry.Record) e aparece assim, não como não informado."
+  ],
+  "test_strategy": [
+    "Unidade sobre ciclo simulado completo (DeliveryCase) com consulta em cada sessão e now injetado; documentos montados para espera de cota, parada por entrega e fim.",
+    "Validação de cada snapshot pelo schema novo, inclusive o caso sem execução.",
+    "Silêncio com horários de evento e mtime controlados (os.utime) e marcador de texto em log para provar a ausência de texto do agente.",
+    "Integração com processo real: ciclo segurado por held_at, status --follow em outro processo até o fim, status --json validado, PATH com harness que falha e comparação de .git e das árvores antes e depois."
+  ],
+  "edge_cases": [
+    "Projeto sem execução registrada: só o runtime no texto e execution null no JSON; --follow termina com 0.",
+    "Execução sem nenhum arquivo em flexus-runs ou com a sessão ainda sem registro (Codex): tokens e atividade de sessão não informados.",
+    "Linha final cortada no .jsonl ou no .events.ndjson enquanto o ciclo grava: telemetry.read_lines ignora a linha.",
+    "Tentativa retomada em outro ciclo: soma registros e eventos dos dois arquivos com o mesmo task_start de tentativa.",
+    "Correção dirigida e recuperação: papéis repetidos em task.roles e recuperação usada pelo limite de cycle.authorizations.recoveries menos task.recoveries_left.",
+    "Espera com resumes_at null: mantém 'renovação não informada' de T019.",
+    "Estado running com Runner registrado morto: aviso de T019 e --follow termina.",
+    "Etapas verification, done e human_wait não têm papel: role e agente null."
+  ],
+  "invariants": [
+    "Os testes de status de T019 em tests/worktrees/test_runtime_control.py passam sem alteração.",
+    "status não altera .git/index, .git/flexus-state, .git/flexus-runs nem as árvores e não abre o lock do runtime.",
+    "status sem --json e sem --follow continua saindo com 0 e imprimindo o runtime ativo e os commits validados."
+  ],
+  "out_of_scope": [
+    "Interface gráfica e encerramento automático por inatividade (especificação de T028).",
+    "Notificações (T029) e custo equivalente de API no status (já no relatório de T031 e T046).",
+    "Mudança no formato dos registros ou do estado e nova fonte de atividade dentro dos adaptadores de harness.",
+    "Retomada automática (auto_resume) além do horário previsto já registrado em wait.resumes_at."
+  ],
+  "risks": [
+    "Tempo e consumo dependem de quando o harness reporta: o Codex só informa no fim, então a sessão em andamento aparece sem tokens e pode parecer silenciosa até o limite.",
+    "O teste de --follow com processo real depende de tempo; usar --interval 1 e prazos como os de held_at para evitar fragilidade."
+  ]
+}
