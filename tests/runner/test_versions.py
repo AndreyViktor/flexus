@@ -54,6 +54,13 @@ def missing_fixtures() -> list[str]:
     return [str(path.relative_to(FIXTURES.parent.parent)) for path in paths if not path.exists()]
 
 
+def fixture_paths(directory: Path, suffix: str) -> list[Path]:
+    """Every fixture in the directory, so a fixture of a new version is read without changing the test."""
+    paths = sorted(directory.glob(f"*{suffix}"))
+    assert paths, directory
+    return paths
+
+
 class EventFixtureTests(unittest.TestCase):
     def test_0_6_0_gate_and_task_start_are_read(self):
         # C5: the gate and the task_start that the 0.6.0 cycles wrote are refused by load_events today.
@@ -62,19 +69,21 @@ class EventFixtureTests(unittest.TestCase):
 
     def test_each_fixture_has_every_event_of_its_version(self):
         # C5
-        for index, version in enumerate(VERSIONS):
+        for path in fixture_paths(FIXTURES, ".ndjson"):
+            version = path.stem
             with self.subTest(version=version):
-                events = telemetry.load_events(FIXTURES / f"{version}.ndjson")
+                events = telemetry.load_events(path)
                 self.assertEqual({event["event"] for event in events},
-                                 {name for name, keys in EXPECTED.items() if keys[index] is not None})
+                                 {name for name in telemetry.EVENT_KEYS
+                                  if versions.event_keys(name, version, telemetry.EVENT_VERSION) is not None})
                 self.assertEqual({event["version"] for event in events}, {version})
 
     def test_a_new_version_without_format_change_reads_every_fixture(self):
         # C2
         with patch.object(telemetry, "EVENT_VERSION", "0.8.0"):
-            for version in VERSIONS:
-                with self.subTest(version=version):
-                    self.assertTrue(telemetry.load_events(FIXTURES / f"{version}.ndjson"))
+            for path in fixture_paths(FIXTURES, ".ndjson"):
+                with self.subTest(version=path.stem):
+                    self.assertTrue(telemetry.load_events(path))
 
 
 class HistoryTests(unittest.TestCase):
@@ -148,7 +157,7 @@ class RecordFixtureTests(unittest.TestCase):
     """C4: the session records follow the same history."""
 
     def check(self):
-        for path in [RECORDS / "unversioned.jsonl", *(RECORDS / f"{v}.jsonl" for v in ("0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0"))]:
+        for path in fixture_paths(RECORDS, ".jsonl"):
             with self.subTest(path=path.name):
                 for raw, record in zip(telemetry.read_lines(path), telemetry.load(path)):
                     self.assertEqual(list(record), list(telemetry.KEYS))
@@ -163,6 +172,7 @@ class RecordFixtureTests(unittest.TestCase):
     def test_added_and_earlier_are_derived(self):
         self.assertEqual(telemetry.ADDED, ADDED)
         self.assertEqual(telemetry.EARLIER, UNVERSIONED)
+        self.assertEqual(telemetry.EARLIER, versions.record_unversioned())
         history = set().union(*versions.RECORD_UNVERSIONED, *versions.RECORD_HISTORY.values())
         self.assertEqual(history, set(telemetry.KEYS))
 

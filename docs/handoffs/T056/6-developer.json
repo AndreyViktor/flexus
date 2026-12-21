@@ -1,0 +1,30 @@
+{
+  "version": "0.3.0",
+  "task": "T056",
+  "role": "developer",
+  "summary": "Correção de R1, R2 e R3: EARLIER derivado do histórico, fixtures de eventos 0.3.0, 0.5.0 e 0.6.0 a partir de linhas reais anonimizadas e leitura de todo arquivo de fixture.",
+  "evidence": ["docs/evidence/T056.md"],
+  "decisions": [
+    "Na anonimização, cada linha é a primeira real do evento na versão; trocam-se at, started_at, finished_at, cycle, task, commit, definition e o caminho de review, e duration_seconds é arredondado; role, stage, session e os valores das listas fechadas ficam como gravados.",
+    "O recovery 0.5.0, sem linha real, parte do recovery 0.6.0 real com a versão trocada, registrado na evidência.",
+    "Os eventos esperados em cada fixture vêm de versions.event_keys com EVENT_VERSION; a tabela EXPECTED fica só para C1."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/telemetry.py", "symbols": ["EARLIER", "normalize"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_versions.py", "symbols": ["fixture_paths"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_versions.py", "reason": "R3: as fixtures de eventos e registros são lidas por fixture_paths, de cada arquivo do diretório, e os eventos esperados vêm de versions.event_keys; R1: confere EARLIER contra versions.record_unversioned()."},
+    {"path": "tests/runner/fixtures/events/0.6.0.ndjson", "reason": "R2: linhas reais anonimizadas no lugar das sintéticas, mantendo gate e task_start nas duas primeiras posições exigidas pelo RED."},
+    {"path": "tests/runner/fixtures/events/0.3.0.ndjson", "reason": "R2: linhas reais anonimizadas no lugar das sintéticas."},
+    {"path": "tests/runner/fixtures/events/0.5.0.ndjson", "reason": "R2: linhas reais anonimizadas; recovery a partir do 0.6.0 real, por não haver linha 0.5.0."}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "EARLIER = versions.record_unversioned() em runner/telemetry.py, sem o literal; test_added_and_earlier_are_derived confere a igualdade e a evidência foi corrigida."},
+    {"finding": "R2", "action": "Fixtures 0.3.0, 0.5.0 e 0.6.0 regeradas de linhas reais de .git/flexus-runs, trocando só identificadores, datas, commits e caminhos; limites na evidência."},
+    {"finding": "R3", "action": "fixture_paths lê cada arquivo de fixtures/events e fixtures/records; uma fixture 0.8.0 com chaves erradas passa a falhar na suíte."}
+  ]
+}

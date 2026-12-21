@@ -144,11 +144,8 @@ KEYS = ("version", "cycle", "task", "role", "stage", "session", "session_id", "a
         "observed_model", "effort", "applied_effort", "started_at", "ended_at",
         *(field.name for field in fields(Metrics)), "estimated_cost", "cost_difference", "result", "cause", "renews_at", "limit",
         "overage")
-# Keys of each earlier format, without version: from 5148094, effort from 4fd0d6c and the cause from 8c8ef0c.
-EARLIER = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
-            "output_tokens", "cost_usd", "denials", "result"},)
-EARLIER += (EARLIER[0] | {"effort"},)
-EARLIER += (EARLIER[1] | {"cause", "renews_at", "limit", "overage"},)
+# Keys of each earlier format, without version, from the history in runner.versions.
+EARLIER = versions.record_unversioned()
 
 
 def runs_directory(project: Path) -> Path:
