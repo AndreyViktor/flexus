@@ -93,7 +93,9 @@ class StatusTests(DeliveryCase):
         self.run_task()
         inputs = seen["inputs"]
         record = next(record for record in inputs["records"] if record.get("input_tokens") == 17)
-        # A record of another task in the same cycle and one of another attempt stay out of the sum.
+        # A record of another task in the same cycle and one of another attempt of this task stay out of the sum.
+        start = next(event for event in inputs["events"] if event["event"] == "task_start")
+        inputs["events"] += [{**start, "cycle": "outra-tentativa", "task_attempt": start["task_attempt"] + 1}]
         inputs["records"] += [{**record, "task": "T999", "input_tokens": 1000},
                               {**record, "cycle": "outra-tentativa", "input_tokens": 5000}]
         inputs["execution"]["task"]["recoveries_left"] = 1

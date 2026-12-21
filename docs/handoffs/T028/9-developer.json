@@ -1,0 +1,13 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "developer",
+  "summary": "Correção de R2: o caso de filtro dos tokens acrescenta um task_start da mesma tarefa com task_attempt diferente num ciclo próprio, com registro de 5000 tokens nesse ciclo; input_tokens continua 17 e a remoção do filtro por tentativa em runner/status.snapshot faz o caso falhar. runner/status.py não mudou.",
+  "evidence": ["docs/evidence/T028.md"],
+  "decisions": ["o task_start da outra tentativa copia o da tentativa atual e troca só cycle e task_attempt, para que apenas o filtro por tentativa o exclua"],
+  "deviations": [],
+  "components": [{"path": "runner/status.py", "symbols": ["snapshot"]}],
+  "tests_added": [],
+  "test_changes": [{"path": "tests/runner/test_status.py", "reason": "R2: test_tokens_count_only_this_task_and_attempt_and_used_recoveries_show passa a modelar a outra tentativa com seu task_start, distinguindo o filtro por tentativa do filtro por ciclo"}],
+  "resolutions": [{"finding": "R2", "action": "caso de filtro com task_start de outra tentativa em ciclo próprio; mutação que remove 'and event[\"task_attempt\"] == task[\"attempt\"]' falha no teste; frase de C1 em docs/evidence/T028.md ajustada"}]
+}
