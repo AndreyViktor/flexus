@@ -1,0 +1,33 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_each_session_shows_its_stage_agent_tokens_and_gates",
+    "cause": "AssertionError: unexpectedly None"
+  },
+  "tests": [
+    {"path": "tests/runner/test_status.py", "symbols": ["StatusTests.test_each_session_shows_its_stage_agent_tokens_and_gates"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_status.py", "symbols": ["StatusTests.test_stopped_cycle_shows_its_cause"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_status.py", "symbols": ["StatusTests.test_idle_cycle_warns_after_ten_minutes_and_never_shows_agent_text"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_status.py", "symbols": ["StatusTests.test_missing_values_read_as_not_informed_and_default_effort_as_the_harness"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_status.py", "symbols": ["StatusTests.test_every_snapshot_validates_against_the_schema"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_control.py", "symbols": ["ControlTests.test_follow_reprints_the_change_and_ends_with_the_cycle"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_control.py", "symbols": ["ControlTests.test_status_calls_no_harness_and_never_waits_for_the_lock"], "criteria": ["C5"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/delivery_case.py", "symbols": ["DeliveryCase"]},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase"]}
+  ],
+  "limitations": [
+    "O RED falha na checagem explícita de runner.status (AssertionError: unexpectedly None), não em erro de importação; as demais asserções só rodam quando o módulo existir.",
+    "Os testes não fixam nomes de chaves do JSON nem rótulos do texto. Conferem valores (papel, model-<papel>, claude-code, 17, PASS, padrão do harness, não informado, absent, sem atividade há 15 min, Causa: delivery) e o schema.",
+    "Não cobrem o tempo desde o início da tentativa de C1 nem a espera por cota com wait.resumes_at. O desenvolvedor pode reutilizar o helper de espera de tests/runner/test_waits.py.",
+    "Não cobrem o intervalo mínimo de --interval, o código 130 com Ctrl-C em --follow nem o texto de cada mudança de estado além do fim do ciclo.",
+    "C6 não tem teste automatizado: a verificação é a revisão de docs/DOGFOODING.md, prevista no plano. Os casos de worktree só provam que status termina com 0 e não grava enquanto o ciclo segura o lock."
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_control.py", "reason": "acrescenta dois casos de status, de --follow com ciclo real e de status sem gravar, sem disputar o lock e sem chamar o harness, além das importações, do caminho do schema e do helper reap usados por eles; os casos existentes ficam iguais"}
+  ]
+}

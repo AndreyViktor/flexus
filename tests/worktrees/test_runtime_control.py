@@ -1,15 +1,29 @@
 """Pause, cancellation and status of an execution."""
+import json
 import os
 from contextlib import contextmanager
+from pathlib import Path
 import signal
+import subprocess
 import sys
 import time
 import unittest
+
+from jsonschema import Draft202012Validator
 
 from runner import telemetry
 from runner.state import process_identity
 
 from worktree_case import BACKLOG, ROLES, WorktreeCase
+
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.1.0.schema.json"
+
+
+def reap(process):
+    """Stop an acompanhamento that a failed assertion left running."""
+    if process.poll() is None:
+        process.kill()
+        process.wait(timeout=10)
 
 
 class ControlTests(WorktreeCase):
@@ -188,6 +202,67 @@ class ControlTests(WorktreeCase):
                 self.assertNotIn("não está ativo", output)
             self.assertEqual(files(), before)
         self.assertIn("O Runner registrado não está ativo", self.cli(self.runtime, "status"))
+
+    def validated_status(self, text):
+        """Every JSON document of status follows the versioned schema."""
+        document = json.loads(text)
+        Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8"))).validate(document)
+        return document
+
+    def test_follow_reprints_the_change_and_ends_with_the_cycle(self):
+        self.hold_at("technical_planner")
+        self.init()
+        report = self.root / "follow.txt"
+        with self.held_at("technical_planner") as (controller, _):
+            with report.open("w", encoding="utf-8") as output:
+                follower = subprocess.Popen(self.command(self.dev, "status", "--follow", "--interval", "1"),
+                                            cwd=self.root, env=self.env, stdout=output, stderr=subprocess.STDOUT)
+                self.addCleanup(reap, follower)
+                deadline = time.monotonic() + 20
+                while "etapa technical_planner" not in report.read_text(encoding="utf-8"):
+                    self.assertLess(time.monotonic(), deadline, "o acompanhamento não mostrou a etapa")
+                    time.sleep(0.05)
+                self.validated_status(self.cli(self.dev, "status", "--json"))
+                self.assertEqual(self.release(controller), 0)
+                self.assertEqual(follower.wait(timeout=30), 0)
+        states = [line for line in report.read_text(encoding="utf-8").splitlines() if line.startswith("Execução:")]
+        self.assertIn("etapa technical_planner", states[0])
+        self.assertNotIn("running", states[-1])
+        self.validated_status(self.cli(self.dev, "status", "--json"))
+        lines = self.cli(self.dev, "status", "--follow", "--json", "--interval", "1").splitlines()
+        self.assertTrue(lines)
+        for line in lines:
+            self.validated_status(line)
+
+    def test_status_calls_no_harness_and_never_waits_for_the_lock(self):
+        self.hold_at("technical_planner")
+        self.init()
+        spies = self.root / "spies"
+        spies.mkdir()
+        calls = self.root / "harness-calls"
+        for name in ("codex", "claude"):
+            spy = spies / name
+            spy.write_text(f"#!/bin/sh\necho {name} >> {calls}\nexit 1\n", encoding="utf-8")
+            spy.chmod(0o700)
+        env = dict(self.env, PATH=f"{spies}{os.pathsep}{self.env['PATH']}")
+        with self.held_at("technical_planner") as (controller, process):
+            follower = subprocess.Popen(self.command(self.dev, "status", "--follow", "--interval", "1"),
+                                        cwd=self.root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.addCleanup(reap, follower)
+            time.sleep(1.5)
+            self.assertIsNone(follower.poll())
+            before = self.footprint()
+            for checkout in (self.dev, self.runtime):
+                for options in ((), ("--json",)):
+                    result = subprocess.run(self.command(checkout, "status", *options), cwd=self.root, env=env,
+                                            capture_output=True, text=True, timeout=25)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(self.footprint(), before)
+            self.assertEqual(process_identity(process["pid"]), process["identity"])
+            self.assertIsNone(follower.poll())
+            self.release(controller)
+            self.assertEqual(follower.wait(timeout=30), 0)
+        self.assertFalse(calls.exists())
 
     def test_waiting_execution_is_shown_and_keeps_its_time_when_paused(self):
         self.init()
