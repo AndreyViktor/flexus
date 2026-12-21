@@ -1,0 +1,23 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Numa cópia de HEAD, removi 'and event[\"task_attempt\"] == task[\"attempt\"]' de runner/status.snapshot: test_tokens_count_only_this_task_and_attempt_and_used_recoveries_show falha com input_tokens 5017 contra 17, e com o código original os 6 testes de tests/runner/test_status.py passam. O caso novo copia o task_start da tentativa atual e troca só cycle e task_attempt, então apenas o filtro por tentativa exclui o registro de 5000 tokens; a frase de C1 em docs/evidence/T028.md agora descreve isso. runner/status.py, o schema, scripts/flexus-worktree.py e docs/DOGFOODING.md não mudaram desde a revisão anterior, e C2 a C6 seguem conferidos. Nota sem bloqueio: a espera de cota com wait.resumes_at e o código 130 de Ctrl-C continuam sem teste dedicado, como a evidência registra.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/runner/test_status.py: test_each_session_shows_its_stage_agent_tokens_and_gates confere por sessão papel, etapa, modelo, etapas concluídas e restantes, recuperações, tempo 180 s, tokens 17 e 2 e unit PASS; test_tokens_count_only_this_task_and_attempt_and_used_recoveries_show exclui outra tarefa e outra tentativa (mutação do filtro por tentativa falha) e mostra 'usadas 1'; test_stopped_cycle_shows_its_cause confere a causa."},
+    {"criterion": "C2", "status": "proven", "evidence": "tests/worktrees/test_runtime_control.py test_follow_reprints_the_change_and_ends_with_the_cycle e tests/runner/test_status.py test_every_snapshot_validates_against_the_schema; gates de 5f83f1c aprovados."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_idle_cycle_warns_after_ten_minutes_and_never_shows_agent_text: 'sem atividade há 15 min', nenhum aviso a 2 min e o marcador do log ausente do texto e do JSON."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_missing_values_read_as_not_informed_and_default_effort_as_the_harness: 'não informado' e 'padrão do harness' antes do primeiro registro."},
+    {"criterion": "C5", "status": "proven", "evidence": "test_status_calls_no_harness_and_never_waits_for_the_lock em tests/worktrees/test_runtime_control.py: harness que falha sem marcador, footprint igual antes e depois e lock segurado por outro processo sem espera."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/DOGFOODING.md, subseção 'Acompanhamento do ciclo', com a recomendação de acionar a supervisora só em exceção ou no fim do ciclo, sem mudança desde a revisão anterior."}
+  ],
+  "previous_findings": [
+    {"finding": "R2", "status": "resolved", "reason": "o caso de filtro ganhou um task_start da mesma tarefa com task_attempt diferente num ciclo próprio; removendo o filtro por tentativa em snapshot o teste falha com 5017 contra 17, reproduzido numa cópia de HEAD."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_status.py", "approved": true, "reason": "301eddd..39ddac9 só passa CYCLE e AGENTS ao Execution; e4f6f51..fb35337 troca substrings soltas por asserções no snapshot e trechos delimitados e acrescenta um caso; dee901d..5f83f1c só acrescenta o task_start de outra tentativa e ajusta o comentário. Nenhuma asserção foi enfraquecida."},
+    {"path": "tests/worktrees/test_runtime_control.py", "approved": true, "reason": "7255059..301eddd acrescenta dois casos e helpers sem mudar os existentes; 301eddd..39ddac9 troca dev por runtime só nas consultas depois do T001 simulado, que substitui os módulos do desenvolvimento, mantendo as asserções."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "RUNTIME_CODE só ganha runner/status.py e schemas/status-0.1.0.schema.json, necessários ao status no runtime."}
+  ]
+}
