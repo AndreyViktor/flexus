@@ -1,0 +1,76 @@
+{
+  "version": "0.3.0",
+  "task": "T028",
+  "role": "developer",
+  "summary": "Retomada da entrega: confirma a implementação de 7d99371 e a correção do diff-check em 35a2934 (status com papel, agente, tempo, tokens, gates, recuperações, etapas, última atividade e silêncio, --json no schema status-0.1.0 e --follow), com diff-check, runner e worktrees-control aprovados localmente.",
+  "evidence": [
+    "docs/evidence/T028.md"
+  ],
+  "decisions": [
+    "O JSON traz execution.wait (o objeto wait do estado ou null) em vez de um resumes_at solto, porque o texto de T019 mostra a retomada sempre que há espera fora de running, mesmo com resumes_at null.",
+    "Etapas restantes incluem a etapa atual quando ela é um papel.",
+    "Com --follow --json, a mudança é avaliada sem o campo at, para não emitir uma linha a cada leitura.",
+    "O aviso de silêncio exige mais de 10 minutos e mostra os minutos inteiros.",
+    "Em --follow de texto, as linhas do runtime saem uma vez no início."
+  ],
+  "deviations": [
+    {
+      "reason": "a fixture do RED criava Execution sem cycle e agents, e begin falhava com KeyError antes de qualquer consulta; o plano previa Execution(..., CYCLE, AGENTS) como em test_state",
+      "paths": [
+        "tests/runner/test_status.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "VERSION",
+        "IDLE_MINUTES",
+        "collect",
+        "snapshot",
+        "text",
+        "ended",
+        "follow"
+      ]
+    },
+    {
+      "path": "schemas/status-0.1.0.schema.json",
+      "symbols": []
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "EXECUTION",
+        "show_execution",
+        "interval",
+        "main"
+      ]
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "RUNTIME_CODE"
+      ]
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": []
+    }
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_status.py",
+      "reason": "a fixture passa CYCLE e AGENTS ao Execution, como em test_state e no plano; sem eles begin falha com KeyError e nenhuma asserção roda. As asserções ficam iguais."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "as duas consultas depois do release passam do checkout de desenvolvimento para o runtime, porque a T001 simulada substitui runner/state.py e runner/telemetry.py do desenvolvimento por SystemExit(99), como o caso de T019 já faz; as asserções ficam iguais."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "RUNTIME_CODE inclui runner/status.py e o schema de status, que EXECUTION passa a exigir no commit da fixture, como o plano previu."
+    }
+  ]
+}
