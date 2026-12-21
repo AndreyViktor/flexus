@@ -3,7 +3,9 @@
   "task": "T056",
   "role": "developer",
   "summary": "Histórico único de eventos e registros de sessão em runner/versions.py, com versões comparadas pela ordem numérica; runner/telemetry.py deriva EVENT_KEYS, EVENT_EARLIER, LIFECYCLE, ADDED e EARLIER dele, e load_events e normalize perdem as exceções por evento e por versão. Fixtures de eventos 0.1.0 a 0.7.0 e de registros sem versão e 0.2.0 a 0.6.0; runner.report sai 0 sobre os registros reais.",
-  "evidence": ["docs/evidence/T056.md"],
+  "evidence": [
+    "docs/evidence/T056.md"
+  ],
   "decisions": [
     "Chave acrescentada depois da versão do evento só é aceita com valor null; com valor não nulo o evento é recusado, como decidiu o plano. Nenhuma suíte atual dependia do contrário.",
     "EVENT_EARLIER ordena os eventos ausentes pela versão em que surgiram, o que reproduz a ordem atual (review, task_start, ciclo de vida).",
@@ -13,16 +15,69 @@
     "Os comentários de cada evento saíram de EVENT_KEYS em telemetry.py e foram para EVENT_HISTORY em runner/versions.py."
   ],
   "deviations": [
-    {"reason": "A fixture do tester tinha só gate e task_start; C5 exige um exemplo de cada evento existente em 0.6.0, então os demais eventos foram acrescentados após as duas linhas originais.", "paths": ["tests/runner/fixtures/events/0.6.0.ndjson"]}
+    {
+      "reason": "A fixture do tester tinha só gate e task_start; C5 exige um exemplo de cada evento existente em 0.6.0, então os demais eventos foram acrescentados após as duas linhas originais.",
+      "paths": [
+        "tests/runner/fixtures/events/0.6.0.ndjson"
+      ]
+    },
+    {
+      "reason": "O novo módulo runner/versions.py é importado por runner/telemetry.py e precisa entrar no runtime instalado; sem ele o init do worktree falha com ImportError.",
+      "paths": [
+        "scripts/flexus-worktree.py",
+        "tests/worktrees/worktree_case.py"
+      ]
+    }
   ],
   "components": [
-    {"path": "runner/versions.py", "symbols": ["order", "EVENT_HISTORY", "RECORD_UNVERSIONED", "RECORD_HISTORY", "event_keys", "event_versions", "record_versions", "record_unversioned", "record_keys"]},
-    {"path": "runner/telemetry.py", "symbols": ["ADDED", "LIFECYCLE", "EVENT_EARLIER", "EVENT_KEYS", "normalize", "load_events"]}
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "order",
+        "EVENT_HISTORY",
+        "RECORD_UNVERSIONED",
+        "RECORD_HISTORY",
+        "event_keys",
+        "event_versions",
+        "record_versions",
+        "record_unversioned",
+        "record_keys"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "ADDED",
+        "LIFECYCLE",
+        "EVENT_EARLIER",
+        "EVENT_KEYS",
+        "normalize",
+        "load_events"
+      ]
+    }
   ],
   "tests_added": [
-    {"path": "tests/runner/test_versions.py", "symbols": ["missing_fixtures", "EventFixtureTests.test_each_fixture_has_every_event_of_its_version", "EventFixtureTests.test_a_new_version_without_format_change_reads_every_fixture", "HistoryTests", "LaterKeyTests", "RecordFixtureTests", "FixturePresenceTests"]}
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "missing_fixtures",
+        "EventFixtureTests.test_each_fixture_has_every_event_of_its_version",
+        "EventFixtureTests.test_a_new_version_without_format_change_reads_every_fixture",
+        "HistoryTests",
+        "LaterKeyTests",
+        "RecordFixtureTests",
+        "FixturePresenceTests"
+      ]
+    }
   ],
   "test_changes": [
-    {"path": "tests/runner/test_versions.py", "reason": "O RED do tester passa a conferir só as duas primeiras linhas (gate e task_start) da fixture 0.6.0, porque C5 exige que a fixture tenha também os demais eventos da versão; o comportamento coberto pelo RED não muda."}
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "O RED do tester passa a conferir só as duas primeiras linhas (gate e task_start) da fixture 0.6.0, porque C5 exige que a fixture tenha também os demais eventos da versão; o comportamento coberto pelo RED não muda."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "RUNTIME_CODE passa a incluir runner/versions.py, o novo módulo do runtime, como scripts/flexus-worktree.py; sem asserção alterada."
+    }
   ]
 }
