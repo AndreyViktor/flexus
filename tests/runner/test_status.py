@@ -110,4 +110,3 @@ class StatusTests(DeliveryCase):
         with self.assertRaises((RuntimeError, KeyboardInterrupt)):
             self.run_task(**{PLANNER: [lambda: self.state("IN_PROGRESS")]})
         self.assertIn("Causa: delivery", status.text(self.observe(status, datetime.now(timezone.utc))))
-
