@@ -64,7 +64,7 @@ As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j) e estão 
 
 ## Fase K
 
-As tarefas abaixo estão na [ordem de execução](ROADMAP.md#ordem-de-execução): T051, T049, T050 e T052 entram após T034, T053 e T054 depois do experimento, e T056 antes de T037.
+As tarefas abaixo estão na [ordem de execução](ROADMAP.md#ordem-de-execução): T051, T049, T050 e T052 entram após T034, T053 e T054 depois do experimento, T056 antes de T037 e T057 depois dela.
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
@@ -76,3 +76,4 @@ As tarefas abaixo estão na [ordem de execução](ROADMAP.md#ordem-de-execução
 | T054 | DONE | T024,T026 | K · divergências na contagem de tokens | Usa a contagem final de saída por resposta, marca sessões interrompidas como aproximadas e investiga o custo informado do Haiku acima do estimado. [Especificação](specs/fase-k-eficiencia.md#t054). [Evidências](evidence/T054.md) |
 | T055 | DONE | T050 | K · interrupção dos gates em segundo plano | Faz o `runner.gates` tratar SIGINT como SIGTERM, para que gates iniciados em segundo plano, com SIGINT herdado como ignorado, também parem. A promoção após T048 falhou por isso. [Especificação](specs/fase-k-eficiencia.md#t055). [Evidências](evidence/T055.md) |
 | T056 | DONE | T044 | K · compatibilidade de versões dos registros | [CORRIGE:T044] Declara em um só histórico quando cada evento e cada chave surgiram, compara versões pela ordem e exige uma fixture real por versão. Hoje o relatório do desenvolvimento recusa os gates gravados em 0.6.0, porque T044 subiu a versão sem atualizar uma lista manual. [Especificação](specs/fase-k-eficiencia.md#t056). [Evidências](evidence/T056.md) |
+| T057 | TODO | T037 | K · arquivos do runtime derivados dos pacotes | Deriva dos pacotes e diretórios declarados a lista de arquivos do runtime, usada pela conferência do commit e pelas suítes de worktree, e exige pela AST que todo import de primeira parte esteja nela. Hoje um módulo novo precisa entrar em duas listas à mão: T046 e T056 esqueceram, e a execução A de T046 no experimento parou no gate `worktrees-consumer`. [Especificação](specs/fase-k-eficiencia.md#t057). |

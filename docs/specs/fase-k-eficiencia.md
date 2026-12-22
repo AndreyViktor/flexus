@@ -139,6 +139,24 @@ Versões gravadas em `.git/flexus-runs` em 2026-12-21: eventos 0.3.0, 0.5.0 e 0.
 - **Fora do escopo.** Gate que lê os registros reais no dogfooding. Informar ao developer arquivo e linha de uma falha do `diff-check`.
 - **Promoção.** Até a promoção após o experimento, o relatório sobre registros com eventos 0.6.0 continua sendo gerado pelo runtime promovido. T037 precisa do relatório do desenvolvimento: T056 entra antes dela.
 
+## T057
+
+**Arquivos do runtime derivados dos pacotes.** Em 2026-12-22, a execução A de T046 no experimento de contexto parou no gate `worktrees-consumer`, sem recuperação, com `cannot import name 'ledger' from 'runner'`. A execução original de T046 parou no mesmo ponto (`803c139`) e só passou com `8144848`, que acrescentou `runner/ledger.py` e `runner/report_sections.py` a duas listas. T056 repetiu o erro com `runner/versions.py` (`0b125b4`). Em 65 commits com esse gate registrados em `.git/flexus-runs`, as duas únicas reprovações são essas, e o teste passa de forma determinística no commit inicial e na correção: o gate não é instável.
+
+A causa é estrutural. Os arquivos do runtime estão em duas listas mantidas à mão: `EXECUTION`, em `scripts/flexus-worktree.py`, que confere se o commit promovido tem os arquivos, e `RUNTIME_CODE`, em `tests/worktrees/worktree_case.py`, que monta o projeto das suítes de worktree. Um módulo novo precisa entrar nas duas, e nada avisa quem esquece: o runtime real é um worktree completo e funciona, e só as suítes de worktree falham, com um erro de import que não aponta a lista. As listas já divergem: `RUNTIME_CODE` tem `runner/__init__.py`, `providers/tools.py` e `flexus_config/__init__.py`, que `EXECUTION` não confere.
+
+| Aceite | Verificação |
+| --- | --- |
+| Os arquivos do runtime vêm de uma só declaração: os pacotes Python (`runner`, `providers`, `flexus_config`) e os diretórios e arquivos de dados (`schemas`, `defaults`, `prices`, `quality-gates/methodology.json`). A lista de arquivos é derivada dos arquivos rastreados no commit sob essa declaração. `EXECUTION` e `RUNTIME_CODE` deixam de existir como listas de arquivos. | Leitura do código. Teste que acrescenta um módulo rastreado num pacote de um repositório de teste e o encontra na lista derivada sem outra alteração. |
+| A conferência do commit no `promote`, no `rollback` e no catálogo continua recusando um commit sem os arquivos do runtime, agora pela declaração: pacote sem `__init__.py`, diretório de dados vazio ou arquivo que não seja regular. A mensagem nomeia o que falta. | Testes existentes da conferência sem mudança de asserção e caso novo para cada recusa. |
+| As suítes de worktree montam o projeto com a mesma derivação, importada do código do runtime, sem cópia da lista. Instruções e papéis vêm de `INSTRUCTIONS` e `ROLE_INSTRUCTIONS`. | Leitura de `worktree_case.py`. Teste que compara os arquivos do projeto montado com a derivação. |
+| Um teste lê, pela AST, os imports de `scripts/flexus-worktree.py` e de cada módulo dos pacotes, e exige que todo import de primeira parte, inclusive os feitos dentro de funções, resolva para um arquivo da lista derivada. Um import de pacote de primeira parte fora da declaração falha com o módulo e o arquivo que o importa. | Teste com um import de pacote não declarado num repositório de teste. Falha antes da correção com o pacote acrescentado sem declaração. |
+| `docs/DOGFOODING.md`, na parte de promoção, diz o que acrescentar ao criar um módulo, um pacote ou um arquivo de dados. | Leitura. |
+
+- **Restrições.** Só arquivos rastreados entram: um módulo novo sem commit continua fora. O comportamento de `promote`, `rollback`, `run` e `experiment` não muda, nem o conteúdo do runtime, que continua sendo um worktree do commit promovido. Nenhuma dependência nova.
+- **Fora do escopo.** Informar ao developer o import que falhou num gate. O `summary` do reviewer fora do contrato, que parou a segunda execução A de T053 no experimento.
+- **Promoção.** O Runner não é promovido até o fim do experimento. T057 roda depois de T037.
+
 ## Conclusão da fase
 
-A fase termina com T051, T049, T050 e T052 em `DONE`, com o runtime promovido e com uma rodada de gates medida no relatório abaixo de 8 min, sem repetição após aprovação. T053 e T054 concluem as correções de medição, T055 corrige a interrupção dos gates em segundo plano, e T056 declara em um só lugar a compatibilidade de versões dos registros.
+A fase termina com T051, T049, T050 e T052 em `DONE`, com o runtime promovido e com uma rodada de gates medida no relatório abaixo de 8 min, sem repetição após aprovação. T053 e T054 concluem as correções de medição, T055 corrige a interrupção dos gates em segundo plano, T056 declara em um só lugar a compatibilidade de versões dos registros, e T057 deriva dos pacotes os arquivos do runtime.
