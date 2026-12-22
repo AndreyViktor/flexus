@@ -124,7 +124,7 @@ O prompt do Runner não é o problema. Medição de 2026-12-12 nas 14 sessões p
 | Com amostra insuficiente, o recurso continua desligado, e a evidência informa quantas execuções faltam. | Evidência. |
 | A repetição de itens entre tarefas relacionadas é medida. O reuso entre tarefas só é proposto se ela justificar. | Contagem por hash nos manifestos. |
 
-- **Restrições.** O experimento depende da autorização de custo de uma pessoa. Sem ela, o recurso continua desligado.
+- **Restrições.** O experimento depende da autorização de custo de uma pessoa. Sem ela, o recurso continua desligado. As tarefas são as do [ADR 0026](../adr/0026-tarefas-do-experimento-de-contexto.md), que substitui a tabela de tarefas do ADR de T047 e mantém o resto do protocolo.
 - **Documentação.** ADR com a decisão.
 - **Fora do escopo.** Implementar reuso entre tarefas.
 

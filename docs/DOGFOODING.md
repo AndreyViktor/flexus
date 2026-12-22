@@ -429,7 +429,7 @@ O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `ref
 
 ## Experimento de contexto
 
-O comando `experiment` executa uma tarefa já aceita do protocolo do [ADR 0020](adr/0020-protocolo-do-experimento-de-contexto.md) a partir do commit inicial dela, na condição A (sem o Context Builder) ou B (com ele), sem tocar backlog, handoffs, árvore, branches nem refs do projeto.
+O comando `experiment` executa uma tarefa já aceita do protocolo do [ADR 0020](adr/0020-protocolo-do-experimento-de-contexto.md), com as tarefas do [ADR 0026](adr/0026-tarefas-do-experimento-de-contexto.md), a partir do commit inicial dela, na condição A (sem o Context Builder) ou B (com ele), sem tocar backlog, handoffs, árvore, branches nem refs do projeto.
 
 ```sh
 python ../flexus-runtime/scripts/flexus-worktree.py experiment --task T030 --condition A

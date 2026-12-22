@@ -33,7 +33,7 @@ Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base
 2. **I:** T047, T033 e T034.
 3. **K:** T051, T049, T050 e T052, por decisão de uma pessoa em 2026-12-16, com promoção ao final.
 4. **I:** T035, T036 e T048.
-5. **Experimento:** com o runtime promovido após T048 e o custo autorizado, uma pessoa executa as tarefas do protocolo de T047 nas condições A e B.
+5. **Experimento:** com o runtime promovido após T048 e o custo autorizado, uma pessoa executa as tarefas do protocolo de T047 nas condições A e B. Por decisão de uma pessoa em 2026-12-22, as tarefas são as do [ADR 0026](adr/0026-tarefas-do-experimento-de-contexto.md).
 6. **Avaliação:** T056, por decisão de uma pessoa em 2026-12-21, porque o relatório do desenvolvimento precisa ler os registros reais, e T037. Com amostra insuficiente, o pacote continua desligado.
 7. **Depois:** T055, T053, T054, T017, T022 e H2.
 8. **J:** T038 a T042.
