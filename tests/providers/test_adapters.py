@@ -647,14 +647,16 @@ class AdapterTests(unittest.TestCase):
         for name in HARNESSES:
             agents = {role: resolve_agent(settings, role, name) for role in settings["agents"]}
             self.assertEqual({role: agent.harness.name for role, agent in agents.items()},
-                             {"technical_planner": name, "tester": name, "developer": name, "reviewer": "codex"})
+                             {"technical_planner": name, "tester": name, "developer": name, "reviewer": "codex",
+                              "second_reviewer": name})
             self.assertEqual(agents["technical_planner"].model, HARNESSES[name].models["reasoning"])
             self.assertEqual(agents["tester"].model, HARNESSES[name].models["coding"])
             self.assertEqual(agents["reviewer"].model, HARNESSES["codex"].models["reasoning"])
         self.assertEqual(config.read_bytes(), before)
 
     def test_effort_comes_from_the_role_and_is_omitted_by_default(self):
-        (self.project / "flexus.yaml").write_text("agents:\n  developer: {effort: high}\n  reviewer: {model: frontier}\n")
+        (self.project / "flexus.yaml").write_text("agents:\n  developer: {effort: high}\n  reviewer: {model: frontier}\n"
+                                                     "  second_reviewer: {model: reasoning}\n")
         settings = resolve_config(self.project)
         for name, expected in (("codex", ["--config", "model_reasoning_effort=high"]), ("claude-code", ["--effort", "high"])):
             with self.subTest(harness=name), patch.dict(os.environ, CLAUDE_CODE_EFFORT_LEVEL="low"):
