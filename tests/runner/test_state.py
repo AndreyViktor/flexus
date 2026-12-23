@@ -89,7 +89,8 @@ class TransitionTests(DeliveryCase):
                   "workflow": {"name": "lightweight" if trivial else "standard",
                                "roles": [DEVELOPER, REVIEWER] if trivial else [PLANNER, TESTER, DEVELOPER, REVIEWER],
                                "red": not trivial, "gates": ["task"], "corrections": 2, "recoveries": 3,
-                               "human_acceptance": True}}
+                               "human_acceptance": True, "origin": "trivial" if trivial else "default",
+                               "reason": "só texto" if trivial else None}}
         expected = [fields]
         for change in changes:
             following = copy.deepcopy(expected[-1])

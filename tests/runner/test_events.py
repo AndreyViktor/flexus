@@ -111,8 +111,9 @@ class EventTests(DeliveryCase):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
     def test_task_start_is_a_0_3_0_event(self):
-        # Since 0.6.0 task_start carries comparable; 0.5.0, 0.4.0 and 0.3.0 events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.7.0")
+        # Since 0.8.0 task_start carries the workflow; 0.7.0 and the earlier events remain readable.
+        self.assertEqual(telemetry.EVENT_VERSION, "0.8.0")
+        self.assertIn("workflow", telemetry.EVENT_KEYS["task_start"])
         # 0.6.0 and earlier lack only the events of the lifecycle, added in 0.7.0.
         self.assertEqual({version: telemetry.EVENT_EARLIER[version] for version in ("0.6.0", "0.5.0", "0.4.0", "0.3.0")},
                          dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), telemetry.LIFECYCLE))

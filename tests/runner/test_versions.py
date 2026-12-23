@@ -9,7 +9,7 @@ from runner import telemetry, versions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures/events"
 RECORDS = Path(__file__).resolve().parent / "fixtures/records"
-VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0")
+VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0")
 LIFECYCLE = ("wait", "wait_end", "resume", "pause", "cancel", "configuration")
 GATE = ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused", "waiver_expires",
         "same_as")
@@ -17,23 +17,24 @@ TASK_START = ("purpose", "task_attempt", "previous_attempt", "previous_state", "
 # Required keys of each event in each version, None when the event did not exist.
 EXPECTED = {
     "task_start": (None, None, TASK_START, TASK_START, TASK_START, (*TASK_START, "comparable"),
-                   (*TASK_START, "comparable")),
-    "session": ((),) * 7,
+                   (*TASK_START, "comparable"), (*TASK_START, "comparable", "workflow")),
+    "session": ((),) * 8,
     "gate": (GATE, GATE, GATE, (*GATE, "definition", "reused_from"),
-             *((*GATE, "definition", "reused_from", "started_at", "finished_at"),) * 3),
-    "red": (("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),) * 7,
-    "recovery": (("cause", "used", "limit"),) * 7,
-    "correction": (("round", "findings", "review"),) * 7,
-    "review": (None, *(("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),) * 6),
-    "interruption": (("cause",),) * 7,
-    "task_end": (*(("result", "commit"),) * 6, ("result", "commit", "acceptance_pending")),
-    "wait": (None,) * 6 + (("cause", "provider", "resumes_at", "count"),),
-    "wait_end": (None,) * 6 + (("cause", "provider", "started_at", "duration_seconds"),),
-    "resume": (None,) * 6 + (("previous_state", "cause", "stopped_at"),),
-    "pause": (None,) * 6 + (("previous_state",),),
-    "cancel": (None,) * 6 + (("previous_state", "reason"),),
-    "configuration": (None,) * 6 + (("commits", "roles"),),
-    "cycle_end": (("result", "code", "cause"),) * 7,
+             *((*GATE, "definition", "reused_from", "started_at", "finished_at"),) * 4),
+    "red": (("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),) * 8,
+    "recovery": (("cause", "used", "limit"),) * 8,
+    "correction": (("round", "findings", "review"),) * 8,
+    "review": (None, *(("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),) * 7),
+    "interruption": (("cause",),) * 8,
+    "task_end": (*(("result", "commit"),) * 6, ("result", "commit", "acceptance_pending"),
+                 ("result", "commit", "acceptance_pending")),
+    "wait": (None,) * 6 + (("cause", "provider", "resumes_at", "count"),) * 2,
+    "wait_end": (None,) * 6 + (("cause", "provider", "started_at", "duration_seconds"),) * 2,
+    "resume": (None,) * 6 + (("previous_state", "cause", "stopped_at"),) * 2,
+    "pause": (None,) * 6 + (("previous_state",),) * 2,
+    "cancel": (None,) * 6 + (("previous_state", "reason"),) * 2,
+    "configuration": (None,) * 6 + (("commits", "roles"),) * 2,
+    "cycle_end": (("result", "code", "cause"),) * 8,
 }
 # Keys of the session record that each version lacks, and the formats without version.
 UNVERSIONED = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
@@ -80,7 +81,7 @@ class EventFixtureTests(unittest.TestCase):
 
     def test_a_new_version_without_format_change_reads_every_fixture(self):
         # C2
-        with patch.object(telemetry, "EVENT_VERSION", "0.8.0"):
+        with patch.object(telemetry, "EVENT_VERSION", "0.9.0"):
             for path in fixture_paths(FIXTURES, ".ndjson"):
                 with self.subTest(version=path.stem):
                     self.assertTrue(telemetry.load_events(path))
@@ -92,7 +93,7 @@ class HistoryTests(unittest.TestCase):
         for name, expected in EXPECTED.items():
             for version, keys in zip(VERSIONS, expected):
                 with self.subTest(name=name, version=version):
-                    derived = versions.event_keys(name, version, "0.7.0")
+                    derived = versions.event_keys(name, version, "0.8.0")
                     self.assertEqual(None if derived is None else derived[0], keys)
 
     def test_public_names_keep_their_values_and_order(self):
@@ -191,8 +192,8 @@ class FixturePresenceTests(unittest.TestCase):
         self.assertEqual(missing_fixtures(), [])
 
     def test_a_raised_version_without_fixture_names_the_file(self):
-        with patch.object(telemetry, "EVENT_VERSION", "0.8.0"), patch.object(telemetry, "VERSION", "0.7.0"):
-            self.assertEqual(missing_fixtures(), ["fixtures/events/0.8.0.ndjson", "fixtures/records/0.7.0.jsonl"])
+        with patch.object(telemetry, "EVENT_VERSION", "0.9.0"), patch.object(telemetry, "VERSION", "0.7.0"):
+            self.assertEqual(missing_fixtures(), ["fixtures/events/0.9.0.ndjson", "fixtures/records/0.7.0.jsonl"])
 
 
 if __name__ == "__main__":
