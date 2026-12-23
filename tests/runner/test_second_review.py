@@ -80,6 +80,7 @@ class SecondReviewTests(ResumeCase):
     def test_feature_gate_failure_stops_the_critical_task_before_the_reviews(self):
         # C3: a gate required only in the feature stage stops the developer's session, before any review.
         self.extra_gates = [FEATURE_FAILS]
+        self.recoveries = 0
         self.critical()
         self.assertStops("feature-gate", FULL[:3])
 
@@ -101,7 +102,7 @@ class SecondReviewTests(ResumeCase):
     def test_interruption_after_the_first_approval_resumes_only_the_second_review(self):
         # C5: the first approval is kept; the resumption opens the second reviewer alone, without the first review.
         self.critical()
-        self.interrupted((4, "after"), reviewer=[self.approve_open])
+        self.interrupted((5, "before"), reviewer=[self.approve_open])
         self.assertEqual(self.first[-1]["role"], REVIEWER)
         self.assertIn("Próxima sessão: second_reviewer", self.preview())
         result, _ = self.resume(second_reviewer=[self.review])

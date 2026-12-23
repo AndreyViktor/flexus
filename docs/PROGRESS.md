@@ -12,4 +12,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `config` e os `worktrees-*`, além dos obrigatórios do runtime.
 
-**Estado atual.** Plano registrado. RED registrado no [handoff do tester](handoffs/T040/2-tester.json): `tests/runner/test_second_review.py` novo e ajustes justificados em `tests/runner/delivery_case.py`, `tests/config/test_workflow_profiles.py` e `tests/runner/test_profile_selection.py`. Próximo passo: GREEN do developer, com `check_feature` no `Delivery`, o papel `second_reviewer` e as sequências de `critical`.
+**Estado atual.** Plano e RED registrados nos handoffs do [planner](handoffs/T040/1-technical_planner.json) e do [tester](handoffs/T040/2-tester.json). GREEN no [handoff do developer](handoffs/T040/3-developer.json), com as [evidências](evidence/T040.md) e o [ADR 0029](adr/0029-segunda-revisao-critical.md). Dois testes do tester foram ajustados com justificativa: a falha de `feature` sem recuperações e a interrupção depois do aceite da primeira aprovação. Próximo passo: revisão.

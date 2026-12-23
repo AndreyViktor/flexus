@@ -297,7 +297,8 @@ def _quality(events: list[dict], sessions: list[dict], tasks: list[str]) -> dict
                          key=lambda event: (event["at"], event["round"] or 0))
         rounds = len({(event["cycle"], event["round"]) for event in events
                       if event["event"] == "correction" and event["task"] == task})
-        reviewers = sum(session["role"] == "reviewer" for session in sessions if session["task"] == task)
+        reviewers = sum(session["role"] in ("reviewer", report_sections.SECOND_REVIEWER) for session in sessions
+                        if session["task"] == task)
         for event in reviews:
             for name in findings:
                 for value, count in (event.get(name) or {}).items():
@@ -420,6 +421,7 @@ def build(inputs: dict) -> dict:
             "supervision": report_sections.supervision(inputs.get("supervision", []), inputs["prices"]),
             "lifecycle": report_sections.lifecycle(events, sessions),
             "workflows": report_sections.profiles(events),
+            "additional_verification": report_sections.additional_verification(sessions),
             "quality": {"first_review": _approval(quality, task_ids), "restarts": quality["restarts"],
                         "findings": quality["findings"],
                         "corrections": sum(task["corrections"] for task in quality["tasks"].values()),
@@ -508,6 +510,13 @@ def markdown(document: dict) -> str:
                          for row in document["workflows"]])
     else:
         lines.append("Nenhum perfil registrado nos eventos.")
+    lines += ["", "## Verificação adicional", ""]
+    if document["additional_verification"]:
+        lines += _table(["tarefa", "sessões", "custo informado", "custo estimado"],
+                        [[task, row["sessions"], row["cost_usd"], row["estimated_cost_usd"]]
+                         for task, row in document["additional_verification"].items()])
+    else:
+        lines.append("Nenhuma verificação adicional registrada.")
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",
               f"- Rodadas de correção: {quality['corrections']}",

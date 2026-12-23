@@ -411,6 +411,8 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         name, origin, reason = profiles.selected(task)
         profile = workflows[name]
         workflow = profiles.record(name, profile, origin, reason)
+        if hasattr(delivery, "check_profile"):
+            delivery.check_profile(workflow)
         execution.begin(task.id, before, profile["roles"][0], selection=selected,
                         queue=None if selected is None else list(queue), limit=maximum, started=index,
                         corrections=profile["corrections"], workflow=workflow)

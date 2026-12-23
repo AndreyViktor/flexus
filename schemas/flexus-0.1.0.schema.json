@@ -51,7 +51,8 @@
         "technical_planner": { "$ref": "#/$defs/agent" },
         "tester": { "$ref": "#/$defs/agent" },
         "developer": { "$ref": "#/$defs/agent" },
-        "reviewer": { "$ref": "#/$defs/agent" }
+        "reviewer": { "$ref": "#/$defs/agent" },
+        "second_reviewer": { "$ref": "#/$defs/agent" }
       }
     }
   },
@@ -62,7 +63,7 @@
       "properties": {
         "roles": {
           "type": "array", "uniqueItems": true, "minItems": 1,
-          "items": { "enum": ["technical_planner", "tester", "developer", "reviewer"] }
+          "items": { "enum": ["technical_planner", "tester", "developer", "reviewer", "second_reviewer"] }
         },
         "red": { "type": "boolean" },
         "gates": { "type": "array", "uniqueItems": true, "items": { "enum": ["task", "feature", "release"] } },

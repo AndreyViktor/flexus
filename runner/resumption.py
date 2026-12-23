@@ -18,7 +18,8 @@ from runner.handoffs import read_handoff
 from runner.outcomes import refused
 from runner.prompt import listed
 from runner.refs import CYCLE_REF, accepted_ref, ancestor, confirmations, ref_at, task_base_ref
-from runner.roles import DEVELOPER, PLANNER, REVIEWER, TESTER, changes, handoff_number, handoff_path, outside_role
+from runner.roles import (DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND_REVIEWER, TESTER, changes, handoff_number, handoff_path,
+                          outside_role)
 from runner.state import DONE, VERIFICATION
 
 git = BASELINE["git"]
@@ -128,11 +129,46 @@ class Resumption:
 
     @property
     def approved_review(self) -> bool:
-        return bool(self.accepted and self.accepted[-1][1].get("verdict") == "approved")
+        """The last accepted stage is the approval that concludes the round."""
+        if not self.accepted:
+            return False
+        stage, handoff = self.accepted[-1]
+        return concludes(recorded_roles(self.document), stage["role"], handoff, round_first(self.accepted[:-1]))
 
 
-def transition(role: str, handoff: dict, own: str, head: str, corrections_left: int) -> tuple[str, dict]:
-    """Return the stage that an accepted handoff makes pending and what the state records with it."""
+def recorded_roles(document: dict) -> tuple[str, ...]:
+    """The roles of the recorded profile. A record from before T038 has none and ran the four roles."""
+    return tuple(document["task"].get("workflow", {}).get("roles", ROLES))
+
+
+def round_first(accepted) -> dict | None:
+    """The first review of the round that the next accepted stage would conclude, when it was the last one accepted."""
+    return accepted[-1][1] if accepted and accepted[-1][0]["role"] == REVIEWER else None
+
+
+def concludes(roles, role: str, handoff: dict, first: dict | None) -> bool:
+    """The one rule of conclusion: the approval of the reviewer without a second review in the profile, or the one of
+    the second reviewer after the approval of the first review of the same round."""
+    if handoff.get("verdict") != "approved":
+        return False
+    if SECOND_REVIEWER not in roles:
+        return role == REVIEWER
+    return role == SECOND_REVIEWER and first is not None and first.get("verdict") == "approved"
+
+
+def requests_correction(roles, role: str, handoff: dict, first: dict | None) -> bool:
+    """The review that decides the round asks for a correction for both reviews, which counts once."""
+    if role != (SECOND_REVIEWER if SECOND_REVIEWER in roles else REVIEWER):
+        return False
+    return not concludes(roles, role, handoff, first)
+
+
+def transition(role: str, handoff: dict, own: str, head: str, corrections_left: int, roles=ROLES,
+               first: dict | None = None) -> tuple[str, dict]:
+    """Return the stage that an accepted handoff makes pending and what the state records with it.
+
+    With a second review in the profile, the first review always passes to it, and the second one decides the round
+    with first, the handoff of the first review of the same round."""
     if role == PLANNER:
         return (DEVELOPER if "exception" in handoff else TESTER), {}
     if role == TESTER:
@@ -140,10 +176,12 @@ def transition(role: str, handoff: dict, own: str, head: str, corrections_left: 
         return DEVELOPER, {"red": {"gate": handoff["red"]["gate"], "commit": head, "handoff": own}}
     if role == DEVELOPER:
         return REVIEWER, {"approved_commit": head}
-    if handoff["verdict"] == "approved":
+    if role == REVIEWER and SECOND_REVIEWER in roles:
+        return SECOND_REVIEWER, {}
+    if concludes(roles, role, handoff, first):
         return VERIFICATION, {}
     # Without corrections left, the refused review stays as the last stage.
-    return (DEVELOPER if corrections_left else REVIEWER), {
+    return (DEVELOPER if corrections_left else role), {
         "correction": own, "corrections_left": max(corrections_left - 1, 0)}
 
 
@@ -172,8 +210,9 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
         if confirmed.get(accepted_ref(task_id, path)) == head:
             completed = {**pending, "handoff": path, "commit": head}
             stages, pending = [*stages[:-1], completed], None
-    last, number, accepted = record["base"], 0, []
+    last, number, accepted, corrections = record["base"], 0, [], 0
     recorded = recorded_configurations(document)
+    roles = recorded_roles(document)
     for stage in stages[:-1] if pending else stages:
         role, commit, path = stage["role"], stage["commit"], stage["handoff"]
         if commit is None or path is None:
@@ -194,7 +233,10 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
             handoff = read_handoff(git(root, "show", f"{head}:{path}"), role, task_id, path)
         except (ConfigError, UnicodeDecodeError) as exc:
             raise refused(task_id, f"handoff aceito inválido: {str(exc).rstrip('.')}") from exc
-        if handoff.get("verdict") == "approved" and (stage is not stages[-1] or record["stage"] not in (VERIFICATION, DONE)):
+        first = round_first(accepted)
+        concluding = concludes(roles, role, handoff, first)
+        corrections += requests_correction(roles, role, handoff, first)
+        if concluding and (stage is not stages[-1] or record["stage"] not in (VERIFICATION, DONE)):
             raise refused(task_id, "parecer aprovado fora da etapa de verificação ou conclusão")
         changed = changes(root, last, commit)
         if CONFIG in changed and _only_configurations(root, last, commit, recorded):
@@ -202,22 +244,22 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
         outside = outside_role(task_id, role, changed, number, found)
         if outside:
             raise refused(task_id, f"a etapa aceita de {role} alterou arquivos fora do papel: {listed(outside)}")
-        # The record alone accepts nothing. An approval needs no ref of its own, because it counts only with the one of
-        # the final verification and is otherwise reviewed again.
-        if handoff.get("verdict") != "approved" and confirmed.pop(accepted_ref(task_id, path), None) != commit:
+        # The record alone accepts nothing. The approval that concludes needs no ref of its own, because it counts only
+        # with the one of the final verification and is otherwise reviewed again.
+        if not concluding and confirmed.pop(accepted_ref(task_id, path), None) != commit:
             raise refused(task_id, f"o Runner não confirma o aceite de {role} em {commit[:12]}")
         accepted.append((stage, handoff))
         last, number = commit, found
     if pending and pending["base"] != last:
         raise refused(task_id, f"os intervalos das etapas não se encadeiam em {pending['role']}")
-    if sum(handoff.get("verdict") == "changes_requested" for _, handoff in accepted) > MAX_CORRECTIONS:
+    if corrections > MAX_CORRECTIONS:
         raise refused(task_id, f"a revisão pediu correção mais de {MAX_CORRECTIONS} vezes, e as correções se esgotaram")
     # Nor can the record drop an acceptance, which would hide what the stage changed.
     if confirmed:
         raise refused(task_id, f"o Runner confirmou um aceite que o estado não traz: {', '.join(confirmed)}")
     if completed:
         following, fields = transition(completed["role"], accepted[-1][1], completed["handoff"], head,
-                                       record["corrections_left"])
+                                       record["corrections_left"], roles, round_first(accepted[:-1]))
         document = {**document, "task": {**record, **fields, "stage": following, "roles": stages}}
     return Resumption(document, tuple(accepted), last)
 

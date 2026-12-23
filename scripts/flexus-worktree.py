@@ -30,6 +30,8 @@ INSTRUCTIONS = (
 # Rules owned by the project whose backlog runs. The other instructions always come from the runtime.
 LOCAL_INSTRUCTIONS = ("AGENTS.md", "docs/ENGINEERING-STANDARDS.md")
 ROLE_INSTRUCTIONS = {role: f"agents/{role}.md" for role in ("technical_planner", "tester", "developer", "reviewer")}
+# The second review of a critical profile follows the instructions of the reviewer, with an agent of its own.
+ROLE_INSTRUCTIONS["second_reviewer"] = ROLE_INSTRUCTIONS["reviewer"]
 VALIDATED = "refs/flexus/validated"
 # The cycle ended in a wait for quota or provider. 2 already reports pending items.
 WAITING_EXIT = 3
@@ -309,6 +311,8 @@ def accept_configuration(root: Path, document: dict, described: dict,
 
     record = document["task"]
     commits = configuration_commits(root, record["id"], document)
+    # A record from before the second review has no agent for it, and its task never opens one.
+    described = {role: agent for role, agent in described.items() if role in record["agents"]}
     changed = [role for role in described if described[role] != record["agents"][role]]
     if not commits:
         if changed:
@@ -458,8 +462,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                               lambda result, confirmed: records.red("task", head, result, confirmed))
         worktrees.require_active(revision)
 
-    def report_gate(commit: str):
-        return lambda result: records.gate("task", commit, result, getattr(pinned.waivers.get(result.gate.id),
+    def report_gate(commit: str, stage: str = "task"):
+        return lambda result: records.gate(stage, commit, result, getattr(pinned.waivers.get(result.gate.id),
                                                                            "expires", None),
                                            gates.definition(result.gate, revision))
 
@@ -494,6 +498,21 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                       capture=records.log, report=report_gate(head), reuse=reuse_pass(root))
             worktrees.require_active(revision)
             verified_head = head
+
+    verified_feature = None
+
+    def check_feature(root: Path) -> None:
+        """The feature stage of a profile that requires it, on the commit that already passed the task stage."""
+        nonlocal verified_feature
+        cycle.BASELINE["check_clean_git"](root)
+        worktrees.require_active(revision)
+        head = git(root, "rev-parse", "HEAD")
+        require_commit(root, head)
+        if head != verified_feature:
+            run_gates(root, head, "feature", pinned, trusted=target.base, previous=target.base,
+                      capture=records.log, report=report_gate(head, "feature"))
+            worktrees.require_active(revision)
+            verified_feature = head
 
     if document:
         # The record says what the operator chose. Sessions can write it, so it never authorizes cost or capture:
@@ -569,7 +588,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
-                            workflows=workflows)
+                            workflows=workflows, check_feature=check_feature)
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
         workflows = resolve_config(worktrees.development if experiment else target.root)["workflows"]
@@ -656,7 +675,7 @@ def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace
     started = experiment.now()
     experiment.check_interval(history, args.task, protocol.interval_hours, started)
     agents = {role: resolve_agent(resolve_config(worktrees.development), role, args.harness)
-              for role in ROLE_INSTRUCTIONS}
+              for role in ROLE_INSTRUCTIONS if role != "second_reviewer"}
     described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
                  for role, agent in agents.items()}
     required = [gate.id for gate in catalog(worktrees, revision).gates if gate.required and "task" in gate.stages]

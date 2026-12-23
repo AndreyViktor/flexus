@@ -13,6 +13,8 @@ from flexus_config.configuration import ConfigError
 DEFAULTS = Path(__file__).resolve().parents[1] / "defaults/flexus-0.1.0.json"
 
 PLANNER, TESTER, DEVELOPER, REVIEWER = "technical_planner", "tester", "developer", "reviewer"
+# The second review of a profile that requires it, with an agent of its own.
+SECOND_REVIEWER = "second_reviewer"
 LIGHTWEIGHT, STANDARD, CRITICAL = "lightweight", "standard", "critical"
 NAMES = (LIGHTWEIGHT, STANDARD, CRITICAL)
 # The workflow name of flexus.yaml and the profile that it stands for.
@@ -20,8 +22,9 @@ WORKFLOW_PROFILES = {"feature-delivery": STANDARD}
 MAX_CORRECTIONS = 2
 MAX_RECOVERIES = 3
 # The only orders that the Flow runs.
-SEQUENCES = ((DEVELOPER, REVIEWER), (PLANNER, TESTER, DEVELOPER, REVIEWER))
-SUPPORTED_GATES = ("task",)
+SEQUENCES = ((DEVELOPER, REVIEWER), (PLANNER, TESTER, DEVELOPER, REVIEWER),
+             (DEVELOPER, REVIEWER, SECOND_REVIEWER), (PLANNER, TESTER, DEVELOPER, REVIEWER, SECOND_REVIEWER))
+SUPPORTED_GATES = ("task", "feature")
 
 
 def check_floor(name: str, profile: dict) -> None:
@@ -50,6 +53,11 @@ def check_floor(name: str, profile: dict) -> None:
         refuse("recoveries", f"o teto do runtime é {MAX_RECOVERIES}")
 
 
+def same_agent(second: dict | None, reviewer: dict) -> bool:
+    """A second review without an agent, or with the provider and model of the reviewer, is not independent."""
+    return second is None or (second["provider"], second["model"]) == (reviewer["provider"], reviewer["model"])
+
+
 def effective(defaults: dict, project: dict, agents: dict) -> dict:
     """Default profiles adjusted field by field by the project, with the agents of their roles, checked by the floor."""
     adjusted = project.get("workflows", {})
@@ -57,6 +65,9 @@ def effective(defaults: dict, project: dict, agents: dict) -> dict:
     for name in NAMES:
         profile = {**defaults["workflows"][name], **adjusted.get(name, {})}
         check_floor(name, profile)
+        if SECOND_REVIEWER in profile["roles"] and same_agent(agents.get(SECOND_REVIEWER), agents[REVIEWER]):
+            raise ConfigError(f"workflows.{name}.roles: {SECOND_REVIEWER} precisa de provider e model diferentes "
+                              f"dos de {REVIEWER}.")
         result[name] = {**profile, "agents": {role: agents[role] for role in profile["roles"]}}
     return result
 

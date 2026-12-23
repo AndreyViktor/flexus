@@ -220,6 +220,7 @@
             "tester",
             "developer",
             "reviewer",
+            "second_reviewer",
             "verification",
             "done",
             "human_wait"
@@ -360,7 +361,7 @@
             "name": {"enum": ["lightweight", "standard", "critical"]},
             "roles": {
               "type": "array", "uniqueItems": true, "minItems": 1,
-              "items": {"enum": ["technical_planner", "tester", "developer", "reviewer"]}
+              "items": {"enum": ["technical_planner", "tester", "developer", "reviewer", "second_reviewer"]}
             },
             "red": {"type": "boolean"},
             "gates": {"type": "array", "uniqueItems": true, "items": {"enum": ["task", "feature", "release"]}},
@@ -420,6 +421,9 @@
             },
             "reviewer": {
               "$ref": "#/$defs/agent"
+            },
+            "second_reviewer": {
+              "$ref": "#/$defs/agent"
             }
           }
         }
@@ -462,7 +466,8 @@
         "technical_planner",
         "tester",
         "developer",
-        "reviewer"
+        "reviewer",
+        "second_reviewer"
       ]
     },
     "commit": {
@@ -479,7 +484,7 @@
     },
     "handoff": {
       "type": "string",
-      "pattern": "^docs/handoffs/T\\d{3}/\\d+-(technical_planner|tester|developer|reviewer)\\.json(?![\\s\\S])"
+      "pattern": "^docs/handoffs/T\\d{3}/\\d+-(technical_planner|tester|developer|reviewer|second_reviewer)\\.json(?![\\s\\S])"
     },
     "agent": {
       "type": "object",

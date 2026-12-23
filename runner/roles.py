@@ -9,6 +9,9 @@ from runner.backlog import BASELINE
 
 git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
+# The second review keeps the scope and the handoff schema of the reviewer. ROLES keeps the four roles of every profile.
+SECOND_REVIEWER = "second_reviewer"
+REVIEWERS = (REVIEWER, SECOND_REVIEWER)
 HANDOFFS = "docs/handoffs"
 BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")
@@ -47,7 +50,7 @@ def altered_tests(root: Path, stages: Sequence[dict]) -> dict[str, list[dict]]:
 def in_scope(role: str, path: str, own: str, task_id: str) -> bool:
     if path in (own, *TRACKING):
         return True
-    if role == REVIEWER and path == f"{PROGRESS_HISTORY}/{task_id}.md":
+    if role in REVIEWERS and path == f"{PROGRESS_HISTORY}/{task_id}.md":
         return True
     if path.startswith(f"{HANDOFFS}/"):
         return False

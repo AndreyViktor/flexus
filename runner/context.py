@@ -16,7 +16,7 @@ from typing import Sequence
 
 from runner import telemetry, validity
 from runner.prompt import linked_sections, section, task_row
-from runner.roles import BACKLOG, DEVELOPER, PLANNER, REVIEWER, TEST_FILE, TESTER, TRACKING
+from runner.roles import BACKLOG, DEVELOPER, PLANNER, REVIEWER, REVIEWERS, TEST_FILE, TESTER, TRACKING
 
 # Bytes of UTF-8 content of the role items. Header, manifest, warnings and rules stay outside.
 LIMIT = 40000
@@ -295,8 +295,10 @@ def build(root: Path, commit: str, task_id: str, role: str, base: str, stages: S
                       plan=_stage(stages, PLANNER))
         if tested:
             package.files([*(tested.get("tests") or []), *(tested.get("fixtures") or [])], "teste ou fixture do tester")
-    elif role == REVIEWER:
-        diff = _diff(root, base, commit, package)
+    elif role in REVIEWERS:
+        # After an earlier review, the diff ends at the last developer stage, so neither review reads the other one.
+        reviewed = any(stage.get("role") in REVIEWERS and stage.get("commit") for stage in stages)
+        diff = _diff(root, base, (_stage(stages, DEVELOPER) if reviewed else None) or commit, package)
         package.add(RUNNER, f"git diff {base}..{commit}", "diferença da tarefa", content=diff)
         package.add(PROJECT, f"docs/evidence/{task_id}.md", "evidência da tarefa")
         _, plan = _handoff(root, commit, stages, PLANNER)
