@@ -6,6 +6,8 @@
 
 - `runner.report` já calcula consumo, custo e qualidade por tarefa, papel e modelo. `status` mostra a execução registrada pela CLI.
 - `status` lê `.git/flexus-state/current.json` e não mostra as execuções do experimento. Os eventos de `.git/flexus-runs` mostram.
+- O fim de um ciclo só registra `finished` ou `stopped`. Espera, pausa e cancelamento estão no estado.
+- O Runner grava os gates de uma rodada juntos, no fim dela.
 - O [PRD](../PRD.md) excluiu interface gráfica da primeira entrega. Em 2026-12-23, uma pessoa pediu o painel como ampliação posterior.
 
 ## Limites da fase
@@ -15,7 +17,7 @@
 - O servidor atende só em `127.0.0.1` e recusa outro `Host`. Não carrega recurso externo.
 - Consumo e custo vêm de `runner.report`, para que painel e relatório não divirjam. Valor ausente aparece como não informado, nunca como zero.
 
-**Fora da fase.** Trocar o modelo de uma sessão aberta, acesso pela rede, exibir transcrições e enviar avisos, que são de T029.
+**Fora da fase.** Trocar o modelo de uma sessão aberta, acesso pela rede, exibir transcrições e avisar com a página fechada, que é de T029.
 
 ## T058
 
@@ -64,7 +66,7 @@
 | --- | --- |
 | Cada seção tem endereço próprio, que sobrevive à recarga, e funciona em tela estreita e nos dois temas. | Renderização de todas as seções em 1200 px e 480 px, sem erro nem rolagem lateral. |
 | A página não usa script nem estilo embutido, e o servidor só entrega arquivos de uma lista fechada. | Cabeçalho de política e pedido fora da lista. |
-| A atualização periódica não apaga o que a pessoa está digitando ou lendo. | Seções com formulário não são refeitas pela atualização. |
+| A atualização periódica não apaga o que a pessoa está digitando, escolhendo ou lendo. | Interação em cada seção com formulário, com uma atualização no meio. |
 
 ## T063
 
@@ -72,8 +74,8 @@
 
 | Aceite | Verificação |
 | --- | --- |
-| Lista o que pede atenção: ciclo cujo processo sumiu, ciclo sem atividade há mais de 10 min, último ciclo parado, espera humana e aceite pendente. | Um caso por aviso. |
-| Mostra cada tarefa com título, estado e dependências que faltam, e indica a próxima elegível pela regra do backlog. | Dependência técnica, comum e de aceite. |
+| Separa o que pede atenção: falha que parou o ciclo, Runner ausente, espera de cota ou de provedor com o horário, pausa, cancelamento, sessão sem resposta, etapa bem acima do maior tempo que já levou, backlog que o Runner recusa, espera humana e aceite pendente. Só falha, Runner ausente e backlog recusado são críticos. | Um caso por aviso, com registros gravados pelas classes do Runner. |
+| Mostra cada tarefa com título, estado e dependências que faltam. Indica a próxima pela fila do ciclo e, sem fila, pela regra do backlog. | Dependência técnica, comum e de aceite, com e sem ciclo aberto. |
 
 ## T064
 
@@ -82,6 +84,7 @@
 | Aceite | Verificação |
 | --- | --- |
 | Mostra custo por dia, por modelo e por tarefa e papel, com o mesmo filtro de finalidade. | Totais iguais entre as visões. |
+| Mostra o que pesa no custo, por tipo de token, com a parcela do total que tem esse dado, e o que foi refeito, em correção e recuperação. | As partes somam o custo de cada sessão. |
 | Mostra custo por mil linhas do relatório e a parcela da entrada lida do cache. | Valores do relatório, com amostra insuficiente identificada. |
 | Sessão sem custo é contada e informada. | Registro do Codex. |
 
@@ -92,8 +95,8 @@
 | Aceite | Verificação |
 | --- | --- |
 | Mostra o tempo de cada tarefa dividido em sessões, gates, RED e espera do Runner. | Valores iguais aos do relatório. |
-| Mostra mediana, percentil 90 e reprovações de cada gate. Resultado reaproveitado não entra. | Eventos sintéticos com reaproveitamento. |
-| Mostra contexto e saída de ferramentas por papel, e achados por categoria e origem. | Valores iguais aos do relatório. |
+| Mostra mediana, percentil 90 e reprovações de cada gate, e qual gate segura a rodada depois que os outros acabam. Resultado reaproveitado não entra. | Eventos sintéticos com reaproveitamento e com gates em paralelo. |
+| Mostra contexto e saída de ferramentas por papel, e achados por categoria e origem, com o texto do problema. | Valores iguais aos do relatório. |
 
 ## T066
 
@@ -107,15 +110,18 @@
 
 ## T067
 
-**Configuração.**
+**Workflows e configuração.** Escolher o modelo, a versão e o esforço de cada etapa.
 
 | Aceite | Verificação |
 | --- | --- |
-| Mostra agentes efetivos, modelo de cada alias por harness, preços e gates, lidos das fontes do runtime. | Comparação com as fontes. |
-| A troca de modelo ou esforço gera a diferença de `flexus.yaml`, preservando comentários, e os comandos para aplicá-la. Nada é gravado. | Arquivo igual antes e depois. Resultado aceito pelo validador. |
-| Valor fora do schema é recusado. | Modelo e esforço desconhecidos. |
+| Workflows mostra as etapas de cada fluxo com alias, versão que vai rodar, esforço, preço e o que cada combinação já entregou. Configuração mostra aliases, preços, gates e caminhos. | Comparação com as fontes. |
+| Cada etapa oferece as versões e os esforços que o harness aplica e mostra o custo de uma entrega típica com os mesmos tokens. | Catálogo do adaptador e soma dos registros. |
+| A escolha gera a diferença de `flexus.yaml`, preservando comentários, e os comandos para aplicá-la. Nada é gravado. | Arquivo igual antes e depois. Script executado em um repositório de teste e aceito pelo Runner. |
+| Se o runtime promovido só aceita alias, a mudança usa o alias da mesma versão ou diz que falta uma promoção. | Runtime com e sem T069. |
+| Valor fora do schema, ou que o harness trocaria em silêncio, é recusado. | Um caso por recusa. |
 
 - **Decisão.** O painel só prepara a mudança. A pessoa faz o commit, e a troca vale na próxima sessão, conforme T017.
+- **Limite.** Os dois fluxos usam os mesmos agentes até [T070](fase-j-perfis.md#t070).
 
 ## T068
 
@@ -124,8 +130,9 @@
 | Aceite | Verificação |
 | --- | --- |
 | A skill é escolhida pelo texto, sem chamar modelo, aparece antes do envio e pode ser trocada. | Uma frase por skill e uma sem correspondência. |
+| A skill recebe só os números do painel de que precisa, com limite de tamanho e separados do texto da pessoa, que decide se eles vão e vê o que foi enviado. | Um caso por skill e um acima do limite. |
 | Sem `--enable-chat`, nenhuma chamada é possível. Com ele, só o envio da pessoa chama o modelo. | Pedido recusado no modo padrão. |
-| A sessão só tem ferramentas de leitura, sem MCP, sem escrita e com teto de custo por mensagem. | Argumentos do comando simulado. |
+| A sessão só tem ferramentas de leitura, sem MCP, sem escrita, sem acesso a segredos e com teto de custo por mensagem. | Argumentos do comando e sonda com a CLI real e API simulada. |
 | Resposta parcial, custo, erro e interrupção aparecem na conversa. O texto não é gravado pelo painel. | CLI simulada com sucesso, erro e interrupção. |
 
 - **Limite.** O consumo do assistente não entra em `.git/flexus-runs` nem nos gráficos.
@@ -142,6 +149,34 @@
 
 - **Fora do escopo.** Editar perfis pelo painel.
 
+## T071
+
+**Revisão do painel.** Julgar cada função pela pergunta que ela responde e corrigir o que engana.
+
+| Aceite | Verificação |
+| --- | --- |
+| Cada função tem utilidade, defeito encontrado, mudança e limite registrados. | [Evidência](../evidence/T071.md). |
+| Cada sessão tem página própria, com contexto por resposta, ferramentas, leituras repetidas, tempo usual da mesma configuração e o que foi entregue. | Sessão encerrada, aberta e antiga, sem os campos novos. |
+| Os números exibidos são iguais aos do relatório e aos registros brutos. | Testes contra o relatório e conta independente sobre os registros reais. |
+| Os estados que o projeto real não tem agora também são conferidos na página. | Projetos descartáveis com registros das classes do Runner. |
+
+- **Restrições.** Função sem uso claro sai. O que exige mudar o Runner vira tarefa.
+
+## T072
+
+**Gate em andamento.** Uma rodada mediana dura mais de 9 min, e até ela acabar ninguém sabe qual gate roda ou já reprovou. O Runner só informa os resultados depois de conferir que a rodada não alterou o projeto.
+
+| Aceite | Verificação |
+| --- | --- |
+| O Runner registra a abertura da rodada, com etapa, commit e gates que vão rodar, sem os reaproveitados. A confirmação do RED também é registrada na abertura. | Ciclo simulado com gate lento, lido durante a rodada. |
+| O fim de cada gate fica visível durante a rodada, identificado como provisório. O evento `gate` continua gravado só depois da conferência. | Rodada que altera o projeto: nenhum evento `gate`, e o provisório é descartado. |
+| `status`, `status --follow` e o painel mostram os gates que faltam e há quanto tempo a rodada está aberta. | Leitura nos três durante a mesma rodada. |
+| O relatório não muda, e os registros anteriores continuam lidos. | Fixtures de todas as versões. |
+
+- **Onde muda.** `execute` em `runner/gates.py`, eventos em `runner/telemetry.py` e `runner/versions.py`, `runner/status.py` e `panel/live.py`.
+- **Restrições.** Só vale depois de promovido. A falha provisória não encerra a rodada antes do fim.
+- **Fora do escopo.** Saída dos gates e mudança na ordem ou no paralelismo.
+
 ## Conclusão da fase
 
-T058 e T059 entregam acompanhamento e comparação, e T062 a T067, as seções. T060, T061 e T068 podem ser adiadas sem prejudicar as demais. T061 espera T038 e T039.
+T058 e T059 entregam acompanhamento e comparação, T062 a T067, as seções, e T071, a revisão delas. T060, T061, T068 e T072 podem ser adiadas sem prejudicar as demais. T061 espera T038 e T039.
