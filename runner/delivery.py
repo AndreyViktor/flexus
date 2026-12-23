@@ -42,6 +42,14 @@ git = BASELINE["git"]
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
 
 
+SECOND_DONE_NOTE = ("Backlog em DONE pela aprovação da segunda revisão, sem a primeira aprovada: volte a tarefa para "
+                    "IN_PROGRESS")
+
+
+def second_approved(role: str, review: dict) -> bool:
+    return role == SECOND_REVIEWER and review.get("verdict") == "approved"
+
+
 class Delivery:
     """check_gates validates HEAD in the task stage. confirm_red proves the failure that a tester declared.
 
@@ -258,8 +266,8 @@ class Flow:
                 own_findings, own_review = previous.get(role, ([], ""))
                 details = [planned]
                 if second:
-                    done = role == SECOND_REVIEWER and self.round_first.get("verdict") == "approved"
-                    details.append(f"Estado do backlog ao aprovar: {'DONE' if done else 'IN_PROGRESS'}")
+                    # The same line whatever the first review decided, so the second one never learns its verdict.
+                    details.append(f"Estado do backlog ao aprovar: {'DONE' if role == SECOND_REVIEWER else 'IN_PROGRESS'}")
                 review = self._stage(role, details,
                     lambda handoff, own, own_findings=own_findings: self._check_review(
                         handoff, own, exempt, set(history), own_findings),
@@ -283,7 +291,10 @@ class Flow:
                 self.delivery.records.correction(corrections - self.corrections_left + 1, len(findings),
                                                  self.stages[-1]["handoff"])
             correction = [f"Correção dirigida: {reviewed}"]
-        raise NoProgress(f"{self.task.id}: revisão não aprovada após {corrections} correções. Parado.")
+            if second_approved(reviews[-1][0], reviews[-1][1]):
+                correction.append(SECOND_DONE_NOTE)
+        raise NoProgress(f"{self.task.id}: revisão não aprovada após {corrections} correções. Parado."
+                         + (f" {SECOND_DONE_NOTE}." if second_approved(*reviews[-1][:2]) else ""))
 
     def _prepare(self) -> bool:
         """Plan and prove RED. Return whether RED was waived."""
@@ -399,7 +410,9 @@ class Flow:
         state = self._state()
         if stage == HUMAN_WAIT:
             raise refused(self.task.id, f"a etapa {stage} exige BLOCKED com [AGUARDA_HUMANO] no backlog")
-        expected = ["IN_PROGRESS", *(["DONE"] if role in REVIEWERS else []),
+        approved_second = bool(resumption.accepted) and second_approved(
+            resumption.accepted[-1][0]["role"], resumption.accepted[-1][1])
+        expected = ["IN_PROGRESS", *(["DONE"] if role in REVIEWERS or approved_second else []),
                     *([] if resumption.accepted else ["TODO"])]
         if state not in expected:
             raise refused(self.task.id, f"a tarefa está {state} no backlog, e a retomada exige {' ou '.join(expected)}")
@@ -426,7 +439,9 @@ class Flow:
         if snapshot and snapshot["role"] == role:
             for item in [*snapshot.get("earlier", []), snapshot]:
                 notes.append(f"Trabalho parcial para consulta: {item['ref']}")
-        if state == "DONE":
+        if state == "DONE" and role == DEVELOPER:
+            notes.append(SECOND_DONE_NOTE)
+        elif state == "DONE":
             notes.append("Backlog em DONE por revisão não aceita: ao pedir correção, volte a tarefa para IN_PROGRESS")
         return start, notes
 
@@ -565,7 +580,10 @@ class Flow:
                   f"{listed(repeated)}", flush=True)
 
     def _approval_state(self, role: str, review: dict) -> str:
-        """Only the approval that concludes the round marks DONE."""
+        """Only the approval that concludes the round marks DONE. The second review marks DONE on every approval,
+        because its prompt never depends on the first verdict."""
+        if second_approved(role, review):
+            return "DONE"
         first = self.round_first if role == SECOND_REVIEWER else None
         return "DONE" if concludes(self.workflow["roles"], role, review, first) else "IN_PROGRESS"
 

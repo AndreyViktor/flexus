@@ -5,6 +5,7 @@ first approval. Real Git and gates, simulated sessions, as in the other flow tes
 The new names are imported inside each test, so a missing name fails only the tests that need it.
 """
 import unittest
+from unittest.mock import patch
 
 from flexus_config.configuration import ConfigError
 from providers import HARNESSES, Agent
@@ -76,6 +77,57 @@ class SecondReviewTests(ResumeCase):
         self.assertIn(f"{FIRST}#R1", self.sessions[5]["prompt"])
         self.assertIn(f"{SECOND_FILE}#R2", self.sessions[5]["prompt"])
         self.assertIn("| T001 | DONE |", self.read(BACKLOG))
+
+    def correct(self, *qualified):
+        """A correction that answers the given qualified findings and returns the task to IN_PROGRESS."""
+        def action():
+            self.state("IN_PROGRESS")
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": name, "action": "trata vazio"} for name in qualified])
+        return action
+
+    def test_second_review_alone_asking_changes_returns_only_its_findings(self):
+        # C2: approved/changes requested reopens the developer with the second review's findings only.
+        self.critical()
+        result, _ = self.run_task(reviewer=[self.approve_open, self.approve_open],
+                                  second_reviewer=[lambda: self.request_changes("R2"), self.review],
+                                  developer=[self.implement, self.correct(f"{SECOND_FILE}#R2")])
+        self.assertEqual((result, self.roles()), (0, FULL + [SECOND, DEVELOPER, REVIEWER, SECOND]))
+        self.assertIn(f"{SECOND_FILE}#R2", self.sessions[5]["prompt"])
+        self.assertNotIn(f"{FIRST}#", self.sessions[5]["prompt"])
+        self.assertIn("| T001 | DONE |", self.read(BACKLOG))
+
+    def test_second_approval_after_the_first_refusal_does_not_conclude(self):
+        # C2: changes requested/approved: the second approval marks DONE but the round goes back to the developer.
+        self.critical()
+        result, _ = self.run_task(reviewer=[lambda: self.request_changes("R1"), self.approve_open],
+                                  developer=[self.implement, self.correct(f"{FIRST}#R1")])
+        self.assertEqual((result, self.roles()), (0, FULL + [SECOND, DEVELOPER, REVIEWER, SECOND]))
+        self.assertIn(f"{FIRST}#R1", self.sessions[5]["prompt"])
+        self.assertNotIn(f"{SECOND_FILE}#", self.sessions[5]["prompt"])
+        self.assertIn("volte a tarefa para IN_PROGRESS", self.sessions[5]["prompt"])
+        self.assertIn("| T001 | DONE |", self.read(BACKLOG))
+
+    def test_second_review_prompt_is_the_same_whatever_the_first_verdict(self):
+        # C1 (R2): the state line of the second review does not reveal the first verdict.
+        self.critical()
+        self.run_task(reviewer=[lambda: self.request_changes("R1"), self.approve_open],
+                      developer=[self.implement, self.correct(f"{FIRST}#R1")])
+        line = "Estado do backlog ao aprovar"
+        self.assertEqual(self.fields(line, 4), self.fields(line, 7))
+        self.assertEqual(self.fields(line, 4), ["DONE"])
+
+    def test_critical_profile_with_one_correction_stops_after_the_second_refused_round(self):
+        # C2: one correction per round, whichever review refused; the second refused round stops with NoProgress.
+        from flexus_config.workflows import defaults
+        adjusted = defaults()
+        adjusted["critical"]["corrections"] = 1
+        self.critical()
+        with patch("flexus_config.workflows.defaults", return_value=adjusted):
+            self.assertStops("após 1 correções", FULL + [SECOND, DEVELOPER, REVIEWER, SECOND],
+                             reviewer=[lambda: self.request_changes("R1"), self.approve_open],
+                             second_reviewer=[self.review, lambda: self.request_changes("R2")],
+                             developer=[self.implement, self.correct(f"{FIRST}#R1")])
 
     def test_feature_gate_failure_stops_the_critical_task_before_the_reviews(self):
         # C3: a gate required only in the feature stage stops the developer's session, before any review.
