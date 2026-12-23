@@ -1,0 +1,22 @@
+{
+  "version": "0.3.0",
+  "task": "T041",
+  "role": "developer",
+  "summary": "Correção de R1 a R5: testes de estado em disco para as causas que não escalonam e para a retomada escalonada depois de cota, prévia da retomada com o agente escalonado, recusa de alias ausente coberta e guia ajustado.",
+  "evidence": ["docs/evidence/T041.md"],
+  "decisions": ["A política diferente no Delivery entra no mesmo teste da retomada depois de cota, porque é a mesma retomada que precisa seguir a política gravada."],
+  "deviations": [{"reason": "testes de C4, C5 e C6 com estado em disco, separados dos testes de fluxo sem estado", "paths": ["tests/runner/test_escalation_resume.py"]}],
+  "components": [{"path": "runner/delivery.py", "symbols": ["Delivery.preview"]}],
+  "tests_added": [
+    {"path": "tests/runner/test_escalation_resume.py", "symbols": ["EscalationStateTests.test_causes_other_than_delivery_never_escalate", "EscalationStateTests.test_escalated_task_interrupted_by_quota_resumes_with_the_escalated_agent"]},
+    {"path": "tests/runner/test_escalation_records.py", "symbols": ["EscalationRecordTests.test_alias_missing_in_the_harness_of_the_role_is_refused_before_any_session"]}
+  ],
+  "test_changes": [{"path": "tests/runner/test_escalation_records.py", "reason": "R4: estreita a asserção para ConfigError e acrescenta o caso do alias ausente no harness; nenhum caso removido nem enfraquecido."}],
+  "resolutions": [
+    {"finding": "R1", "action": "test_causes_other_than_delivery_never_escalate: um subTest por causa (quota e provider com retomada, configuration, permission, security, human, no_progress) com Execution em disco, conferindo task.failures, task.escalated, eventos escalation e agente das sessões."},
+    {"finding": "R2", "action": "test_escalated_task_interrupted_by_quota_resumes_with_the_escalated_agent com ResumeCase: estado validado pelo schema com failures e escalated, retomada com o agente escalonado, dois eventos escalation e report.build/markdown com as linhas e a tabela Escalonamentos."},
+    {"finding": "R3", "action": "Delivery.preview usa flow.agent(papel); o mesmo teste confere a prévia com o agente escalonado e a retomada com a política gravada diante de outra no Delivery."},
+    {"finding": "R4", "action": "Recusa mantida como defesa e coberta com harness sem o alias; a asserção do teste do agente resolvido agora exige ConfigError."},
+    {"finding": "R5", "action": "docs/CONFIGURATION.md diz que a herança segue o passo declarado antes, atingido ou não."}
+  ]
+}

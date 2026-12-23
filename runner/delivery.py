@@ -141,7 +141,7 @@ class Delivery:
             role = point.role
             number = record["sessions"] + 1
             following = [f"Antes da sessão repete {repeated_evidence(point.role, resumption) or 'nada'}.",
-                         f"Próxima sessão: {point.role} · {self.agents.get(point.role, 'agente não resolvido')} · "
+                         f"Próxima sessão: {point.role} · {flow.agent(point.role)[0] if point.role in self.agents else 'agente não resolvido'} · "
                          f"{handoff_path(task.id, number, point.role)}"]
             if self.overage and not self.allow_overage:
                 following.append("A sessão exige --allow-overage, porque o ciclo registrou uso excedente pago.")

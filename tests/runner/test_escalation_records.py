@@ -59,8 +59,18 @@ class EscalationRecordTests(DeliveryCase):
         policy = with_policy({DEVELOPER: [{"failures": 1, "model": "efficient"}]})
         base = Agent(CODEX, CODEX.models.get("coding", "gpt"), None, "frontier")
         with patch.object(profiles, "defaults", return_value=policy):
-            with self.assertRaisesRegex((ConfigError, RuntimeError, ValueError), r"escalation\.developer"):
+            with self.assertRaisesRegex(ConfigError, r"escalation\.developer"):
                 self.run_task(agents={DEVELOPER: base})
+        self.assertEqual(self.sessions, [])
+
+    def test_alias_missing_in_the_harness_of_the_role_is_refused_before_any_session(self):
+        # C3: a harness without the alias of the step cannot run it.
+        harness = HARNESSES["claude-code"]
+        policy = with_policy({DEVELOPER: [{"failures": 1, "model": "frontier"}]})
+        models = {alias: model for alias, model in harness.models.items() if alias != "frontier"}
+        with patch.object(profiles, "defaults", return_value=policy), patch.object(harness, "models", models):
+            with self.assertRaisesRegex(ConfigError, r"escalation\.developer: o alias frontier"):
+                self.run_task(agents={DEVELOPER: BASE})
         self.assertEqual(self.sessions, [])
 
 
