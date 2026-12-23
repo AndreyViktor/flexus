@@ -1,0 +1,24 @@
+{
+  "version": "0.3.0",
+  "task": "T037",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Numa cópia de HEAD, 16 mutações do coletor: 14 fazem as suítes novas falharem, inclusive as de R1 e R2 e o filtro de sessões e eventos por ciclo. Sobrevivem: tirar o corte [:needed] das execuções válidas, sem efeito nos dados reais (T046 B tem 2 válidas), e zerar max_context_tokens de by_task_and_condition, que não é conferido por valor e não entra na decisão. Reproduzi o coletor com e sem --transcripts: saída 0, aprovada, 21,9 % contra 13,2 %, 20 posições, exclusão waiting_quota substituída, qualidade, custos 57,21 e 52,69 USD, datas do protocolo e repetição 0 conferem com docs/evidence/T037.md. Notas: quality_cancellations soma restarts de qualquer motivo, onde o ADR 0020 conta só cancelamentos com reason quality e diz que restarts fica vazio, sem efeito nos dados (0 nas duas); o teste novo fixa essa soma em 2. Seguem as notas da revisão anterior: funções privadas de runner.report e by_task_and_condition sem contexto inicial nem qualidade.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "test_positions_sum_each_cycle_and_substitute_the_excluded_run exige q01 fora de positions, T901 A em c01 e c04 e replaced_by c01; test_each_metric_of_a_position_comes_from_its_own_cycle confere por valor tokens, contexto, chamadas, leitura repetida, duração, custo, correção, achado context, reinício, cancelamento, revisão adicional e criterion.quality; mutações mortas; dados reais reproduzidos: 20 posições, 1 exclusão."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_baseline_sessions_leave_the_decision_and_only_change_the_reference; build monta reference só com sessões de finalidade diferente de experiment e decide não lê reference."},
+    {"criterion": "C3", "status": "proven", "evidence": "decide segue os itens 1 a 4 e os limites do ADR 0020; test_fewer_first_approvals_in_b_refuse_the_decision_even_if_cheaper, test_protocol_commit_after_the_first_execution_b_refuses_the_decision e tests/runner/test_experiment_decision.py; datas reais 2026-12-16 e 2026-12-22T03:32:56Z antes da primeira B em 06:39:14Z, reproduzidas."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_one_missing_execution_makes_the_decision_insufficient com 19 posições; dados reais com missing vazio, registrado em docs/evidence/T037.md."},
+    {"criterion": "C5", "status": "proven", "evidence": "RepetitionTests, FirstPromptTests e test_reuse_is_not_proposed_without_transcripts; rodada real com --transcripts: nenhum manifesto ausente, fração 0,0 nos três pares relacionados, reuso não proposto por repetição abaixo de 20 %."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/adr/0027-decisao-do-experimento-de-contexto.md, linha em docs/DECISIONS.md, seção em docs/DOGFOODING.md e docs/evidence/T037.md por critério com limites."}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "Com EXCLUDED_STATES sem waiting_quota ou replaced_by fixo em None, test_experiment_report falha; o teste confere positions e exclusions diretamente."},
+    {"finding": "R2", "status": "resolved", "reason": "Fixar METRICS, corrections, context_findings, additional_review_approved, quality_cancellation, restarts, additional_findings, first_review_approved ou o custo em constantes faz a suíte falhar, reproduzido numa cópia de HEAD."}
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "approved": true, "reason": "git diff e4c0d67..9ff2179: nenhuma linha removida, só FirstPromptTests acrescentado."},
+    {"path": "tests/runner/test_experiment_report.py", "approved": true, "reason": "9ff2179..cac5cf8: só a mensagem do assertEqual em run_report tolera stderr vazio. bdf16d1..74db03b: a asserção genérica da exclusão vira conferência mais estrita de positions e exclusions, e acrescenta o teste das métricas por valor; nada foi enfraquecido."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "git diff 9ff2179..cac5cf8: acrescenta runner/experiment_report.py a RUNTIME_CODE, como em EXECUTION de scripts/flexus-worktree.py."}
+  ]
+}
