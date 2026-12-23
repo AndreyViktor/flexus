@@ -160,8 +160,50 @@ class ExperimentReportTests(unittest.TestCase):
         self.session("q01", "T901", "developer", 1, 9.0)
         document = self.run_report()
         self.assertIn(2.5, [value_of(item.get("cost_usd")) for item in entries(document, cycle="c01")])
-        self.assertTrue(any("waiting_quota" in item.values() for item in entries(document, cycle="q01")))
+        self.assertNotIn("q01", [row["cycle"] for row in document["positions"]])
+        self.assertEqual([row["cycle"] for row in document["positions"] if (row["task"], row["condition"]) == (
+            "T901", "A")], ["c01", "c04"])
+        [excluded] = [item for item in document["exclusions"] if item["cycle"] == "q01"]
+        self.assertEqual((excluded["state"], excluded["replaced_by"]), ("waiting_quota", "c01"))
         self.assertEqual(document["decision"], "aprovada")
+
+    def test_each_metric_of_a_position_comes_from_its_own_cycle(self):
+        self.fill()
+        tokens = dict(input_tokens=1000, cached_input_tokens=200, output_tokens=50, uncached_input_tokens=800,
+                      cache_write_tokens=30, cache_read_tokens=200)
+        line = record("T901", "reviewer", 2, "c01", cost_usd=0.5, duration_seconds=5.0, calls=7,
+                      initial_context_tokens=4000, max_context_tokens=9000, reads={"a.py": ["x", "x"]}, **tokens)
+        with (self.runs / "c01.jsonl").open("a", encoding="utf-8") as file:
+            file.write(json.dumps(line) + "\n")
+        with (self.runs / "c01.events.ndjson").open("a", encoding="utf-8") as file:
+            file.write(json.dumps(event("correction", moment(0.4), "T901", "c01", round=1, findings=1,
+                                        review=None)) + "\n")
+            file.write(json.dumps(event("review", moment(0.5), "T901", "c01", round=1, verdict="approved",
+                                        origin={"context": 1})) + "\n")
+        line = event("task_start", moment(3.5), "T901", "c02", task_attempt=2, purpose="experiment",
+                     previous_attempt=1, previous_state="IN_PROGRESS", reason="quality", quality_failure=None)
+        with (self.runs / "c02.events.ndjson").open("a", encoding="utf-8") as file:
+            file.write(json.dumps(line) + "\n")
+        second = next(item for item in self.executions if item["cycle"] == "c02")
+        second.update(reason="quality", review={"approved": False, "findings": {"high": 0, "medium": 1, "low": 0},
+                                                "error": None})
+        document = self.run_report()
+        rows = {row["cycle"]: row for row in document["positions"]}
+        first = rows["c01"]
+        expected = {"input_tokens": 1100, "output_tokens": 60, **{key: tokens[key] for key in (
+            "cached_input_tokens", "uncached_input_tokens", "cache_write_tokens", "cache_read_tokens")},
+            "initial_context_tokens": 4000, "max_context_tokens": 9000, "calls": 7, "repeated_reads": 1,
+            "duration_seconds": 15.0, "cost_usd": 2.5, "corrections": 1, "context_findings": 1, "restarts": 0,
+            "quality_cancellation": False, "additional_review_approved": True}
+        self.assertEqual({key: first[key] for key in expected}, expected)
+        self.assertEqual((rows["c02"]["restarts"], rows["c02"]["quality_cancellation"],
+                          rows["c02"]["additional_review_approved"], rows["c02"]["additional_findings"]["medium"],
+                          rows["c02"]["corrections"], rows["c02"]["context_findings"]), (1, True, False, 1, 0, 0))
+        quality = document["criterion"]["quality"]
+        self.assertEqual(quality["A"], {"first_review_approved": 1, "corrections": 1, "quality_cancellations": 0,
+                                        "additional_review_approved": 10, "additional_findings": 0})
+        self.assertEqual(quality["B"], {"first_review_approved": 0, "corrections": 0, "quality_cancellations": 2,
+                                        "additional_review_approved": 9, "additional_findings": 1})
 
     def test_baseline_sessions_leave_the_decision_and_only_change_the_reference(self):
         self.fill()

@@ -1,0 +1,16 @@
+{
+  "version": "0.3.0",
+  "task": "T037",
+  "role": "developer",
+  "summary": "Correção dirigida de R1 e R2: o teste da exclusão confere posições, ausência de q01 e replaced_by, e um teste novo confere cada métrica da posição por valor e a qualidade somada por condição; código do coletor inalterado.",
+  "evidence": ["docs/evidence/T037.md"],
+  "decisions": ["As mutações apontadas pela revisão foram reaplicadas numa cópia de trabalho e cada uma faz tests.runner.test_experiment_report falhar; o código foi restaurado sem mudança."],
+  "deviations": [],
+  "components": [{"path": "runner/experiment_report.py", "symbols": ["positions", "metrics", "decide"]}],
+  "tests_added": [{"path": "tests/runner/test_experiment_report.py", "symbols": ["test_each_metric_of_a_position_comes_from_its_own_cycle"]}],
+  "test_changes": [{"path": "tests/runner/test_experiment_report.py", "reason": "R1: test_positions_sum_each_cycle_and_substitute_the_excluded_run passa a exigir q01 fora de positions, T901 A em c01 e c04 e replaced_by c01; R2: acrescenta test_each_metric_of_a_position_comes_from_its_own_cycle"}],
+  "resolutions": [
+    {"finding": "R1", "action": "A asserção genérica por entries virou conferência direta de positions e exclusions; EXCLUDED_STATES sem waiting_quota agora falha."},
+    {"finding": "R2", "action": "Teste com ciclo sintético confere tokens, contexto, chamadas, leitura repetida, duração, custo, correção, achado context, reinício, cancelamento por qualidade, revisão adicional e criterion.quality de A e B; as constantes da revisão agora falham."}
+  ]
+}

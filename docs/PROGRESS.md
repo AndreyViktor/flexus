@@ -12,6 +12,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `providers` e `worktrees-consumer`, além dos obrigatórios do runtime.
 
-**Estado atual.** Developer entregou o coletor, os testes de função pura em `tests/runner/test_experiment_decision.py`, a [evidência](evidence/T037.md) e o [ADR 0027](adr/0027-decisao-do-experimento-de-contexto.md): B aprovada, reuso não proposto. A [revisão](handoffs/T037/4-reviewer.json) pediu correções em C1: o teste da exclusão aceita a execução `waiting_quota` ocupando a posição (R1), e as métricas por execução não têm teste por valor (R2). Próximo passo: correção dirigida pelo developer.
+**Estado atual.** Developer entregou o coletor, os testes de função pura em `tests/runner/test_experiment_decision.py`, a [evidência](evidence/T037.md) e o [ADR 0027](adr/0027-decisao-do-experimento-de-contexto.md): B aprovada, reuso não proposto. A [revisão](handoffs/T037/4-reviewer.json) pediu correções em C1: o teste da exclusão aceita a execução `waiting_quota` ocupando a posição (R1), e as métricas por execução não têm teste por valor (R2). A correção dirigida fortaleceu o teste da exclusão e acrescentou o teste das métricas por valor em `tests/runner/test_experiment_report.py` ([handoff](handoffs/T037/5-developer.json)). Próximo passo: nova revisão.
 
 **Bloqueios.** Nenhum. A repetição depende das transcrições das sessões B no diretório pessoal; sem elas, fica indisponível e o reuso não é proposto.
