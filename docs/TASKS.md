@@ -21,7 +21,7 @@ O [workflow](WORKFLOW.md#condução-da-tarefa) define como registrar o resultado
 
 ## Fases G a J
 
-As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j) e estão na [ordem de execução](ROADMAP.md#ordem-de-execução) definida nele. A descrição diz o que a tarefa faz e por que ela é necessária. O critério da tarefa é a especificação vinculada, com aceite, verificação, restrições e exclusões. As [regras comuns](specs/README.md#regras-comuns) valem para todas.
+As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-l) e estão na [ordem de execução](ROADMAP.md#ordem-de-execução) definida nele. A descrição diz o que a tarefa faz e por que ela é necessária. O critério da tarefa é a especificação vinculada, com aceite, verificação, restrições e exclusões. As [regras comuns](specs/README.md#regras-comuns) valem para todas.
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
@@ -77,3 +77,14 @@ As tarefas abaixo estão na [ordem de execução](ROADMAP.md#ordem-de-execução
 | T055 | DONE | T050 | K · interrupção dos gates em segundo plano | Faz o `runner.gates` tratar SIGINT como SIGTERM, para que gates iniciados em segundo plano, com SIGINT herdado como ignorado, também parem. A promoção após T048 falhou por isso. [Especificação](specs/fase-k-eficiencia.md#t055). [Evidências](evidence/T055.md) |
 | T056 | DONE | T044 | K · compatibilidade de versões dos registros | [CORRIGE:T044] Declara em um só histórico quando cada evento e cada chave surgiram, compara versões pela ordem e exige uma fixture real por versão. Hoje o relatório do desenvolvimento recusa os gates gravados em 0.6.0, porque T044 subiu a versão sem atualizar uma lista manual. [Especificação](specs/fase-k-eficiencia.md#t056). [Evidências](evidence/T056.md) |
 | T057 | TODO | T037 | K · arquivos do runtime derivados dos pacotes | Deriva dos pacotes e diretórios declarados a lista de arquivos do runtime, usada pela conferência do commit e pelas suítes de worktree, e exige pela AST que todo import de primeira parte esteja nela. Hoje um módulo novo precisa entrar em duas listas à mão: T046 e T056 esqueceram, e a execução A de T046 no experimento parou no gate `worktrees-consumer`. [Especificação](specs/fase-k-eficiencia.md#t057). |
+
+## Fase L
+
+Painel local. As tarefas entram depois do experimento e de T057, na [ordem de execução](ROADMAP.md#ordem-de-execução).
+
+| ID | Estado | Depende de | Entrega | Descrição |
+| --- | --- | --- | --- | --- |
+| T058 | TODO | T056 | L · painel local de leitura | Página local com o ciclo em execução, o agente de cada papel, tokens, tempo e custo, e a comparação por tarefa, papel e modelo. Lê a telemetria existente, sem gravar nada. Parte do protótipo em `panel/`, que ainda não passou pelos papéis nem pela revisão. [Especificação](specs/fase-l-painel.md#t058). |
+| T059 | TODO | T058 | L · qualidade e detalhe da tarefa | Mostra aprovação na primeira revisão, correções e esperas ao lado do custo, e a linha do tempo de cada tarefa. Sem isso, o modelo mais barato parece o melhor mesmo quando gera retrabalho. [Especificação](specs/fase-l-painel.md#t059). |
+| T060 | TODO | T017,T058 | L · controles do ciclo | Pausa, cancela e troca modelo ou esforço de um papel pelo painel, usando os comandos existentes. A troca vale na próxima sessão, nunca na que está aberta. [Especificação](specs/fase-l-painel.md#t060). |
+| T061 | TODO | T039,T058 | L · perfis no painel | Mostra os fluxos `lightweight`, `standard` e `critical` com seus papéis e agentes, e o perfil usado em cada tarefa. [Especificação](specs/fase-l-painel.md#t061). |
