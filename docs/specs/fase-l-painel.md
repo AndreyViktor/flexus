@@ -26,7 +26,7 @@
 | Aceite | Verificação |
 | --- | --- |
 | Mostra o ciclo em execução, inclusive o de experimento, com tarefa, papel atual, modelo, esforço, tokens, custo, tempo, contexto e gates. | Eventos e registros sintéticos de um ciclo aberto, um encerrado e um cujo processo não existe mais. |
-| Um número de processo reutilizado não faz um ciclo antigo parecer ativo. | Processo iniciado depois do ciclo, no macOS e no Linux. |
+| Um número de processo reutilizado não faz um ciclo antigo parecer ativo. | Processo iniciado depois do ciclo, no macOS. No Linux, o cálculo do início, com `/proc/stat` simulado. |
 | Compara tarefas por papel em custo, tempo e tokens, e mostra a mediana por papel, modelo e esforço. Experimento e entrega ficam separados. Soma com sessão sem dado é identificada. | Totais iguais aos do relatório para a mesma entrada. |
 | Ler não grava nada, e consultas sem mudança nos registros não refazem o relatório. | Árvore e diretório de registros iguais antes e depois. Contagem de chamadas ao relatório. |
 | O servidor recusa outro `Host`, caminho desconhecido e método diferente de GET. | Requisições reais ao servidor local. |
@@ -117,7 +117,7 @@
 | --- | --- |
 | Workflows mostra as etapas de cada fluxo com alias, versão que vai rodar, esforço, preço e o que cada combinação já entregou. | Comparação com as fontes. |
 | Cada etapa oferece as versões e os esforços que o harness aplica e mostra o custo de uma entrega típica com os mesmos tokens. | Catálogo do adaptador e soma dos registros. |
-| A escolha gera a diferença de `flexus.yaml`, preservando comentários, e os comandos para aplicá-la. Nada é gravado. | Arquivo igual antes e depois. Script executado em um repositório de teste e aceito pelo Runner. |
+| A escolha gera a diferença de `flexus.yaml`, preservando comentários, e os comandos para aplicá-la. Nada é gravado. | Arquivo igual antes e depois. Comando executado como a pessoa o cola, em um repositório de teste, e aceito pelo Runner. Com o arquivo mudado ou outro arquivo no índice, o commit não leva nada além do que a página mostra. |
 | Se o runtime promovido só aceita alias, a mudança usa o alias da mesma versão ou diz que falta uma promoção. | Runtime com e sem T069. |
 | Valor fora do schema, ou que o harness trocaria em silêncio, é recusado. | Um caso por recusa. |
 

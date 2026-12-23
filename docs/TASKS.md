@@ -21,7 +21,7 @@ O [workflow](WORKFLOW.md#condução-da-tarefa) define como registrar o resultado
 
 ## Fases G a J
 
-As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j) e estão na [ordem de execução](ROADMAP.md#ordem-de-execução) definida nele. A descrição diz o que a tarefa faz e por que ela é necessária. O critério da tarefa é a especificação vinculada, com aceite, verificação, restrições e exclusões. As [regras comuns](specs/README.md#regras-comuns) valem para todas.
+As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-l) e estão na [ordem de execução](ROADMAP.md#ordem-de-execução) definida nele. A descrição diz o que a tarefa faz e por que ela é necessária. O critério da tarefa é a especificação vinculada, com aceite, verificação, restrições e exclusões. As [regras comuns](specs/README.md#regras-comuns) valem para todas.
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
