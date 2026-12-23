@@ -1,6 +1,7 @@
 """Fixture of dogfooding with real Git worktrees and simulated harness subprocesses. It holds no test."""
 import json
 import os
+import runpy
 from contextlib import suppress
 from pathlib import Path
 from shlex import quote as shlex_quote
@@ -12,6 +13,7 @@ import tempfile
 import time
 import unittest
 
+from runner.runtime_files import runtime_files
 from runner.state import process_identity
 
 
@@ -22,19 +24,9 @@ CATALOG = Path("quality-gates/dogfood.json")
 BACKLOG = Path("docs/TASKS.md")
 RULES = Path("methodology/ENGINEERING-STANDARDS.md")
 ROLE = Path("agents/codex-executor.md")
-RUNTIME_CODE = ("runner/__init__.py", "runner/backlog.py", "runner/cycle.py", "runner/gates.py",
-                "runner/delivery.py", "runner/outcomes.py", "runner/session.py", "runner/roles.py",
-                "runner/handoffs.py", "runner/refs.py", "runner/prompt.py", "runner/context.py", "runner/validity.py",
-                "runner/resumption.py",
-                "runner/telemetry.py", "runner/versions.py", "runner/prices.py", "prices/api.json",
-                "schemas/prices-0.1.0.schema.json", "runner/state.py", "runner/attempts.py", "runner/scheduler.py", "runner/experiment.py", "runner/report.py", "runner/report_sections.py", "runner/experiment_report.py", "runner/status.py", "schemas/status-0.1.0.schema.json", "runner/ledger.py", "defaults/paths-0.1.0.json",
-                "schemas/execution-0.1.0.schema.json",
-                "schemas/handoff-0.1.0.schema.json", "schemas/handoff-0.2.0.schema.json",
-                "schemas/handoff-0.3.0.schema.json", "agents/technical_planner.md",
-                "agents/tester.md", "agents/developer.md", "agents/reviewer.md", "quality-gates/methodology.json",
-                "schemas/gates-0.1.0.schema.json", "providers/__init__.py", "providers/contract.py", "providers/tools.py", "providers/codex.py",
-                "providers/claude_code.py", "flexus_config/__init__.py", "flexus_config/configuration.py",
-                "defaults/flexus-0.1.0.json", "schemas/flexus-0.1.0.schema.json")
+# Instructions that the script reads from the runtime, so that the fixture copies the same files.
+_SCRIPT = runpy.run_path(str(ROOT / ENTRY))
+INSTRUCTIONS = (*_SCRIPT["INSTRUCTIONS"], *_SCRIPT["ROLE_INSTRUCTIONS"].values())
 ON_DEMAND_DOCS = ("docs/DOGFOODING.md", "docs/DECISIONS.md", "docs/adr/0001-baseline-local.md",
                   "docs/history/EXTRACTION.md", "docs/evidence/T001.md")
 # Usage of two responses of a simulated session: one of the main session and one of a subagent.
@@ -205,8 +197,7 @@ class WorktreeCase(unittest.TestCase):
         self.git(self.dev, "config", "tag.gpgSign", "false")
         # Detached maintenance can write to .git while the temporary directory is removed.
         self.git(self.dev, "config", "maintenance.auto", "false")
-        for path in (ENTRY, LEGACY, "AGENTS.md", "docs/WORKFLOW.md",
-                     "docs/ENGINEERING-STANDARDS.md", ROLE, *RUNTIME_CODE):
+        for path in (ENTRY, LEGACY, *INSTRUCTIONS, *runtime_files(ROOT, "HEAD")):
             self.write(path, (ROOT / path).read_text(encoding="utf-8"))
         self.write(RULES, "METODOLOGIA ESTÁVEL\n")
         for path in ON_DEMAND_DOCS:

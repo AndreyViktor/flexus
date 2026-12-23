@@ -20,50 +20,6 @@ LEGACY = Path("scripts/run-codex-tasks.py")
 CATALOG = "quality-gates/dogfood.json"
 CONSUMER_CATALOG = "quality-gates/project.json"
 METHODOLOGY = "quality-gates/methodology.json"
-EXECUTION = (
-    METHODOLOGY,
-    "schemas/gates-0.1.0.schema.json",
-    "runner/gates.py",
-    "runner/backlog.py",
-    "runner/cycle.py",
-    "runner/delivery.py",
-    "runner/outcomes.py",
-    "runner/session.py",
-    "runner/roles.py",
-    "runner/handoffs.py",
-    "runner/refs.py",
-    "runner/prompt.py",
-    "runner/context.py",
-    "runner/validity.py",
-    "runner/resumption.py",
-    "runner/telemetry.py",
-    "runner/prices.py",
-    "prices/api.json",
-    "schemas/prices-0.1.0.schema.json",
-    "runner/state.py",
-    "runner/attempts.py",
-    "runner/scheduler.py",
-    "runner/experiment.py",
-    "runner/report.py",
-    "runner/report_sections.py",
-    "runner/experiment_report.py",
-    "runner/versions.py",
-    "runner/status.py",
-    "schemas/status-0.1.0.schema.json",
-    "runner/ledger.py",
-    "defaults/paths-0.1.0.json",
-    "schemas/execution-0.1.0.schema.json",
-    "schemas/handoff-0.1.0.schema.json",
-    "schemas/handoff-0.2.0.schema.json",
-    "schemas/handoff-0.3.0.schema.json",
-    "providers/__init__.py",
-    "providers/contract.py",
-    "providers/codex.py",
-    "providers/claude_code.py",
-    "flexus_config/configuration.py",
-    "defaults/flexus-0.1.0.json",
-    "schemas/flexus-0.1.0.schema.json",
-)
 INSTRUCTIONS = (
     "agents/codex-executor.md",
     "AGENTS.md",
@@ -237,12 +193,18 @@ def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...
 def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None) -> gates.Catalog:
     """Join the methodology of a Flexus commit with its own project gates or with those of a consumer."""
     from runner import gates
+    from runner.runtime_files import runtime_files
 
-    # Verify that the runtime entry points and instruction sources are tracked regular files.
-    assets = (ENTRY, LEGACY, CATALOG, *EXECUTION, *INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())
-    entries = git(worktrees.development, "ls-tree", revision, "--", *map(str, assets)).splitlines()
-    if len(entries) != len(assets) or any(not entry.startswith("100") for entry in entries):
-        raise RuntimeError(f"{revision[:12]} não contém os arquivos do runtime de dogfooding.")
+    # Verify that the runtime entry points, instruction sources and declared packages are tracked regular files.
+    refused = f"{revision[:12]} não contém os arquivos do runtime de dogfooding"
+    try:
+        runtime_files(worktrees.development, revision)
+    except RuntimeError as error:
+        raise RuntimeError(f"{refused}: {error}") from None
+    for path in map(str, (ENTRY, LEGACY, CATALOG, *INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())):
+        entry = git(worktrees.development, "ls-tree", revision, "--", path)
+        if not entry.startswith("100"):
+            raise RuntimeError(f"{refused}: {path} precisa ser um arquivo regular rastreado.")
     methodology = gates.read_catalog(git(worktrees.development, "show", f"{revision}:{METHODOLOGY}"),
                                      f"{revision[:12]}:{METHODOLOGY}", gates.METHODOLOGY)
     if consumer:
