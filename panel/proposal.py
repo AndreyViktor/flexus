@@ -6,6 +6,7 @@ import difflib
 import json
 from pathlib import Path
 import shlex
+import subprocess
 
 from jsonschema import Draft202012Validator
 import yaml
@@ -84,6 +85,22 @@ def _edit(text: str, role: str, values: dict) -> str:
     return text
 
 
+def _uncommitted(project: Path) -> bool:
+    """Whether the file is not the one of the last commit. The question takes no lock from a running cycle."""
+    return bool(subprocess.run(["git", "--no-optional-locks", "-C", str(project), "status", "--porcelain", "--", NAME],
+                               capture_output=True, check=True).stdout)
+
+
+def _script(project: Path, diff: str, title: str) -> str:
+    """Each step only runs after the one before it, and the commit has this file and nothing else.
+
+    With --index, Git refuses a file that is no longer the one of the diff, in the directory or in the index.
+    """
+    steps = (f"cd {shlex.quote(str(project))}", "git apply --index <<'FIM'",
+             f"git commit -m {shlex.quote(title)} -- {NAME}")
+    return f"{' && '.join(steps)}\n{diff}FIM\n"
+
+
 def _diff(before: str | None, after: str) -> str:
     lines = difflib.unified_diff((before or "").splitlines(True), after.splitlines(True),
                                  "/dev/null" if before is None else f"a/{NAME}", f"b/{NAME}")
@@ -108,11 +125,14 @@ def _repeated(chosen: dict, agents: dict) -> str | None:
 
 
 def _notes(chosen: dict, runtime: dict | None, running: str | None, execution: dict | None, trial: bool,
-           repeated: str | None) -> list[dict]:
+           repeated: str | None, uncommitted: bool) -> list[dict]:
     """What the person needs to know before applying, the state of the runtime first."""
     notes = []
     if not chosen:
         return notes
+    if uncommitted:
+        notes.append(("critical", f"{NAME} tem mudanças sem commit, e elas entrariam junto. Faça o commit delas ou "
+                                  "desfaça antes de preparar esta."))
     if runtime is None:
         notes.append(("warning", "Runtime promovido não encontrado: não dá para saber se ele aceita a mudança."))
     if absent := [role for role, item in chosen.items() if item["absent"]]:
@@ -178,7 +198,9 @@ def propose(project: Path, changes: object, runtime: dict | None, *, harness: st
     """
     wanted = _checked(changes)
     path = project / NAME
-    before = path.read_text(encoding="utf-8") if path.is_file() else None
+    before = path.read_bytes().decode() if path.is_file() else None
+    if before and "\r" in before:
+        raise ValueError(BY_HAND)
     current = resolve_config(project)["agents"]
     # The schema refuses a value out of the contract before it reaches the text of the file.
     validate({"agents": {role: {key: value for key, value in values.items() if value is not None}
@@ -199,21 +221,23 @@ def propose(project: Path, changes: object, runtime: dict | None, *, harness: st
         kept = (current[role]["model"], current[role].get("effort")) == (written, values["effort"])
         # The cycle resolves an alias with the runtime, which may name another version than this checkout.
         version = (runtime or {}).get("models", {}).get(name, {}).get(values["model"], agent.model)
+        if version != agent.model:
+            resolve_agent({"agents": {role: {**current[role], **values, "model": version}}}, role, name)
         chosen[role] = {"chosen": values["model"], "model": version, "here": agent.model, "written": written,
                         "effort": values["effort"], "refused": refused or absent, "absent": absent, "kept": kept}
         if kept:
             continue
         after = _edit(after, role, {"model": written, "effort": values["effort"]})
+    uncommitted = _uncommitted(project)
     notes = _notes(chosen, runtime, running, execution, trial,
-                   _repeated(chosen, workflows.agents(project, runtime, harness)["agents"]))
+                   _repeated(chosen, workflows.agents(project, runtime, harness)["agents"]), uncommitted)
     # The alias in use already names this version in the runtime, so there is nothing to write yet.
     chosen = {role: item for role, item in chosen.items() if not item["kept"]}
     if chosen:
         _verify(project, before, after, chosen, harness)
     diff = _diff(before, after) if chosen else ""
-    applicable = bool(diff) and not any(item["refused"] for item in chosen.values())
-    script = "\n".join([f"cd {shlex.quote(str(project))}", f"git apply <<'FIM'\n{diff}FIM", f"git add {NAME}",
-                        f"git commit -m {shlex.quote(_title(chosen))}"]) + "\n" if applicable else None
+    applicable = bool(diff) and not uncommitted and not any(item["refused"] for item in chosen.values())
+    script = _script(project, diff, _title(chosen)) if applicable else None
     resume = None
     if applicable and execution and not running and runtime:
         resume = promoted.text(runtime["path"], project, "run", "--resume", "--accept-config")

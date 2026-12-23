@@ -62,7 +62,7 @@ function prices({ version: table_, entries }) {
     say.day(from), ...(ended ? [say.day(until)] : [])]));
   const old = entries.filter(item => item.valid_until);
   return card("Preços", `US$ por milhão de tokens, na tabela ${table_}. O custo informado pelo harness prevalece.`,
-    rows(entries.filter(item => !item.valid_until)), 
+    rows(entries.filter(item => !item.valid_until)),
     old.length > 0 && fold("precos", "Preços anteriores", rows(old, true)));
 }
 

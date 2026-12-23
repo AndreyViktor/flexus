@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -41,6 +42,21 @@ class CyclesTest(unittest.TestCase):
         self.assertIs(live.runner_active(f"20200101T000000-{os.getpid()}"), False)
         self.assertIs(live.runner_active(f"20990101T000000-{os.getpid()}"), True)
         self.assertIsNone(live.runner_active("sem-processo"))
+
+    def test_runner_of_the_hour_that_repeats_is_not_a_reused_number(self):
+        # The name of the cycle has the local time, and 01:30 happens twice when the summer time ends.
+        def restore(zone=os.environ.get("TZ")):
+            os.environ.pop("TZ") if zone is None else os.environ.update(TZ=zone)
+            time.tzset()
+
+        self.addCleanup(restore)
+        os.environ["TZ"] = "America/New_York"
+        time.tzset()
+        second = 1793514600.0
+        self.assertEqual(time.strftime("%Y%m%dT%H%M%S", time.localtime(second)), "20261101T013000")
+        for start, active in ((second - 3600, True), (second, True), (second + 60, False)):
+            with mock.patch.object(live, "process_start", return_value=start):
+                self.assertIs(live.runner_active(f"20261101T013000-{os.getpid()}"), active)
 
     def test_sessions_of_another_task_of_the_cycle_stay_out(self):
         found = cycle([*OPEN, event("task_end", 5, result="done"), event("task_start", 6, task="T002", purpose=None)],

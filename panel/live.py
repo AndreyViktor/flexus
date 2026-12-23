@@ -42,8 +42,9 @@ def runner_active(cycle: str) -> bool | None:
         if identity is None:
             return False
         # A process that started after the cycle only reused its number. The boot time of Linux has whole seconds.
-        opened = datetime.datetime.strptime(stamp, "%Y%m%dT%H%M%S").timestamp()
-        return process_start(identity) <= opened + 2
+        # The name has the local time, and an hour repeats when the summer time ends: the later one counts.
+        opened = datetime.datetime.strptime(stamp, "%Y%m%dT%H%M%S")
+        return process_start(identity) <= max(opened.timestamp(), opened.replace(fold=1).timestamp()) + 2
     except (ValueError, OSError, StopIteration, state.StateError):
         return None
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -59,11 +60,23 @@ class Case(unittest.TestCase):
         self.project = repository(self.directory)
         self.file = self.project / "flexus.yaml"
 
-    def propose(self, text, changes, versions=True, workflows=True, **situation):
+    def git(self, *arguments):
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false")
+        return subprocess.run(["git", "-C", str(self.project), *who, *arguments], check=True, capture_output=True,
+                              text=True).stdout
+
+    def commit(self, text):
+        """The file as the last commit has it, or no file."""
         if text is None:
             self.file.unlink(missing_ok=True)
         else:
             self.file.write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "configurar")
+
+    def propose(self, text, changes, versions=True, workflows=True, **situation):
+        if (self.file.read_text() if self.file.exists() else None) != text:
+            self.commit(text)
         if not (self.directory / "runtime").exists():
             promoted(self.directory, versions, workflows)
         found = proposal.propose(self.project, changes, runtime.read(self.directory / "runtime"), **situation)
@@ -108,21 +121,72 @@ class ProposalTest(Case):
                 repository(self.directory)
                 for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
                     subprocess.run(["git", "-C", str(self.project), "config", key, value], check=True)
-                if text is not None:
-                    self.file.write_text(text)
-                    subprocess.run(["git", "-C", str(self.project), "add", "."], check=True)
-                    subprocess.run(["git", "-C", str(self.project), "commit", "-qm", "configurar"], check=True)
                 found = self.propose(text, {TESTER: {"model": "claude-opus-5-6", "effort": "low"},
                                             REVIEWER: {"model": "claude-fable-5-2", "effort": "max"}})
-                subprocess.run(["sh", "-e"], input=found["script"], text=True, check=True, capture_output=True,
-                               cwd=self.directory)
-                status = subprocess.run(["git", "-C", str(self.project), "status", "--porcelain"], capture_output=True,
-                                        text=True, check=True).stdout
-                self.assertEqual(status, "")
+                self.assertEqual(self.run_script(found), 0)
+                self.assertEqual(self.git("status", "--porcelain"), "")
                 self.assertTrue(config_commit(self.project, "T001", "HEAD"))
                 self.assertEqual({role: (agent["model"], agent["effort"]) for role, agent in
                                   workflows.agents(self.project)["agents"].items() if role in (TESTER, REVIEWER)},
                                  {TESTER: ("claude-opus-5-6", "low"), REVIEWER: ("claude-fable-5-2", "max")})
+
+    def run_script(self, found):
+        """As a person who pastes it: the shell does not stop at the first error by itself."""
+        return subprocess.run(["sh"], input=found["script"], text=True, capture_output=True, cwd=self.directory,
+                              env={**os.environ, **{f"GIT_{who}_{key}": value for who in ("AUTHOR", "COMMITTER")
+                                                    for key, value in (("NAME", "t"), ("EMAIL", "t@example.invalid"))},
+                                   "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "commit.gpgsign",
+                                   "GIT_CONFIG_VALUE_0": "false"}).returncode
+
+    def test_script_commits_only_what_the_page_shows(self):
+        change = {DEVELOPER: {"model": "claude-opus-5-6", "effort": "low"}}
+        found = self.propose(INLINE, change)
+        (self.project / "outro.txt").write_text("x")
+        self.git("add", "outro.txt")
+        self.assertEqual(self.run_script(found), 0)
+        self.assertEqual(self.git("show", "--format=", "--name-only", "HEAD"), "flexus.yaml\n")
+        self.assertEqual(self.git("status", "--porcelain"), "A  outro.txt\n")
+
+    def test_script_of_a_file_that_changed_commits_nothing(self):
+        change = {DEVELOPER: {"model": "claude-opus-5-6", "effort": "low"}}
+        other = INLINE.replace("model: coding", "model: efficient")
+        for committed in (True, False):
+            with self.subTest(committed=committed):
+                found = self.propose(INLINE, change)
+                self.commit(other) if committed else self.file.write_text(other)
+                (self.project / f"{committed}.txt").write_text("x")
+                self.git("add", f"{committed}.txt")
+                head = self.git("rev-parse", "HEAD")
+                self.assertNotEqual(self.run_script(found), 0)
+                self.assertEqual((self.git("rev-parse", "HEAD"), self.file.read_text()), (head, other))
+
+    def test_change_without_a_commit_would_go_along_so_there_is_no_script(self):
+        change = {DEVELOPER: {"model": "claude-opus-5-6", "effort": "low"}}
+        self.commit(INLINE)
+        edited = INLINE.replace("effort: medium", "effort: high")
+        for staged in (False, True):
+            self.file.write_text(edited)
+            if staged:
+                self.git("add", "flexus.yaml")
+            found = self.propose(edited, change)
+            self.assertEqual((found["applicable"], found["script"]), (False, None))
+            self.assertRegex(found["notes"][0]["text"], "sem commit")
+        self.git("rm", "-qf", "--cached", "flexus.yaml")
+        self.git("commit", "-qm", "tirar")
+        self.assertFalse(self.propose(edited, change)["applicable"])
+
+    def test_line_endings_that_the_diff_would_lose_are_left_to_the_person(self):
+        self.commit("project: p\n")
+        self.file.write_bytes(INLINE.replace("\n", "\r\n").encode())
+        self.git("commit", "-qam", "windows")
+        with self.assertRaisesRegex(ValueError, "Mude o arquivo à mão"):
+            proposal.propose(self.project, {DEVELOPER: {"model": "claude-opus-5-6", "effort": "low"}}, None)
+
+    def test_effort_is_checked_in_the_version_that_the_runtime_runs(self):
+        promoted(self.directory, reasoning="claude-opus-4-6")
+        with self.assertRaisesRegex(HarnessError, "claude-opus-4-6 .* não aplica o esforço xhigh"):
+            self.propose(INLINE, {TESTER: {"model": "reasoning", "effort": "xhigh"}})
+        self.assertTrue(self.propose(INLINE, {TESTER: {"model": "reasoning", "effort": "high"}})["applicable"])
 
     def test_runtime_without_versions_receives_the_alias_of_the_same_version(self):
         found = self.propose(INLINE, {TESTER: {"model": "claude-opus-5-5", "effort": "low"}}, versions=False)

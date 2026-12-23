@@ -4,6 +4,7 @@ Consumption, cost, time and quality come from runner.report, so that the panel a
 """
 from __future__ import annotations
 
+from collections import Counter
 import datetime
 import json
 from pathlib import Path
@@ -144,6 +145,11 @@ class Source:
     def _open(self, cycles: list[dict]) -> dict | None:
         return next((cycle for cycle in cycles if cycle["state"] == live.RUNNING), None)
 
+    def experimenting(self) -> bool:
+        """Whether the cycle that runs now belongs to the experiment, whose protocol nobody may interrupt."""
+        running = self._open(self._cycles())
+        return bool(running and running["purpose"] == EXPERIMENT)
+
     def _commands(self, following: str | None) -> dict:
         """What a person writes in the terminal, or nothing without the promoted runtime."""
         if self.promoted is None or not (self.promoted / runtime.SCRIPT).is_file():
@@ -156,9 +162,14 @@ class Source:
     def _typical(self, done: list[dict]) -> dict:
         """What a finished delivery of each workflow took, for who decides whether to start another one now."""
         names = {task["id"]: task["workflow"]["name"] for task in done}
-        lasted = [row for row in self.document["time"] if row["total"] and not row["in_progress"]]
+        # The report has one row for each attempt, and a delivery took all of them.
+        lasted = Counter()
+        for row in self.document["time"]:
+            if row["total"] and not row["in_progress"]:
+                lasted[row["task"]] += row["total"]
+        times = [{"workflow": names.get(task), "seconds": seconds} for task, seconds in lasted.items()]
         return {name: {"cost": found["cost"], "of": found["of"],
-                       "seconds": middle([row for row in lasted if names.get(row["task"]) == name], "total")}
+                       "seconds": middle([row for row in times if row["workflow"] == name], "seconds")}
                 for name, found in costs.by_workflow(done).items()}
 
     def _running(self, cycle: dict, task: dict) -> dict:

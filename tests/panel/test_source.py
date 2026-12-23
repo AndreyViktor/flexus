@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import json
-import shutil
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -170,6 +171,28 @@ class SourceTest(Case):
         self.assertEqual(old.status()["cycles"][0]["workflow"], {"name": "critical", "roles": [REVIEWER, SECOND]})
         self.assertEqual(old.task("T001")["history"][0]["workflow"], "critical")
         self.assertEqual(old.ran["T001"]["name"], "critical")
+
+    def test_typical_time_counts_every_attempt_of_a_delivery(self):
+        found = Source(self.project)
+        found.refresh()
+        found.document["time"] = [{"task": task, "total": total, "in_progress": False}
+                                  for task, total in (("T001", 3600.0), ("T001", 7200.0), ("T002", 18000.0))]
+        done = [{"id": name, "workflow": {"name": "standard"}, "cost": 2.0, "seconds": 60.0, "corrections": 0,
+                 "first_review_approved": True} for name in ("T001", "T002")]
+        self.assertEqual(found._typical(done), {"standard": {"cost": 2.0, "of": 2, "seconds": 14400.0}})
+
+    def test_running_cycle_of_the_experiment_is_recognized(self):
+        # This process gives its number to the cycle that still runs.
+        alive = f"20990101T000000-{os.getpid()}"
+        for name, purpose, expected in ((CYCLE, "experiment", False), (alive, "implementation", False),
+                                        (alive, "experiment", True)):
+            with self.subTest(name, purpose=purpose):
+                self.cycle(name, purpose)
+                path = self.runs / f"{name}.events.ndjson"
+                write(path, [json.loads(line) for line in path.read_text().splitlines()[:-1]])
+                found = Source(self.project)
+                found.refresh()
+                self.assertIs(found.experimenting(), expected)
 
     def test_session_of_the_address_is_found(self):
         self.cycle(CYCLE, "implementation")

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -33,6 +34,8 @@ SESSION = re.compile(r"/api/projects/([a-z0-9-]+)/sessions/(\d{8}T\d{6}-\d+)/(T\
 ANSWER = re.compile(r"/api/chat/([0-9a-f]{32})")
 TOKEN = "{{token}}"
 MAXIMUM = 65536
+# A connection that promises more than it sends does not hold its thread for longer.
+TIMEOUT = 30
 FAILURES = (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError)
 
 
@@ -116,11 +119,12 @@ class Panel:
                 return source.propose(body.get("changes"))
             if path == "/api/context":
                 return {"data": context.build(source, str(body.get("skill")), str(body.get("text", "")))}
+            trial = path == "/api/action" and source.experimenting()
         if path == "/api/action":
             if not self.actions or self.runtime is None:
                 raise control.Refused("Ações desligadas. Inicie o painel com --allow-actions.")
             return {"output": control.act(source.project, self.runtime, source.common, body.get("action"),
-                                          body.get("task"), body.get("reason"))}
+                                          body.get("task"), body.get("reason"), trial)}
         if self.assistant is None:
             raise control.Refused("Assistente desligado. Inicie o painel com --enable-chat.")
         if path == "/api/chat/stop":
@@ -137,6 +141,8 @@ class Server(ThreadingHTTPServer):
 
 def server(panel: Panel, port: int) -> Server:
     class Handler(BaseHTTPRequestHandler):
+        timeout = TIMEOUT
+
         def _send(self, code: int, kind: str, body: bytes) -> None:
             self.send_response(code)
             for name, value in (("Content-Type", f"{kind}; charset=utf-8"), ("Content-Length", str(len(body))),
@@ -188,7 +194,7 @@ def server(panel: Panel, port: int) -> Server:
                     or not secrets.compare_digest(token.encode(), panel.token.encode()) \
                     or self.headers.get("Content-Type") != "application/json":
                 return self._json(403, {"error": "Pedido recusado. Recarregue a página."})
-            if not length.isdigit() or int(length) > MAXIMUM:
+            if not re.fullmatch(r"[0-9]{1,9}", length) or int(length) > MAXIMUM:
                 return self._json(413, {"error": "Pedido grande demais."})
             try:
                 body = json.loads(self.rfile.read(int(length)))
@@ -204,6 +210,10 @@ def server(panel: Panel, port: int) -> Server:
     return Server((ADDRESS, port), Handler)
 
 
+def _interrupt(*_) -> None:
+    raise KeyboardInterrupt
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m panel", description="Painel local do Flexus.")
     parser.add_argument("--project-dir", type=Path, action="append", metavar="CAMINHO",
@@ -217,11 +227,16 @@ def main(argv: list[str] | None = None) -> int:
     options = parser.parse_args(argv)
     try:
         runtime = options.runtime or runs_directory(Path(__file__).parent).parents[2] / "flexus-runtime"
-        running = server(Panel(options.project_dir or [Path(".")], runtime, options.allow_actions,
-                               chat.Chat() if options.enable_chat else None), options.port)
+        assistant = chat.Chat() if options.enable_chat else None
+        running = server(Panel(options.project_dir or [Path(".")], runtime, options.allow_actions, assistant),
+                         options.port)
     except FAILURES as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 1
+    # Closing the terminal or ending the process stops the panel as Ctrl-C does, unless nohup asked otherwise.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(number) is not signal.SIG_IGN:
+            signal.signal(number, _interrupt)
     print(f"Painel em http://{ADDRESS}:{running.server_address[1]} (Ctrl-C encerra)", flush=True)
     try:
         running.serve_forever()
@@ -229,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
         pass
     finally:
         running.server_close()
+        if assistant:
+            assistant.close()
     return 0
 
 

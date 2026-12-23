@@ -29,12 +29,12 @@ class ControlTest(unittest.TestCase):
         (self.runtime / "scripts/flexus-worktree.py").write_text("")
         self.calls = []
 
-    def act(self, document, action="pause", task="T001", reason=None, code=0):
+    def act(self, document, action="pause", task="T001", reason=None, code=0, trial=False):
         def run(call, **_):
             self.calls.append(call)
             return subprocess.CompletedProcess(call, code, "saida", "")
         with mock.patch.object(state.Execution, "load", return_value=document):
-            return control.act(self.project, self.runtime, self.project / ".git", action, task, reason, run)
+            return control.act(self.project, self.runtime, self.project / ".git", action, task, reason, trial, run)
 
     def test_the_command_of_the_runtime_receives_the_action(self):
         document = {"state": "running", "task": {"id": "T001"}}
@@ -47,7 +47,8 @@ class ControlTest(unittest.TestCase):
 
     def test_refusals_do_not_call_the_command(self):
         document = {"state": "running", "task": {"id": "T001"}}
-        for found, values in ((None, {}), ({**document, "state": "finished"}, {}), (document, {"task": "T002"})):
+        for found, values in ((None, {}), ({**document, "state": "finished"}, {}), (document, {"task": "T002"}),
+                              (document, {"trial": True})):
             with self.subTest(values), self.assertRaises(control.Refused):
                 self.act(found, **values)
         for values in ({"action": "run"}, {"action": "cancel"}, {"action": "cancel", "reason": "outro"}):

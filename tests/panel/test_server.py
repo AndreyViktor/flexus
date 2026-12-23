@@ -3,14 +3,20 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 from pathlib import Path
 import re
+import signal
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 
-from panel_case import CYCLE, repository
+from panel_case import CYCLE, ROOT, repository
 
 from panel.__main__ import FILES, STATIC, VIEWS, Panel, server
 
@@ -96,6 +102,53 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.post("/api/skill", [])[0], 400)
         self.assertEqual(self.post("/api/desconhecido", {})[0], 404)
         self.assertEqual(self.post("/api/skill", {"text": "x" * 70000})[0], 413)
+
+    def test_body_without_a_valid_size_or_end_does_not_hold_the_server(self):
+        self.assertEqual(self.post("/api/skill", {"text": "oi"}, **{"Content-Length": "\u00b2"})[0], 413)
+        with mock.patch("panel.__main__.TIMEOUT", 0.2):
+            waiting = server(self.panel, 0)
+        self.addCleanup(waiting.server_close)
+        self.addCleanup(waiting.shutdown)
+        threading.Thread(target=waiting.serve_forever, args=(0.02,), daemon=True).start()
+        port = waiting.server_address[1]
+        with socket.create_connection(waiting.server_address, timeout=5) as connection:
+            connection.sendall((f"POST /api/skill HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                                f"Origin: http://127.0.0.1:{port}\r\nX-Flexus-Token: {self.panel.token}\r\nContent-Type: application/json\r\n"
+                                "Content-Length: 50\r\n\r\n{").encode())
+            self.assertEqual(connection.recv(100), b"")
+
+    def test_answer_in_progress_ends_with_the_panel(self):
+        program = self.project.parent / "claude"
+        program.write_text(f"#!/bin/sh\necho $$ > '{self.project.parent}/pid'\nexec sleep 60\n")
+        program.chmod(0o755)
+        ways = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+        for number in ways:
+            with self.subTest(number):
+                running = subprocess.Popen(
+                    [sys.executable, "-B", "-m", "panel", "--project-dir", str(self.project), "--port", "0",
+                     "--enable-chat"], cwd=ROOT,
+                    # As in a terminal: a suite in the background would leave some of them ignored.
+                    preexec_fn=lambda: [signal.signal(way, signal.SIG_DFL) for way in ways],
+                    stdout=subprocess.PIPE, text=True,
+                    env={**os.environ, "PATH": f"{program.parent}{os.pathsep}{os.environ['PATH']}"})
+                self.addCleanup(running.stdout.close)
+                self.addCleanup(running.kill)
+                self.origin = re.search(r"http://[\d.:]+", running.stdout.readline())[0]
+                host, port = self.origin[len("http://"):].split(":")
+                self.server = mock.Mock(server_address=(host, int(port)))
+                page = self.request("/")[1].decode()
+                self.panel.token = re.search(r'content="([\w-]{43})"', page)[1]
+                pid = self.project.parent / "pid"
+                pid.unlink(missing_ok=True)
+                self.assertEqual(self.post("/api/chat", {"project": "projeto", "text": "oi", "skill": "explain",
+                                                         "model": "claude-haiku-5-5", "effort": "low"})[0], 200)
+                limit = time.monotonic() + 10
+                while not (pid.exists() and pid.read_text().strip()) and time.monotonic() < limit:
+                    time.sleep(0.02)
+                running.send_signal(number)
+                self.assertEqual(running.wait(10), 0)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int(pid.read_text()), 0)
 
     def test_actions_and_chat_are_off_by_default(self):
         for path in ("/api/action", "/api/chat", "/api/chat/stop"):

@@ -22,11 +22,13 @@ def command(project: Path, path: Path, action: str, reason: str | None) -> list[
 
 
 def act(project: Path, promoted: Path, common: Path, action: str, task: str, reason: str | None,
-        run=subprocess.run) -> str:
+        trial: bool = False, run=subprocess.run) -> str:
     if action not in (state.PAUSE, state.CANCEL):
         raise ValueError("Ação desconhecida.")
     if action == state.CANCEL and reason not in REASONS:
         raise ValueError("Informe o motivo do cancelamento.")
+    if trial:
+        raise Refused("O ciclo em andamento é do experimento, e o painel não o interrompe.")
     document = state.Execution(common / state.DIRECTORY).load()
     # An execution of the experiment lives in its own clone. A request here would wait for the next cycle.
     if not document or document["state"] in state.ENDED:
