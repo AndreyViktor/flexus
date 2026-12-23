@@ -12,6 +12,7 @@ import subprocess
 from panel import board, costs, live, performance, proposal, quality, runtime, session, timeline, trials, workflows
 from panel.records import EXPERIMENT, middle, sessions, total
 from runner import backlog, experiment, ledger, prices, report, state, telemetry
+from runner.delivery import MAX_CORRECTIONS, MAX_RECOVERIES
 
 BACKLOG = "docs/TASKS.md"
 CATALOGS = ("quality-gates/dogfood.json", "quality-gates/project.json")
@@ -141,7 +142,7 @@ class Source:
     def _typical(self, done: list[dict]) -> dict:
         """What a finished delivery took, for who decides whether to start another one now."""
         lasted = [row for row in self.document["time"] if row["total"] and not row["in_progress"]]
-        return {"cost": middle(done, "cost"), "seconds": middle(lasted, "total"), "of": len(lasted)}
+        return {"cost": costs.typical(done)["all"]["cost"], "seconds": middle(lasted, "total"), "of": len(lasted)}
 
     def status(self) -> dict:
         cycles, found, at = self._cycles(), self._board(), state.now()
@@ -195,14 +196,20 @@ class Source:
         lines = {task: found["estimated_cost_usd"] if isinstance(found, dict) else None
                  for task, found in changed.items()}
         trial = [row for row in self.rows if row["cycle"] in self.trials]
-        return {"delivery": costs.costs(self.delivered, lines), "experiment": costs.costs(trial, {}),
+        return {"delivery": costs.costs(self.delivered, lines, self._board()["done"]),
+                "experiment": costs.costs(trial, {}),
                 "all": costs.costs(self.rows, {}) if trial and self.delivered else None}
 
     def performance(self) -> dict:
         found = performance.performance(self.document, self._delivered(self.events), self.delivered)
-        current = {gate["id"] for gate in self._gates()}
-        return {**found, "gates": [{**gate, "current": not current or gate["gate"] in current}
-                                   for gate in found["gates"]]}
+        own, imposed = {gate["id"] for gate in self._gates()}, runtime.gates(self.promoted)
+
+        def owner(name: str) -> str | None:
+            if name in imposed:
+                return "flexus"
+            # Without a catalog to compare, no gate of the project is an old one.
+            return "project" if name in own or not own else None
+        return {**found, "gates": [{**gate, "owner": owner(gate["gate"])} for gate in found["gates"]]}
 
     def quality(self) -> dict:
         return quality.quality(self._quality(), _order(self.delivered), quality.findings(self.project))
@@ -233,21 +240,36 @@ class Source:
         for name in CATALOGS:
             path = self.project / name
             if path.is_file():
-                return [{"id": gate["id"], "stages": gate.get("stages"), "required": gate.get("required", True)}
+                return [{"id": gate["id"], "stages": gate.get("stages"), "profiles": gate.get("profiles", []),
+                         "required": gate.get("mode", "required") == "required"}
                         for gate in json.loads(path.read_text(encoding="utf-8"))["gates"]]
         return []
 
     def configuration(self) -> dict:
-        """What the other sections take for granted: runtime, prices, gates and paths."""
-        promoted = self._runtime()
+        """What the project decides: its values, its gates and where it is."""
         head = subprocess.run(["git", "-C", str(self.project), "log", "-1", "--format=%h %s"], capture_output=True,
                               text=True).stdout.strip()
-        return {"project": str(self.project), "head": head or None,
-                "runtime": promoted and {"commit": promoted["commit"], "path": str(promoted["path"]),
-                                         "models": promoted["models"]},
+        found, promoted = workflows.settings(self.project), self._runtime()
+        wanted = next((item["value"] for item in found["values"] if item["name"] == "runtime"), None)
+        return {"project": str(self.project), "head": head or None, "file": (self.project / "flexus.yaml").is_file(),
+                "pin": promoted and runtime.pin(promoted["path"], self.project, wanted),
+                "gates": self._gates(), **found}
+
+    def flexus(self) -> dict:
+        """What Flexus decides for every project: the version that runs the cycles, its aliases, prices and limits."""
+        promoted, ahead = self._runtime(), None
+        if promoted:
+            found = runtime.details(promoted["path"], self.project, BACKLOG)
+            promoted = {"commit": promoted["commit"], "path": str(promoted["path"]), "models": promoted["models"],
+                        "promoted_at": found["promoted_at"]}
+            if ahead := found["ahead"]:
+                titles = {task["id"]: task["title"] for task in self._board()["tasks"]}
+                ahead["tasks"] = [{"id": name, "title": titles.get(name)} for name in ahead["tasks"]]
+        return {"runtime": promoted, "ahead": ahead, "gates": runtime.gates(self.promoted),
+                "limits": {"corrections": MAX_CORRECTIONS, "recoveries": MAX_RECOVERIES},
+                "flows": list(workflows.FLOWS),
                 "aliases": {name: dict(harness.models) for name, harness in workflows.HARNESSES.items()},
-                "prices": {"version": self.prices["version"], "entries": self.prices["entries"]},
-                "gates": self._gates(), **workflows.settings(self.project)}
+                "prices": {"version": self.prices["version"], "entries": self.prices["entries"]}}
 
     def propose(self, changes: object) -> dict:
         cycles = self._cycles()

@@ -26,19 +26,27 @@ class CostsTest(unittest.TestCase):
 
     def test_every_view_has_the_same_total(self):
         self.assertEqual((self.found["total"], self.found["sessions"], self.found["without_cost"]), (6.5, 5, 1))
-        for view in ("days", "tasks"):
-            self.assertEqual(sum(sum(item["roles"].values()) for item in self.found[view]), 6.5, view)
+        self.assertEqual(sum(sum(item["roles"].values()) for item in self.found["tasks"]), 6.5)
         self.assertEqual(sum(item["cost"] or 0 for item in self.found["models"]), 6.5)
         self.assertEqual(sum(item["cost"] for item in self.found["passes"].values()), 6.5)
 
-    def test_every_day_has_a_place(self):
-        self.assertEqual([item["day"] for item in self.found["days"]],
-                         ["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"])
-        self.assertEqual(self.found["days"][1]["roles"], {})
+    def test_tasks_are_in_the_order_they_ran_with_the_repeated_part(self):
+        self.assertEqual([(item["task"], item["without_cost"], item["per_thousand_lines"], item["again"])
+                          for item in self.found["tasks"]], [("T007", 1, None, .5), ("T031", 0, 4.0, 3.0)])
 
-    def test_tasks_are_in_the_order_they_ran(self):
-        self.assertEqual([(item["task"], item["without_cost"], item["per_thousand_lines"]) for item in self.found["tasks"]],
-                         [("T007", 1, None), ("T031", 0, 4.0)])
+    def test_each_model_has_the_cost_of_a_session(self):
+        self.assertEqual({item["model"]: item["median"] for item in self.found["models"]},
+                         {"claude-opus-5-5": 2.0, "claude-haiku-5-5": .5, "gpt-6.2-sol": None})
+
+    def test_typical_cost_does_not_depend_on_how_many_tasks_ran(self):
+        done = [{"cost": cost} for cost in (*[2.0] * 6, None, *[4.0] * 4, *[8.0] * 10, 100.0)]
+        found = costs.typical(done)
+        self.assertEqual(found, {"all": {"cost": 8.0, "of": 21}, "recent": {"cost": 2.0, "of": 10},
+                                 "before": {"cost": 8.0, "of": 10}})
+        # Fewer tasks before would compare a median with one or two deliveries.
+        self.assertIsNone(costs.typical(done[:12])["before"])
+        self.assertEqual(costs.costs(self.ROWS, {}, done)["typical"], found)
+        self.assertEqual(self.found["typical"]["all"], {"cost": None, "of": 0})
 
     def test_what_drives_the_cost_and_what_was_repeated(self):
         # Only the sessions with their tokens by type: 3 of the 6.5 dollars.

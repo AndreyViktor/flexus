@@ -1,12 +1,9 @@
-// One session: how much the agent used, what filled its context and what it delivered.
-import { el } from "../dom.js";
-import { bars, line } from "../charts.js";
-import * as say from "../format.js";
-import { inline } from "../markdown.js";
-import {
-  agent, asTable, card, empty, fold, mark, number, pace, phaseText, role, sessionAddress, since, stats, table, taskLink,
-  wide,
-} from "../parts.js";
+// Detail of one session, opened under its step: how much the agent used, what filled its context and what it delivered.
+import { el } from "./dom.js";
+import { bars, line } from "./charts.js";
+import * as say from "./format.js";
+import { inline } from "./markdown.js";
+import { agent, asTable, empty, fold, mark, notice, number, role, since, stats, table, wide } from "./parts.js";
 
 const PARTS = {
   criteria: "Critérios de aceite", steps: "Plano", decisions: "Decisões", risks: "Riscos", files: "Arquivos previstos",
@@ -20,20 +17,8 @@ const MARKS = {
 const SHOWN = 12;
 const LABELS = "132px";
 
-/** The other sessions of the task in the same cycle, to walk through the delivery. */
-function neighbours(found) {
-  const { phase } = found;
-  return el("nav", { class: "steps", "aria-label": "Sessões do ciclo" }, found.others.map(other => {
-    const here = other.number === found.number;
-    const open = phase && phase.kind === "session" && phase.session === other.number;
-    const result = open ? "agora" : say.RESULTS[other.result] || "sem resultado";
-    const pass = other.pass !== "first" && say.PASSES[other.pass];
-    return el("a", {
-      class: `step${here ? " now" : ""}`, href: sessionAddress({ ...found, number: other.number }),
-      "aria-current": here && "page",
-    }, el("strong", {}, role(other.role)), el("span", { class: "soft" }, [result, pass].filter(Boolean).join(" · ")));
-  }));
-}
+const part = (title, note, ...children) => el("section", {}, title && el("h3", {}, title),
+  note && el("p", { class: "soft note" }, note), children);
 
 function summary(found, live) {
   const cached = found.input_tokens ? found.cache_read_tokens / found.input_tokens : null;
@@ -42,9 +27,8 @@ function summary(found, live) {
   const answered = new Date(found.started_at).getTime() + 1000 * (found.duration_seconds || 0);
   const origin = live || found.partial ? "parcial"
     : found.cost_origin === "estimated" && "estimado pela tabela de preços";
-  return card(null, null,
-    el("p", { class: "phase" }, role(found.role), ` · ${agent(found)}`),
-    live ? [el("p", {}, phaseText(found.phase)), pace(found.phase)] : empty(about),
+  return part(null, null,
+    !live && empty(about),
     stats(["Custo", say.usd(found.cost), origin],
       live ? ["Última resposta há", since(answered, time => time)]
         : ["Duração", say.duration(found.duration_seconds),
@@ -57,7 +41,7 @@ function summary(found, live) {
 
 function cost(found) {
   if (!found.parts) return null;
-  return card("De onde vem o custo", null, bars(Object.entries(say.TOKENS).map(([kind, label]) => ({
+  return part("De onde vem o custo", null, bars(Object.entries(say.TOKENS).map(([kind, label]) => ({
     label, end: say.usd(found.parts[kind]), note: `${say.count(found.tokens[kind])} tokens`,
     parts: [{ color: found.role, value: found.parts[kind], text: `${label}\n${say.usd(found.parts[kind])}` }],
   })), LABELS));
@@ -66,7 +50,7 @@ function cost(found) {
 function context(found) {
   const values = found.context;
   if (!values || values.length < 2) return null;
-  return card("Contexto a cada resposta",
+  return part("Contexto a cada resposta",
     `Começou com ${say.count(values[0])} tokens e chegou a ${say.count(Math.max(...values))}. `
       + "Todo esse contexto é lido de novo a cada resposta.",
     line(values, {
@@ -86,7 +70,7 @@ function tools(found) {
       parts: [{ color: found.role, value: chars, text: `${label}\n${say.count(chars)} caracteres` }],
     };
   });
-  return card("O que as ferramentas trouxeram", "Caracteres que cada tipo de ferramenta colocou no contexto.",
+  return part("O que as ferramentas trouxeram", "Caracteres que cada tipo de ferramenta colocou no contexto.",
     rows.length ? bars(rows, LABELS) : empty("Nenhuma ferramenta usada até agora."));
 }
 
@@ -97,7 +81,7 @@ function files(found) {
     && `${say.plural(again, "leitura repetiu", "leituras repetiram")} um arquivo que não tinha mudado.`;
   const rows = list => table([wide("Arquivo"), number("Leituras"), number("Repetidas")],
     list.map(file => [file.path, String(file.reads), file.repeated ? String(file.repeated) : say.NONE]));
-  return card("Arquivos lidos", note,
+  return part("Arquivos lidos", note,
     found.files.length ? rows(found.files.slice(0, SHOWN)) : empty("Nenhum arquivo do projeto lido até agora."),
     found.files.length > SHOWN
       && fold("arquivos", `Mais ${found.files.length - SHOWN}`, rows(found.files.slice(SHOWN))));
@@ -113,10 +97,10 @@ function item({ label, mark: name, text }) {
 function delivery(found) {
   const given = found.delivery;
   if (!given) {
-    return found.purpose === "experiment" && card("O que entregou", null,
+    return found.purpose === "experiment" && part("O que entregou", null,
       empty("As entregas do experimento ficam no clone de cada execução, fora deste projeto."));
   }
-  return card("O que entregou", given.path,
+  return part("O que entregou", given.path,
     given.verdict && el("p", {}, `Parecer: ${say.VERDICTS[given.verdict] || given.verdict}`),
     given.parts.map(({ id, items }, index) => {
       const title = `${PARTS[id] || id}${items.length > 1 ? ` (${items.length})` : ""}`;
@@ -124,20 +108,15 @@ function delivery(found) {
     }));
 }
 
-export default {
-  id: "agente",
-  title: "Agente",
-  parent: "status",
-  path: ([cycle, task, order]) => `sessions/${cycle}/${task}/${order}`,
-  heading: found => `${say.ROLE_NAMES[found.role] || found.role} de ${found.task}`,
-  draw(found) {
-    const { phase } = found;
-    const live = Boolean(phase && phase.kind === "session" && phase.session === found.number);
-    const about = [say.PURPOSES[found.purpose], `${say.sessionsOf(found.others.length)} neste ciclo`];
-    return [
-      el("p", {}, taskLink(found.task), el("span", { class: "soft" }, ` · ${about.filter(Boolean).join(" · ")}`)),
-      neighbours(found), summary(found, live), delivery(found), context(found),
-      el("div", { class: "pair" }, cost(found), tools(found)), files(found),
-    ];
-  },
-};
+/** The detail that the address asks for. Closed is the address of the same page without it. */
+export function detail({ detail: found }, closed) {
+  const close = el("a", { class: "button close", href: closed }, "Fechar");
+  const frame = (title, ...children) => el("div", { class: "detail" },
+    el("div", { class: "row spread head" }, title, close), children);
+  if (!found || found.error) return frame(notice("critical", found ? found.error : "Sessão não encontrada."));
+  const { phase } = found;
+  const live = Boolean(phase && phase.kind === "session" && phase.session === found.number);
+  return frame(el("h3", {}, role(found.role), el("span", { class: "plain" }, ` · ${agent(found)}`)),
+    summary(found, live), delivery(found), context(found),
+    el("div", { class: "pair" }, cost(found), tools(found)), files(found));
+}

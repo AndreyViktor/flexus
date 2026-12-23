@@ -11,6 +11,7 @@ const DUTIES = {
   technical_planner: "Planeja a entrega e define os critérios.", tester: "Escreve o teste que falha.",
   developer: "Implementa e corrige.", reviewer: "Aprova ou pede correção.",
 };
+const ORIGINS = { project: "Escolha do projeto", default: "Padrão do Flexus" };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const OTHER = "outra";
 // Choices not applied yet: role → {model, effort}. They survive a visit to another section.
@@ -196,9 +197,11 @@ function matrix(found, page) {
   };
   draw();
   return [card("Agente de cada etapa",
-    "Escolha a versão exata do modelo e o esforço. Um alias muda sozinho quando o runtime é promovido.",
+    "As etapas são do Flexus, e o agente de cada uma é escolha do projeto, em flexus.yaml. Um alias muda sozinho "
+      + "quando o runtime é promovido.",
     table(["Etapa", ...found.flows.map(({ id }) => wide((FLOWS[id] || [id])[0]))], main.roles.map(name => [
-      el("div", {}, role(name), el("div", { class: "soft duty" }, DUTIES[name])),
+      el("div", {}, role(name), el("div", { class: "soft duty" }, DUTIES[name]),
+        el("div", { class: "soft duty" }, `${ORIGINS[found.agents[name].origin]}.`)),
       ...found.flows.map(flow => cell(flow, name))])),
     found.flows.length > 1
       && empty("Hoje os dois workflows leem os mesmos agentes. Separar por workflow muda o Runner e está em T070."),

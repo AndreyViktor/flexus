@@ -4,6 +4,7 @@ import * as say from "../format.js";
 import { asTable, card, empty, fold, number, role, stats, table, taskLink, wide } from "../parts.js";
 
 const PARTS = { sessions: "Agentes", gates_elapsed: "Gates", red: "Confirmação do RED", runner: "Runner" };
+const OWNERS = { project: "projeto", flexus: "Flexus" };
 const SHOWN = 12;
 
 function middle(values) {
@@ -26,10 +27,12 @@ function attempts(all) {
       color: name, value: item[name], text: `${item.task} · ${label}\n${say.duration(item[name])}`,
     })),
   });
-  return card("Tempo de cada entrega", "Da mais recente à mais antiga, sem contar esperas e pausas.",
+  return card("Tempo de cada entrega", "Da mais recente à mais antiga, sem contar esperas e pausas. Agentes, gates e "
+    + "RED são trabalho no projeto, e só a parte do Runner é do Flexus.",
     done.length > 0 && stats(["Entrega típica", say.duration(middle(done.map(item => item.total))), "mediana"],
       ...["sessions", "gates_elapsed", "red"].map(name =>
-        [PARTS[name], say.percent(spent(name) / say.total(done.map(item => item.total))), "do tempo"])),
+        [PARTS[name], say.percent(spent(name) / say.total(done.map(item => item.total))), "do tempo"]),
+      ["Runner", say.percent(spent("runner") / say.total(done.map(item => item.total))), "do tempo, gasto do Flexus"]),
     legend(PARTS), bars(list.slice(0, SHOWN).map(row)),
     asTable("tempo", ["Tarefa", number("Tentativa"), ...Object.values(PARTS).map(number), number("Total")],
       all.map(item => [taskLink(item.task), String(item.task_attempt),
@@ -48,14 +51,14 @@ function rounds({ rounds: of, elapsed, held: [slowest] }) {
 
 function gates(list) {
   const rows = items => table(
-    ["Gate", number("Típico"), number("9 de cada 10 até"), number("Execuções"), number("Reprovações")],
-    items.map(item => [item.gate, say.duration(item.median), say.duration(item.p90), String(item.runs),
-      String(item.failed)]),
+    ["Gate", "De quem é", number("Típico"), number("9 de cada 10 até"), number("Execuções"), number("Reprovações")],
+    items.map(item => [item.gate, OWNERS[item.owner] || say.NONE, say.duration(item.median), say.duration(item.p90),
+      String(item.runs), String(item.failed)]),
   );
-  const old = list.filter(item => !item.current);
+  const old = list.filter(item => !item.owner);
   return card("Tempo de cada gate", "Só execuções reais. Um resultado reaproveitado não conta.",
-    list.length ? rows(list.filter(item => item.current)) : empty("Nenhum gate registrado."),
-    old.length > 0 && fold("gates-antigos", `${old.length} fora do catálogo atual`, rows(old)));
+    list.length ? rows(list.filter(item => item.owner)) : empty("Nenhum gate registrado."),
+    old.length > 0 && fold("gates-antigos", `${old.length} fora dos catálogos atuais`, rows(old)));
 }
 
 /** The three kinds of tool that most filled the context. */

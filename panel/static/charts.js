@@ -4,13 +4,20 @@ import { total } from "./format.js";
 
 export const swatch = color => el("span", { class: "swatch", css: { background: `var(--${color})` } });
 
-export const legend = names => el("div", { class: "row legend" },
-  Object.entries(names).map(([color, label]) => el("span", {}, swatch(color), label)));
+/** Names of the colors, and of the line that crosses the bars when there is one. */
+export const legend = (names, reference) => el("div", { class: "row legend" },
+  Object.entries(names).map(([color, label]) => el("span", {}, swatch(color), label)),
+  reference && el("span", {}, el("span", { class: "reference" }), reference));
 
-/** Horizontal bars. Rows: {label, parts: [{color, value, text}], end, note}. Width and end reserve space for texts. */
-export function bars(rows, width = "56px", end = "190px") {
+/**
+ * Horizontal bars. Rows: {label, parts: [{color, value, text}], end, note}. Width and end reserve space for texts, and
+ * reference is a value that a line marks on every bar.
+ */
+export function bars(rows, width = "56px", end = "190px", reference = null) {
   const longest = Math.max(...rows.map(row => total(row.parts.map(part => part.value))), 1e-9);
-  return el("div", { class: "bars", css: { "--label": width, "--end": end } }, rows.map(row => {
+  const marked = reference != null && reference <= longest;
+  const css = { "--label": width, "--end": end, ...(marked ? { "--at": reference / longest } : {}) };
+  return el("div", { class: `bars${marked ? " marked" : ""}`, css }, rows.map(row => {
     const parts = row.parts.filter(part => part.value > 0);
     return el("div", { class: "bar" },
       el("span", { class: "label" }, row.label),
@@ -30,17 +37,6 @@ function ceiling(value) {
 
 const grid = (top, show) => [0, 0.5, 1].map(share => el("div", { class: "tick", css: { bottom: `${share * 100}%` } },
   el("span", { class: "num" }, show(share * top))));
-
-/** Vertical bars by day. Days: {label, parts: [{color, value, text}]}. */
-export function columns(days, show) {
-  const top = ceiling(Math.max(...days.map(day => total(day.parts.map(part => part.value))), 1e-9));
-  return el("div", { class: "plot" }, grid(top, show),
-    el("div", { class: "columns" }, days.map(day => el("div", { class: "column" },
-      el("div", { class: "stack" }, day.parts.filter(part => part.value > 0).map(part => tip(el("div", {
-        class: "piece", css: { height: `${100 * part.value / top}%`, background: `var(--${part.color})` },
-      }), part.text))),
-      el("span", { class: "day num" }, day.label)))));
-}
 
 /** One value along the session, with the point under the pointer. */
 export function line(values, { show, text, color = "single" }) {

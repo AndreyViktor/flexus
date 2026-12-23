@@ -140,9 +140,15 @@ def workflows(project: Path, document: dict, rows: list[dict], records: list[dic
 
 
 def settings(project: Path) -> dict:
-    """The rest of the effective configuration."""
+    """The rest of the configuration, with who chose each value: the project or the defaults of Flexus."""
+    def values(found: dict) -> dict:
+        # Only a project that is not Flexus says which version of the runtime it uses.
+        return {**{key: found[key] for key in ("runtime", "workflow", "profiles") if key in found},
+                **{f"paths.{name}": path for name, path in found["paths"].items()}}
     try:
-        effective = resolve_config(project)
+        effective, standard = (values(resolve_config(project, committed_config=text)) for text in (None, "{}"))
     except ConfigError as exc:
-        return {"error": str(exc), "profiles": [], "paths": {}, "workflow": None}
-    return {"error": None, **{key: effective[key] for key in ("profiles", "paths", "workflow")}}
+        return {"error": str(exc), "values": []}
+    return {"error": None, "values": [{"name": name, "value": value,
+                                       "origin": "default" if value == standard.get(name) else "project"}
+                                      for name, value in effective.items()]}

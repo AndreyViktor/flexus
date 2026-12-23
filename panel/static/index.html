@@ -10,9 +10,17 @@
 </head>
 <body>
 <aside>
-  <div class="brand">Flexus</div>
-  <label id="projects" hidden><span class="soft small">Projeto</span><select id="project"></select></label>
-  <nav id="nav" aria-label="Seções"></nav>
+  <div class="brand">Painel do Flexus</div>
+  <section class="block">
+    <h2>Projeto</h2>
+    <select id="project" aria-label="Projeto" hidden></select>
+    <div id="alone" hidden></div>
+    <nav id="of-project" aria-label="Seções do projeto"></nav>
+  </section>
+  <section class="block">
+    <h2>Flexus</h2>
+    <nav id="of-flexus" aria-label="Seções do Flexus"></nav>
+  </section>
   <div class="foot small soft">
     <label title="Notificação do navegador quando o ciclo termina, para ou fica sem resposta" hidden>
       <input id="alerts" type="checkbox"> Avisar se parar
@@ -22,6 +30,7 @@
 </aside>
 <main>
   <div id="error" class="card alert" role="alert" hidden></div>
+  <p id="owner" class="soft small"></p>
   <h1 id="title"></h1>
   <div id="view"></div>
 </main>

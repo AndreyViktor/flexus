@@ -2,14 +2,21 @@
 from __future__ import annotations
 
 import ast
+import datetime
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 
 from jsonschema import Draft202012Validator
 
+from runner.backlog import parse_tasks
+from runner.gates import METHODOLOGY_CATALOG
+from runner.state import MOMENT
+
+OWN = Path(__file__).resolve().parents[1]
 SCHEMA = "schemas/flexus-0.1.0.schema.json"
 SCRIPT = "scripts/flexus-worktree.py"
 PROVIDERS = {"claude-code": "providers/claude_code.py", "codex": "providers/codex.py"}
@@ -25,6 +32,18 @@ def _models(path: Path) -> dict:
     return {}
 
 
+def _git(path: Path, *arguments: str) -> str:
+    """The answer of Git, or nothing when it refuses."""
+    found = subprocess.run(["git", "-C", str(path), *arguments], capture_output=True, text=True, encoding="utf-8")
+    return "" if found.returncode else found.stdout.strip()
+
+
+def _promoted_at(path: Path) -> str | None:
+    """When the worktree received its commit: the promotion only moves its HEAD."""
+    moment = re.search(r"@\{(\d+)\}", _git(path, "reflog", "-1", "--date=unix", "--format=%gd"))
+    return moment and datetime.datetime.fromtimestamp(int(moment[1]), datetime.timezone.utc).strftime(MOMENT)
+
+
 def read(path: Path | None) -> dict | None:
     """Commit, aliases and configuration schema of the runtime, or None when it cannot be read."""
     if path is None:
@@ -34,8 +53,34 @@ def read(path: Path | None) -> dict | None:
         models = {name: _models(path / file) for name, file in PROVIDERS.items() if (path / file).is_file()}
     except (OSError, ValueError, SyntaxError):
         return None
-    commit = subprocess.run(["git", "-C", str(path), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
-    return {"path": path, "commit": commit.stdout.strip() or None, "models": models, "schema": schema}
+    return {"path": path, "commit": _git(path, "rev-parse", "--short", "HEAD") or None, "models": models,
+            "schema": schema}
+
+
+def gates(path: Path | None) -> list[str]:
+    """Gates that Flexus runs in every delivery, whatever the catalog of the project has."""
+    file = next(root / METHODOLOGY_CATALOG for root in (path, OWN) if root and (root / METHODOLOGY_CATALOG).is_file())
+    return [gate["id"] for gate in json.loads(file.read_text(encoding="utf-8"))["gates"]]
+
+
+def pin(path: Path, project: Path, wanted: str | None) -> dict | None:
+    """The version that a project fixes against the active one. The Runner refuses the cycle when they differ."""
+    if _common(project) == _common(path):
+        return None
+    active = _git(path, "rev-parse", "HEAD")
+    return {"wanted": wanted, "active": active, "accepted": wanted == active}
+
+
+def details(path: Path, project: Path, backlog: str) -> dict:
+    """Since when this version runs and, for Flexus itself, what its development has and the runtime does not."""
+    found = {"promoted_at": _promoted_at(path), "ahead": None}
+    if _common(project) == _common(path):
+        base = _git(path, "rev-parse", "HEAD")
+        done = [{task.id for task in parse_tasks(_git(project, "show", f"{revision}:{backlog}"))
+                 if task.state == "DONE"} for revision in (base, "HEAD")]
+        found["ahead"] = {"commits": int(_git(project, "rev-list", "--count", f"{base}..HEAD") or 0),
+                          "tasks": sorted(done[1] - done[0])}
+    return found
 
 
 def _common(path: Path) -> Path:

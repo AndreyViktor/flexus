@@ -25,7 +25,8 @@ FILES = {"/" if path.name == "index.html" else f"/{path.relative_to(STATIC).as_p
          for path in STATIC.rglob("*") if path.suffix in KINDS}
 POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
           "form-action 'none'; frame-ancestors 'none'")
-VIEWS = ("status", "tasks", "costs", "performance", "quality", "experiment", "workflows", "configuration")
+VIEWS = ("status", "tasks", "costs", "performance", "quality", "experiment", "workflows", "configuration",
+         "flexus")
 VIEW = re.compile(rf"/api/projects/([a-z0-9-]+)/({'|'.join(VIEWS)})")
 TASK = re.compile(r"/api/projects/([a-z0-9-]+)/tasks/(T\d{3})")
 SESSION = re.compile(r"/api/projects/([a-z0-9-]+)/sessions/(\d{8}T\d{6}-\d+)/(T\d{3})/(\d{1,4})")
@@ -163,7 +164,9 @@ def server(panel: Panel, port: int) -> Server:
                 return self._json(409, {"error": str(exc)})
             except FAILURES as exc:
                 return self._json(400 if self.command == "POST" else 500, {"error": str(exc) or type(exc).__name__})
-            self._json(404, {"error": "Não encontrado."}) if found is None else self._json(200, found)
+            if found is None:
+                return self._json(404, {"error": "Não encontrado nos registros deste projeto."})
+            self._json(200, found)
 
         def do_GET(self) -> None:
             if not self._local():

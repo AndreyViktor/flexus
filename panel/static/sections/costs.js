@@ -1,6 +1,6 @@
 // Where the money went, and which part of it can be reduced.
 import { el } from "../dom.js";
-import { bars, columns, legend } from "../charts.js";
+import { bars, legend } from "../charts.js";
 import * as say from "../format.js";
 import { asTable, card, empty, number, stats, table, taskLink } from "../parts.js";
 
@@ -19,23 +19,20 @@ const sum = roles => say.total(Object.values(roles));
 const cells = roles => say.ROLES.map(name => say.usd(roles[name]));
 const heads = say.ROLES.map(name => number(say.ROLE_NAMES[name]));
 
-/** Every day of the period, also the ones without sessions. */
-function calendar(days) {
-  const known = new Map(days.map(item => [item.day, item]));
-  const found = [];
-  const last = new Date(`${days[days.length - 1].day}T00:00:00Z`);
-  for (const at = new Date(`${days[0].day}T00:00:00Z`); at <= last; at.setUTCDate(at.getUTCDate() + 1)) {
-    const key = at.toISOString().slice(0, 10);
-    found.push(known.get(key) || { day: key, roles: {}, sessions: 0 });
-  }
-  return found;
+function against(now, { cost, of }) {
+  const change = now / cost - 1;
+  const how = Math.abs(change) < 0.01 ? "o mesmo" : `${say.percent(Math.abs(change))} ${change > 0 ? "mais" : "menos"}`;
+  return `${how} que nas ${of} anteriores, de ${say.usd(cost)}`;
 }
 
+/** The total follows how many tasks ran. The median of a delivery tells whether each one costs more or less. */
 function totals(found) {
+  const { all, recent, before } = found.typical;
   return card(null, null,
-    stats(["Total", say.usd(found.total), say.sessionsOf(found.sessions)],
-      ["Tarefa típica", say.usd(found.median_task), "mediana"],
+    stats(all.of > 0 && ["Entrega típica", say.usd(all.cost), `mediana de ${all.of} concluídas`],
+      before && [`Últimas ${recent.of} entregas`, say.usd(recent.cost), against(recent.cost, before)],
       ["Sessão típica", say.usd(found.median_session), "mediana"],
+      ["Total", say.usd(found.total), say.sessionsOf(found.sessions)],
       ["Entrada lida do cache", say.percent(found.cache_share)],
       found.without_cost > 0 && ["Sessões sem custo", String(found.without_cost), "fora das somas"]),
     empty("Valor da tabela da API, informado pelo harness. Na assinatura ele mede uso da cota e não uma cobrança."));
@@ -72,16 +69,7 @@ function passes({ passes: found, total }) {
   })), "132px"));
 }
 
-function byDay(found) {
-  const days = calendar(found.days);
-  return card("Custo por dia, em US$", "Dia em que cada sessão começou, no horário deste computador.",
-    legend(say.ROLE_NAMES),
-    columns(days.map(item => ({ label: say.day(item.day), parts: byRole(item.roles, say.day(item.day)) })), say.rate),
-    asTable("dias", ["Dia", ...heads, number("Total"), number("Sessões")],
-      days.map(item => [say.day(item.day), ...cells(item.roles), say.usd(sum(item.roles)), String(item.sessions)])));
-}
-
-function byTask({ tasks }, redraw) {
+function byTask({ tasks, typical }, redraw) {
   const shown = everything ? tasks : tasks.slice(0, SHOWN);
   const lines = tasks.some(item => item.per_thousand_lines != null);
   const cost = item => (item.sessions > item.without_cost ? sum(item.roles) : null);
@@ -91,24 +79,30 @@ function byTask({ tasks }, redraw) {
     everything = !everything;
     redraw();
   });
-  return card("Custo por tarefa", "Da mais recente à mais antiga.", legend(say.ROLE_NAMES),
+  const usual = typical.all.cost;
+  const note = item => [item.again > 0 && `${say.usd(item.again)} refeito`,
+    item.without_cost > 0 && `${say.sessionsOf(item.without_cost)} sem custo`].filter(Boolean).join(" · ");
+  return card("Custo por tarefa", "Da mais recente à mais antiga. Refeito é o que veio depois da primeira sessão de "
+    + "cada papel, em correção, recuperação ou recomeço.",
+  legend(say.ROLE_NAMES, usual != null && `Entrega típica, ${say.usd(usual)}`),
     bars(shown.map(item => ({
-      label: taskLink(item.task), parts: byRole(item.roles, item.task), end: say.usd(cost(item)),
-      note: item.without_cost ? `${say.sessionsOf(item.without_cost)} sem custo` : null,
-    }))),
-    tasks.length > SHOWN && more,
-    asTable("tarefas", ["Tarefa", ...heads, number("Total"), number("Sessões"),
+      label: taskLink(item.task), parts: byRole(item.roles, item.task), end: say.usd(cost(item)), note: note(item),
+    })), "56px", "210px", usual),
+    tasks.length > SHOWN && el("div", { class: "more" }, more),
+    asTable("tarefas", ["Tarefa", ...heads, number("Total"), number("Refeito"), number("Sessões"),
       ...(lines ? [number("Por mil linhas de produto e teste")] : [])],
-    tasks.map(item => [taskLink(item.task), ...cells(item.roles), say.usd(cost(item)), String(item.sessions),
+    tasks.map(item => [taskLink(item.task), ...cells(item.roles), say.usd(cost(item)), say.usd(item.again),
+      String(item.sessions),
       ...(lines ? [say.usd(item.per_thousand_lines)] : [])])));
 }
 
 function byModel({ models, total }) {
   const rows = [...models].sort((a, b) => (b.cost || 0) - (a.cost || 0));
   return card("Custo por modelo", null, table(
-    ["Harness", "Modelo", number("Sessões"), number("Custo"), number("Parte do total")],
-    rows.map(({ harness, model, sessions, cost }) => [say.HARNESSES[harness] || harness || say.NONE, model || say.NONE,
-      String(sessions), say.usd(cost), say.percent(cost == null || !total ? null : cost / total)]),
+    ["Harness", "Modelo", number("Sessões"), number("Sessão típica"), number("Total"), number("Parte do total")],
+    rows.map(({ harness, model, sessions, cost, median }) => [say.HARNESSES[harness] || harness || say.NONE,
+      model || say.NONE, String(sessions), say.usd(median), say.usd(cost),
+      say.percent(cost == null || !total ? null : cost / total)]),
   ));
 }
 
@@ -127,7 +121,7 @@ export default {
     const [key] = VIEWS[page.argument[0]] || VIEWS.entregas;
     const found = all[key];
     if (!found) return [choice(key, all), card(null, null, empty("Nenhuma sessão registrada."))];
-    return [choice(key, all), totals(found), composition(found.parts, found.total), passes(found), byDay(found),
-      byTask(found, page.redraw), byModel(found)];
+    return [choice(key, all), totals(found), byTask(found, page.redraw), composition(found.parts, found.total),
+      passes(found), byModel(found)];
   },
 };

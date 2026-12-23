@@ -1,9 +1,10 @@
 // The backlog by the rules of the Runner, and everything recorded about one task.
 import { el } from "../dom.js";
 import * as say from "../format.js";
+import { detail } from "../detail.js";
 import { inline } from "../markdown.js";
 import {
-  agent, badge, card, command, empty, fold, number, role, sessionAddress, stats, table, taskLink, wide,
+  agent, badge, card, command, empty, fold, number, role, sessionKey, stats, table, taskLink, toggle, wide,
 } from "../parts.js";
 
 const EVENTS = {
@@ -71,7 +72,8 @@ function all(found) {
   return [field, results];
 }
 
-function detail(step) {
+/** What happened in a step, in words. */
+function facts(step) {
   switch (step.kind) {
     case "session":
       return [agent(step), say.usd(step.cost), step.partial && "parcial", say.RESULTS[step.result] || "sem resultado"];
@@ -96,21 +98,28 @@ function detail(step) {
   }
 }
 
-function cycle(item, task, index) {
+/** One cycle as a list of steps. The step of a session opens its detail right under it. */
+function cycle(item, task, index, page) {
   const title = [say.moment(item.at), say.PURPOSES[item.purpose], item.attempt > 1 && `tentativa ${item.attempt}`];
   const totals = [say.sessionsOf(item.sessions), say.usd(item.cost), item.seconds && say.duration(item.seconds)];
   const joined = parts => parts.filter(Boolean).join(" · ");
+  const home = `#tarefas/${task}`;
   const rows = item.steps.filter(step => !IMPLIED.includes(step.kind)).map(step => {
     const own = step.kind === "session";
-    const address = own && sessionAddress({ cycle: item.cycle, task, number: step.number });
-    const name = own ? role(step.role) : EVENTS[step.kind] || step.kind;
-    return [say.moment(step.at), address ? el("a", { href: address }, name) : name, joined(detail(step)),
-      say.duration(step.duration_seconds)];
+    const key = own ? sessionKey({ cycle: item.cycle, task, number: step.number }) : null;
+    const cells = [el("span", { class: "soft num" }, say.moment(step.at)),
+      el("span", {}, own ? role(step.role) : EVENTS[step.kind] || step.kind), el("span", {}, joined(facts(step))),
+      el("span", { class: "num" }, say.duration(step.duration_seconds))];
+    return el("li", {},
+      key ? toggle(key, page.chosen, `${home}/${item.cycle}/${step.number}`, home, "entry", cells)
+        : el("div", { class: "entry" }, cells),
+      key && key === page.chosen && detail(page, home));
   });
+  const chosen = page.chosen && page.chosen.startsWith(`${item.cycle}/`);
   return fold(`ciclo-${item.cycle}-${task}`, [joined(title), " · ", badge(item.result || "running", item.cause),
     el("span", { class: "soft num" }, ` · ${joined(totals)}`)],
-  rows.length ? table(["Início", "Etapa", wide("O que houve"), number("Duração")], rows)
-    : empty("Os registros deste ciclo não têm horário."), index === 0);
+  rows.length ? el("ol", { class: "timeline" }, rows) : empty("Os registros deste ciclo não têm horário."),
+  chosen || (index === 0 && !page.chosen));
 }
 
 /** A problem found by a review. The section of quality also shows it, with its task. */
@@ -131,10 +140,14 @@ export function problem(item, withTask) {
 const ids = (label, list) => list.length > 0
   && el("p", {}, `${label} `, list.map((id, index) => [index > 0 && ", ", taskLink(id)]));
 
-function one(found, name) {
+function one(found, name, page) {
   const { task, done, dependents, history, findings, run } = found;
+  const known = history.some(item => item.steps.some(step => step.kind === "session"
+    && page.chosen === sessionKey({ cycle: item.cycle, task: name, number: step.number })));
   return [
     el("p", {}, el("a", { href: "#tarefas" }, "Todas as tarefas")),
+    // An old address may ask for a session that the records no longer have.
+    page.chosen && !known && card(null, null, detail(page, `#tarefas/${name}`)),
     card(null, null,
       task ? el("p", {}, badge(task.state), task.trivial && " · workflow trivial",
         task.missing.length > 0 && ` · espera ${task.missing.join(", ")}`) : empty("Fora do backlog deste projeto."),
@@ -150,7 +163,7 @@ function one(found, name) {
     findings.length > 0 && card(`Problemas apontados pela revisão (${findings.length})`, null,
       el("ul", { class: "problems" }, findings.map(item => problem(item, false)))),
     card("Ciclos", "Do mais novo ao mais antigo. Abra um agente para ver o que ele leu, usou e entregou.",
-      history.length ? history.map((item, index) => cycle(item, name, index))
+      history.length ? history.map((item, index) => cycle(item, name, index, page))
         : empty("Nenhum ciclo registrado para esta tarefa.")),
   ];
 }
@@ -159,10 +172,11 @@ export default {
   id: "tarefas",
   title: "Tarefas",
   path: ([name]) => (name ? `tasks/${name}` : "tasks"),
+  chosen: ([name, cycle, order]) => order && `${cycle}/${name}/${order}`,
   heading: (found, [name]) => name && [name, found.task && found.task.title].filter(Boolean).join(" · "),
   draw(found, page) {
     const [name] = page.argument;
-    if (name) return one(found, name);
+    if (name) return one(found, name, page);
     return found.tasks.length ? all(found)
       : [card(null, null, empty("Nenhuma tarefa no formato do Flexus em docs/TASKS.md."))];
   },

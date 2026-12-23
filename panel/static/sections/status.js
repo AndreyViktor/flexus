@@ -1,9 +1,10 @@
 // What runs now, whether it goes well, what asks for a person and what comes next.
 import { call, el } from "../dom.js";
 import * as say from "../format.js";
+import { detail } from "../detail.js";
 import {
-  agent, badge, card, command, empty, fold, notice, number, pace, phaseText, role, sessionAddress, since, stats, table,
-  taskLink, wide,
+  agent, badge, card, command, empty, fold, notice, number, pace, phaseText, role, sessionKey, since, stats, table,
+  taskLink, toggle, wide,
 } from "../parts.js";
 
 const TRIVIAL = ["developer", "reviewer"];
@@ -11,16 +12,18 @@ const OPEN = ["running", "unknown"];
 // A task that waits for a person is not an urgent alert.
 const STANDING = ["human", "acceptance"];
 const MARKS = { accepted: "✓", changes_requested: "↺", rejected: "✕", failed: "✕" };
+const HOME = "#status";
 const WAITS = { quota: "a cota renovar", provider: "o provedor voltar" };
 // What the Runner answered to the last action. It stays until the person closes it.
 let answer = null;
 
-/** One session of the cycle, as a step that opens the page of the agent. */
-function step(row, now) {
+/** One session of the cycle, as a step that opens the detail of the agent under the steps. */
+function step(row, now, chosen) {
   const result = now ? "agora" : say.RESULTS[row.result] || "sem resultado";
   const pass = row.pass === "first" ? null : say.PASSES[row.pass];
   const line = [result, pass].filter(Boolean).join(" · ");
-  return el("a", { class: `step${now ? " now" : ""}`, href: sessionAddress(row) },
+  const key = sessionKey(row);
+  return toggle(key, chosen, `${HOME}/${key}`, HOME, `step${now ? " now" : ""}`,
     el("strong", {}, role(row.role)),
     el("span", { class: "soft" }, `${now ? "●" : MARKS[row.result] || "?"} ${line}`),
     el("span", {}, agent(row)),
@@ -33,7 +36,7 @@ const own = (found, cycle) => (found.execution && found.execution.task === cycle
   && cycle.purpose !== "experiment" ? found.execution : null);
 
 /** Steps already done and the ones that the workflow still has after the current role. */
-function pipeline(cycle, execution) {
+function pipeline(cycle, execution, chosen) {
   const { phase, sessions } = cycle;
   const roles = cycle.trivial ? TRIVIAL : say.ROLES;
   const last = sessions[sessions.length - 1];
@@ -41,7 +44,7 @@ function pipeline(cycle, execution) {
   const current = (phase && phase.role) || (last && last.role);
   const open = row => working && row.number === phase.session;
   return el("div", { class: "steps" },
-    sessions.map(row => step(row, open(row))),
+    sessions.map(row => step(row, open(row), chosen)),
     working && !sessions.some(open) && el("div", { class: "step now" }, el("strong", {}, role(current)),
       el("span", { class: "soft" }, "● agora"), el("span", { class: "soft" }, "sem consumo registrado ainda")),
     phase && roles.slice(roles.indexOf(current) + 1).map(name => el("div", { class: "step ahead" },
@@ -106,29 +109,36 @@ function controls(found, cycle, page) {
       + "Para ter os botões aqui, inicie o painel com --allow-actions."), command(found.commands.pause)]);
 }
 
-function running(found, cycle, page) {
+/** Whether the detail that the address asks for is of this cycle. */
+const holds = (cycle, { chosen }) => Boolean(chosen && chosen.startsWith(`${cycle.cycle}/${cycle.task}/`));
+
+/** One cycle, from what happens now to its steps. The detail of a step opens under them. */
+function shown(found, cycle, page) {
   const { phase, sessions } = cycle;
   const costs = sessions.map(row => row.cost).filter(value => value != null);
   const execution = own(found, cycle);
   const resumes = execution && execution.auto_resume;
-  return el("section", { class: "card live" },
+  const lasted = cycle.ended_at && (new Date(cycle.ended_at) - new Date(cycle.started_at)) / 1000;
+  const typical = found.typical.seconds && `uma entrega típica leva ${say.duration(found.typical.seconds)}`;
+  return el("section", { class: `card${OPEN.includes(cycle.state) ? " live" : ""}` },
     el("div", { class: "row spread" }, el("h2", {}, taskLink(cycle.task, cycle.title)),
-      el("span", {}, badge(cycle.state), el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose] || ""}`))),
+      el("span", {}, badge(cycle.state, cycle.cause),
+        el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose] || ""}`))),
     phase && el("p", { class: "phase" }, phaseText(phase)),
     phase && phase.kind === "session" && el("p", { class: "soft" },
       since(cycle.last_activity, time => `Última resposta do modelo há ${time}.`)),
     phase && ["session", "checks"].includes(phase.kind) && pace(phase),
     phase && phase.kind === "checks" && empty("O Runner grava o resultado dos gates só no fim da rodada."),
-    pipeline(cycle, execution),
-    stats(["Desde o início", since(cycle.started_at, time => time),
-      found.typical.seconds && `uma entrega típica leva ${say.duration(found.typical.seconds)}`],
+    stats(lasted == null ? ["Desde o início", since(cycle.started_at, time => time), typical]
+      : ["Duração", say.duration(lasted), typical],
       ["Custo até agora", say.usd(costs.length ? say.total(costs) : null),
         found.typical.cost && `uma entrega típica custa ${say.usd(found.typical.cost)}`],
       gates(cycle),
       cycle.corrections > 0 && ["Correções pedidas", String(cycle.corrections)],
       cycle.recoveries > 0 && ["Recuperações", String(cycle.recoveries)],
       resumes && ["Retomadas automáticas", `${resumes.used} de ${resumes.limit}`, "usadas quando a cota acaba"]),
-    controls(found, cycle, page));
+    !cycle.ended_at && controls(found, cycle, page),
+    pipeline(cycle, execution, page.chosen), holds(cycle, page) && detail(page, HOME));
 }
 
 function waitText({ cause, until, auto_resume: resumes }) {
@@ -237,16 +247,21 @@ export default {
   id: "status",
   title: "Status",
   path: () => "status",
+  chosen: parts => parts.length === 3 && parts.join("/"),
   draw(found, page) {
     const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
+    // A cycle that ends with a detail open stays on the page until the person closes it.
+    const kept = found.cycles.filter(cycle => !open.includes(cycle) && holds(cycle, page));
+    const cards = [...open, ...kept];
     return [
       progress(found),
       answered(page),
       alerts(found, page),
-      open.length ? open.map(cycle => running(found, cycle, page))
-        : card(null, null, empty("Nenhum ciclo em execução.")),
+      !open.length && card(null, null, empty("Nenhum ciclo em execução.")),
+      cards.map(cycle => shown(found, cycle, page)),
+      page.chosen && !cards.some(cycle => holds(cycle, page)) && card(null, null, detail(page, HOME)),
       el("div", { class: "pair" }, following(found), waiting(found)),
-      recent(found.cycles.filter(cycle => !open.includes(cycle))),
+      recent(found.cycles.filter(cycle => !cards.includes(cycle))),
     ];
   },
 };

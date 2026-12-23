@@ -1,61 +1,65 @@
-// What the other sections take for granted: runtime, aliases, prices, gates and paths. Nothing is changed here.
+// What this project decides, and what it leaves with the defaults of Flexus. Nothing is changed here.
 import { el } from "../dom.js";
 import * as say from "../format.js";
-import { card, empty, fold, notice, number, table, wide } from "../parts.js";
+import { card, command, empty, notice, table, wide } from "../parts.js";
 
-const ALIASES = ["frontier", "reasoning", "coding", "efficient"];
-const PATHS = { tasks: "Tarefas", progress: "Progresso", architecture: "Arquitetura" };
+const NAMES = {
+  runtime: "Runtime do projeto", workflow: "Workflow", profiles: "Perfis de stack", "paths.tasks": "Tarefas",
+  "paths.progress": "Progresso", "paths.architecture": "Arquitetura",
+};
+const STAGES = { task: "em cada tarefa", feature: "ao fechar uma feature", release: "ao publicar uma versão" };
+const short = commit => commit.slice(0, 7);
 
-function project(found) {
-  const { runtime } = found;
-  const link = el("a", { href: "#workflows" }, "Workflows");
-  return card("Projeto e runtime", null,
-    table(["Item", wide("Valor")], [
-      ["Pasta", found.project],
-      ["Último commit", found.head || say.NONE],
-      ["Runtime promovido", runtime ? `${runtime.commit} em ${runtime.path}` : "não encontrado"],
-      ["Workflow", found.workflow || say.NONE],
-      ["Perfis de stack", found.profiles.join(", ") || "nenhum"],
-      ...Object.entries(found.paths).map(([name, path]) => [PATHS[name] || name, path]),
-    ]),
-    el("p", { class: "soft" }, "Para trocar modelo ou esforço, use ", link, "."));
+/** The Runner refuses a project that does not fix the active version. Flexus itself has no such field. */
+function pin(found) {
+  if (!found.pin || found.pin.accepted) return null;
+  const { wanted, active } = found.pin;
+  if (wanted) {
+    return notice("warning", `O projeto pede o runtime ${short(wanted)}, e o ativo é ${short(active)}. O Runner recusa `
+      + "o ciclo até os dois serem iguais.");
+  }
+  return notice("warning", el("p", {}, "O projeto não diz qual versão do Flexus usa, e sem isso o Runner recusa o ciclo. "
+    + `${found.file ? "Declare em flexus.yaml" : "Crie flexus.yaml com"} a versão ativa:`), command(`runtime: ${active}`));
 }
 
-function aliases(found) {
-  const names = Object.keys(found.aliases);
-  const promoted = (found.runtime && found.runtime.models) || {};
-  const cell = (harness, alias) => {
-    const next = found.aliases[harness][alias];
-    const now = (promoted[harness] || {})[alias] || next;
-    return el("div", {}, now || say.NONE, now !== next && empty(`${next} na próxima promoção`));
-  };
-  return card("Versão de cada alias", found.runtime && "Vale a do runtime promovido, que é quem executa o ciclo.",
-    table(["Alias", ...names.map(name => say.HARNESSES[name] || name)],
-      ALIASES.map(alias => [alias, ...names.map(harness => cell(harness, alias))])));
+function values(found) {
+  const text = ({ value }) => (Array.isArray(value) ? value.join(", ") || "nenhum" : value);
+  return card("Valores do projeto", found.file ? null
+    : "Este projeto não tem flexus.yaml, então segue os padrões do Flexus.",
+  pin(found),
+  table(["Valor", wide("Em uso"), "Quem definiu"], found.values.map(item => [NAMES[item.name] || item.name, text(item),
+    item.origin === "project" ? "projeto" : el("span", { class: "soft" }, "padrão do Flexus")])),
+  el("p", {}, "O modelo e o esforço de cada etapa ficam em ", el("a", { href: "#workflows" }, "Workflows"), "."));
 }
 
-function prices({ version, entries }) {
-  const rows = list => table(["Modelo", number("Entrada"), number("Escrita de cache"), number("Leitura de cache"),
-    number("Saída"), number("Desde"), number("Até")],
-  list.map(({ model, prices: price, valid_from: from, valid_until: until }) => [model, say.rate(price.input),
-    say.rate(price.cache_write_1h ?? price.cache_write_5m), say.rate(price.cache_read), say.rate(price.output),
-    say.day(from), say.day(until)]));
-  const old = entries.filter(item => item.valid_until);
-  return card("Preços", `US$ por milhão de tokens, na tabela ${version}. O custo informado pelo harness prevalece.`,
-    rows(entries.filter(item => !item.valid_until)), old.length > 0 && fold("precos", "Preços anteriores", rows(old)));
-}
+const place = found => card("Onde está", null,
+  table(["Item", wide("Valor")], [["Pasta", found.project], ["Último commit", found.head || say.NONE]]));
 
-const gates = list => card("Gates do projeto", null, list.length
-  ? table(["Gate", wide("Quando roda"), "Obrigatório"], list.map(({ id, stages, required }) =>
-    [id, stages ? stages.join(", ") : "em toda etapa", required ? "sim" : "não"]))
-  : empty("Nenhum catálogo de gates neste projeto."));
+/** Gates with the same rule share a line, so that the differences are what stands out. */
+function gates(list) {
+  const rules = new Map();
+  for (const { id, stages, profiles, required } of list) {
+    const when = [stages ? stages.map(name => STAGES[name] || name).join(" e ") : "sempre",
+      profiles.length > 0 && `só em ${profiles.join(", ")}`].filter(Boolean).join(", ");
+    const key = `${when} ${required}`;
+    if (!rules.has(key)) rules.set(key, [when, required ? "sim" : "não, só informa", []]);
+    rules.get(key)[2].push(id);
+  }
+  const enough = list.some(({ stages, required }) => required && (!stages || stages.includes("task")));
+  return card("Gates do projeto", null,
+    !enough && notice("warning", "Falta um gate obrigatório que rode em cada tarefa, em quality-gates/project.json. "
+      + "Sem ele, o Runner recusa o ciclo."),
+    list.length > 0 && table(["Quando roda", "Obrigatório", wide("Gates")],
+      [...rules.values()].map(([when, required, ids]) => [when, required, ids.join(", ")])),
+    el("p", {}, "O Flexus acrescenta os ", el("a", { href: "#runtime" }, "gates dele"), " em toda entrega."));
+}
 
 export default {
   id: "configuracao",
   title: "Configuração",
   path: () => "configuration",
   draw: found => [
-    found.error && card("Configuração ilegível", null, notice("critical", found.error)),
-    project(found), aliases(found), prices(found.prices), gates(found.gates),
+    found.error ? card("flexus.yaml ilegível", null, notice("critical", found.error)) : values(found),
+    gates(found.gates), place(found),
   ],
 };

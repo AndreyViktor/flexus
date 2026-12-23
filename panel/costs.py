@@ -1,10 +1,10 @@
-"""Where the money goes: by day, task, model, type of token and repeated work. Every view has the same total."""
+"""Where the money goes: by task, model, type of token and repeated work. Every view has the same total."""
 from __future__ import annotations
 
-import datetime
+from panel.records import FIRST, KINDS, PASSES, middle, total
 
-from panel.records import KINDS, PASSES, middle, total
-from statistics import median
+# Finished deliveries compared with the same number before them.
+RECENT = 10
 
 
 def _by_role(rows: list[dict]) -> dict:
@@ -22,15 +22,6 @@ def _groups(rows: list[dict], key) -> dict:
     return found
 
 
-def _days(rows: list[dict]) -> list[dict]:
-    """Every day of the period has a place, even without sessions."""
-    found = _groups(rows, lambda row: row["day"])
-    first, last = (datetime.date.fromisoformat(end) for end in (min(found), max(found)))
-    names = [(first + datetime.timedelta(days=number)).isoformat() for number in range((last - first).days + 1)]
-    return [{"day": name, "roles": _by_role(found.get(name, [])), "sessions": len(found.get(name, []))}
-            for name in names]
-
-
 def _parts(rows: list[dict]) -> dict:
     """Cost by type of token, only of the sessions whose tokens and prices are known."""
     known = [row for row in rows if row["parts"]]
@@ -39,8 +30,22 @@ def _parts(rows: list[dict]) -> dict:
                       for role, own in _groups(known, lambda row: row["role"]).items()}}
 
 
-def costs(rows: list[dict], lines: dict) -> dict | None:
-    """Rows are the sessions of one purpose. Lines has the cost per thousand lines that the report gives each task."""
+def typical(done: list[dict]) -> dict:
+    """Median cost of the finished deliveries, given from the latest to the oldest.
+
+    The cost of a period follows how many tasks ran in it. The median of a delivery does not.
+    """
+    known = [task for task in done if task["cost"] is not None]
+    of = lambda own: {"cost": middle(own, "cost"), "of": len(own)}
+    before = known[RECENT:2 * RECENT]
+    return {"all": of(known), "recent": of(known[:RECENT]), "before": of(before) if len(before) == RECENT else None}
+
+
+def costs(rows: list[dict], lines: dict, done: list[dict] = ()) -> dict | None:
+    """Rows are the sessions of one purpose. Lines has the cost per thousand lines that the report gives each task.
+
+    Done has the finished deliveries, the latest first.
+    """
     if not rows:
         return None
     tasks = _groups(rows, lambda row: row["task"])
@@ -48,18 +53,19 @@ def costs(rows: list[dict], lines: dict) -> dict | None:
     order = sorted(tasks, key=lambda task: max(row["started_at"] or row["day"] for row in tasks[task]), reverse=True)
     entries = [{"task": task, "roles": _by_role(tasks[task]), "sessions": len(tasks[task]),
                 "without_cost": sum(row["cost"] is None for row in tasks[task]),
+                "again": total([row for row in tasks[task] if row["pass"] != FIRST], "cost") or 0,
                 "per_thousand_lines": lines.get(task)} for task in order]
     models = _groups(rows, lambda row: (row["harness"], row["model"]))
     passes = _groups(rows, lambda row: row["pass"])
-    spent = [sum(entry["roles"].values()) for entry in entries if entry["roles"]]
     read = [row for row in rows if row["cache_read_tokens"] is not None and row["input_tokens"]]
     return {"total": total(rows, "cost"), "sessions": len(rows),
             "without_cost": sum(row["cost"] is None for row in rows),
-            "median_task": median(spent) if spent else None, "median_session": middle(rows, "cost"),
+            "median_session": middle(rows, "cost"), "typical": typical(done),
             "cache_share": sum(row["cache_read_tokens"] for row in read) / sum(row["input_tokens"] for row in read)
             if read else None,
-            "days": _days(rows), "tasks": entries, "parts": _parts(rows),
-            "models": sorted(({"harness": harness, "model": model, "sessions": len(own), "cost": total(own, "cost")}
-                              for (harness, model), own in models.items()), key=lambda item: -(item["cost"] or 0)),
+            "tasks": entries, "parts": _parts(rows),
+            "models": sorted(({"harness": harness, "model": model, "sessions": len(own), "cost": total(own, "cost"),
+                               "median": middle(own, "cost")} for (harness, model), own in models.items()),
+                             key=lambda item: -(item["cost"] or 0)),
             "passes": {name: {"sessions": len(passes[name]), "cost": total(passes[name], "cost") or 0}
                        for name in PASSES if name in passes}}

@@ -69,9 +69,13 @@ export const agent = ({ model, effort }) => `${model || "modelo não informado"}
 export const taskLink = (id, title) => (id
   ? el("a", { href: `#tarefas/${id}` }, id, title && el("span", { class: "plain" }, ` ${title}`)) : say.NONE);
 
-/** Address of the page of a session. The oldest records have no number and no page. */
-export const sessionAddress = ({ cycle, task, number: order }) => (order == null ? null
-  : `#agente/${cycle}/${task}/${order}`);
+/** What identifies a session in the addresses. The oldest records have no number, and no detail. */
+export const sessionKey = ({ cycle, task, number: order }) => (order == null ? null : `${cycle}/${task}/${order}`);
+
+/** Link that opens something under it, and closes it when it is already open. */
+export const toggle = (key, chosen, address, closed, kind, ...children) => el("a", {
+  class: kind, href: key === chosen ? closed : address, "aria-expanded": String(key === chosen), "data-key": key,
+}, ...children);
 
 /** Text to run in the terminal or to paste elsewhere, with a button that copies it. */
 export function command(text) {

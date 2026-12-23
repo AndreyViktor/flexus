@@ -4,11 +4,12 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
-from panel_case import CYCLE, REVIEWER, ROOT, at, event, record, repository
+from panel_case import CYCLE, REVIEWER, ROOT, at, event, gate, record, repository
 
 from panel import context, source
 from panel.source import Reader, Source
@@ -80,7 +81,7 @@ class SourceTest(Case):
         with mock.patch.object(found.reader, "collect", wraps=found.reader.collect) as collect:
             for _ in range(2):
                 for name in ("status", "tasks", "costs", "performance", "quality", "experiment", "workflows",
-                             "configuration", "summary"):
+                             "configuration", "flexus", "summary"):
                     found.refresh()
                     getattr(found, name)()
                 found.task("T001")
@@ -140,6 +141,88 @@ class SourceTest(Case):
         own = Source(runtime, runtime)
         own.refresh()
         self.assertEqual(own.status()["commands"]["resume"], "python scripts/flexus-worktree.py run --resume")
+
+
+class OwnerTest(Case):
+    """What belongs to the project and what belongs to Flexus."""
+
+    def commit(self, *paths):
+        subprocess.run(["git", "-C", str(self.project), "add", *paths], check=True)
+        subprocess.run(["git", "-C", str(self.project), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                        "commit.gpgsign=false", "commit", "-q", "-m", "muda"], check=True)
+
+    def open(self, runtime=None):
+        found = Source(self.project, runtime)
+        found.refresh()
+        return found
+
+    def test_gate_of_flexus_is_not_an_old_gate_of_the_project(self):
+        catalog = self.project / "quality-gates/project.json"
+        catalog.parent.mkdir()
+        catalog.write_text('{"version": "0.1.0", "gates": [{"id": "testes", "command": ["true"]}]}')
+        common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "commit": "a" * 40,
+                  "gate_stage": "task", "scope": "project", "required": True, "excused": False, "reused_from": None,
+                  "same_as": None, "waiver_expires": None, "definition": "x", "cycle": CYCLE}
+        write(self.runs / f"{CYCLE}.events.ndjson",
+              [{**gate(name, 1, 2), **common} for name in ("testes", "diff-check", "removido")])
+        self.assertEqual({item["gate"]: item["owner"] for item in self.open().performance()["gates"]},
+                         {"testes": "project", "diff-check": "flexus", "removido": None})
+        catalog.unlink()
+        self.assertEqual({item["gate"]: item["owner"] for item in self.open().performance()["gates"]},
+                         {"testes": "project", "diff-check": "flexus", "removido": "project"})
+
+    def test_gates_of_the_project_say_when_they_run_and_whether_they_block(self):
+        catalog = self.project / "quality-gates/project.json"
+        catalog.parent.mkdir()
+        catalog.write_text(json.dumps({"version": "0.1.0", "gates": [
+            {"id": "lint", "command": ["true"], "stages": ["task"], "profiles": ["swift"]},
+            {"id": "cobertura", "command": ["true"], "mode": "diagnostic"}]}))
+        self.assertEqual(self.open().configuration()["gates"], [
+            {"id": "lint", "stages": ["task"], "profiles": ["swift"], "required": True},
+            {"id": "cobertura", "stages": None, "profiles": [], "required": False}])
+
+    def test_configuration_tells_who_chose_each_value(self):
+        origins = lambda: {item["name"]: item["origin"] for item in self.open().configuration()["values"]}
+        self.assertEqual(origins(), dict.fromkeys(
+            ("workflow", "profiles", "paths.tasks", "paths.progress", "paths.architecture"), "default"))
+        (self.project / "flexus.yaml").write_text(
+            f"runtime: {'a' * 40}\nprofiles: [swift]\npaths: {{ progress: docs/ESTADO.md }}\n")
+        found = self.open().configuration()
+        self.assertEqual({item["name"]: item["value"] for item in found["values"] if item["origin"] == "project"},
+                         {"runtime": "a" * 40, "profiles": ["swift"], "paths.progress": "docs/ESTADO.md"})
+        self.assertTrue(found["file"])
+        (self.project / "flexus.yaml").write_text("outro: 1\n")
+        found = self.open().configuration()
+        self.assertEqual((found["values"], bool(found["error"])), ([], True))
+
+    def test_flexus_itself_shows_what_was_not_promoted(self):
+        shutil.copytree(ROOT / "schemas", self.project / "schemas")
+        self.backlog.write_text("| T001 | DONE | — | Primeira | x |\n| T002 | TODO | — | Segunda | x |\n")
+        self.commit("schemas", "docs")
+        runtime = self.project.parent / "runtime"
+        subprocess.run(["git", "-C", str(self.project), "worktree", "add", "-q", "--detach", str(runtime)], check=True)
+        self.assertEqual(self.open(runtime).flexus()["ahead"], {"commits": 0, "tasks": []})
+        self.backlog.write_text(self.backlog.read_text().replace("T002 | TODO", "T002 | DONE"))
+        self.commit("docs")
+        found = self.open(runtime).flexus()
+        self.assertEqual(found["ahead"], {"commits": 1, "tasks": [{"id": "T002", "title": "Segunda"}]})
+        self.assertRegex(found["runtime"]["promoted_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+        # The Runner reads the version of Flexus itself from the runtime, never from flexus.yaml.
+        self.assertIsNone(self.open(runtime).configuration()["pin"])
+
+    def test_another_project_has_nothing_to_promote_and_fixes_its_version(self):
+        runtime = repository(self.project.parent, "runtime")
+        shutil.copytree(ROOT / "schemas", runtime / "schemas")
+        found = self.open(runtime).flexus()
+        self.assertEqual((found["ahead"], found["gates"]), (None, ["diff-check", "task-evidence"]))
+        active = subprocess.run(["git", "-C", str(runtime), "rev-parse", "HEAD"], check=True, capture_output=True,
+                                text=True).stdout.strip()
+        for wanted, accepted in ((None, False), ("b" * 40, False), (active, True)):
+            (self.project / "flexus.yaml").write_text(f"runtime: {wanted}\n" if wanted else "project: p\n")
+            self.assertEqual(self.open(runtime).configuration()["pin"],
+                             {"wanted": wanted, "active": active, "accepted": accepted})
+        self.assertEqual((self.open().flexus()["runtime"], self.open().configuration()["pin"]), (None, None))
 
 
 class ContextTest(Case):

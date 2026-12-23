@@ -27,13 +27,14 @@ def _costs(source: Source) -> dict:
     found = source.costs()["delivery"]
     if not found:
         return {}
-    time, reviews = source.performance(), source.quality()
+    time, reviews, typical = source.performance(), source.quality(), found["typical"]
     kinds: dict[str, float] = {}
     for own in found["parts"]["roles"].values():
         for kind, value in own.items():
             kinds[kind] = kinds.get(kind, 0) + value
     return {"custo_total_usd": _round(found["total"]), "sessoes": found["sessions"],
-            "sessoes_sem_custo": found["without_cost"], "custo_mediano_por_tarefa_usd": _round(found["median_task"]),
+            "sessoes_sem_custo": found["without_cost"], "custo_mediano_por_entrega_usd": _round(typical["all"]["cost"]),
+            "custo_mediano_das_ultimas_entregas_usd": _round(typical["recent"]["cost"]),
             "custo_por_tipo_de_token_usd": {key: _round(value) for key, value in kinds.items()},
             "custo_por_passagem": {key: {**item, "cost": _round(item["cost"])}
                                    for key, item in found["passes"].items()},

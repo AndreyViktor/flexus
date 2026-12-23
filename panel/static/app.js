@@ -8,14 +8,18 @@ import experiment from "./sections/experiment.js";
 import performance from "./sections/performance.js";
 import projects from "./sections/projects.js";
 import quality from "./sections/quality.js";
-import session from "./sections/session.js";
+import runtime from "./sections/runtime.js";
 import status from "./sections/status.js";
 import tasks from "./sections/tasks.js";
 import workflows from "./sections/workflows.js";
 
-const GROUPS = [["Agora", [status, tasks]], ["Análise", [costs, performance, quality, experiment]],
-  ["Agentes", [workflows, configuration]], ["Mais", [projects, assistant]]];
-const SECTIONS = [...GROUPS.flatMap(([, own]) => own), session];
+// What belongs to the project that is open, and what Flexus decides for all of them.
+const MENUS = {
+  "of-project": [[status, tasks, assistant], [costs, performance, quality, experiment], [workflows, configuration]],
+  "of-flexus": [[runtime, projects]],
+};
+const SECTIONS = Object.values(MENUS).flat(2);
+const SHARED = MENUS["of-flexus"].flat();
 const VISIBLE = 10000;
 const HIDDEN = 60000;
 const PROJECT = "flexus-projeto";
@@ -24,7 +28,8 @@ const STANDING = ["human", "acceptance"];
 
 const view = byId("view");
 const state = {
-  overview: null, project: null, status: null, section: status, argument: [], found: null, seen: null, turn: 0,
+  overview: null, project: null, status: null, section: status, argument: [], path: null, found: null, seen: null,
+  chosen: null, detail: null, menu: null, turn: 0,
 };
 
 const stored = {
@@ -47,10 +52,15 @@ const stored = {
 const urgent = found => found.attention.filter(item => !STANDING.includes(item.kind));
 const running = found => found.cycles.find(cycle => cycle.state === "running");
 
+/** The address says the section, what it shows and the session whose detail is open in it. */
 function route() {
   const [id, ...argument] = decodeURIComponent(location.hash.slice(1)).split("/");
-  state.section = SECTIONS.find(section => section.id === id) || status;
-  state.argument = argument;
+  const section = SECTIONS.find(item => item.id === id) || status;
+  const path = section.path(argument);
+  Object.assign(state, {
+    section, argument, chosen: (section.chosen && section.chosen(argument)) || null,
+    path: path && !path.startsWith("/") ? `/api/projects/${state.project}/${path}` : path,
+  });
 }
 
 /** Sections that have something to show in this project. */
@@ -67,25 +77,49 @@ function frame() {
   const pending = known ? urgent(known) : [];
   const alerts = pending.length;
   const critical = pending.some(item => item.level === "critical");
+  const project = state.overview.projects.find(item => item.id === state.project);
+  byId("owner").textContent = SHARED.includes(section) ? "Flexus · vale para todos os projetos"
+    : `Projeto ${project.name}`;
   byId("title").textContent = heading;
   document.title = `${alerts ? "! " : ""}${open ? `● ${open.task} · ` : ""}${heading} · Flexus`;
-  byId("nav").replaceChildren(...GROUPS.map(([label, own]) => el("div", { class: "group" },
-    el("div", { class: "soft small" }, label),
-    own.filter(available).map(item => el("a", {
-      href: `#${item.id}`, "aria-current": (item === section || item.id === section.parent) && "page",
-    }, item.title, item === status && alerts > 0
-      && el("span", { class: `count${critical ? "" : " calm"}`, "aria-label": `${alerts} para ver agora` },
-        String(alerts)))))));
+  document.body.classList.toggle("fill", Boolean(section.fill));
+  // The menu is only rebuilt when it changes, so that the keyboard does not lose its place at each reading.
+  const menu = JSON.stringify([section.id, SECTIONS.filter(available).map(item => item.id), alerts, critical]);
+  if (menu === state.menu) return;
+  state.menu = menu;
+  for (const [id, groups] of Object.entries(MENUS)) {
+    const menuOf = byId(id);
+    menuOf.replaceChildren(...groups.map(own => el("div", { class: "group" }, own.filter(available).map(item =>
+      el("a", { href: `#${item.id}`, "aria-current": item === section && "page" }, item.title,
+        item === status && alerts > 0
+          && el("span", { class: `count${critical ? "" : " calm"}`, "aria-label": `${alerts} para ver agora` },
+            String(alerts)))))));
+    // In a narrow window the menu scrolls sideways, and the open section stays in sight.
+    const here = menuOf.querySelector("[aria-current]");
+    if (here) menuOf.scrollLeft = here.offsetLeft - menuOf.offsetLeft - (menuOf.clientWidth - here.offsetWidth) / 2;
+  }
 }
 
+const nameOf = link => link.dataset.key || link.getAttribute("href");
+const linkOf = name => name && [...view.querySelectorAll("a")].find(link => nameOf(link) === name);
+
 function draw() {
-  const page = { project: state.project, overview: state.overview, argument: state.argument, redraw: draw, choose };
-  const held = view.contains(document.activeElement) && document.activeElement.getAttribute("href");
+  const { project, overview, argument, chosen, detail } = state;
+  const page = { project, overview, argument, chosen, detail, redraw: draw, choose };
+  const held = view.contains(document.activeElement) && nameOf(document.activeElement);
   view.replaceChildren(...state.section.draw(state.found, page).flat().filter(Boolean));
   byId("tip").hidden = true;
-  // The keyboard stays on the same link after a new reading.
-  const again = held && [...view.querySelectorAll("a")].find(link => link.getAttribute("href") === held);
-  if (again) again.focus();
+  // The keyboard stays on the same link after a new reading, and the page stays where the person is reading.
+  const again = linkOf(held);
+  if (again) again.focus({ preventScroll: true });
+}
+
+/** After a detail opens or closes, its step and the start of what it opened stay in sight. */
+function settle(key) {
+  const step = linkOf(key);
+  if (!step) return;
+  step.focus({ preventScroll: true });
+  for (const node of [step, view.querySelector(".detail .head")]) if (node) node.scrollIntoView({ block: "nearest" });
 }
 
 function fail(error) {
@@ -117,27 +151,24 @@ function notify(before, now) {
   }
 }
 
-function address() {
-  const path = state.section.path(state.argument);
-  return path && !path.startsWith("/") ? `/api/projects/${state.project}/${path}` : path;
-}
-
 /** Read the status, which feeds the menu, and the data of the section. Entering a section always draws it. */
 async function read(entering) {
   state.turn += 1;
-  const { turn } = state;
-  const place = `/api/projects/${state.project}/status`;
+  const { turn, path, chosen, project } = state;
+  const place = `/api/projects/${project}/status`;
+  // A detail that cannot be read says why in its own place, and the page goes on.
+  const inside = chosen
+    && call(`/api/projects/${project}/sessions/${chosen}`).catch(({ message }) => ({ error: message }));
   try {
-    const path = address();
-    const known = await call(place);
-    const found = path === place ? known : path && await call(path);
+    const reading = call(place);
+    const [known, found, detail] = await Promise.all([reading, path === place ? reading : path && call(path), inside]);
     if (turn !== state.turn) return;
     if (state.status) notify(state.status, known);
     state.status = known;
     // The time of the reading alone is not a change. The clocks of the page already count by themselves.
-    const seen = JSON.stringify(path === place ? { ...found, at: null } : found);
+    const seen = JSON.stringify([path === place ? { ...found, at: null } : found, detail]);
     const changed = entering || (seen !== state.seen && !busy());
-    if (changed) Object.assign(state, { found, seen });
+    if (changed) Object.assign(state, { found, detail, seen });
     frame();
     if (changed) draw();
     byId("error").hidden = true;
@@ -147,13 +178,20 @@ async function read(entering) {
   }
 }
 
-function enter() {
+async function enter() {
+  const { path, chosen } = state;
   route();
-  Object.assign(state, { found: null, seen: null });
+  if (state.found && state.path === path) {
+    // The same page with another detail, or another view of the same data, does not start again.
+    await read(true);
+    settle(state.chosen || chosen);
+    return;
+  }
+  Object.assign(state, { found: null, detail: null, seen: null });
   frame();
   view.replaceChildren(el("p", { class: "soft" }, "Lendo os registros…"));
   scrollTo(0, 0);
-  return read(true);
+  await read(true);
 }
 
 function choose(id) {
@@ -161,8 +199,8 @@ function choose(id) {
   byId("project").value = id;
   stored.set(PROJECT, id);
   // A session or a task of another project does not exist in this one.
-  const inside = state.section === tasks && state.argument.length > 0;
-  if (inside || [projects, session].includes(state.section)) location.hash = "#status";
+  const inside = [status, tasks].includes(state.section) && state.argument.length > 0;
+  if (inside || state.section === projects) location.hash = "#status";
   else enter();
 }
 
@@ -191,9 +229,16 @@ async function start() {
   field.replaceChildren(...known.map(item => el("option", { value: item.id }, item.name)));
   field.value = state.project;
   field.addEventListener("change", () => choose(field.value));
-  byId("projects").hidden = known.length < 2;
+  field.hidden = known.length < 2;
+  byId("alone").textContent = known[0].name;
+  byId("alone").hidden = known.length > 1;
   alerts();
   addEventListener("hashchange", enter);
+  addEventListener("keydown", event => {
+    const close = event.key === "Escape" && !event.target.matches("input, select, textarea")
+      && view.querySelector("a.close");
+    if (close) close.click();
+  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) read(false); });
   await enter();
   const again = () => setTimeout(() => read(false).then(again), document.hidden ? HIDDEN : VISIBLE);
