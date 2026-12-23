@@ -1,8 +1,9 @@
-"""Steps of one task in order, from its events and sessions."""
+"""Steps of one task, by cycle and in order, from its events and sessions."""
 from __future__ import annotations
 
 import datetime
 
+from panel.records import total
 from runner.state import MOMENT
 
 # What each event adds to the line. Sessions and gates have their own rows.
@@ -12,38 +13,46 @@ DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "find
            "resume": ("previous_state", "cause"), "pause": ("previous_state",), "cancel": ("previous_state", "reason"),
            "configuration": ("roles",), "task_start": ("purpose", "task_attempt"), "task_end": ("result",),
            "cycle_end": ("result", "cause")}
+# In the same second, a task opens before its first session and the cycle ends last.
+RANK = {"task_start": 0, "task_end": 2, "cycle_end": 3}
+SESSION = ("number", "role", "model", "effort", "duration_seconds", "cost", "partial", "pass", "result")
 
 
-def _seconds(stamp: str) -> float:
+def seconds(stamp: str) -> float:
     return datetime.datetime.strptime(stamp, MOMENT).replace(tzinfo=datetime.timezone.utc).timestamp()
 
 
-def _before(stamp: str, seconds: float | None) -> str:
-    moment = datetime.datetime.fromtimestamp(_seconds(stamp) - (seconds or 0), datetime.timezone.utc)
+def _before(stamp: str, duration: float | None) -> str:
+    moment = datetime.datetime.fromtimestamp(seconds(stamp) - (duration or 0), datetime.timezone.utc)
     return moment.strftime(MOMENT)
+
+
+def interval(gate: dict) -> tuple[str, str]:
+    """Start and end of a gate. An event without them has only its duration."""
+    end = gate.get("finished_at") or gate["at"]
+    return gate.get("started_at") or _before(end, gate["duration_seconds"]), end
 
 
 def _gates(events: list[dict]) -> dict:
     """One round of gates. Gates that ran together count once in the duration."""
-    starts = [event.get("started_at") or _before(event["at"], event["duration_seconds"]) for event in events]
-    ends = [event.get("finished_at") or event["at"] for event in events]
+    spans = [interval(event) for event in events]
     elapsed, reach = 0.0, None
-    for start, end in sorted(zip(map(_seconds, starts), map(_seconds, ends))):
+    for start, end in sorted((seconds(start), seconds(end)) for start, end in spans):
         elapsed += max(0.0, end - (start if reach is None else max(start, reach)))
         reach = end if reach is None else max(reach, end)
-    return {"kind": "gates", "cycle": events[0]["cycle"], "at": min(starts), "duration_seconds": elapsed,
-            "passed": sum(event["status"] == "PASS" for event in events), "of": len(events),
+    latest = max(zip(spans, events), key=lambda found: found[0][1])[1]
+    return {"kind": "gates", "at": min(start for start, _ in spans), "duration_seconds": elapsed,
+            "passed": sum(event["status"] == "PASS" for event in events), "of": len(events), "last": latest["gate"],
+            "reused": sum(bool(event.get("reused_from")) for event in events),
             "failed": sorted(event["gate"] for event in events if event["status"] != "PASS")}
 
 
-def timeline(events: list[dict], rows: list[dict], task: str) -> list[dict]:
-    """Sessions, rounds of gates and events of the task, by start. A session without a start is left out."""
-    steps = [{"kind": "session", "at": row["started_at"], **{key: row[key] for key in (
-        "cycle", "role", "model", "effort", "duration_seconds", "cost", "partial")}}
-        for row in rows if row["task"] == task and row["started_at"]]
+def _steps(events: list[dict], rows: list[dict]) -> list[dict]:
+    steps = [{"kind": "session", "at": row["started_at"], **{key: row[key] for key in SESSION}}
+             for row in rows if row["started_at"]]
     together: list[dict] = []
-    for event in [*(event for event in events if event["task"] == task), None]:
-        if together and (event is None or event["event"] != "gate" or event["cycle"] != together[0]["cycle"]):
+    for event in [*events, None]:
+        if together and (event is None or event["event"] != "gate"):
             steps.append(_gates(together))
             together = []
         if event is None or event["event"] == "session":
@@ -52,9 +61,26 @@ def timeline(events: list[dict], rows: list[dict], task: str) -> list[dict]:
             together.append(event)
         elif event["event"] in DETAILS:
             duration = event.get("duration_seconds")
-            steps.append({"kind": event["event"], "cycle": event["cycle"], "duration_seconds": duration,
+            steps.append({"kind": event["event"], "duration_seconds": duration,
                           "at": event.get("started_at") or _before(event["at"], duration),
                           **{key: event.get(key) for key in DETAILS[event["event"]]}})
-    # In the same second, a task opens before its first session and the cycle ends last.
-    rank = {"task_start": 0, "task_end": 2, "cycle_end": 3}
-    return sorted(steps, key=lambda step: (step["cycle"], step["at"], rank.get(step["kind"], 1)))
+    return sorted(steps, key=lambda step: (step["at"], RANK.get(step["kind"], 1)))
+
+
+def history(events: list[dict], rows: list[dict], task: str) -> list[dict]:
+    """Cycles that worked on the task, the latest first. The cost includes a session without times."""
+    members: dict[str, tuple[list, list]] = {}
+    for item, place in [*((event, 0) for event in events), *((row, 1) for row in rows)]:
+        if item["task"] == task:
+            members.setdefault(item["cycle"], ([], []))[place].append(item)
+    found = []
+    for cycle in sorted(members, reverse=True):
+        own, sessions = members[cycle]
+        start = next((event for event in own if event["event"] == "task_start"), {})
+        end = next((event for event in reversed(own) if event["event"] in ("cycle_end", "task_end")), {})
+        steps = _steps(own, sessions)
+        found.append({"cycle": cycle, "purpose": start.get("purpose"), "attempt": start.get("task_attempt"),
+                      "result": end.get("result"), "cause": end.get("cause"), "cost": total(sessions, "cost"),
+                      "sessions": len(sessions), "at": steps[0]["at"] if steps else None,
+                      "seconds": seconds(own[-1]["at"]) - seconds(own[0]["at"]) if own else None, "steps": steps})
+    return found

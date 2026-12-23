@@ -11,18 +11,24 @@ import subprocess
 import sys
 import threading
 
-from panel import chat, control, settings
-from panel.data import Source
+from panel import chat, context, control
+from panel.source import Source
+from panel.workflows import models
+from runner import prices
 from runner.telemetry import REASONS, runs_directory
 
 ADDRESS = "127.0.0.1"
 STATIC = Path(__file__).with_name("static")
-# Only these files are served, by their exact names.
-FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-         **{f"/{name}.js": (f"{name}.js", "text/javascript") for name in ("app", "ui", "views", "assistant")}}
+KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+# Only the files that exist when the panel starts are served, by their exact names.
+FILES = {"/" if path.name == "index.html" else f"/{path.relative_to(STATIC).as_posix()}": path
+         for path in STATIC.rglob("*") if path.suffix in KINDS}
 POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
           "form-action 'none'; frame-ancestors 'none'")
-DATA = re.compile(r"/api/projects/([a-z0-9-]+)(?:/tasks/(T\d{3}))?")
+VIEWS = ("status", "tasks", "costs", "performance", "quality", "experiment", "workflows", "configuration")
+VIEW = re.compile(rf"/api/projects/([a-z0-9-]+)/({'|'.join(VIEWS)})")
+TASK = re.compile(r"/api/projects/([a-z0-9-]+)/tasks/(T\d{3})")
+SESSION = re.compile(r"/api/projects/([a-z0-9-]+)/sessions/(\d{8}T\d{6}-\d+)/(T\d{3})/(\d{1,4})")
 ANSWER = re.compile(r"/api/chat/([0-9a-f]{32})")
 TOKEN = "{{token}}"
 MAXIMUM = 65536
@@ -36,7 +42,7 @@ class Panel:
                  assistant: chat.Chat | None = None):
         self.sources: dict[str, Source] = {}
         for project in projects:
-            source = Source(project)
+            source = Source(project, runtime)
             base = re.sub(r"[^a-z0-9]+", "-", source.project.name.lower()).strip("-") or "projeto"
             name, number = base, 2
             while name in self.sources:
@@ -49,42 +55,66 @@ class Panel:
         self.lock = threading.Lock()
 
     def overview(self) -> dict:
-        projects = []
+        """What does not change while the panel runs."""
+        usable = [model for model in models(prices.load_table(), None) if model["harness"] == "claude-code"]
+        return {"projects": [{"id": name, "name": source.project.name, "path": str(source.project)}
+                             for name, source in self.sources.items()],
+                "actions": self.actions, "reasons": list(REASONS),
+                "chat": {"enabled": self.assistant is not None, "budget": chat.BUDGET_USD, "maximum": chat.MAXIMUM,
+                         "models": [{key: model[key] for key in ("id", "efforts", "price")} for model in usable],
+                         "skills": [{key: skill[key] for key in ("id", "title", "hint", "model", "effort")}
+                                    for skill in chat.skills()]}}
+
+    def summaries(self) -> list[dict]:
+        found = []
         for name, source in self.sources.items():
-            row = {"id": name, "name": source.project.name, "path": str(source.project), "error": None}
+            row = {"id": name, "error": None}
             try:
+                source.refresh()
                 row.update(source.summary())
             except FAILURES as exc:
                 row["error"] = str(exc) or type(exc).__name__
-            projects.append(row)
-        return {"projects": projects, "actions": self.actions, "reasons": list(REASONS),
-                "chat": {"enabled": self.assistant is not None, "models": list(chat.MODELS),
-                         "budget": chat.BUDGET_USD,
-                         "skills": [{key: skill[key] for key in ("id", "title", "hint")} for skill in chat.skills()]}}
+            found.append(row)
+        return found
+
+    def _source(self, name: object) -> Source | None:
+        """The project with the records of this moment. The caller holds the lock."""
+        source = self.sources.get(name) if isinstance(name, str) else None
+        if source is not None:
+            source.refresh()
+        return source
 
     def get(self, path: str) -> object:
-        if path == "/api/projects":
-            with self.lock:
-                return self.overview()
-        if (match := DATA.fullmatch(path)) and match[1] in self.sources:
-            with self.lock:
-                source = self.sources[match[1]]
-                return source.task(match[2]) if match[2] else source.read()
+        if path == "/api/overview":
+            return self.overview()
         if (match := ANSWER.fullmatch(path)) and self.assistant:
             return self.assistant.answer(match[1])
+        with self.lock:
+            if path == "/api/projects":
+                return self.summaries()
+            if (match := VIEW.fullmatch(path)) and (source := self._source(match[1])):
+                # A project without an experiment has an empty section, not an unknown address.
+                return getattr(source, match[2])() or {}
+            if (match := TASK.fullmatch(path)) and (source := self._source(match[1])):
+                return source.task(match[2])
+            if (match := SESSION.fullmatch(path)) and (source := self._source(match[1])):
+                return source.session(match[2], match[3], int(match[4]))
         return None
 
     def post(self, path: str, body: dict) -> object:
         """Only a preparation, the choice of a skill and what the person enabled. None is an unknown path."""
         if path == "/api/skill":
-            return {"skill": chat.choose(str(body.get("text", "")))}
-        if path not in ("/api/propose", "/api/action", "/api/chat", "/api/chat/stop"):
+            return chat.choose(str(body.get("text", "")))
+        if path not in ("/api/propose", "/api/context", "/api/action", "/api/chat", "/api/chat/stop"):
             return None
-        source = self.sources.get(body.get("project"))
-        if source is None:
-            raise ValueError("Projeto desconhecido.")
-        if path == "/api/propose":
-            return settings.propose(source.project, body.get("role"), body.get("model"), body.get("effort"))
+        with self.lock:
+            source = self._source(body.get("project"))
+            if source is None:
+                raise ValueError("Projeto desconhecido.")
+            if path == "/api/propose":
+                return source.propose(body.get("changes"))
+            if path == "/api/context":
+                return {"data": context.build(source, str(body.get("skill")), str(body.get("text", "")))}
         if path == "/api/action":
             if not self.actions or self.runtime is None:
                 raise control.Refused("Ações desligadas. Inicie o painel com --allow-actions.")
@@ -95,11 +125,16 @@ class Panel:
         if path == "/api/chat/stop":
             self.assistant.stop()
             return {}
-        return {"id": self.assistant.send(source.project, body.get("text"), body.get("skill"), body.get("model"),
-                                          body.get("session"))}
+        return {"id": self.assistant.send(source.project, *(body.get(key) for key in (
+            "text", "skill", "model", "effort", "session", "data")))}
 
 
-def server(panel: Panel, port: int) -> ThreadingHTTPServer:
+class Server(ThreadingHTTPServer):
+    # Each page asks for its modules at the same time, and the default queue of five refuses the others.
+    request_queue_size = 64
+
+
+def server(panel: Panel, port: int) -> Server:
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, kind: str, body: bytes) -> None:
             self.send_response(code)
@@ -133,11 +168,11 @@ def server(panel: Panel, port: int) -> ThreadingHTTPServer:
         def do_GET(self) -> None:
             if not self._local():
                 return
-            if self.path in FILES:
-                name, kind = FILES[self.path]
-                content = (STATIC / name).read_bytes()
-                self._send(200, kind, content.replace(TOKEN.encode(), panel.token.encode()) if self.path == "/"
-                           else content)
+            if file := FILES.get(self.path):
+                content = file.read_bytes()
+                if self.path == "/":
+                    content = content.replace(TOKEN.encode(), panel.token.encode())
+                self._send(200, KINDS[file.suffix], content)
             else:
                 self._answer(lambda: panel.get(self.path))
 
@@ -145,8 +180,9 @@ def server(panel: Panel, port: int) -> ThreadingHTTPServer:
             if not self._local():
                 return
             length = self.headers.get("Content-Length", "")
+            token = self.headers.get("X-Flexus-Token", "")
             if self.headers.get("Origin") != f"http://{self.headers['Host']}" \
-                    or not secrets.compare_digest(self.headers.get("X-Flexus-Token", "").encode(), panel.token.encode()) \
+                    or not secrets.compare_digest(token.encode(), panel.token.encode()) \
                     or self.headers.get("Content-Type") != "application/json":
                 return self._json(403, {"error": "Pedido recusado. Recarregue a página."})
             if not length.isdigit() or int(length) > MAXIMUM:
@@ -162,7 +198,7 @@ def server(panel: Panel, port: int) -> ThreadingHTTPServer:
         def log_message(self, *_) -> None:
             pass
 
-    return ThreadingHTTPServer((ADDRESS, port), Handler)
+    return Server((ADDRESS, port), Handler)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,0 +1,252 @@
+// What runs now, whether it goes well, what asks for a person and what comes next.
+import { call, el } from "../dom.js";
+import * as say from "../format.js";
+import {
+  agent, badge, card, command, empty, fold, notice, number, pace, phaseText, role, sessionAddress, since, stats, table,
+  taskLink, wide,
+} from "../parts.js";
+
+const TRIVIAL = ["developer", "reviewer"];
+const OPEN = ["running", "unknown"];
+// A task that waits for a person is not an urgent alert.
+const STANDING = ["human", "acceptance"];
+const MARKS = { accepted: "✓", changes_requested: "↺", rejected: "✕", failed: "✕" };
+const WAITS = { quota: "a cota renovar", provider: "o provedor voltar" };
+// What the Runner answered to the last action. It stays until the person closes it.
+let answer = null;
+
+/** One session of the cycle, as a step that opens the page of the agent. */
+function step(row, now) {
+  const result = now ? "agora" : say.RESULTS[row.result] || "sem resultado";
+  const pass = row.pass === "first" ? null : say.PASSES[row.pass];
+  const line = [result, pass].filter(Boolean).join(" · ");
+  return el("a", { class: `step${now ? " now" : ""}`, href: sessionAddress(row) },
+    el("strong", {}, role(row.role)),
+    el("span", { class: "soft" }, `${now ? "●" : MARKS[row.result] || "?"} ${line}`),
+    el("span", {}, agent(row)),
+    el("span", { class: "num" }, `${say.duration(row.duration_seconds)} · ${say.usd(row.cost)}`,
+      now && el("span", { class: "soft" }, " até agora")));
+}
+
+/** The recorded execution, when it is the one of this cycle. */
+const own = (found, cycle) => (found.execution && found.execution.task === cycle.task
+  && cycle.purpose !== "experiment" ? found.execution : null);
+
+/** Steps already done and the ones that the workflow still has after the current role. */
+function pipeline(cycle, execution) {
+  const { phase, sessions } = cycle;
+  const roles = cycle.trivial ? TRIVIAL : say.ROLES;
+  const last = sessions[sessions.length - 1];
+  const working = phase && phase.kind === "session";
+  const current = (phase && phase.role) || (last && last.role);
+  const open = row => working && row.number === phase.session;
+  return el("div", { class: "steps" },
+    sessions.map(row => step(row, open(row))),
+    working && !sessions.some(open) && el("div", { class: "step now" }, el("strong", {}, role(current)),
+      el("span", { class: "soft" }, "● agora"), el("span", { class: "soft" }, "sem consumo registrado ainda")),
+    phase && roles.slice(roles.indexOf(current) + 1).map(name => el("div", { class: "step ahead" },
+      el("strong", {}, role(name)), el("span", { class: "soft" }, "a seguir"),
+      execution && el("span", {}, agent(execution.agents[name])))));
+}
+
+function gates(cycle) {
+  if (!cycle.gates.length) return null;
+  const failed = cycle.gates.filter(item => item.status !== "PASS").map(item => item.gate);
+  return ["Gates da última rodada", `${cycle.gates.length - failed.length} de ${cycle.gates.length}`,
+    failed.length > 0 && `falhou: ${failed.join(", ")}`];
+}
+
+const button = (label, listener) => el("button", { class: "button", type: "button", on: { click: listener } }, label);
+
+/** Pause and cancellation of one task. An execution that already stopped can only be cancelled. */
+function buttons(task, page, working) {
+  // Without a first choice, no reason enters the records by accident: one of them counts as a failure of quality.
+  const reason = el("select", { "aria-label": "Motivo do cancelamento" },
+    el("option", { value: "" }, "Motivo do cancelamento"),
+    page.overview.reasons.map(name => el("option", { value: name }, say.REASONS[name] || name)));
+  const act = (action, question) => async () => {
+    if (!confirm(question)) return;
+    const { project } = page;
+    try {
+      answer = { project, text: (await call("/api/action", { project, action, task, reason: reason.value })).output };
+    } catch (error) {
+      answer = { project, text: error.message };
+    }
+    page.redraw();
+  };
+  const ending = working ? "A sessão atual para agora e a tarefa volta a depender de você."
+    : "Os commits e as alterações ficam para você revisar.";
+  const cancel = button("Cancelar", act("cancel", `Cancelar a execução de ${task}? ${ending}`));
+  cancel.disabled = true;
+  reason.addEventListener("change", () => { cancel.disabled = !reason.value; });
+  return el("div", { class: "row controls" },
+    working && button("Pausar antes da próxima sessão", act("pause", `Pausar ${task} antes da próxima sessão?`)),
+    cancel, reason);
+}
+
+const answered = page => answer && answer.project === page.project && card("Resposta do Runner", null,
+  el("pre", { role: "status" }, answer.text), button("Fechar", () => {
+    answer = null;
+    page.redraw();
+  }));
+
+function controls(found, cycle, page) {
+  if (cycle.purpose === "experiment") {
+    return empty("Esta é uma execução do experimento, em um clone próprio. Pause no terminal em que ela roda.");
+  }
+  const execution = own(found, cycle);
+  if (!execution) return null;
+  if (execution.request) {
+    return notice("warning", execution.request === "pause" ? "Pausa pedida. O ciclo para antes da próxima sessão."
+      : "Cancelamento pedido. O ciclo encerra assim que puder.");
+  }
+  if (page.overview.actions) return buttons(cycle.task, page, true);
+  return found.commands.pause && fold("controles", "Pausar pelo terminal", [
+    empty("O ciclo termina a sessão atual e para antes da próxima. "
+      + "Para ter os botões aqui, inicie o painel com --allow-actions."), command(found.commands.pause)]);
+}
+
+function running(found, cycle, page) {
+  const { phase, sessions } = cycle;
+  const costs = sessions.map(row => row.cost).filter(value => value != null);
+  const execution = own(found, cycle);
+  const resumes = execution && execution.auto_resume;
+  return el("section", { class: "card live" },
+    el("div", { class: "row spread" }, el("h2", {}, taskLink(cycle.task, cycle.title)),
+      el("span", {}, badge(cycle.state), el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose] || ""}`))),
+    phase && el("p", { class: "phase" }, phaseText(phase)),
+    phase && phase.kind === "session" && el("p", { class: "soft" },
+      since(cycle.last_activity, time => `Última resposta do modelo há ${time}.`)),
+    phase && ["session", "checks"].includes(phase.kind) && pace(phase),
+    phase && phase.kind === "checks" && empty("O Runner grava o resultado dos gates só no fim da rodada."),
+    pipeline(cycle, execution),
+    stats(["Desde o início", since(cycle.started_at, time => time),
+      found.typical.seconds && `uma entrega típica leva ${say.duration(found.typical.seconds)}`],
+      ["Custo até agora", say.usd(costs.length ? say.total(costs) : null),
+        found.typical.cost && `uma entrega típica custa ${say.usd(found.typical.cost)}`],
+      gates(cycle),
+      cycle.corrections > 0 && ["Correções pedidas", String(cycle.corrections)],
+      cycle.recoveries > 0 && ["Recuperações", String(cycle.recoveries)],
+      resumes && ["Retomadas automáticas", `${resumes.used} de ${resumes.limit}`, "usadas quando a cota acaba"]),
+    controls(found, cycle, page));
+}
+
+function waitText({ cause, until, auto_resume: resumes }) {
+  const time = until ? `A retomada só é aceita depois de ${say.moment(until)}.` : "O provedor não informou quando.";
+  const alone = resumes && ` A retomada automática está autorizada e já usou ${resumes.used} de ${resumes.limit}.`;
+  return `O ciclo espera ${WAITS[cause]}. ${time}${alone || ""}`;
+}
+
+function alertText(item) {
+  const who = say.ROLE_NAMES[item.role];
+  const lasted = say.duration(item.seconds);
+  if (item.kind === "idle") {
+    return `${who} está sem resposta do modelo há ${lasted}. Pode ser uma resposta longa ou uma falha do provedor.`;
+  }
+  if (item.kind === "slow") {
+    const longest = say.duration(item.longest);
+    return item.phase === "session"
+      ? `${who} trabalha há ${lasted}. A sessão mais longa com este agente levou ${longest}.`
+      : `As verificações duram ${lasted}. As mais longas depois do ${who} levaram ${longest}.`;
+  }
+  if (item.kind === "lost") {
+    return "O Runner deste ciclo não existe mais e não registrou o fim. Consulte o estado antes de retomar.";
+  }
+  if (item.kind === "blocked") return `O Runner não abre outra tarefa enquanto ${item.tasks.join(", ")} não terminar.`;
+  if (item.kind === "waiting") return waitText(item);
+  if (item.kind === "ready") {
+    return `A espera terminou ${say.moment(item.until)} e o ciclo ainda não continuou.`;
+  }
+  if (item.kind === "paused") {
+    return `O ciclo está pausado.${item.until ? ` A retomada só é aceita depois de ${say.moment(item.until)}.` : ""}`;
+  }
+  if (item.kind === "cancelled") {
+    return "A execução foi cancelada. Revise os commits e as alterações, e deixe a tarefa em TODO para recomeçar.";
+  }
+  const [name, advice] = say.CAUSES[item.cause] || ["causa não registrada", "Veja as etapas da tarefa."];
+  return item.trial ? `A execução do experimento parou: ${name}. Continue pelo comando do experimento.`
+    : `O ciclo parou: ${name}. ${advice}`;
+}
+
+const WAY_OUT = { lost: "status", stopped: "resume", ready: "resume", paused: "resume" };
+const CANCELLABLE = ["lost", "stopped", "waiting", "ready", "paused"];
+
+function alerts(found, page) {
+  const urgent = found.attention.filter(item => !STANDING.includes(item.kind));
+  return urgent.length > 0 && card("Atenção agora", null, urgent.map(item => {
+    const way = !item.trial && found.commands[WAY_OUT[item.kind]];
+    return notice(item.level, el("p", {}, taskLink(item.task), " · ", alertText(item)), way && command(way),
+      page.overview.actions && !item.trial && CANCELLABLE.includes(item.kind) && buttons(item.task, page, false));
+  }));
+}
+
+function waiting(found) {
+  const items = found.attention.filter(item => STANDING.includes(item.kind));
+  return card("Esperam uma pessoa", null, items.length ? items.map(item => notice("warning",
+    el("p", {}, taskLink(item.task), item.kind === "acceptance" ? " · aceite pendente. " : " · ", item.text),
+    item.missing.length > 0 && empty(`Antes disso falta ${item.missing.join(", ")}.`),
+    item.more && fold(`pessoa-${item.task}`, "Ver o restante", el("p", {}, item.more))))
+    : empty("Nenhuma tarefa espera uma ação sua."));
+}
+
+function following(found) {
+  const { next: task, typical, blocking } = found;
+  const active = found.cycles.find(cycle => OPEN.includes(cycle.state) && own(found, cycle));
+  const queue = active ? found.execution.queue : [];
+  if (queue.length) {
+    return card("Na fila deste ciclo", `O Runner abre cada tarefa sozinho quando a anterior termina.`,
+      queue.map(({ id, title }) => el("p", {}, taskLink(id, title))));
+  }
+  if (!task) {
+    const open = Object.keys(found.states).some(name => name !== "DONE");
+    return card("Próxima tarefa", null, empty(open
+      ? "Nenhuma tarefa pode começar. As abertas dependem de outra ou de uma pessoa."
+      : "Nenhuma tarefa aberta em docs/TASKS.md."));
+  }
+  const before = active ? active.task : blocking.join(", ");
+  return card("Próxima tarefa", null, el("p", {}, taskLink(task.id, task.title)), empty(task.summary),
+    typical.cost && typical.seconds && el("p", {}, `Uma entrega típica custa ${say.usd(typical.cost)} e leva `
+      + `${say.duration(typical.seconds)}, sem contar esperas.`),
+    before ? empty(`Ela pode começar quando ${before} terminar.`) : found.commands.run && command(found.commands.run));
+}
+
+function recent(cycles) {
+  const spent = cycle => {
+    const known = cycle.sessions.map(row => row.cost).filter(value => value != null);
+    return say.usd(known.length ? say.total(known) : null);
+  };
+  const lasted = cycle => cycle.ended_at && (new Date(cycle.ended_at) - new Date(cycle.started_at)) / 1000;
+  return card("Ciclos anteriores", null, cycles.length ? table(
+    ["Início", wide("Tarefa"), "Resultado", number("Duração"), number("Sessões"), number("Custo")],
+    cycles.map(cycle => [say.moment(cycle.started_at),
+      el("div", {}, taskLink(cycle.task, cycle.title), cycle.purpose !== "implementation" && say.PURPOSES[cycle.purpose]
+        && el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose]}`)),
+      badge(cycle.state, cycle.cause), say.duration(lasted(cycle)), String(cycle.sessions.length), spent(cycle)]),
+  ) : empty("Nenhum ciclo registrado neste projeto."));
+}
+
+function progress({ states, experiment }) {
+  const of = say.total(Object.values(states));
+  return el("p", { class: "soft" },
+    of > 0 && `${states.DONE || 0} de ${say.plural(of, "tarefa concluída", "tarefas concluídas")}`,
+    experiment && [of > 0 && " · ", el("a", { href: "#experimento" },
+      `experimento em ${experiment.done} de ${say.plural(experiment.of, "execução", "execuções")}`)]);
+}
+
+export default {
+  id: "status",
+  title: "Status",
+  path: () => "status",
+  draw(found, page) {
+    const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
+    return [
+      progress(found),
+      answered(page),
+      alerts(found, page),
+      open.length ? open.map(cycle => running(found, cycle, page))
+        : card(null, null, empty("Nenhum ciclo em execução.")),
+      el("div", { class: "pair" }, following(found), waiting(found)),
+      recent(found.cycles.filter(cycle => !open.includes(cycle))),
+    ];
+  },
+};

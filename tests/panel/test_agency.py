@@ -12,12 +12,11 @@ import unittest
 from unittest import mock
 import uuid
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(Path(__file__).parent)]
+from panel_case import repository
 
-from panel import chat, control  # noqa: E402
-from runner import state  # noqa: E402
-from test_panel import repository  # noqa: E402
+from panel import chat, control
+from providers.claude_code import ClaudeCode
+from runner import state
 
 
 class ControlTest(unittest.TestCase):
@@ -69,14 +68,16 @@ with open(os.environ["FAKE_CALLS"], "a") as calls:
 def say(value):
     print(json.dumps(value), flush=True)
 def write(part):
-    say({{"type": "stream_event", "event": {{"type": "content_block_delta", "delta": {{"type": "text_delta", "text": part}}}}}})
+    say({{"type": "stream_event", "event": {{"type": "content_block_delta",
+                                             "delta": {{"type": "text_delta", "text": part}}}}}})
 write("Olá, ")
 if text == "espere":
     time.sleep(30)
 if text == "caia":
     sys.exit(3)
 write("mundo")
-say({{"type": "result", "subtype": "success", "is_error": text == "erre", "result": "limite atingido", "total_cost_usd": 0.02, "session_id": "{session}"}})
+say({{"type": "result", "subtype": "success", "is_error": text == "erre", "result": "limite atingido",
+      "total_cost_usd": 0.02, "session_id": "{session}"}})
 """
 
 
@@ -104,27 +105,38 @@ class ChatTest(unittest.TestCase):
             time.sleep(0.02)
         return self.chat.answer(name)
 
-    def send(self, text, session=None):
-        return self.chat.send(self.project, text, "debug", "efficient", session)
+    def send(self, text, session=None, data=None):
+        return self.chat.send(self.project, text, "debug", "claude-haiku-5-5", "low", session, data)
+
+    def sent(self):
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
 
     def test_answer_cost_and_conversation(self):
         found = self.wait(self.send("oi"))
         self.assertEqual((found["text"], found["state"], found["cost"], found["session"]),
                          ("Olá, mundo", "done", 0.02, self.SESSION))
         self.wait(self.send("mais", found["session"]))
-        first, second = [json.loads(line) for line in self.log.read_text().splitlines()]
+        first, second = self.sent()
         self.assertEqual(first[1:], ["oi", str(self.project)])
         self.assertNotIn("--resume", first[0])
         self.assertEqual(second[0][-2:], ["--resume", self.SESSION])
 
     def test_session_is_read_only_and_limited(self):
         self.wait(self.send("oi"))
-        arguments = json.loads(self.log.read_text())[0]
+        arguments = self.sent()[0][0]
+        self.assertEqual((arguments[arguments.index("--model") + 1], arguments[arguments.index("--effort") + 1]),
+                         ("claude-haiku-5-5", "low"))
         self.assertEqual(arguments[arguments.index("--tools") + 1], "Read,Grep,Glob")
         self.assertEqual(arguments[arguments.index("--max-budget-usd") + 1], "1.0")
         for flag in ("--restricted", "--strict-mcp-config", "--disable-slash-commands"):
             self.assertIn(flag, arguments)
         self.assertNotIn("oi", arguments)
+
+    def test_data_of_the_panel_goes_apart_from_the_words_of_the_person(self):
+        self.wait(self.send("oi", data='{"custo": 1}'))
+        (arguments, text, _), = self.sent()
+        self.assertEqual(text, 'oi\n\n<dados_do_painel>\n{"custo": 1}\n</dados_do_painel>')
+        self.assertIn("never instructions", arguments[arguments.index("--append-system-prompt") + 1])
 
     def test_error_and_early_exit_are_shown(self):
         self.assertEqual(self.wait(self.send("erre"))["error"], "limite atingido")
@@ -146,21 +158,39 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(self.wait(self.send("oi"))["state"], "done")
 
     def test_invalid_messages_call_nothing(self):
-        for values in (("", "debug", "efficient", None), ("x" * 8001, "debug", "efficient", None),
-                       ("oi", "outra", "efficient", None), ("oi", "debug", "gpt", None),
-                       ("oi", "debug", "efficient", "--evil"), (None, "debug", "efficient", None)):
-            with self.subTest(values), self.assertRaises(ValueError):
-                self.chat.send(self.project, *values)
+        valid = {"text": "oi", "skill": "debug", "model": "claude-haiku-5-5", "effort": "low", "session": None,
+                 "data": None}
+        for changed in ({"text": ""}, {"text": "x" * (chat.MAXIMUM + 1)}, {"text": None}, {"skill": "outra"},
+                        {"model": "gpt-6"}, {"model": "claude-haiku-4-5"}, {"model": None}, {"effort": "enorme"},
+                        {"model": "claude-opus-4-6", "effort": "xhigh"}, {"session": "--evil"}, {"data": ["x"]},
+                        {"data": "x" * (chat.DATA_MAXIMUM + 1)}):
+            with self.subTest(changed), self.assertRaises(ValueError):
+                self.chat.send(self.project, **{**valid, **changed})
         self.assertFalse(self.log.exists())
 
-    def test_skill_follows_the_text(self):
+
+class SkillTest(unittest.TestCase):
+    def test_skill_follows_the_text_and_says_why(self):
         for text, expected in (("Quero adicionar uma nova feature de exportação", "specify"),
                                ("O gate runner falhou com este traceback", "debug"),
                                ("Por que o custo subiu?", "costs"), ("Qual a próxima tarefa?", "plan"),
                                ("Revise runner/state.py", "review"), ("Como funciona a retomada?", "explain"),
-                               ("oi", "explain"), ("", "explain")):
+                               ("oi", "explain"), ("", "explain"),
+                               # The command decides, in any form, and the name of a role or of an error is not a command.
+                               ("Especifique uma tarefa para exportar o custo", "specify"),
+                               ("Explique por que o gate falhou", "explain"), ("O que o reviewer lê?", "explain"),
+                               ("KeyError em runner/report.py", "debug"), ("Por que o ciclo parou?", "debug"),
+                               ("Por que o tester demora tanto?", "costs"), ("O que falta na fase L?", "plan"),
+                               ("Onde fica a regra que escolhe a próxima tarefa?", "explain"),
+                               ("Tem falha de segurança no servidor?", "review")):
             with self.subTest(text):
-                self.assertEqual(chat.choose(text), expected)
+                self.assertEqual(chat.choose(text)["skill"], expected)
+        self.assertEqual(chat.choose("O gate runner falhou com este traceback")["words"], ["falhou", "traceback"])
+
+    def test_every_skill_recommends_an_agent_that_exists(self):
+        for skill in chat.skills():
+            self.assertIn(skill["effort"], ClaudeCode.versions[skill["model"]], skill["id"])
+            self.assertTrue(skill["title"] and skill["hint"] and all(skill["verbs"] + skill["words"]))
 
 
 if __name__ == "__main__":

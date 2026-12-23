@@ -1,0 +1,125 @@
+// How the panel writes values and the words that it gives to the names of the records.
+
+export const NONE = "—";
+export const ROLES = ["technical_planner", "tester", "developer", "reviewer"];
+export const ROLE_NAMES = {
+  technical_planner: "Planner", tester: "Tester", developer: "Developer", reviewer: "Reviewer",
+};
+export const PURPOSES = { implementation: "Entrega", experiment: "Experimento", preparation: "Preparação" };
+export const HARNESSES = { "claude-code": "Claude Code", codex: "Codex" };
+
+// Cause of a stop and what to do, as in docs/DOGFOODING.md.
+export const CAUSES = {
+  quota: ["cota esgotada", "Espere a renovação da cota e retome."],
+  provider: ["provedor indisponível", "Espere o horário gravado e retome."],
+  delivery: ["entrega recusada", "Revise a entrega antes de retomar."],
+  configuration: ["configuração", "Corrija o ambiente: CLI, modelo, autenticação ou gate."],
+  permission: ["permissão recusada", "Avalie a recusa ou o custo antes de retomar."],
+  security: ["segurança", "Revise os commits antes de continuar."],
+  human: ["espera uma pessoa", "Faça a ação indicada no backlog."],
+  no_progress: ["sem progresso", "Investigue a falha que se repetiu."],
+  interrupted: ["interrompido", "Decida quando continuar."],
+  unknown: ["causa não reconhecida", "Leia a mensagem de erro no terminal."],
+};
+export const cause = name => (CAUSES[name] || [name])[0];
+
+export const PASSES = {
+  first: "primeira passagem", correction: "correção", recovery: "recuperação", restart: "recomeço",
+};
+export const TOKENS = {
+  write: "Escrita de cache", read: "Leitura de cache", output: "Saída", input: "Entrada sem cache",
+};
+export const SEVERITIES = { high: "alta", medium: "média", low: "baixa" };
+export const VERDICTS = { approved: "aprovada", changes_requested: "pediu correção" };
+export const RESULTS = {
+  accepted: "aceita", changes_requested: "pediu correção", rejected: "recusada pelo Runner", failed: "falhou",
+  done: "concluída", finished: "concluído", stopped: "parou",
+};
+export const CATEGORIES = {
+  defective_test: "Teste defeituoso", implementation_defect: "Defeito de implementação",
+  incorrect_documentation: "Documentação incorreta", missing_coverage: "Cobertura ausente", regression: "Regressão",
+  scope: "Escopo", security: "Segurança", unnecessary_code: "Código desnecessário",
+  unproven_acceptance: "Aceite não comprovado",
+};
+export const ORIGINS = {
+  configuration: "Configuração", context: "Contexto", documentation: "Documentação", implementation: "Implementação",
+  infrastructure: "Infraestrutura", planning: "Planejamento", testing: "Teste",
+};
+export const TOOLS = {
+  read: "Leitura de arquivos", search: "Busca", git: "Git", test: "Testes", edit: "Edição", other: "Outros comandos",
+};
+
+// Reasons of a cancellation, as the command of the Runner calls them.
+export const REASONS = {
+  quality: "qualidade da entrega", configuration: "configuração", experiment: "experimento", scope: "escopo",
+  infrastructure: "infraestrutura",
+};
+
+const compact = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
+const cents = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+
+export function usd(value) {
+  if (value == null) return NONE;
+  if (value > 0 && value < 0.005) return "< US$ 0,01";
+  return `US$ ${value.toLocaleString("pt-BR", cents)}`;
+}
+
+/** Price of a million tokens: whole dollars stay short. */
+export function rate(value) {
+  if (value == null) return NONE;
+  const digits = Number.isInteger(value) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 3 };
+  return value.toLocaleString("pt-BR", digits);
+}
+
+export const count = value => (value == null ? NONE : compact.format(value));
+
+export function percent(share) {
+  if (share == null) return NONE;
+  return share > 0 && share < 0.01 ? "< 1%" : `${Math.round(100 * share)}%`;
+}
+
+/** Relative change of a price. Beyond the double it reads better as a multiple. */
+export function change(value) {
+  if (value == null) return "";
+  if (Math.abs(value) < 0.005) return "mesmo custo";
+  if (value >= 1) {
+    return `${(value + 1).toLocaleString("pt-BR", { maximumFractionDigits: value < 9 ? 1 : 0 })}× o custo`;
+  }
+  return `${value < 0 ? "−" : "+"}${Math.round(100 * Math.abs(value))}%`;
+}
+
+/** Below ten minutes the seconds still say something. */
+export function duration(seconds) {
+  if (seconds == null) return NONE;
+  if (seconds > 0 && seconds < 1) return "< 1 s";
+  const whole = Math.max(0, Math.round(seconds));
+  if (whole < 60) return `${whole} s`;
+  if (whole < 600) return `${Math.floor(whole / 60)} min${whole % 60 ? ` ${whole % 60} s` : ""}`;
+  const minutes = Math.round(whole / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+}
+
+export const elapsed = moment => (Date.now() - new Date(moment)) / 1000;
+
+const midnight = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+export function moment(stamp) {
+  if (!stamp) return NONE;
+  const date = new Date(stamp);
+  const hour = date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((midnight(new Date()) - midnight(date)) / 86400000);
+  if (days === 0) return `hoje, ${hour}`;
+  if (days === 1) return `ontem, ${hour}`;
+  return `${date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}, ${hour}`;
+}
+
+/** A calendar day of the records, "2026-12-22", as "22/12". */
+export const day = key => (key ? key.slice(5).split("-").reverse().join("/") : NONE);
+
+export const plural = (value, one, many) => `${value.toLocaleString("pt-BR")} ${value === 1 ? one : many}`;
+export const sessionsOf = value => plural(value, "sessão", "sessões");
+export const total = values => values.reduce((sum, value) => sum + (value || 0), 0);
+
+/** The effort of a session or role, which may leave it to the harness. */
+export const effortName = effort => effort || "esforço do harness";

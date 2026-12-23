@@ -1,71 +1,83 @@
-"""Backlog as the panel shows it: title, missing dependencies, next task and what asks for a person."""
+"""Backlog by the rules of the Runner: what comes next, what holds each task and what each delivery took."""
 from __future__ import annotations
 
-import datetime
+from dataclasses import replace
+import posixpath
 import re
 
-from runner.backlog import ACCEPTED, PENDING, TASK_ROW, Task, parse_tasks
-from runner.state import parse_moment
-from runner.status import IDLE_MINUTES
+from panel.records import EXPERIMENT, total
+from runner.backlog import BASELINE, MANUAL, PENDING, TASK_ROW, effective, parse_tasks
 
+DIRECTORY = "docs"
 LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-ACTION = re.compile(r"\[AGUARDA_HUMANO\]\s*(.+?)(?:\s*\[(?:Especificação|Evidências)\]|$)")
+# Links of the row that lead to a document of the task.
+DOCUMENTS = re.compile(r"\[(Especificação|Evidências|Aceite)\]\(([^)\s]+)\)")
+# Marks for the Runner, which reach the panel as fields.
+MARK = re.compile(r"\[[A-Z_]{4,}(?::T\d{3})?\]\s*")
+ACTION = re.compile(r"\[AGUARDA_HUMANO\]\s*(.+?)(?:\s*\[(?:Especificação|Evidências|Aceite)\]|$)")
 
 
 def _text(markdown: str) -> str:
     return LINK.sub(r"\1", markdown).replace("`", "").strip()
 
 
-def _missing(task: Task, by_id: dict[str, Task]) -> list[str]:
-    """Dependencies that still hold the task, by the rules of docs/WORKFLOW.md."""
-    held = []
-    for name in task.dependencies:
-        found = by_id.get(name)
-        done = found is not None and found.state == "DONE"
-        if name in task.manual:
-            done = done and found.acceptance == ACCEPTED
-        elif name not in task.technical:
-            done = done and found.acceptance != PENDING
-        if not done:
-            held.append(name)
-    return held
+def _summary(markdown: str) -> str:
+    """The row without the documents and the action, which have their own fields, and without the dots they leave."""
+    return re.sub(r"\.(?:\s*\.)+", ".", _text(MARK.sub("", DOCUMENTS.sub("", ACTION.sub("", markdown)))))
 
 
-def board(markdown: str) -> dict:
+def _stops(task) -> bool:
+    """The Runner refuses to start another task while this one is open."""
+    try:
+        BASELINE["check_pending_tasks"]([task])
+    except RuntimeError:
+        return True
+    return False
+
+
+def _done(tasks: list[dict], rows: list[dict], quality: dict) -> list[dict]:
+    """Finished tasks with what they took, the latest first. A task without sessions comes after the others."""
+    own: dict[str, list[dict]] = {}
+    for row in rows:
+        if row["purpose"] != EXPERIMENT:
+            own.setdefault(row["task"], []).append(row)
+    found = []
+    for task in reversed(tasks):
+        if task["state"] != "DONE":
+            continue
+        mine = own.get(task["id"], [])
+        result = quality.get(task["id"], {})
+        found.append({"id": task["id"], "title": task["title"], "acceptance": task["acceptance"],
+                      "cost": total(mine, "cost"), "seconds": total(mine, "duration_seconds"), "sessions": len(mine),
+                      "first_review_approved": result.get("first_review_approved"),
+                      "corrections": result.get("corrections"),
+                      "ended_at": max((row["ended_at"] for row in mine if row["ended_at"]), default=None)})
+    return sorted(found, key=lambda task: task["ended_at"] or "", reverse=True)
+
+
+def board(markdown: str, rows: list[dict] = (), quality: dict | None = None) -> dict:
     tasks = parse_tasks(markdown)
-    by_id = {task.id: task for task in tasks}
     cells = {match[1]: match[5].split("|") for match in TASK_ROW.finditer(markdown)}
-    rows = []
-    for task in tasks:
+    states = {task.id: task.state for task in tasks}
+    # The Runner renames a dependency that still needs a person, so it never counts as done.
+    selectable = effective(tasks)
+    found = []
+    for task, seen in zip(tasks, selectable):
         text = cells[task.id]
         action = ACTION.search(text[1] if len(text) > 1 else text[0])
-        rows.append({"id": task.id, "state": task.state, "acceptance": task.acceptance,
-                     "title": _text(text[0]), "dependencies": list(task.dependencies),
-                     "missing": _missing(task, by_id) if task.state != "DONE" else [], "human_wait": task.human_wait,
-                     "trivial": task.trivial, "action": _text(action[1]) if action else None})
-    # A TODO with a human wait is skipped by the automatic selection.
-    ready = next((row["id"] for row in rows if row["state"] == "TODO" and not row["missing"] and not row["human_wait"]),
-                 None)
-    return {"tasks": rows, "next": ready}
-
-
-def attention(found: dict, cycles: list[dict], at: str) -> list[dict]:
-    """What a person should look at, most urgent first."""
-    items = []
-    for cycle in cycles:
-        if cycle["state"] == "lost" and cycle is cycles[0]:
-            items.append({"kind": "lost", "level": "critical", "task": cycle["task"], "cycle": cycle["cycle"]})
-        elif cycle["state"] == "running":
-            quiet = (parse_moment(at) - parse_moment(cycle["last_activity"])) / datetime.timedelta(minutes=1)
-            if quiet > IDLE_MINUTES:
-                items.append({"kind": "idle", "level": "warning", "task": cycle["task"], "cycle": cycle["cycle"],
-                              "minutes": int(quiet)})
-    if cycles and cycles[0]["state"] not in ("running", "unknown", "lost", "finished"):
-        items.append({"kind": "stopped", "level": "critical", "task": cycles[0]["task"], "cycle": cycles[0]["cycle"],
-                      "cause": cycles[0]["cause"]})
-    for row in found["tasks"]:
-        if row["state"] == "DONE" and row["acceptance"] == PENDING:
-            items.append({"kind": "acceptance", "level": "warning", "task": row["id"], "action": row["action"]})
-        elif row["state"] != "DONE" and row["human_wait"]:
-            items.append({"kind": "human", "level": "warning", "task": row["id"], "action": row["action"]})
-    return items
+        missing = [name.removesuffix(f":{MANUAL}") for name in seen.dependencies if states.get(name) != "DONE"]
+        found.append({"id": task.id, "state": task.state, "acceptance": task.acceptance,
+                      "title": _text(MARK.sub("", text[0])), "corrects": list(task.corrects),
+                      "summary": _summary(text[1]) if len(text) > 1 else "",
+                      "dependencies": list(task.dependencies), "missing": [] if task.state == "DONE" else missing,
+                      "human_wait": task.human_wait, "trivial": task.trivial,
+                      "awaits": task.human_wait if task.state != "DONE" else task.acceptance == PENDING,
+                      "action": _text(action[1]) if action else None,
+                      "links": {label: posixpath.normpath(posixpath.join(DIRECTORY, path))
+                                for label, path in DOCUMENTS.findall("|".join(text))}})
+    blocking = [task.id for task in tasks if _stops(task)]
+    # With a task open, the next one is what can start as soon as it ends.
+    ended = [replace(task, state="DONE") if task.id in blocking else task for task in selectable]
+    ready = BASELINE["eligible_task"](ended)
+    return {"tasks": found, "next": ready.id if ready else None, "blocking": blocking,
+            "done": _done(found, rows, quality or {})}

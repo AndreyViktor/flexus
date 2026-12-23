@@ -4,25 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="flexus-token" content="{{token}}">
-<title>Flexus · painel</title>
+<title>Flexus</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
 <aside>
-<div class="brand">Flexus</div>
-<label class="project"><span class="hidden">Projeto</span><select id="project"></select></label>
-<nav id="nav" aria-label="Seções"></nav>
-<div id="at" class="soft"></div>
+  <div class="brand">Flexus</div>
+  <label id="projects" hidden><span class="soft small">Projeto</span><select id="project"></select></label>
+  <nav id="nav" aria-label="Seções"></nav>
+  <div class="foot small soft">
+    <label title="Notificação do navegador quando o ciclo termina, para ou fica sem resposta" hidden>
+      <input id="alerts" type="checkbox"> Avisar se parar
+    </label>
+    <div id="read"></div>
+  </div>
 </aside>
 <main>
-<div id="error" class="card" role="alert" hidden></div>
-<h1 id="title"></h1>
-<div id="filters" class="row" hidden>
-<label>Finalidade <select id="purpose"><option value="delivery">Entregas</option><option value="experiment">Experimento</option><option value="all">Todas</option></select></label>
-</div>
-<div id="view"></div>
+  <div id="error" class="card alert" role="alert" hidden></div>
+  <h1 id="title"></h1>
+  <div id="view"></div>
 </main>
-<div id="tip" hidden></div>
+<div id="tip" aria-hidden="true" hidden></div>
 </body>
 </html>

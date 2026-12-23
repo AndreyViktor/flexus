@@ -296,15 +296,30 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 .venv/bin/python -m panel --project-dir . --project-dir ../outro-projeto
 ```
 
-Abre `http://127.0.0.1:8790`, ou a porta de `--port`, com as seções Status, Tarefas, Custos, Desempenho, Qualidade, Experimento, Workflows, Projetos, Configuração e Assistente. No padrão, não chama modelo, não usa lock e não grava nada, então pode ficar aberto durante um ciclo. Os valores seguem o [relatório](#relatório-da-linha-de-base).
+Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama modelo, não usa lock e não grava nada, então pode ficar aberto durante um ciclo. Os valores seguem o [relatório](#relatório-da-linha-de-base).
+
+| Seção | Uso |
+| --- | --- |
+| Status | O que roda, o que precisa de uma pessoa e o que vem depois. Cada sessão abre a página do agente, com contexto, ferramentas, leituras e entrega. |
+| Tarefas | Backlog com o motivo de cada espera, e custo, tempo e revisões das concluídas. |
+| Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, e o que as revisões mais reprovam. |
+| Experimento | Execuções por condição, em projeto com experimento. |
+| Workflows | Modelo, versão e esforço de cada etapa, e a preparação da troca. |
+| Configuração | Aliases, preços, gates e caminhos em uso. |
+| Projetos | Resumo de cada projeto, com dois ou mais. |
+| Assistente | Conversa com a skill mais adequada ao pedido. |
 
 | Opção | Efeito |
 | --- | --- |
 | `--allow-actions` | Oferece pausar e cancelar a execução registrada do projeto, com o comando do runtime promovido. Não alcança ciclos do experimento. |
 | `--enable-chat` | Permite enviar mensagens ao Claude Code. Cada envio consome a cota da conta, a mesma dos ciclos, com teto de US$ 1,00 por mensagem. A sessão só lê arquivos do projeto. |
-| `--runtime CAMINHO` | Runtime usado pelas ações. O padrão é `flexus-runtime`, ao lado do repositório. |
+| `--runtime CAMINHO` | Runtime que recebe as ações e diz qual versão cada alias roda. O padrão é `flexus-runtime`, ao lado do repositório. |
 
-`Runner ausente` indica um ciclo sem fim registrado cujo processo não existe mais. As skills do assistente ficam em `panel/skills/`, uma por arquivo, com título, descrição e palavras que a selecionam. Veja o [ADR 0027](adr/0027-painel-local-de-leitura.md).
+- **Avisos.** Vermelho é falha, `Runner ausente` (ciclo sem fim registrado cujo processo não existe mais) ou backlog que o Runner recusa. Espera de cota, pausa e etapa lenta são amarelas. Uma etapa é lenta acima de 10 min e de uma vez e meia o maior tempo que ela já levou, e uma sessão fica sem resposta depois de 10 min sem consumo.
+- **Trocar o modelo de uma etapa.** Em Workflows, escolha a versão e o esforço e use **Preparar mudança**. O painel mostra a diferença de `flexus.yaml` e o script do commit, sem aplicar. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069.
+- **Skills do assistente.** Ficam em `panel/skills/`, uma por arquivo, com título, descrição, palavras que a selecionam, modelo e esforço recomendados.
+
+Veja o [ADR 0029](adr/0029-painel-local.md).
 
 ## Estado da execução
 

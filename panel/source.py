@@ -1,0 +1,268 @@
+"""Reads one project and gives each section of the panel its data. Nothing is written and no model is called.
+
+Consumption, cost, time and quality come from runner.report, so that the panel and the report never disagree.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+from pathlib import Path
+import subprocess
+
+from panel import board, costs, live, performance, proposal, quality, runtime, session, timeline, trials, workflows
+from panel.records import EXPERIMENT, middle, sessions, total
+from runner import backlog, experiment, ledger, prices, report, state, telemetry
+
+BACKLOG = "docs/TASKS.md"
+CATALOGS = ("quality-gates/dogfood.json", "quality-gates/project.json")
+
+
+class Reader:
+    """The inputs of runner.report.collect, reading again only the files that changed.
+
+    A cycle writes its consumption at each answer, so reading the whole history each time would cost more every week.
+    """
+
+    def __init__(self, project: Path):
+        self.project = project
+        self.runs = telemetry.runs_directory(project)
+        self._files: dict[Path, tuple] = {}
+        self._commits: tuple[str, list[dict]] = ("", [])
+
+    def paths(self) -> list[Path]:
+        found = [*self.runs.glob("*.jsonl"), *self.runs.glob("*.ndjson")] if self.runs.is_dir() else []
+        return sorted(path for path in found if path.is_file())
+
+    def _load(self, path: Path, load) -> list[dict]:
+        status = path.stat()
+        key = (status.st_mtime_ns, status.st_size)
+        if self._files.get(path, (None,))[0] != key:
+            self._files[path] = (key, load(path))
+        return self._files[path][1]
+
+    def _delivered(self) -> list[dict]:
+        head = subprocess.run(["git", "-C", str(self.project), "rev-parse", "HEAD"], capture_output=True,
+                              text=True).stdout.strip()
+        if not head or head != self._commits[0]:
+            self._commits = (head, report.commits(self.project))
+        return self._commits[1]
+
+    def collect(self) -> dict:
+        records, events = [], []
+        for path in self.paths():
+            if path.name.endswith("." + telemetry.CYCLE_EVENTS):
+                events += self._load(path, telemetry.load_events)
+            elif path.suffix == ".jsonl" and path.name != telemetry.EVENTS:
+                records += [{**record, "cycle": record["cycle"] or path.stem}
+                            for record in self._load(path, telemetry.load)]
+        file = self.project / BACKLOG
+        tasks = backlog.parse_tasks(file.read_text(encoding="utf-8")) if file.is_file() else []
+        return {"records": records, "events": events,
+                "tasks": {task.id: [task.state, task.acceptance] for task in tasks},
+                "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
+                "supervision": ledger.load_supervision(self.runs / ledger.SUPERVISION),
+                "prices": prices.load_table(), "paths": report.load_paths(), "commits": self._delivered()}
+
+
+def _stamp(nanoseconds: int) -> str:
+    return datetime.datetime.fromtimestamp(nanoseconds / 1e9, datetime.timezone.utc).strftime(state.MOMENT)
+
+
+def _order(rows: list[dict]) -> list[str]:
+    """Tasks by their latest session, the oldest first."""
+    found: dict[str, None] = {}
+    for row in rows:
+        found.pop(row["task"], None)
+        found[row["task"]] = None
+    return list(found)
+
+
+class Source:
+    """One project. The report is rebuilt only when a record, the backlog or the experiment changes."""
+
+    def __init__(self, project: Path, promoted: Path | None = None):
+        self.project = Path(project).resolve()
+        self.promoted = promoted
+        self.reader = Reader(self.project)
+        self.common = self.reader.runs.parent
+        self._signature: tuple | None = None
+
+    def _current(self) -> tuple:
+        paths = [*self.reader.paths(), self.project / BACKLOG,
+                 self.common / experiment.DIRECTORY / experiment.EXECUTIONS]
+        found = [(path, path.stat()) for path in paths if path.is_file()]
+        return tuple((path.name, status.st_mtime_ns, status.st_size) for path, status in found)
+
+    def refresh(self) -> None:
+        signature = self._current()
+        if signature == self._signature:
+            return
+        inputs = self.reader.collect()
+        self.events, self.records, self.prices = inputs["events"], inputs["records"], inputs["prices"]
+        self.rows = sessions(report.build(inputs), self.records, self.prices)
+        self.usual = live.usual_times(self.events, self.rows)
+        # The experiment repeats the same tasks, so their first review and time would mix its executions.
+        self.trials = {event["cycle"] for event in self.events
+                       if event["event"] == "task_start" and event.get("purpose") == EXPERIMENT}
+        kept = {key: self._delivered(inputs[key]) for key in ("records", "events")}
+        self.document = report.build({**inputs, **kept})
+        self.delivered = self._delivered(self.rows)
+        self._signature = signature
+
+    def _delivered(self, items: list[dict]) -> list[dict]:
+        return [item for item in items if item["cycle"] not in self.trials]
+
+    def _quality(self) -> dict:
+        return {task: found["quality"] for task, found in self.document["tasks"].items()}
+
+    def _board(self) -> dict:
+        path = self.project / BACKLOG
+        return board.board(path.read_text(encoding="utf-8") if path.is_file() else "", self.delivered, self._quality())
+
+    def _cycles(self) -> list[dict]:
+        written = {Path(name).stem: _stamp(changed) for name, changed, _ in self._signature if name.endswith(".jsonl")}
+        return live.cycles(self.events, self.rows, written=written, known=self.usual)
+
+    def _runtime(self) -> dict | None:
+        return runtime.read(self.promoted)
+
+    def _open(self, cycles: list[dict]) -> dict | None:
+        return next((cycle for cycle in cycles if cycle["state"] == live.RUNNING), None)
+
+    def _commands(self, following: str | None) -> dict:
+        """What a person writes in the terminal, or nothing without the promoted runtime."""
+        if self.promoted is None or not (self.promoted / runtime.SCRIPT).is_file():
+            return {}
+        harness = workflows.harness_in_use(self.delivered)
+        options = {"status": ("status",), "pause": ("pause",), "resume": ("run", "--resume"),
+                   **({"run": ("run", "--harness", harness, "--tasks", following)} if following else {})}
+        return {name: runtime.text(self.promoted, self.project, *words) for name, words in options.items()}
+
+    def _typical(self, done: list[dict]) -> dict:
+        """What a finished delivery took, for who decides whether to start another one now."""
+        lasted = [row for row in self.document["time"] if row["total"] and not row["in_progress"]]
+        return {"cost": middle(done, "cost"), "seconds": middle(lasted, "total"), "of": len(lasted)}
+
+    def status(self) -> dict:
+        cycles, found, at = self._cycles(), self._board(), state.now()
+        tasks = {task["id"]: task for task in found["tasks"]}
+        for cycle in cycles:
+            task = tasks.get(cycle["task"], {})
+            cycle.update(title=task.get("title"), trivial=task.get("trivial", False))
+        states = [task["state"] for task in found["tasks"]]
+        trial, recorded = self._experiment(cycles), live.recorded(self.common)
+        if recorded:
+            recorded["queue"] = [{"id": name, "title": tasks.get(name, {}).get("title")} for name in recorded["queue"]]
+        attention = live.attention(found, cycles, at, recorded, not trial or trial["done"] < trial["of"])
+        return {"at": at, "cycles": cycles, "attention": attention,
+                "next": tasks.get(found["next"]), "blocking": found["blocking"],
+                "states": {name: states.count(name) for name in dict.fromkeys(states)},
+                "execution": live.open_execution(recorded),
+                "commands": self._commands(None if found["blocking"] else found["next"]),
+                "experiment": trial and {key: trial[key] for key in ("done", "of")},
+                "typical": self._typical(found["done"])}
+
+    def _queue(self) -> list[str]:
+        """Tasks that the open execution still starts by itself."""
+        return (live.open_execution(live.recorded(self.common)) or {"queue": []})["queue"]
+
+    def tasks(self) -> dict:
+        return {**self._board(), "queue": self._queue()}
+
+    def task(self, name: str) -> dict:
+        found = self._board()
+        task = next((task for task in found["tasks"] if task["id"] == name), None)
+        ready = (task and task["state"] == "TODO" and not (task["missing"] or task["human_wait"] or found["blocking"]))
+        return {"task": task, "run": self._commands(name).get("run") if ready else None,
+                "done": next((task for task in found["done"] if task["id"] == name), None),
+                "dependents": [task["id"] for task in found["tasks"] if name in task["dependencies"]],
+                "history": timeline.history(self.events, self.rows, name),
+                "findings": [item for item in self.quality()["findings"] if item["task"] == name]}
+
+    def session(self, cycle: str, task: str, number: int) -> dict | None:
+        own = [(record, row) for record, row in zip(self.records, self.rows)
+               if (row["cycle"], row["task"]) == (cycle, task) and row["number"] is not None]
+        for record, row in own:
+            if row["number"] == number:
+                phase = next((item["phase"] for item in self._cycles() if item["cycle"] == cycle), None)
+                return {**session.detail(record, row, self.usual, self.project), "phase": phase,
+                        "others": [{key: other[key] for key in ("number", "role", "result", "pass")}
+                                   for _, other in own]}
+        return None
+
+    def costs(self) -> dict:
+        changed = {task: found["per_thousand_lines"] for task, found in self.document["tasks"].items()}
+        lines = {task: found["estimated_cost_usd"] if isinstance(found, dict) else None
+                 for task, found in changed.items()}
+        trial = [row for row in self.rows if row["cycle"] in self.trials]
+        return {"delivery": costs.costs(self.delivered, lines), "experiment": costs.costs(trial, {}),
+                "all": costs.costs(self.rows, {}) if trial and self.delivered else None}
+
+    def performance(self) -> dict:
+        found = performance.performance(self.document, self._delivered(self.events), self.delivered)
+        current = {gate["id"] for gate in self._gates()}
+        return {**found, "gates": [{**gate, "current": not current or gate["gate"] in current}
+                                   for gate in found["gates"]]}
+
+    def quality(self) -> dict:
+        return quality.quality(self._quality(), _order(self.delivered), quality.findings(self.project))
+
+    def experiment(self) -> dict | None:
+        """The protocol of the project with what was already executed."""
+        return self._experiment(self._cycles())
+
+    def _experiment(self, cycles: list[dict]) -> dict | None:
+        try:
+            path = self.project / experiment.PROTOCOL
+            document = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+            protocol = document and {"tasks": [task["id"] for task in document["tasks"]], "order": document["order"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            protocol = None
+        running = self._open(cycles)
+        return trials.trials(protocol, experiment.executions(self.common), self.events, self.rows,
+                             running["task"] if running and running["cycle"] in self.trials else None)
+
+    def workflows(self) -> dict:
+        found = workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
+                                    self.prices, self._runtime())
+        done = self._board()["done"]
+        return {**found, "delivery": {"cost": middle(done, "cost"),
+                                      "shares": workflows.shares(self.delivered, [task["id"] for task in done])}}
+
+    def _gates(self) -> list[dict]:
+        for name in CATALOGS:
+            path = self.project / name
+            if path.is_file():
+                return [{"id": gate["id"], "stages": gate.get("stages"), "required": gate.get("required", True)}
+                        for gate in json.loads(path.read_text(encoding="utf-8"))["gates"]]
+        return []
+
+    def configuration(self) -> dict:
+        """What the other sections take for granted: runtime, prices, gates and paths."""
+        promoted = self._runtime()
+        head = subprocess.run(["git", "-C", str(self.project), "log", "-1", "--format=%h %s"], capture_output=True,
+                              text=True).stdout.strip()
+        return {"project": str(self.project), "head": head or None,
+                "runtime": promoted and {"commit": promoted["commit"], "path": str(promoted["path"]),
+                                         "models": promoted["models"]},
+                "aliases": {name: dict(harness.models) for name, harness in workflows.HARNESSES.items()},
+                "prices": {"version": self.prices["version"], "entries": self.prices["entries"]},
+                "gates": self._gates(), **workflows.settings(self.project)}
+
+    def propose(self, changes: object) -> dict:
+        cycles = self._cycles()
+        running, found = self._open(cycles), self._experiment(cycles)
+        return proposal.propose(self.project, changes, self._runtime(),
+                                harness=workflows.harness_in_use(self.delivered),
+                                running=running["task"] if running and running["cycle"] not in self.trials else None,
+                                execution=live.open_execution(live.recorded(self.common)),
+                                trial=bool(found and found["done"] < found["of"]))
+
+    def summary(self) -> dict:
+        """Short view of the project for the list of projects."""
+        found, queue = self.status(), self._queue()
+        running = self._open(found["cycles"])
+        return {"tasks": sum(found["states"].values()), "done": found["states"].get("DONE", 0),
+                "next": queue[0] if queue else found["next"] and found["next"]["id"],
+                "sessions": len(self.rows), "cost": total(self.rows, "cost"),
+                "attention": len(found["attention"]), "running": running and running["task"]}

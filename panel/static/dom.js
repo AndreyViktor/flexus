@@ -1,0 +1,75 @@
+// Tools to build the page. Every value enters as text, never as HTML.
+
+const SVG = "http://www.w3.org/2000/svg";
+
+export const byId = id => document.getElementById(id);
+
+function fill(node, attributes, children) {
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value == null || value === false) continue;
+    if (name === "on") {
+      for (const [event, listener] of Object.entries(value)) node.addEventListener(event, listener);
+    } else if (name === "css") {
+      // The policy of the page refuses style attributes and allows the properties of an element.
+      for (const [property, item] of Object.entries(value)) node.style.setProperty(property, item);
+    } else {
+      node.setAttribute(name, value === true ? "" : value);
+    }
+  }
+  node.append(...children.flat(Infinity).filter(child => child != null && child !== false));
+  return node;
+}
+
+export const el = (tag, attributes = {}, ...children) => fill(document.createElement(tag), attributes, children);
+
+export const svg = (tag, attributes = {}, ...children) =>
+  fill(document.createElementNS(SVG, tag), attributes, children);
+
+/** Read a path of the panel, or send a body to it. */
+export async function call(path, body) {
+  const token = document.querySelector("meta[name=flexus-token]").content;
+  const options = body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Flexus-Token": token },
+    body: JSON.stringify(body),
+  };
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw Error("O painel não responde. Veja se ele continua aberto no terminal.");
+  }
+  const found = await response.json();
+  if (!response.ok) throw Error(found.error || `O painel respondeu ${response.status}.`);
+  return found;
+}
+
+const clocks = new Set();
+
+/** Update a node now and each second while it is in the page, without reading the records again. */
+export function clock(node, update) {
+  update(node);
+  clocks.add([node, update]);
+  return node;
+}
+
+setInterval(() => {
+  for (const entry of clocks) {
+    if (entry[0].isConnected) entry[1](entry[0]);
+    else clocks.delete(entry);
+  }
+}, 1000);
+
+/** Text that follows the pointer over a mark. Every chart also has a table with the same values. */
+export function tip(node, text) {
+  const box = byId("tip");
+  node.addEventListener("pointermove", event => {
+    box.textContent = typeof text === "function" ? text(event) : text;
+    box.hidden = false;
+    const { width, height } = box.getBoundingClientRect();
+    box.style.left = `${Math.max(8, Math.min(event.clientX + 12, innerWidth - width - 8))}px`;
+    box.style.top = `${Math.max(8, event.clientY - height - 12)}px`;
+  });
+  node.addEventListener("pointerleave", () => { box.hidden = true; });
+  return node;
+}
