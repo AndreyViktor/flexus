@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from panel_case import DEVELOPER, PLANNER, REVIEWER, ROOT, TESTER, inputs, record
+from panel_case import DEVELOPER, PLANNER, REVIEWER, ROOT, SECOND, TESTER, inputs, record
 
 from panel import records, session
 from runner import report
@@ -88,6 +88,9 @@ class DeliveryTest(unittest.TestCase):
                          {"summary": [(None, None, "Falta um caso.")], "findings": [(None, "medium", "Sem teste.")],
                           "criteria": [("C1", "proven", "t.py:3"), ("C2", "not_proven", None)]})
         self.assertEqual(self.delivery(REVIEWER, {"verdict": "approved"})["verdict"], "approved")
+        # The second review delivers what the first one does.
+        self.assertEqual(self.items(SECOND, {"summary": "Concorda.", "findings": [], "criteria": []}),
+                         {"summary": [(None, None, "Concorda.")]})
 
     def test_without_a_readable_handoff_there_is_no_delivery(self):
         self.assertIsNone(self.delivery(DEVELOPER, "{"))

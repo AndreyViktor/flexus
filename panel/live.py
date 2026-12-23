@@ -143,6 +143,7 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
         gates = {event["gate"]: event["status"] for event in since if event["event"] == "gate"}
         found.append({
             "cycle": name, "task": task, "purpose": start.get("purpose") if start else None,
+            "workflow": start.get("workflow") if start else None,
             "state": (asked or end["result"]) if end else {True: RUNNING, False: LOST, None: UNKNOWN}[alive],
             "cause": end["cause"] if end else None, "started_at": members[0]["at"],
             "ended_at": end["at"] if end else None,

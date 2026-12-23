@@ -6,24 +6,25 @@ import json
 from pathlib import Path
 import re
 
-from runner.roles import HANDOFFS, REVIEWER
+from runner.roles import HANDOFFS, REVIEWERS
 
 RECENT = 5
 NOTE = "note"
 SEVERITIES = ("high", "medium", "low")
 FIELDS = ("problem", "cause", "correction", "severity", "category", "origin", "file", "criterion")
-REVIEW = re.compile(rf"(\d+)-{REVIEWER}\.json")
+REVIEW = re.compile(rf"(\d+)-({'|'.join(REVIEWERS)})\.json")
 
 
 def findings(project: Path) -> list[dict]:
     """Findings of the versioned reviews. A first format has no severity, and an unreadable file is left out."""
     found = []
-    for path in sorted((project / HANDOFFS).glob(f"T[0-9][0-9][0-9]/*-{REVIEWER}.json")):
-        name = REVIEW.fullmatch(path.name)
+    for path in sorted((project / HANDOFFS).glob("T[0-9][0-9][0-9]/*.json")):
+        if not (name := REVIEW.fullmatch(path.name)):
+            continue
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
-            for item in document["findings"] if name else ():
-                found.append({"task": path.parent.name, "number": int(name[1]),
+            for item in document["findings"]:
+                found.append({"task": path.parent.name, "number": int(name[1]), "role": name[2],
                               **{key: item.get(key) for key in FIELDS}})
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue

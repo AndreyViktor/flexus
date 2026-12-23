@@ -3,11 +3,10 @@ import { call, el } from "../dom.js";
 import * as say from "../format.js";
 import { detail } from "../detail.js";
 import {
-  agent, badge, card, command, empty, fold, notice, number, pace, phaseText, role, sessionKey, since, stats, table,
-  taskLink, toggle, wide,
+  agent, badge, card, command, empty, fold, ignored, notice, number, pace, phaseText, role, sessionKey, since, stats,
+  table, taskLink, toggle, wide, workflow,
 } from "../parts.js";
 
-const TRIVIAL = ["developer", "reviewer"];
 const OPEN = ["running", "unknown"];
 // A task that waits for a person is not an urgent alert.
 const STANDING = ["human", "acceptance"];
@@ -38,7 +37,7 @@ const own = (found, cycle) => (found.execution && found.execution.task === cycle
 /** Steps already done and the ones that the workflow still has after the current role. */
 function pipeline(cycle, execution, chosen) {
   const { phase, sessions } = cycle;
-  const roles = cycle.trivial ? TRIVIAL : say.ROLES;
+  const { roles } = cycle.workflow;
   const last = sessions[sessions.length - 1];
   const working = phase && phase.kind === "session";
   const current = (phase && phase.role) || (last && last.role);
@@ -49,7 +48,7 @@ function pipeline(cycle, execution, chosen) {
       el("span", { class: "soft" }, "● agora"), el("span", { class: "soft" }, "sem consumo registrado ainda")),
     phase && roles.slice(roles.indexOf(current) + 1).map(name => el("div", { class: "step ahead" },
       el("strong", {}, role(name)), el("span", { class: "soft" }, "a seguir"),
-      execution && el("span", {}, agent(execution.agents[name])))));
+      execution && execution.agents[name] && el("span", {}, agent(execution.agents[name])))));
 }
 
 function gates(cycle) {
@@ -119,10 +118,11 @@ function shown(found, cycle, page) {
   const execution = own(found, cycle);
   const resumes = execution && execution.auto_resume;
   const lasted = cycle.ended_at && (new Date(cycle.ended_at) - new Date(cycle.started_at)) / 1000;
-  const typical = found.typical.seconds && `uma entrega típica leva ${say.duration(found.typical.seconds)}`;
+  const usual = found.typical[cycle.workflow.name] || {};
+  const typical = usual.seconds && `uma entrega típica leva ${say.duration(usual.seconds)}`;
   return el("section", { class: `card${OPEN.includes(cycle.state) ? " live" : ""}` },
     el("div", { class: "row spread" }, el("h2", {}, taskLink(cycle.task, cycle.title)),
-      el("span", {}, badge(cycle.state, cycle.cause),
+      el("span", {}, workflow(cycle.workflow.name), badge(cycle.state, cycle.cause),
         el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose] || ""}`))),
     phase && el("p", { class: "phase" }, phaseText(phase)),
     phase && phase.kind === "session" && el("p", { class: "soft" },
@@ -132,7 +132,7 @@ function shown(found, cycle, page) {
     stats(lasted == null ? ["Desde o início", since(cycle.started_at, time => time), typical]
       : ["Duração", say.duration(lasted), typical],
       ["Custo até agora", say.usd(costs.length ? say.total(costs) : null),
-        found.typical.cost && `uma entrega típica custa ${say.usd(found.typical.cost)}`],
+        usual.cost && `uma entrega típica custa ${say.usd(usual.cost)}`],
       gates(cycle),
       cycle.corrections > 0 && ["Correções pedidas", String(cycle.corrections)],
       cycle.recoveries > 0 && ["Recuperações", String(cycle.recoveries)],
@@ -200,7 +200,7 @@ function waiting(found) {
 }
 
 function following(found) {
-  const { next: task, typical, blocking } = found;
+  const { next: task, blocking } = found;
   const active = found.cycles.find(cycle => OPEN.includes(cycle.state) && own(found, cycle));
   const queue = active ? found.execution.queue : [];
   if (queue.length) {
@@ -214,7 +214,11 @@ function following(found) {
       : "Nenhuma tarefa aberta em docs/TASKS.md."));
   }
   const before = active ? active.task : blocking.join(", ");
-  return card("Próxima tarefa", null, el("p", {}, taskLink(task.id, task.title)), empty(task.summary),
+  const { name, ignored: lost } = task.workflow;
+  // Until the runtime reads the mark, the task would run as an ordinary one, and cost like one.
+  const typical = found.typical[lost ? "standard" : name] || {};
+  return card("Próxima tarefa", null, el("p", {}, taskLink(task.id, task.title), " ", workflow(name)),
+    empty(task.summary), lost && ignored(),
     typical.cost && typical.seconds && el("p", {}, `Uma entrega típica custa ${say.usd(typical.cost)} e leva `
       + `${say.duration(typical.seconds)}, sem contar esperas.`),
     before ? empty(`Ela pode começar quando ${before} terminar.`) : found.commands.run && command(found.commands.run));

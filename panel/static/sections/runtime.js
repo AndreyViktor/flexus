@@ -21,19 +21,21 @@ function version({ runtime, ahead }) {
 const link = (id, text) => el("a", { href: `#${id}` }, text);
 
 /** The border between the tool and the project, with the values of this runtime. */
-function duties({ flows, gates, limits }) {
-  const steps = ({ roles }) => roles.map(name => say.ROLE_NAMES[name]).join(" → ");
-  const [main, short] = flows;
+function duties({ flows, gates, limits, runtime }) {
+  const old = runtime && !runtime.workflows;
+  const steps = ({ id, roles }) => el("div", {}, el("span", { class: "soft" }, `${say.WORKFLOWS[id]}: `),
+    roles.map(name => say.ROLE_NAMES[name]).join(" → "));
   return card("Quem define o quê", "O que o Flexus fixa vale em qualquer projeto, e nenhum projeto reduz.",
     table(["Assunto", wide("O Flexus fixa"), wide("O projeto escolhe")], [
-      ["Etapas", el("div", {}, steps(main), el("div", { class: "soft" }, `Tarefa ${short.id}: ${steps(short)}`)),
-        `Quais tarefas são simples, com a marca ${short.id} no backlog`],
+      ["Etapas", el("div", {}, flows.map(steps), old && empty("O runtime atual ainda não tem o Crítico.")),
+        el("span", {}, "O workflow de cada tarefa, no backlog, e ajustes que não tiram proteção. Veja ",
+          link("workflows", "Workflows"))],
       ["Agentes", "A versão de cada alias", el("span", {}, "Modelo e esforço de cada etapa, em ",
         link("workflows", "Workflows"))],
       ["Gates", `${gates.join(" e ")}, em toda entrega`, el("span", {}, "Os testes e verificações dele, em ",
         link("configuracao", "Configuração"))],
       ["Limites", `Até ${limits.corrections} correções por tarefa e até ${limits.recoveries} recuperações`,
-        "Quantas recuperações cada ciclo pode usar"],
+        "Menos do que isso em cada workflow, e quantas recuperações cada ciclo pode usar"],
       ["Tarefas", "O formato do backlog, do plano e das evidências",
         el("span", {}, "O que entra, a ordem e o aceite, em ", link("tarefas", "Tarefas"))],
     ]));

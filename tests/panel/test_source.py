@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from panel_case import CYCLE, REVIEWER, ROOT, at, event, gate, record, repository
+from panel_case import CYCLE, REVIEWER, ROOT, SECOND, at, event, gate, record, repository
 
 from panel import context, source
 from panel.source import Reader, Source
@@ -127,6 +127,50 @@ class SourceTest(Case):
         found.refresh()
         self.assertEqual((found.experiment()["done"], found.status()["experiment"]), (1, {"done": 1, "of": 1}))
 
+    def test_decision_of_the_experiment_is_the_one_of_its_report(self):
+        document = {"decision": "aprovada", "criterion": {
+            "reduction": 0.22, "variation": 0.13, "minimum_reduction": 0.15, "reasons": [], "violations": [],
+            "quality": {"A": {"corrections": 6}, "B": {"corrections": 1}},
+            "tasks": {"T001": {"cost_per_accepted_a": 9.0, "cost_per_accepted_b": 7.0, "reduction": 0.22}}}}
+        experiment.append(self.project / ".git", {"task": "T001", "condition": "A", "state": "finished", "cycle": None})
+        found = Source(self.project)
+        found.refresh()
+        with mock.patch.object(source.experiment_report, "collect") as collect, \
+                mock.patch.object(source.experiment_report, "build", return_value=document) as build:
+            decision = found.experiment()["decision"]
+            self.assertEqual(found.experiment()["decision"], decision)
+            collect.assert_called_once_with(found.project)
+            self.assertEqual((decision["decision"], decision["reduction"], decision["tasks"][0]["task"]),
+                             ("aprovada", 0.22, "T001"))
+            # Status asks only for the progress, so it never pays for the calculation.
+            found.status()
+            build.assert_called_once()
+            with mock.patch.object(found, "_experiment", return_value={"done": 1, "of": 4}):
+                self.assertIsNone(found.experiment()["decision"])
+        # Without the protocol, the report itself refuses, and the progress stays.
+        other = Source(self.project)
+        other.refresh()
+        self.assertEqual((other.experiment()["done"], other.experiment()["decision"]), (1, None))
+
+    def test_workflow_of_a_cycle_is_the_one_that_its_runtime_followed(self):
+        self.backlog.write_text("| T001 | IN_PROGRESS | — | A | [FLUXO:critical] mexe em permissões. Faz. |\n")
+        self.cycle(CYCLE, "implementation")
+        old = Source(self.project)
+        old.refresh()
+        cycle = old.status()["cycles"][0]
+        # The event of a runtime without workflows has none: it ran the task as an ordinary one.
+        self.assertEqual((cycle["workflow"]["name"], cycle["workflow"]["roles"][-1]), ("standard", REVIEWER))
+        path = self.runs / f"{CYCLE}.events.ndjson"
+        items = [json.loads(line) for line in path.read_text().splitlines()]
+        items[0]["workflow"] = {"name": "critical", "origin": "declared", "reason": "x", "roles": [REVIEWER, SECOND],
+                                "red": True, "gates": ["task", "feature"], "corrections": 2, "recoveries": 3,
+                                "human_acceptance": True}
+        write(path, items)
+        old.refresh()
+        self.assertEqual(old.status()["cycles"][0]["workflow"], {"name": "critical", "roles": [REVIEWER, SECOND]})
+        self.assertEqual(old.task("T001")["history"][0]["workflow"], "critical")
+        self.assertEqual(old.ran["T001"]["name"], "critical")
+
     def test_session_of_the_address_is_found(self):
         self.cycle(CYCLE, "implementation")
         found = Source(self.project)
@@ -145,7 +189,7 @@ class SourceTest(Case):
         status = found.status()
         self.assertEqual(status["commands"]["run"], "python ../runtime/scripts/flexus-worktree.py run --project-dir "
                          f"{self.project} --harness claude-code --tasks T001")
-        self.assertEqual((status["cycles"][0]["title"], status["cycles"][0]["trivial"]), ("Primeira entrega", False))
+        self.assertEqual(status["cycles"][0]["title"], "Primeira entrega")
         # The page of a task that can start now has its own command. The second one waits for the first and for a person.
         self.assertTrue(found.task("T001")["run"].endswith("--tasks T001"))
         self.assertIsNone(found.task("T002")["run"])

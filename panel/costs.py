@@ -1,6 +1,9 @@
 """Where the money goes: by task, model, type of token and repeated work. Every view has the same total."""
 from __future__ import annotations
 
+from collections import Counter
+
+from flexus_config.workflows import NAMES
 from panel.records import FIRST, KINDS, PASSES, middle, total
 
 # Finished deliveries compared with the same number before them.
@@ -30,15 +33,37 @@ def _parts(rows: list[dict]) -> dict:
                       for role, own in _groups(known, lambda row: row["role"]).items()}}
 
 
+def usual_workflow(done: list[dict]) -> str | None:
+    """The workflow of most deliveries with a cost. Of two with as many, the one of the latest delivery."""
+    names = Counter(task["workflow"]["name"] for task in done if task["cost"] is not None)
+    return names.most_common(1)[0][0] if names else None
+
+
+def by_workflow(done: list[dict]) -> dict:
+    """What a delivery of each workflow usually takes, for who chooses the one of a task."""
+    found = {}
+    for name in NAMES:
+        own = [task for task in done if task["workflow"]["name"] == name and task["cost"] is not None]
+        reviewed = [task for task in own if task["first_review_approved"] is not None]
+        if own:
+            found[name] = {"of": len(own), "cost": middle(own, "cost"), "seconds": middle(own, "seconds"),
+                           "approved": sum(task["first_review_approved"] for task in reviewed),
+                           "reviewed": len(reviewed), "corrections": sum(task["corrections"] or 0 for task in own)}
+    return found
+
+
 def typical(done: list[dict]) -> dict:
     """Median cost of the finished deliveries, given from the latest to the oldest.
 
-    The cost of a period follows how many tasks ran in it. The median of a delivery does not.
+    The cost of a period follows how many tasks ran in it. The median of a delivery does not, but it would follow
+    which workflows ran: only the usual one counts.
     """
-    known = [task for task in done if task["cost"] is not None]
+    name = usual_workflow(done)
+    known = [task for task in done if task["cost"] is not None and task["workflow"]["name"] == name]
     of = lambda own: {"cost": middle(own, "cost"), "of": len(own)}
     before = known[RECENT:2 * RECENT]
-    return {"all": of(known), "recent": of(known[:RECENT]), "before": of(before) if len(before) == RECENT else None}
+    return {"workflow": name, "all": of(known), "recent": of(known[:RECENT]),
+            "before": of(before) if len(before) == RECENT else None}
 
 
 def costs(rows: list[dict], lines: dict, done: list[dict] = ()) -> dict | None:
@@ -60,7 +85,7 @@ def costs(rows: list[dict], lines: dict, done: list[dict] = ()) -> dict | None:
     read = [row for row in rows if row["cache_read_tokens"] is not None and row["input_tokens"]]
     return {"total": total(rows, "cost"), "sessions": len(rows),
             "without_cost": sum(row["cost"] is None for row in rows),
-            "median_session": middle(rows, "cost"), "typical": typical(done),
+            "median_session": middle(rows, "cost"), "typical": typical(done), "workflows": by_workflow(done),
             "cache_share": sum(row["cache_read_tokens"] for row in read) / sum(row["input_tokens"] for row in read)
             if read else None,
             "tasks": entries, "parts": _parts(rows),

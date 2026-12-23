@@ -9,11 +9,13 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from flexus_config import workflows as declared  # noqa: E402
 from panel.records import RAW, VALUES  # noqa: E402
 from runner import report, state, telemetry  # noqa: E402
 
 CYCLE = "20261222T232930-14700"
 PLANNER, TESTER, DEVELOPER, REVIEWER = ROLES = ["technical_planner", "tester", "developer", "reviewer"]
+SECOND = "second_reviewer"
 
 
 def at(minute, second=0):
@@ -72,13 +74,20 @@ def repository(directory, name="projeto"):
 BASE = "0" * 40
 
 
-def runner_cycle(project, error=None, request=None, name=CYCLE, minute=0, queue=("T002",), closed=True):
+def critical(reason="mexe em registros gravados"):
+    """The most careful workflow, as the Runner records it in the state and in the events."""
+    name = declared.CRITICAL
+    return declared.record(name, declared.defaults()[name], "declared", reason)
+
+
+def runner_cycle(project, error=None, request=None, name=CYCLE, minute=0, queue=("T002",), closed=True, workflow=None):
     """A cycle of T001 with a session of the developer, written by the classes of the Runner themselves.
 
     An open cycle never writes its end. Error is what ends the cycle and request is what a person asked before it.
     """
     common = project / ".git"
-    agents = {role: {"harness": "claude-code", "model": "claude-opus-5-5", "effort": "high"} for role in ROLES}
+    agents = {role: {"harness": "claude-code", "model": "claude-opus-5-5", "effort": "high"}
+              for role in (workflow["roles"] if workflow else ROLES)}
     facts = {"project": str(project), "branch": "main", "base": BASE, "runtime": BASE, "harness": "claude-code",
              "authorizations": {"recoveries": 1, "logs": False, "overage": False}, "auto_resume": {"limit": 5, "used": 2}}
     records = telemetry.Telemetry(common / telemetry.DIRECTORY)
@@ -86,7 +95,7 @@ def runner_cycle(project, error=None, request=None, name=CYCLE, minute=0, queue=
     execution = state.Execution(common / state.DIRECTORY, facts, agents, settled=records.request)
     with mock.patch.object(state, "now", lambda: at(minute)):
         execution.begin("T001", BASE, DEVELOPER, selection=["T001", *queue], queue=list(queue), limit=1 + len(queue),
-                        started=1, corrections=2)
+                        started=1, corrections=2, workflow=workflow)
         records.begin("T001", execution.document)
         execution.open(DEVELOPER, BASE, 1, 1)
         records.session(DEVELOPER, 3, 1, 1)

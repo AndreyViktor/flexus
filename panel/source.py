@@ -13,8 +13,7 @@ from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
 from panel import board, costs, live, performance, proposal, quality, runtime, session, timeline, trials, workflows
 from panel.records import EXPERIMENT, middle, sessions, total
-from runner import backlog, experiment, ledger, prices, report, state, telemetry
-from runner.delivery import MAX_CORRECTIONS, MAX_RECOVERIES
+from runner import backlog, experiment, experiment_report, ledger, prices, report, state, telemetry
 
 BACKLOG = "docs/TASKS.md"
 CATALOGS = ("quality-gates/dogfood.json", "quality-gates/project.json")
@@ -97,6 +96,7 @@ class Source:
         self.reader = Reader(self.project)
         self.common = self.reader.runs.parent
         self._signature: tuple | None = None
+        self._decided: tuple | None = None
 
     def _current(self) -> tuple:
         paths = [*self.reader.paths(), self.project / BACKLOG, self.project / "flexus.yaml",
@@ -118,6 +118,9 @@ class Source:
         kept = {key: self._delivered(inputs[key]) for key in ("records", "events")}
         self.document = report.build({**inputs, **kept})
         self.delivered = self._delivered(self.rows)
+        # The latest attempt of each task says which workflow really ran.
+        self.ran = {row["task"]: {key: row.get(key) for key in ("name", "origin", "reason")}
+                    for row in self.document["workflows"]}
         self._signature = signature
 
     def _delivered(self, items: list[dict]) -> list[dict]:
@@ -128,7 +131,8 @@ class Source:
 
     def _board(self) -> dict:
         path = self.project / BACKLOG
-        return board.board(path.read_text(encoding="utf-8") if path.is_file() else "", self.delivered, self._quality())
+        return board.board(path.read_text(encoding="utf-8") if path.is_file() else "", self.delivered, self._quality(),
+                           self.ran, runtime.reads_marks(self.promoted))
 
     def _cycles(self) -> list[dict]:
         written = {Path(name).stem: _stamp(changed) for name, changed, _ in self._signature if name.endswith(".jsonl")}
@@ -150,16 +154,29 @@ class Source:
         return {name: runtime.text(self.promoted, self.project, *words) for name, words in options.items()}
 
     def _typical(self, done: list[dict]) -> dict:
-        """What a finished delivery took, for who decides whether to start another one now."""
+        """What a finished delivery of each workflow took, for who decides whether to start another one now."""
+        names = {task["id"]: task["workflow"]["name"] for task in done}
         lasted = [row for row in self.document["time"] if row["total"] and not row["in_progress"]]
-        return {"cost": costs.typical(done)["all"]["cost"], "seconds": middle(lasted, "total"), "of": len(lasted)}
+        return {name: {"cost": found["cost"], "of": found["of"],
+                       "seconds": middle([row for row in lasted if names.get(row["task"]) == name], "total")}
+                for name, found in costs.by_workflow(done).items()}
+
+    def _running(self, cycle: dict, task: dict) -> dict:
+        """The workflow of a cycle, with its steps. A runtime older than the workflows records none.
+
+        That one only knows the simple tasks, whatever else the backlog says.
+        """
+        if cycle["workflow"]:
+            return {key: cycle["workflow"][key] for key in ("name", "roles")}
+        name = declared.select(task.get("workflow", {}).get("origin") == "trivial")
+        return {"name": name, "roles": declared.defaults()[name]["roles"]}
 
     def status(self) -> dict:
         cycles, found, at = self._cycles(), self._board(), state.now()
         tasks = {task["id"]: task for task in found["tasks"]}
         for cycle in cycles:
             task = tasks.get(cycle["task"], {})
-            cycle.update(title=task.get("title"), trivial=task.get("trivial", False))
+            cycle.update(title=task.get("title"), workflow=self._running(cycle, task))
         states = [task["state"] for task in found["tasks"]]
         trial, recorded = self._experiment(cycles), live.recorded(self.common)
         if recorded:
@@ -225,8 +242,21 @@ class Source:
         return quality.quality(self._quality(), _order(self.delivered), quality.findings(self.project))
 
     def experiment(self) -> dict | None:
-        """The protocol of the project with what was already executed."""
-        return self._experiment(self._cycles())
+        """The protocol of the project with what was already executed and, at its end, the decision of the report."""
+        found = self._experiment(self._cycles())
+        return found and {**found, "decision": self._decision() if found["done"] == found["of"] else None}
+
+    def _decision(self) -> dict | None:
+        """The report of the experiment reads every record again, so its answer stays until an execution changes."""
+        path = self.common / experiment.DIRECTORY / experiment.EXECUTIONS
+        key = path.stat().st_mtime_ns if path.is_file() else None
+        if self._decided is None or self._decided[0] != key:
+            try:
+                found = trials.decision(experiment_report.build(experiment_report.collect(self.project)))
+            except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
+                found = None
+            self._decided = (key, found)
+        return self._decided[1]
 
     def _experiment(self, cycles: list[dict]) -> dict | None:
         try:
@@ -242,9 +272,7 @@ class Source:
     def workflows(self) -> dict:
         found = workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
                                     self.prices, self._runtime())
-        done = self._board()["done"]
-        return {**found, "delivery": {"cost": middle(done, "cost"),
-                                      "shares": workflows.shares(self.delivered, [task["id"] for task in done])}}
+        return {**found, "delivery": workflows.delivery(self.delivered, self._board()["done"])}
 
     def _gates(self) -> list[dict]:
         for name in CATALOGS:
@@ -271,13 +299,14 @@ class Source:
         if promoted:
             found = runtime.details(promoted["path"], self.project, BACKLOG)
             promoted = {"commit": promoted["commit"], "path": str(promoted["path"]), "models": promoted["models"],
+                        "workflows": promoted["workflows"],
                         "promoted_at": found["promoted_at"]}
             if ahead := found["ahead"]:
                 titles = {task["id"]: task["title"] for task in self._board()["tasks"]}
                 ahead["tasks"] = [{"id": name, "title": titles.get(name)} for name in ahead["tasks"]]
         return {"runtime": promoted, "ahead": ahead, "gates": runtime.gates(self.promoted),
-                "limits": {"corrections": MAX_CORRECTIONS, "recoveries": MAX_RECOVERIES},
-                "flows": list(workflows.FLOWS),
+                "limits": {"corrections": declared.MAX_CORRECTIONS, "recoveries": declared.MAX_RECOVERIES},
+                "flows": workflows.flows(declared.defaults()),
                 "aliases": {name: dict(harness.models) for name, harness in workflows.HARNESSES.items()},
                 "prices": {"version": self.prices["version"], "entries": self.prices["entries"]}}
 

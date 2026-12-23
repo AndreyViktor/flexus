@@ -54,7 +54,13 @@ def read(path: Path | None) -> dict | None:
     except (OSError, ValueError, SyntaxError):
         return None
     return {"path": path, "commit": _git(path, "rev-parse", "--short", "HEAD") or None, "models": models,
-            "schema": schema}
+            "schema": schema, "workflows": "workflows" in schema.get("properties", {})}
+
+
+def reads_marks(path: Path | None) -> bool:
+    """Whether the runtime knows the workflows. An older one ignores the mark of a task without a word."""
+    found = read(path)
+    return found is None or found["workflows"]
 
 
 def gates(path: Path | None) -> list[str]:
@@ -102,9 +108,9 @@ def text(path: Path, project: Path, action: str, *options: str) -> str:
     return shlex.join(["python", script, *arguments(path, project, action, *options)])
 
 
-def accepts(runtime: dict, model: str) -> bool:
-    """Whether the schema of the runtime allows this value as the model of a role."""
-    found = {"agents": {"developer": {"model": model}}}
+def accepts(runtime: dict, model: str, role: str = "developer") -> bool:
+    """Whether the schema of the runtime allows this value as the model of a role, and the role itself."""
+    found = {"agents": {role: {"model": model}}}
     return next(Draft202012Validator(runtime["schema"]).iter_errors(found), None) is None
 
 

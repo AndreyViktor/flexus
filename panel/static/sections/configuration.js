@@ -6,8 +6,15 @@ import { card, command, empty, notice, table, wide } from "../parts.js";
 const NAMES = {
   runtime: "Runtime do projeto", workflow: "Workflow", profiles: "Perfis de stack", "paths.tasks": "Tarefas",
   "paths.progress": "Progresso", "paths.architecture": "Arquitetura",
+  "workflows.lightweight": "Ajustes no workflow Leve", "workflows.standard": "Ajustes no workflow Padrão",
+  "workflows.critical": "Ajustes no workflow Crítico", minimum_profiles: "Workflow mínimo por caminho",
 };
 const STAGES = { task: "em cada tarefa", feature: "ao fechar uma feature", release: "ao publicar uma versão" };
+// Fields of a workflow that a project may adjust. Their values are in the section of the workflows.
+const FIELDS = {
+  roles: "etapas", red: "teste antes do código", gates: "gates", corrections: "correções", recoveries: "recuperações",
+  escalation: "agente mais forte",
+};
 const short = commit => commit.slice(0, 7);
 
 /** The Runner refuses a project that does not fix the active version. Flexus itself has no such field. */
@@ -15,15 +22,17 @@ function pin(found) {
   if (!found.pin || found.pin.accepted) return null;
   const { wanted, active } = found.pin;
   if (wanted) {
-    return notice("warning", `O projeto pede o runtime ${short(wanted)}, e o ativo é ${short(active)}. O Runner recusa `
-      + "o ciclo até os dois serem iguais.");
+    return notice("warning", `O projeto pede o runtime ${short(wanted)}, e o ativo é ${short(active)}. O Runner `
+      + "recusa o ciclo até os dois serem iguais.");
   }
-  return notice("warning", el("p", {}, "O projeto não diz qual versão do Flexus usa, e sem isso o Runner recusa o ciclo. "
-    + `${found.file ? "Declare em flexus.yaml" : "Crie flexus.yaml com"} a versão ativa:`), command(`runtime: ${active}`));
+  return notice("warning", el("p", {}, "O projeto não diz qual versão do Flexus usa, e sem isso o Runner recusa o "
+    + `ciclo. ${found.file ? "Declare em flexus.yaml" : "Crie flexus.yaml com"} a versão ativa:`),
+  command(`runtime: ${active}`));
 }
 
 function values(found) {
-  const text = ({ value }) => (Array.isArray(value) ? value.join(", ") || "nenhum" : value);
+  const text = ({ value }) => (Array.isArray(value) ? value.map(item => FIELDS[item] || item).join(", ") || "nenhum"
+    : value);
   return card("Valores do projeto", found.file ? null
     : "Este projeto não tem flexus.yaml, então segue os padrões do Flexus.",
   pin(found),

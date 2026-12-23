@@ -8,7 +8,7 @@ from runner.state import MOMENT
 
 # What each event adds to the line. Sessions and gates have their own rows.
 DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "findings"),
-           "recovery": ("cause", "used", "limit"), "review": ("round", "verdict", "criteria", "severity"),
+           "recovery": ("cause", "used", "limit"), "review": ("role", "round", "verdict", "criteria", "severity"),
            "interruption": ("cause",), "wait": ("cause", "resumes_at"), "wait_end": ("cause",),
            "resume": ("previous_state", "cause"), "pause": ("previous_state",), "cancel": ("previous_state", "reason"),
            "configuration": ("roles",), "task_start": ("purpose", "task_attempt"), "task_end": ("result",),
@@ -89,6 +89,7 @@ def history(events: list[dict], rows: list[dict], task: str) -> list[dict]:
         end = next((event for event in reversed(own) if event["event"] in ("cycle_end", "task_end")), {})
         steps = _steps(own, sessions)
         found.append({"cycle": cycle, "purpose": start.get("purpose"), "attempt": start.get("task_attempt"),
+                      "workflow": (start.get("workflow") or {}).get("name"),
                       "result": end.get("result"), "cause": end.get("cause"), "cost": total(sessions, "cost"),
                       "sessions": len(sessions), "at": steps[0]["at"] if steps else None,
                       "seconds": seconds(own[-1]["at"]) - seconds(own[0]["at"]) if own else None, "steps": steps})

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from panel_case import CYCLE, at, repository, runner_cycle, runner_request
+from panel_case import CYCLE, ROLES, SECOND, at, critical, repository, runner_cycle, runner_request
 
 from panel.source import Source
 from providers.contract import Waiting
@@ -95,6 +95,12 @@ class StopTest(unittest.TestCase):
         self.assertEqual((source.tasks()["queue"], source.summary()["next"]), (["T002"], "T002"))
         self.assertEqual(found["execution"]["agents"]["reviewer"], {"model": "claude-opus-5-5", "effort": "high"})
         self.assertEqual(self.alerts(), [])
+
+    def test_open_cycle_says_which_steps_its_workflow_still_has(self):
+        runner_cycle(self.project, name=ALIVE, closed=False, workflow=critical())
+        found = self.status()
+        self.assertEqual(found["cycles"][0]["workflow"], {"name": "critical", "roles": [*ROLES, SECOND]})
+        self.assertEqual(list(found["execution"]["agents"]), [*ROLES, SECOND])
 
     def test_finished_cycle_asks_for_nothing(self):
         runner_cycle(self.project)

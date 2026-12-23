@@ -7,6 +7,7 @@ import math
 from statistics import median
 
 from runner import prices
+from runner.roles import ROLES, SECOND_REVIEWER
 from runner.telemetry import ACCEPTED, CHANGES_REQUESTED
 
 VALUES = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "uncached_input_tokens", "calls",
@@ -19,6 +20,8 @@ KINDS = {"write": "cache_write_tokens", "read": "cache_read_tokens", "output": "
          "input": "uncached_input_tokens"}
 FIRST, CORRECTION, RECOVERY, RESTART = PASSES = ("first", "correction", "recovery", "restart")
 EXPERIMENT = "experiment"
+# Every step that a workflow may have, in order. Only the most careful one asks for the second review.
+STEPS = (*ROLES, SECOND_REVIEWER)
 # Below this number of sessions, a usual time would describe one or two of them.
 MINIMUM = 5
 

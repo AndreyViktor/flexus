@@ -40,8 +40,26 @@ class BoardTest(unittest.TestCase):
 
     def test_marks_of_the_backlog_become_fields(self):
         task, = board("| T001 | TODO | — | A | [CORRIGE:T044] Declara o histórico. [TRIVIAL] só texto. |\n")["tasks"]
-        self.assertEqual((task["summary"], task["corrects"], task["trivial"]),
-                         ("Declara o histórico. só texto.", ["T044"], True))
+        self.assertEqual((task["summary"], task["corrects"], task["workflow"]), (
+            "Declara o histórico. só texto.", ["T044"],
+            {"name": "lightweight", "origin": "trivial", "reason": "só texto", "ignored": False}))
+
+    def test_workflow_is_the_one_that_ran_or_the_one_asked_for(self):
+        text = ("| T001 | DONE | — | A | [FLUXO:critical] mexe em permissões. Faz. |\n| T002 | DONE | — | B | Faz. |\n"
+                "| T003 | TODO | — | C | [FLUXO:critical] mexe em permissões. Faz. |\n| T004 | TODO | — | D | Faz. |\n")
+        ran = {"T001": {"name": "standard", "origin": "default", "reason": None}}
+        asked = {"name": "critical", "origin": "declared", "reason": "mexe em permissões"}
+        usual = {"name": "standard", "origin": "default", "reason": None, "ignored": False}
+        for marks in (True, False):
+            with self.subTest(marks):
+                found = {task["id"]: task for task in board(text, ran=ran, marks=marks)["tasks"]}
+                self.assertEqual([found[name]["workflow"] for name in found],
+                                 [usual, usual, {**asked, "ignored": not marks}, usual])
+                # The mark is for the Runner, and the reason has its own field.
+                self.assertNotIn("FLUXO", found["T003"]["summary"])
+        done = board(text, ran=ran)["done"]
+        self.assertEqual({task["id"]: task["workflow"]["name"] for task in done},
+                         {"T001": "standard", "T002": "standard"})
 
     def test_next_task_waits_for_the_open_one(self):
         found = board(BACKLOG.replace("| T007 | TODO", "| T007 | IN_PROGRESS"))
@@ -95,6 +113,19 @@ class HistoryTest(unittest.TestCase):
     def test_gate_without_start_uses_its_duration(self):
         found, = history([{**gate("a", 2, 5), "started_at": None, "finished_at": None}], [], "T001")
         self.assertEqual((found["steps"][0]["at"], found["steps"][0]["duration_seconds"]), (at(2), 180.0))
+
+    def test_escalation_and_the_second_review_are_steps(self):
+        used, original = ({"harness": "claude-code", "model": "claude-opus-5-5", "effort": effort}
+                          for effort in ("high", "low"))
+        events = [event("task_start", 0, workflow={"name": "critical"}), event("session", 1, role=DEVELOPER, session=1),
+                  event("escalation", 1, role=DEVELOPER, session=1, original=original, used=used, reason="delivery",
+                        count=2), event("review", 9, role="second_reviewer", round=1, verdict="approved")]
+        found, = history(events, [], "T001")
+        steps = {step["kind"]: step for step in found["steps"]}
+        self.assertEqual(found["workflow"], "critical")
+        self.assertEqual((steps["escalation"]["original"]["effort"], steps["escalation"]["used"]["effort"],
+                          steps["escalation"]["count"]), ("low", "high", 2))
+        self.assertEqual(steps["review"]["role"], "second_reviewer")
 
     def test_every_recorded_event_has_a_step(self):
         events = recorded_events()

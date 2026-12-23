@@ -6,10 +6,16 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from panel_case import CYCLE, DEVELOPER, PLANNER, REVIEWER, ROLES, TESTER, at, event, gate, inputs, record, row
+from panel_case import CYCLE, DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND, TESTER, at, event, gate, inputs, record, row
 
 from panel import costs, performance, quality, trials
 from runner import report
+
+
+def delivery(cost, workflow="standard", approved=True, corrections=0):
+    """A finished task as panel.board gives it."""
+    return {"cost": cost, "seconds": 60.0, "workflow": {"name": workflow}, "first_review_approved": approved,
+            "corrections": corrections}
 
 
 class CostsTest(unittest.TestCase):
@@ -39,14 +45,23 @@ class CostsTest(unittest.TestCase):
                          {"claude-opus-5-5": 2.0, "claude-haiku-5-5": .5, "gpt-6.2-sol": None})
 
     def test_typical_cost_does_not_depend_on_how_many_tasks_ran(self):
-        done = [{"cost": cost} for cost in (*[2.0] * 6, None, *[4.0] * 4, *[8.0] * 10, 100.0)]
+        done = [delivery(cost) for cost in (*[2.0] * 6, None, *[4.0] * 4, *[8.0] * 10, 100.0)]
         found = costs.typical(done)
-        self.assertEqual(found, {"all": {"cost": 8.0, "of": 21}, "recent": {"cost": 2.0, "of": 10},
+        self.assertEqual(found, {"workflow": "standard", "all": {"cost": 8.0, "of": 21}, "recent": {"cost": 2.0, "of": 10},
                                  "before": {"cost": 8.0, "of": 10}})
         # Fewer tasks before would compare a median with one or two deliveries.
         self.assertIsNone(costs.typical(done[:12])["before"])
         self.assertEqual(costs.costs(self.ROWS, {}, done)["typical"], found)
-        self.assertEqual(self.found["typical"]["all"], {"cost": None, "of": 0})
+        self.assertEqual((self.found["typical"]["all"], self.found["workflows"]), ({"cost": None, "of": 0}, {}))
+
+    def test_careful_deliveries_do_not_make_the_usual_one_look_dearer(self):
+        usual = [delivery(cost) for cost in (4.0, 6.0, 8.0)]
+        careful = [delivery(50.0, "critical", approved=False, corrections=2), delivery(70.0, "critical", approved=None)]
+        self.assertEqual(costs.typical([*careful, *usual]), costs.typical(usual))
+        found = costs.costs(self.ROWS, {}, [*careful, *usual, delivery(None, "lightweight")])["workflows"]
+        self.assertEqual(list(found), ["standard", "critical"])
+        self.assertEqual(found["critical"], {"of": 2, "cost": 60.0, "seconds": 60.0, "approved": 0, "reviewed": 1,
+                                             "corrections": 2})
 
     def test_what_drives_the_cost_and_what_was_repeated(self):
         # Only the sessions with their tokens by type: 3 of the 6.5 dollars.
@@ -98,10 +113,10 @@ class PerformanceTest(unittest.TestCase):
                          {item["task"]: item["total"] for item in document["time"]})
 
 
-def handoff(directory, task, number, findings, verdict="changes_requested"):
-    path = Path(directory, "docs/handoffs", task, f"{number}-reviewer.json")
+def handoff(directory, task, number, findings, verdict="changes_requested", role=REVIEWER):
+    path = Path(directory, "docs/handoffs", task, f"{number}-{role}.json")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"version": "0.3.0", "task": task, "role": "reviewer", "verdict": verdict,
+    path.write_text(json.dumps({"version": "0.3.0", "task": task, "role": role, "verdict": verdict,
                                 "findings": findings}))
 
 
@@ -132,6 +147,13 @@ class QualityTest(unittest.TestCase):
         self.assertEqual([(item["task"], item["severity"], item["problem"], item["correction"]) for item in found],
                          [("T007", "high", "Falta teste.", "Criar o teste."), ("T007", None, "Antigo.", "x"),
                           ("T031", "medium", "Falta teste.", "Criar o teste.")])
+
+    def test_problem_says_which_review_found_it(self):
+        handoff(self.project, "T031", 5, [{"id": "R1", "problem": "Só a segunda viu.", "severity": "low"}], role=SECOND)
+        handoff(self.project, "T031", 3, [{"id": "R9", "problem": "Do developer."}], role=DEVELOPER)
+        found = [item for item in self.quality()["findings"] if item["task"] == "T031"]
+        self.assertEqual([(item["role"], item["number"], item["problem"]) for item in found],
+                         [(REVIEWER, 4, "Falta teste."), (SECOND, 5, "Só a segunda viu.")])
 
     def test_trend_separates_the_latest_tasks(self):
         order = [f"T{number:03d}" for number in range(12)]

@@ -1,4 +1,4 @@
-"""Progress of the context experiment by task and order. Conditions are never compared here: T037 decides."""
+"""Progress of the context experiment by task and order, and its decision, which is the one of its own report."""
 from __future__ import annotations
 
 from panel.records import total
@@ -40,3 +40,11 @@ def trials(protocol: dict | None, executions: list[dict], events: list[dict], ro
     reviews = [((item.get("review") or {}).get("metrics") or {}).get("cost_usd") or 0 for item in executions]
     return {"done": valid, "of": max(len(order) * len(names), valid), "order": order, "tasks": found,
             "cost": total(recorded, "cost"), "reviews_cost": sum(reviews)}
+
+
+def decision(document: dict) -> dict:
+    """What runner.experiment_report decided by the criterion of the protocol, without a second calculation."""
+    found = document["criterion"]
+    return {"decision": document["decision"], "reasons": found["reasons"],
+            **{key: found[key] for key in ("reduction", "variation", "minimum_reduction", "quality")},
+            "tasks": [{"task": task, **values} for task, values in found["tasks"].items()]}

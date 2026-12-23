@@ -16,8 +16,11 @@ const byRole = (roles, label) => say.ROLES.filter(name => roles[name]).map(name 
   color: name, value: roles[name], text: `${label} · ${say.ROLE_NAMES[name]}\n${say.usd(roles[name])}`,
 }));
 const sum = roles => say.total(Object.values(roles));
-const cells = roles => say.ROLES.map(name => say.usd(roles[name]));
-const heads = say.ROLES.map(name => number(say.ROLE_NAMES[name]));
+/** The second review only exists in the workflow that asks for it, so a step without cost has no column. */
+const present = list => say.ROLES.filter(name => list.some(roles => roles[name]));
+const cells = (names, roles) => names.map(name => say.usd(roles[name]));
+const heads = names => names.map(name => number(say.ROLE_NAMES[name]));
+const colors = names => Object.fromEntries(names.map(name => [name, say.ROLE_NAMES[name]]));
 
 function against(now, { cost, of }) {
   const change = now / cost - 1;
@@ -27,9 +30,10 @@ function against(now, { cost, of }) {
 
 /** The total follows how many tasks ran. The median of a delivery tells whether each one costs more or less. */
 function totals(found) {
-  const { all, recent, before } = found.typical;
+  const { all, recent, before, workflow } = found.typical;
+  const several = Object.keys(found.workflows).length > 1 && ` do workflow ${say.WORKFLOWS[workflow]}`;
   return card(null, null,
-    stats(all.of > 0 && ["Entrega típica", say.usd(all.cost), `mediana de ${all.of} concluídas`],
+    stats(all.of > 0 && ["Entrega típica", say.usd(all.cost), `mediana de ${all.of} concluídas${several || ""}`],
       before && [`Últimas ${recent.of} entregas`, say.usd(recent.cost), against(recent.cost, before)],
       ["Sessão típica", say.usd(found.median_session), "mediana"],
       ["Total", say.usd(found.total), say.sessionsOf(found.sessions)],
@@ -38,8 +42,21 @@ function totals(found) {
     empty("Valor da tabela da API, informado pelo harness. Na assinatura ele mede uso da cota e não uma cobrança."));
 }
 
+/** What the choice of a workflow costs, once more than one has a finished delivery. */
+function byWorkflow({ workflows }) {
+  const rows = Object.entries(workflows);
+  return rows.length > 1 && card("Entrega típica de cada workflow",
+    "Medianas das concluídas. As tarefas são diferentes, então a tabela mostra o que cada workflow custou, e não qual "
+      + "é melhor.",
+    table(["Workflow", number("Entregas"), number("Custo"), number("Tempo de agente"),
+      number("Primeira revisão aprovada"), number("Correções")],
+    rows.map(([name, item]) => [say.WORKFLOWS[name], String(item.of), say.usd(item.cost), say.duration(item.seconds),
+      item.reviewed ? `${item.approved} de ${item.reviewed}` : say.NONE, String(item.corrections)])));
+}
+
 function composition({ cost, roles }, whole) {
   if (!cost) return null;
+  const names = present([Object.fromEntries(Object.entries(roles).map(([name, parts]) => [name, sum(parts)]))]);
   const kinds = Object.keys(say.TOKENS).map(kind => {
     const own = Object.fromEntries(Object.entries(roles).map(([name, parts]) => [name, parts[kind]]));
     return { kind, label: say.TOKENS[kind], own, value: sum(own) };
@@ -48,13 +65,13 @@ function composition({ cost, roles }, whole) {
   const note = `${say.percent(context / cost)} do custo é contexto que o agente recebe, e o resto é o que ele escreve. `
     + "Sessões mais curtas e menos leitura reduzem a parte maior."
     + (cost < 0.99 * whole ? ` Conta feita sobre ${say.usd(cost)}, das sessões que registraram cada resposta.` : "");
-  return card("De que é feito o custo", note, legend(say.ROLE_NAMES),
+  return card("De que é feito o custo", note, legend(colors(names)),
     bars(kinds.map(({ kind, label, own, value }) => ({
       label: el("div", {}, label, el("div", { class: "soft small" }, WHY[kind])),
       parts: byRole(own, label), end: say.usd(value), note: say.percent(value / cost),
     })), "210px"),
-    asTable("composicao", ["Parte", ...heads, number("Total")],
-      kinds.map(({ label, own, value }) => [label, ...cells(own), say.usd(value)])));
+    asTable("composicao", ["Parte", ...heads(names), number("Total")],
+      kinds.map(({ label, own, value }) => [label, ...cells(names, own), say.usd(value)])));
 }
 
 function passes({ passes: found, total }) {
@@ -80,18 +97,19 @@ function byTask({ tasks, typical }, redraw) {
     redraw();
   });
   const usual = typical.all.cost;
+  const names = present(tasks.map(item => item.roles));
   const note = item => [item.again > 0 && `${say.usd(item.again)} refeito`,
     item.without_cost > 0 && `${say.sessionsOf(item.without_cost)} sem custo`].filter(Boolean).join(" · ");
   return card("Custo por tarefa", "Da mais recente à mais antiga. Refeito é o que veio depois da primeira sessão de "
     + "cada papel, em correção, recuperação ou recomeço.",
-  legend(say.ROLE_NAMES, usual != null && `Entrega típica, ${say.usd(usual)}`),
+  legend(colors(names), usual != null && `Entrega típica, ${say.usd(usual)}`),
     bars(shown.map(item => ({
       label: taskLink(item.task), parts: byRole(item.roles, item.task), end: say.usd(cost(item)), note: note(item),
     })), "56px", "210px", usual),
     tasks.length > SHOWN && el("div", { class: "more" }, more),
-    asTable("tarefas", ["Tarefa", ...heads, number("Total"), number("Refeito"), number("Sessões"),
+    asTable("tarefas", ["Tarefa", ...heads(names), number("Total"), number("Refeito"), number("Sessões"),
       ...(lines ? [number("Por mil linhas de produto e teste")] : [])],
-    tasks.map(item => [taskLink(item.task), ...cells(item.roles), say.usd(cost(item)), say.usd(item.again),
+    tasks.map(item => [taskLink(item.task), ...cells(names, item.roles), say.usd(cost(item)), say.usd(item.again),
       String(item.sessions),
       ...(lines ? [say.usd(item.per_thousand_lines)] : [])])));
 }
@@ -121,7 +139,8 @@ export default {
     const [key] = VIEWS[page.argument[0]] || VIEWS.entregas;
     const found = all[key];
     if (!found) return [choice(key, all), card(null, null, empty("Nenhuma sessão registrada."))];
-    return [choice(key, all), totals(found), byTask(found, page.redraw), composition(found.parts, found.total),
+    return [choice(key, all), totals(found), byWorkflow(found), byTask(found, page.redraw),
+      composition(found.parts, found.total),
       passes(found), byModel(found)];
   },
 };

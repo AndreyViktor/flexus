@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 
+from flexus_config import workflows
 from panel.source import Source
 from runner.telemetry import mask
 
@@ -35,6 +36,9 @@ def _costs(source: Source) -> dict:
     return {"custo_total_usd": _round(found["total"]), "sessoes": found["sessions"],
             "sessoes_sem_custo": found["without_cost"], "custo_mediano_por_entrega_usd": _round(typical["all"]["cost"]),
             "custo_mediano_das_ultimas_entregas_usd": _round(typical["recent"]["cost"]),
+            "por_workflow": {name: {"entregas": item["of"], "custo_mediano_usd": _round(item["cost"]),
+                                    "aprovadas_na_primeira_revisao": f"{item['approved']} de {item['reviewed']}"}
+                             for name, item in found["workflows"].items()},
             "custo_por_tipo_de_token_usd": {key: _round(value) for key, value in kinds.items()},
             "custo_por_passagem": {key: {**item, "cost": _round(item["cost"])}
                                    for key, item in found["passes"].items()},
@@ -68,15 +72,25 @@ def _backlog(source: Source) -> dict:
     found = source.tasks()
     return {"proxima": found["next"], "impedem_o_runner": found["blocking"],
             "abertas": [{"tarefa": item["id"], "titulo": item["title"], "estado": item["state"],
-                         "falta": item["missing"], "espera_pessoa": item["awaits"]}
+                         "falta": item["missing"], "espera_pessoa": item["awaits"],
+                         "workflow": item["workflow"]["name"]}
                         for item in found["tasks"] if item["state"] != "DONE"],
             "ultimas_concluidas": [{"tarefa": item["id"], "titulo": item["title"], "custo_usd": _round(item["cost"])}
                                    for item in found["done"][:RECENT]]}
 
 
+def _workflows(source: Source) -> dict:
+    """The workflows of the project, with the mark that a person writes in the backlog to choose each one."""
+    marks = {workflows.LIGHTWEIGHT: "[TRIVIAL] motivo", workflows.STANDARD: None}
+    return {flow["id"]: {"marca": marks.get(flow["id"], f"[FLUXO:{flow['id']}] motivo"), "etapas": flow["roles"],
+                         "gates": flow["gates"], "correcoes": flow["corrections"]}
+            for flow in source.workflows()["flows"]}
+
+
 def _specification(source: Source) -> dict:
     names = [int(item["id"][1:]) for item in source.tasks()["tasks"]]
-    return {"proximo_id_livre": f"T{max(names, default=0) + 1:03d}", **_backlog(source)}
+    return {"proximo_id_livre": f"T{max(names, default=0) + 1:03d}", "workflows": _workflows(source),
+            **_backlog(source)}
 
 
 def _findings(source: Source) -> dict:
@@ -95,6 +109,7 @@ def _task(source: Source, name: str) -> dict:
                           for step in item["steps"]]} for item in found["history"][:3]]
     task = found["task"]
     return {"titulo": task and task["title"], "estado": task and task["state"], "falta": task and task["missing"],
+            "workflow": task and task["workflow"]["name"],
             "documentos": task and task["links"], "ciclos": cycles}
 
 

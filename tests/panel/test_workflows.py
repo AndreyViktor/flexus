@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from panel_case import DEVELOPER, REVIEWER, ROOT, TESTER, at, inputs, record, repository, row
+from panel_case import DEVELOPER, PLANNER, REVIEWER, ROOT, SECOND, TESTER, at, inputs, record, repository, row
 
 from flexus_config.configuration import ConfigError
 from panel import proposal, records, runtime, workflows
@@ -35,14 +35,16 @@ paths: { tasks: docs/T.md }
 """
 
 
-def promoted(directory, versions=True, **models):
-    """A runtime with the configuration schema of today, or with the one that only has aliases."""
+def promoted(directory, versions=True, workflows=True, **models):
+    """A runtime with the configuration schema of today, with only aliases or older than the workflows."""
     root = repository(directory, "runtime")
     (root / "providers").mkdir()
     (root / "schemas").mkdir()
     schema = json.loads((ROOT / "schemas/flexus-0.1.0.schema.json").read_text())
     if not versions:
         schema["$defs"]["agent"]["properties"]["model"] = {"enum": ["frontier", "reasoning", "coding", "efficient"]}
+    if not workflows:
+        del schema["properties"]["workflows"], schema["properties"]["agents"]["properties"][SECOND]
     (root / "schemas/flexus-0.1.0.schema.json").write_text(json.dumps(schema))
     found = {**ClaudeCode.models, **models}
     (root / "providers/claude_code.py").write_text(f"import ausente\nclass ClaudeCode(Harness):\n    models = {found!r}\n")
@@ -57,13 +59,13 @@ class Case(unittest.TestCase):
         self.project = repository(self.directory)
         self.file = self.project / "flexus.yaml"
 
-    def propose(self, text, changes, versions=True, **situation):
+    def propose(self, text, changes, versions=True, workflows=True, **situation):
         if text is None:
             self.file.unlink(missing_ok=True)
         else:
             self.file.write_text(text)
         if not (self.directory / "runtime").exists():
-            promoted(self.directory, versions)
+            promoted(self.directory, versions, workflows)
         found = proposal.propose(self.project, changes, runtime.read(self.directory / "runtime"), **situation)
         self.assertEqual(self.file.read_text() if self.file.exists() else None, text, "a proposta gravou o arquivo")
         return found
@@ -136,6 +138,37 @@ class ProposalTest(Case):
         self.assertIsNone(refused["script"])
         self.assertIn("claude-opus-5-6", refused["diff"])
 
+    def test_version_of_an_alias_is_the_one_of_the_runtime(self):
+        promoted(self.directory, reasoning="claude-opus-5", frontier="claude-opus-4-8")
+        found = self.propose(INLINE, {TESTER: {"model": "reasoning", "effort": "low"}})
+        self.assertEqual([item["version"] for item in found["changes"]], ["claude-opus-5"])
+        # The second review has another version in this checkout, and the same one in the runtime.
+        both = self.propose(INLINE, {REVIEWER: {"model": "claude-opus-4-8", "effort": None}})
+        self.assertRegex(both["notes"][0]["text"], "As duas revisões usariam claude-opus-4-8")
+
+    def test_step_that_the_runtime_does_not_know_has_no_command(self):
+        change = {SECOND: {"model": "efficient", "effort": "high"}}
+        old = self.propose(INLINE, change, workflows=False)
+        self.assertEqual((old["applicable"], old["script"]), (False, None))
+        self.assertRegex(old["notes"][0]["text"], "não conhece a etapa second_reviewer")
+        shutil.rmtree(self.directory / "runtime")
+        found = self.propose(INLINE, change)
+        self.assertEqual((found["applicable"], found["notes"]), (True, []))
+        self.assertIn("+  second_reviewer: { model: efficient, effort: high }", found["diff"])
+
+    def test_both_reviews_with_the_same_model_are_said(self):
+        fable = {"model": "claude-fable-5-2", "effort": "high"}
+        found = self.propose(INLINE, {REVIEWER: fable})
+        self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-fable-5-2")
+        self.assertEqual(self.propose(INLINE, {REVIEWER: fable, SECOND: {"model": "coding", "effort": None}})["notes"], [])
+        self.assertEqual(self.propose(INLINE, {TESTER: fable})["notes"], [])
+        # Two equal aliases are refused by the configuration itself, with its own words.
+        with self.assertRaisesRegex(ConfigError, "second_reviewer precisa de provider e model diferentes"):
+            self.propose(INLINE, {REVIEWER: {"model": "frontier", "effort": None}})
+        # What the file already says about the second review counts, and not the default of Flexus.
+        other = "agents: { second_reviewer: { model: coding } }\n"
+        self.assertTrue(self.propose(other, {REVIEWER: {"model": "frontier", "effort": None}})["applicable"])
+
     def test_same_configuration_has_nothing_to_apply(self):
         found = self.propose(INLINE, {TESTER: {"model": "efficient", "effort": "medium"}})
         self.assertEqual((found["diff"], found["script"], found["changes"]), ("", None, []))
@@ -169,13 +202,17 @@ class ProposalTest(Case):
 
 
 class ViewTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.runtime = promoted(self.directory, versions=False)
+
     def view(self, items, text=INLINE):
         self.file.write_text(text)
         found = inputs(items)
         document = report.build(found)
         rows = records.sessions(document, found["records"], found["prices"])
         return document, workflows.workflows(self.project, document, rows, found["records"], found["prices"],
-                                             runtime.read(promoted(self.directory, versions=False)))
+                                             runtime.read(self.runtime))
 
     def test_every_step_shows_the_version_in_use_and_where_it_comes_from(self):
         _, found = self.view([])
@@ -183,9 +220,43 @@ class ViewTest(Case):
                           for role, agent in found["agents"].items() if role in (TESTER, REVIEWER)},
                          {TESTER: ("efficient", ClaudeCode.models["efficient"], "medium", "project"),
                           REVIEWER: ("reasoning", ClaudeCode.models["reasoning"], None, "default")})
-        self.assertEqual([(flow["id"], flow["roles"]) for flow in found["flows"]],
-                         [("feature-delivery", ["technical_planner", "tester", "developer", "reviewer"]),
-                          ("[TRIVIAL]", ["developer", "reviewer"])])
+        self.assertEqual(found["agents"][SECOND]["model"], ClaudeCode.models["frontier"])
+
+    def test_workflows_are_the_ones_that_the_runner_resolves(self):
+        steps = [PLANNER, TESTER, DEVELOPER, REVIEWER]
+        usual = {"red": True, "gates": ["task"], "corrections": 2, "recoveries": 3, "escalation": None, "adjusted": []}
+        self.assertEqual(self.view([])[1]["flows"], [
+            {**usual, "id": "lightweight", "roles": [DEVELOPER, REVIEWER], "red": False},
+            {**usual, "id": "standard", "roles": steps},
+            {**usual, "id": "critical", "roles": [*steps, SECOND], "gates": ["task", "feature"]}])
+        adjusted = "workflows: { critical: { corrections: 1, escalation: { developer: [{ failures: 1, model: frontier }] } } }\n"
+        self.assertEqual(self.view([], adjusted)[1]["flows"][2], {
+            **usual, "id": "critical", "roles": [*steps, SECOND], "gates": ["task", "feature"], "corrections": 1,
+            "escalation": {DEVELOPER: [{"failures": 1, "model": "frontier"}]}, "adjusted": ["corrections", "escalation"]})
+
+    def test_runtime_says_whether_it_knows_the_workflows(self):
+        _, found = self.view([])
+        self.assertTrue(found["runtime"]["workflows"])
+        old = promoted(self.directory / "antigo", workflows=False)
+        self.assertEqual((runtime.reads_marks(old), runtime.reads_marks(None)), (False, True))
+
+    def test_adjusted_workflows_and_minimum_ones_belong_to_the_project(self):
+        self.file.write_text("minimum_profiles: [{ path: 'runner/*', profile: critical }]\n"
+                             "workflows: { standard: { corrections: 1 } }\n")
+        found = {item["name"]: (item["value"], item["origin"]) for item in workflows.settings(self.project)["values"]}
+        self.assertEqual(found["workflows.standard"], (["corrections"], "project"))
+        self.assertEqual(found["minimum_profiles"], (["runner/*: critical"], "project"))
+        self.file.unlink()
+        self.assertEqual({item["name"] for item in workflows.settings(self.project)["values"]},
+                         {"workflow", "profiles", "paths.tasks", "paths.progress", "paths.architecture"})
+
+    def test_proposal_of_the_calibration_is_the_one_of_the_report(self):
+        document, found = self.view([record(1)])
+        rows = document["calibration"]["proposal"]
+        self.assertEqual((found["calibration"]["of"], found["calibration"]["without_sample"]), (len(rows), len(rows)))
+        self.assertEqual(found["calibration"]["proposed"], [])
+        other = {**rows[0], "decision": "propor", "reason": "x"}
+        self.assertEqual(workflows.calibrated({"calibration": {"proposal": [other, *rows[1:]]}})["proposed"], [other])
 
     def test_invalid_file_is_said_and_does_not_hide_the_history(self):
         _, found = self.view([record(1)], "agents: 3\n")

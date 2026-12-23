@@ -66,6 +66,14 @@ export const role = name => el("span", { class: "role" }, swatch(name), say.ROLE
 
 export const agent = ({ model, effort }) => `${model || "modelo não informado"} · ${say.effortName(effort)}`;
 
+/** The workflow of a task, said only when it is not the usual one. */
+export const workflow = name => (name && name !== "standard"
+  ? el("span", { class: "tag" }, `workflow ${say.WORKFLOWS[name] || name}`) : null);
+
+/** A runtime older than the workflows says nothing when it ignores the mark of a task. */
+export const ignored = () => notice("warning", "O runtime atual é anterior aos workflows e ignora a marca desta "
+  + "tarefa: ela rodaria como Padrão. Promova um runtime novo antes de iniciar.");
+
 export const taskLink = (id, title) => (id
   ? el("a", { href: `#tarefas/${id}` }, id, title && el("span", { class: "plain" }, ` ${title}`)) : say.NONE);
 

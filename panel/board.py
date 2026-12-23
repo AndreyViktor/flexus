@@ -5,6 +5,7 @@ from dataclasses import replace
 import posixpath
 import re
 
+from flexus_config import workflows
 from panel.records import EXPERIMENT, total
 from runner.backlog import BASELINE, MANUAL, PENDING, TASK_ROW, effective, parse_tasks
 
@@ -13,7 +14,7 @@ LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 # Links of the row that lead to a document of the task.
 DOCUMENTS = re.compile(r"\[(Especificação|Evidências|Aceite)\]\(([^)\s]+)\)")
 # Marks for the Runner, which reach the panel as fields.
-MARK = re.compile(r"\[[A-Z_]{4,}(?::T\d{3})?\]\s*")
+MARK = re.compile(r"\[[A-Z_]{4,}(?::\w+)?\]\s*")
 ACTION = re.compile(r"\[AGUARDA_HUMANO\]\s*(.+?)(?:\s*\[(?:Especificação|Evidências|Aceite)\]|$)")
 
 
@@ -48,14 +49,28 @@ def _done(tasks: list[dict], rows: list[dict], quality: dict) -> list[dict]:
         mine = own.get(task["id"], [])
         result = quality.get(task["id"], {})
         found.append({"id": task["id"], "title": task["title"], "acceptance": task["acceptance"],
-                      "cost": total(mine, "cost"), "seconds": total(mine, "duration_seconds"), "sessions": len(mine),
+                      "workflow": task["workflow"], "cost": total(mine, "cost"),
+                      "seconds": total(mine, "duration_seconds"), "sessions": len(mine),
                       "first_review_approved": result.get("first_review_approved"),
                       "corrections": result.get("corrections"),
                       "ended_at": max((row["ended_at"] for row in mine if row["ended_at"]), default=None)})
     return sorted(found, key=lambda task: task["ended_at"] or "", reverse=True)
 
 
-def board(markdown: str, rows: list[dict] = (), quality: dict | None = None) -> dict:
+def _workflow(task, ran: dict, marks: bool) -> dict:
+    """The workflow that a cycle recorded or, before that, the one that the backlog asks for.
+
+    Ignored tells that the runtime would run the task as an ordinary one.
+    """
+    asked = dict(zip(("name", "origin", "reason"), workflows.selected(task)))
+    if task.state == "DONE" and task.id in ran:
+        return {**ran[task.id], "ignored": False}
+    return {**asked, "ignored": task.state != "DONE" and not marks and asked["origin"] == "declared"}
+
+
+def board(markdown: str, rows: list[dict] = (), quality: dict | None = None, ran: dict | None = None,
+          marks: bool = True) -> dict:
+    """Ran has the recorded workflow of the tasks. Marks tells whether the runtime reads the one of the backlog."""
     tasks = parse_tasks(markdown)
     cells = {match[1]: match[5].split("|") for match in TASK_ROW.finditer(markdown)}
     states = {task.id: task.state for task in tasks}
@@ -70,7 +85,8 @@ def board(markdown: str, rows: list[dict] = (), quality: dict | None = None) -> 
                       "title": _text(MARK.sub("", text[0])), "corrects": list(task.corrects),
                       "summary": _summary(text[1]) if len(text) > 1 else "",
                       "dependencies": list(task.dependencies), "missing": [] if task.state == "DONE" else missing,
-                      "human_wait": task.human_wait, "trivial": task.trivial,
+                      "human_wait": task.human_wait,
+                      "workflow": _workflow(task, ran or {}, marks),
                       "awaits": task.human_wait if task.state != "DONE" else task.acceptance == PENDING,
                       "action": _text(action[1]) if action else None,
                       "links": {label: posixpath.normpath(posixpath.join(DIRECTORY, path))

@@ -4,17 +4,21 @@ import * as say from "../format.js";
 import { detail } from "../detail.js";
 import { inline } from "../markdown.js";
 import {
-  agent, badge, card, command, empty, fold, number, role, sessionKey, stats, table, taskLink, toggle, wide,
+  agent, badge, card, command, empty, fold, ignored, number, role, sessionKey, stats, table, taskLink, toggle, wide,
+  workflow,
 } from "../parts.js";
 
 const EVENTS = {
   gates: "Gates", red: "Confirmação do RED", correction: "Correção pedida", recovery: "Recuperação", review: "Revisão",
   wait: "Início da espera", wait_end: "Fim da espera", resume: "Retomada", pause: "Pausa",
-  cancel: "Cancelamento", configuration: "Troca de agentes", cycle_end: "Fim do ciclo",
+  cancel: "Cancelamento", configuration: "Troca de agentes", escalation: "Escalonamento", cycle_end: "Fim do ciclo",
 };
 // Kinds that only repeat what the end of the cycle already says.
 const IMPLIED = ["task_start", "task_end", "interruption"];
+const WHY = { delivery: ["falha de entrega", "falhas de entrega"], correction: ["correção", "correções"] };
 let wanted = "";
+// Workflow that both lists show, or every one of them.
+let only = "";
 
 /** Order of the open tasks by what a person can do about them, and the reason in words. */
 function situation(task, { next, blocking, queue }) {
@@ -35,15 +39,18 @@ function review(task) {
   return task.first_review_approved ? "aprovada" : "pediu correção";
 }
 
-const matches = task => `${task.id} ${task.title} ${task.summary || ""}`.toLowerCase().includes(wanted);
+const matches = task => (!only || task.workflow.name === only)
+  && `${task.id} ${task.title} ${task.summary || ""}`.toLowerCase().includes(wanted);
+const nothing = kind => empty(wanted || only ? `Nenhuma tarefa ${kind} com esse filtro.` : `Nenhuma tarefa ${kind}.`);
 
 function openTasks(found) {
   const rows = found.tasks.filter(task => task.state !== "DONE" && matches(task))
     .map(task => ({ task, order: situation(task, found) })).sort((a, b) => a.order[0] - b.order[0]);
   return card(`Abertas (${rows.length})`, null, rows.length
     ? table(["Tarefa", wide("Entrega"), "Situação"], rows.map(({ task, order }) => [taskLink(task.id),
-      el("div", {}, task.title, el("div", { class: "soft" }, task.summary)), order[1]]))
-    : empty(wanted ? "Nenhuma tarefa aberta com esse texto." : "Nenhuma tarefa aberta."));
+      el("div", {}, task.title, " ", workflow(task.workflow.name), el("div", { class: "soft" }, task.summary)),
+      order[1]]))
+    : nothing("aberta"));
 }
 
 function doneTasks(found) {
@@ -53,10 +60,11 @@ function doneTasks(found) {
   return card(`Concluídas (${rows.length})`, "Custo, tempo e revisão contam só as entregas, sem o experimento.",
     rows.length ? table(["Tarefa", wide("Entrega"), "Última sessão", number("Custo"), number("Tempo de agente"),
       number("Sessões"), "Primeira revisão", number("Correções")],
-    rows.map(task => [taskLink(task.id), el("span", {}, task.title, accepted(task)), say.moment(task.ended_at),
+    rows.map(task => [taskLink(task.id),
+      el("span", {}, task.title, accepted(task), " ", workflow(task.workflow.name)), say.moment(task.ended_at),
       say.usd(task.cost), say.duration(task.seconds), task.sessions ? String(task.sessions) : say.NONE, review(task),
       task.corrections == null ? say.NONE : String(task.corrections)]))
-      : empty("Nenhuma tarefa concluída com esse texto."));
+      : nothing("concluída"));
 }
 
 function all(found) {
@@ -65,12 +73,24 @@ function all(found) {
   const field = el("input", {
     type: "search", placeholder: "Filtrar por número ou texto", "aria-label": "Filtrar tarefas", value: wanted,
   });
-  field.addEventListener("input", () => {
+  // With a single workflow in the project, there is nothing to choose.
+  const names = Object.keys(say.WORKFLOWS).filter(name => found.tasks.some(task => task.workflow.name === name));
+  if (!names.includes(only)) only = "";
+  const choice = el("select", { "aria-label": "Workflow" }, el("option", { value: "" }, "Todos os workflows"),
+    names.map(name => el("option", { value: name }, `Workflow ${say.WORKFLOWS[name]}`)));
+  choice.value = only;
+  const show = () => {
     wanted = field.value.trim().toLowerCase();
+    only = choice.value;
     results.replaceChildren(...lists());
-  });
-  return [field, results];
+  };
+  field.addEventListener("input", show);
+  choice.addEventListener("change", show);
+  return [el("div", { class: "row filters" }, field, names.length > 1 && choice), results];
 }
+
+const stepName = ({ kind, role: who }) => (kind === "review" && who === "second_reviewer" ? "Segunda revisão"
+  : EVENTS[kind] || kind);
 
 /** What happened in a step, in words. */
 function facts(step) {
@@ -87,6 +107,9 @@ function facts(step) {
       return [`rodada ${step.round}`, say.plural(step.findings, "problema", "problemas")];
     case "recovery":
       return [say.cause(step.cause), `${step.used} de ${step.limit} autorizadas`];
+    case "escalation":
+      return [say.ROLE_NAMES[step.role] || step.role, `de ${agent(step.original)} para ${agent(step.used)}`,
+        WHY[step.reason] && `depois de ${say.plural(step.count, ...WHY[step.reason])}`];
     case "review":
       return [`rodada ${step.round}`, say.VERDICTS[step.verdict] || step.verdict];
     case "wait":
@@ -100,7 +123,8 @@ function facts(step) {
 
 /** One cycle as a list of steps. The step of a session opens its detail right under it. */
 function cycle(item, task, index, page) {
-  const title = [say.moment(item.at), say.PURPOSES[item.purpose], item.attempt > 1 && `tentativa ${item.attempt}`];
+  const title = [say.moment(item.at), say.PURPOSES[item.purpose], item.attempt > 1 && `tentativa ${item.attempt}`,
+    item.workflow && `workflow ${say.WORKFLOWS[item.workflow] || item.workflow}`];
   const totals = [say.sessionsOf(item.sessions), say.usd(item.cost), item.seconds && say.duration(item.seconds)];
   const joined = parts => parts.filter(Boolean).join(" · ");
   const home = `#tarefas/${task}`;
@@ -108,7 +132,7 @@ function cycle(item, task, index, page) {
     const own = step.kind === "session";
     const key = own ? sessionKey({ cycle: item.cycle, task, number: step.number }) : null;
     const cells = [el("span", { class: "soft num" }, say.moment(step.at)),
-      el("span", {}, own ? role(step.role) : EVENTS[step.kind] || step.kind), el("span", {}, joined(facts(step))),
+      el("span", {}, own ? role(step.role) : stepName(step)), el("span", {}, joined(facts(step))),
       el("span", { class: "num" }, say.duration(step.duration_seconds))];
     return el("li", {},
       key ? toggle(key, page.chosen, `${home}/${item.cycle}/${step.number}`, home, "entry", cells)
@@ -124,7 +148,8 @@ function cycle(item, task, index, page) {
 
 /** A problem found by a review. The section of quality also shows it, with its task. */
 export function problem(item, withTask) {
-  const tags = [item.severity && `gravidade ${say.SEVERITIES[item.severity]}`, say.CATEGORIES[item.category],
+  const tags = [item.role === "second_reviewer" && "segunda revisão",
+    item.severity && `gravidade ${say.SEVERITIES[item.severity]}`, say.CATEGORIES[item.category],
     item.origin && `origem: ${say.ORIGINS[item.origin] || item.origin}`].filter(Boolean).join(" · ");
   const why = item.cause && (typeof item.cause === "string" ? item.cause : item.cause.description);
   const more = [why && el("p", {}, "Causa: ", inline(why)),
@@ -149,8 +174,10 @@ function one(found, name, page) {
     // An old address may ask for a session that the records no longer have.
     page.chosen && !known && card(null, null, detail(page, `#tarefas/${name}`)),
     card(null, null,
-      task ? el("p", {}, badge(task.state), task.trivial && " · workflow trivial",
+      task ? el("p", {}, badge(task.state), ` · workflow ${say.WORKFLOWS[task.workflow.name]}`,
+        task.workflow.reason && `, porque ${task.workflow.reason}`,
         task.missing.length > 0 && ` · espera ${task.missing.join(", ")}`) : empty("Fora do backlog deste projeto."),
+      task && task.workflow.ignored && ignored(),
       task && el("p", {}, task.summary),
       task && task.action && el("p", {}, `Ação de uma pessoa: ${task.action}`),
       done && done.sessions > 0 && stats(["Custo das entregas", say.usd(done.cost)],

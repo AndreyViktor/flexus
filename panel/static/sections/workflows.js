@@ -3,13 +3,18 @@ import { call, el } from "../dom.js";
 import * as say from "../format.js";
 import { card, command, empty, fold, notice, number, role, table, wide } from "../parts.js";
 
-const FLOWS = {
-  "feature-delivery": ["Padrão", "Toda tarefa sem marca no backlog."],
-  "[TRIVIAL]": ["Trivial", "Tarefa que uma pessoa marcou com [TRIVIAL] no backlog."],
+// Mark of the backlog that chooses each workflow, and its use as docs/WORKFLOW.md gives it.
+const CHOICES = {
+  lightweight: ["[TRIVIAL] motivo", "Mudança pequena e localizada, sem contrato, estado ou formato novo."],
+  standard: ["nenhuma", "Comportamento novo ou alterado, com teste. Na dúvida, é este."],
+  critical: ["[FLUXO:critical] motivo", "Dados gravados ou contratos, em que um defeito pode escapar de uma revisão."],
 };
+const STAGES = { task: "da tarefa", feature: "da feature" };
+const WHEN = { failures: ["falha de entrega", "falhas de entrega"], corrections: ["correção", "correções"] };
 const DUTIES = {
   technical_planner: "Planeja a entrega e define os critérios.", tester: "Escreve o teste que falha.",
   developer: "Implementa e corrige.", reviewer: "Aprova ou pede correção.",
+  second_reviewer: "Revisa de novo, sem ver o primeiro parecer.",
 };
 const ORIGINS = { project: "Escolha do projeto", default: "Padrão do Flexus" };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -152,28 +157,23 @@ function proposal({ changes, notes, script, resume, diff }) {
 }
 
 function matrix(found, page) {
-  const [main] = found.flows;
+  const names = say.ROLES.filter(name => found.agents[name]);
   const answer = el("div", { role: "status" });
   const count = el("span", { class: "soft" });
   const sum = el("p", { "aria-live": "polite" });
   const prepare = el("button", { class: "button primary", type: "button" }, "Preparar mudança");
   const undo = el("button", { class: "button", type: "button" }, "Desfazer escolhas");
-  const fields = Object.fromEntries(main.roles.map(name => [name, el("div", {})]));
-  const shared = Object.fromEntries(main.roles.map(name => [name, el("div", {})]));
+  const fields = Object.fromEntries(names.map(name => [name, el("div", {})]));
 
   const refresh = () => {
     const of = Object.keys(chosen).length;
     count.textContent = of ? `${say.plural(of, "etapa mudou", "etapas mudaram")} só aqui, até você aplicar.` : "";
     sum.textContent = of ? effect(found) : "";
     prepare.disabled = undo.disabled = !of;
-    for (const name of main.roles) {
-      const { model, effort } = chosen[name] || configured(found.agents[name]);
-      shared[name].textContent = `${versionOf(options(found, name), model)} · ${say.effortName(effort)}`;
-    }
     answer.replaceChildren();
   };
   const draw = () => {
-    for (const name of main.roles) fields[name].replaceChildren(chooser(found, name, refresh));
+    for (const name of names) fields[name].replaceChildren(chooser(found, name, refresh));
     refresh();
   };
   prepare.addEventListener("click", async () => {
@@ -190,21 +190,18 @@ function matrix(found, page) {
     chosen = {};
     draw();
   });
-  const cell = (flow, name) => {
-    if (flow === main) return fields[name];
-    if (!flow.roles.includes(name)) return el("span", { class: "soft" }, "não roda");
-    return el("div", { class: "facts" }, shared[name], el("div", { class: "soft" }, "o mesmo do Padrão"));
+  const where = name => {
+    const own = found.flows.filter(({ roles }) => roles.includes(name)).map(({ id }) => say.WORKFLOWS[id]);
+    return own.length === found.flows.length ? "Todos" : own.join(" e ") || "Nenhum";
   };
   draw();
   return [card("Agente de cada etapa",
     "As etapas são do Flexus, e o agente de cada uma é escolha do projeto, em flexus.yaml. Um alias muda sozinho "
       + "quando o runtime é promovido.",
-    table(["Etapa", ...found.flows.map(({ id }) => wide((FLOWS[id] || [id])[0]))], main.roles.map(name => [
+    table(["Etapa", wide("Agente"), "Workflows"], names.map(name => [
       el("div", {}, role(name), el("div", { class: "soft duty" }, DUTIES[name]),
-        el("div", { class: "soft duty" }, `${ORIGINS[found.agents[name].origin]}.`)),
-      ...found.flows.map(flow => cell(flow, name))])),
-    found.flows.length > 1
-      && empty("Hoje os dois workflows leem os mesmos agentes. Separar por workflow muda o Runner e está em T070."),
+        el("div", { class: "soft duty" }, `${ORIGINS[found.agents[name].origin]}.`)), fields[name], where(name)])),
+    empty("Uma etapa usa o mesmo agente em todos os workflows. Um agente por workflow muda o Runner e está em T070."),
     sum, el("div", { class: "row" }, prepare, undo, count)), answer];
 }
 
@@ -219,14 +216,54 @@ function history(found) {
     rows.map(({ role: name, model, effort, sessions, tasks, cost, seconds, first_review: first, last }) => [role(name),
       model || say.NONE, say.effortName(effort), String(sessions), String(tasks), say.usd(cost), say.duration(seconds),
       first && first.tasks ? `${first.approved} de ${first.tasks}` : say.NONE, say.day(last)]))
-      : empty("Nenhuma sessão registrada."));
+      : empty("Nenhuma sessão registrada."), rows.length > 0 && calibration(found.calibration));
 }
 
-const flows = found => el("div", { class: "pair" }, found.flows.map(({ id, roles }) => {
-  const [title, note] = FLOWS[id] || [id, null];
-  return card(title, note, el("p", {}, roles.map((name, index) =>
-    [index > 0 && el("span", { class: "soft" }, " → "), role(name)])));
+/** Steps of an escalation, as "Developer: depois de 2 falhas de entrega, frontier". */
+const steps = escalation => Object.entries(escalation || {}).flatMap(([name, list]) => list.map(step => {
+  const trigger = Object.keys(WHEN).find(key => step[key]);
+  return el("div", {}, `${say.ROLE_NAMES[name]}: depois de ${say.plural(step[trigger], ...WHEN[trigger])}, `
+    + [step.model, step.effort].filter(Boolean).join(" · "));
 }));
+
+/** The workflows side by side, as the Runner resolves them for this project. */
+function flows({ flows: list, runtime }) {
+  const line = (label, value) => [label, ...list.map(value)];
+  const adjusted = list.filter(flow => flow.adjusted.length).map(({ id }) => say.WORKFLOWS[id]);
+  return card("Workflows", "Uma pessoa escolhe o workflow de cada tarefa, com uma marca e o motivo na linha do "
+    + "backlog. Nenhum agente pode mudar essa escolha.",
+  runtime && !runtime.workflows && notice("warning", `O runtime atual (${runtime.commit}) é anterior a estes workflows.`
+    + " Ele roda toda tarefa como Padrão, ou como Leve com [TRIVIAL], e ignora [FLUXO:critical] sem avisar. A escolha "
+    + "vale depois da próxima promoção."),
+  table(["", ...list.map(({ id }) => wide(say.WORKFLOWS[id]))], [
+    line("Para quê", ({ id }) => CHOICES[id][1]),
+    line("Marca no backlog", ({ id }) => CHOICES[id][0]),
+    line("Etapas", ({ roles }) => el("div", {}, roles.map((name, index) =>
+      [index > 0 && el("span", { class: "soft" }, " → "), role(name)]))),
+    line("Teste que falha antes do código", ({ red }) => (red ? "exigido" : "não exige")),
+    line("Gates exigidos", ({ gates }) => gates.map(name => STAGES[name] || name).join(" e ")),
+    line("Correções, no máximo", ({ corrections }) => String(corrections)),
+    line("Recuperações, no máximo", ({ recoveries }) => String(recoveries)),
+    line("Troca para um agente mais forte", ({ escalation }) => (escalation ? steps(escalation) : "nunca")),
+  ]),
+  empty(adjusted.length ? `O projeto ajustou ${adjusted.join(" e ")} em flexus.yaml. O resto é padrão do Flexus.`
+    : "São os padrões do Flexus. O projeto pode ajustar cada um em flexus.yaml, sem passar do limite do runtime."));
+}
+
+/** Changes of agent that the report proposes, or why it proposes none. */
+function calibration({ proposed, without_sample: without, of, minimum }) {
+  if (!proposed.length) {
+    return empty(`O Flexus só propõe trocar um agente com ${minimum} tarefas aceitas em cada opção. Hoje não propõe `
+      + `nenhuma troca${without ? `, e ${without} de ${of} etapas ainda não têm essa amostra` : ""}.`);
+  }
+  const name = ({ alias, effort }) => `${alias || "versão exata"} · ${say.effortName(effort)}`;
+  const facts = ({ tasks, cost_per_task_usd: cost }) => `${say.usd(cost)} por tarefa, em ${tasks}`;
+  return el("div", {}, el("h3", {}, "Trocas propostas pelo relatório"),
+    table(["Workflow", "Etapa", wide("Hoje"), wide("Proposta")], proposed.map(row => [say.WORKFLOWS[row.profile],
+      role(row.role), el("div", {}, name(row.current), empty(facts(row.current))),
+      el("div", {}, name(row.alternative), empty(facts(row.alternative)))])),
+    empty("A aprovação na primeira revisão não cai em nenhuma delas. Uma pessoa decide cada troca."));
+}
 
 export default {
   id: "workflows",

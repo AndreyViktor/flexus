@@ -1,7 +1,8 @@
 :root {
   color-scheme: light;
   --bg: #f6f6f5; --card: #fff; --ink: #191919; --soft: #666; --line: #e3e3e1; --hover: #ececea;
-  --technical_planner: #257de0; --tester: #f47230; --developer: #00b894; --reviewer: #f2a600; --single: #257de0;
+  --technical_planner: #257de0; --tester: #f47230; --developer: #00b894; --reviewer: #f2a600;
+  --second_reviewer: #6a4ce2; --single: #257de0;
   --sessions: #ee7fac; --gates_elapsed: #008a17; --red: #6a4ce2; --runner: #ec4647;
   --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
 }
@@ -10,7 +11,8 @@
   :root {
     color-scheme: dark;
     --bg: #111; --card: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #303030; --hover: #242424;
-    --technical_planner: #338ced; --tester: #e76624; --developer: #00a888; --reviewer: #d28e05; --single: #338ced;
+    --technical_planner: #338ced; --tester: #e76624; --developer: #00a888; --reviewer: #d28e05;
+    --second_reviewer: #9887ef; --single: #338ced;
     --sessions: #e24d8b; --gates_elapsed: #0aac23; --red: #9887ef; --runner: #eb6263;
   }
 }
@@ -131,7 +133,8 @@ select, textarea, input[type=text], input[type=search], .button {
   max-width: 100%; padding: 5px 9px; font: inherit; color: inherit; background: var(--card);
   border: 1px solid var(--line); border-radius: 6px;
 }
-input[type=search] { width: 320px; margin-bottom: 12px; }
+input[type=search] { width: 320px; }
+.filters { margin-bottom: 12px; }
 .button { cursor: pointer; }
 .button:hover { background: var(--hover); }
 .button:disabled { opacity: .5; cursor: default; }
@@ -212,6 +215,10 @@ svg.line .cursor { stroke: var(--soft); vector-effect: non-scaling-stroke; }
 /* Workflows */
 .chooser { padding: 6px 8px; margin: -6px -8px; border-radius: 6px; }
 .chooser.changed { background: var(--hover); box-shadow: inset 3px 0 0 var(--single); }
+.tag {
+  padding: 1px 7px; margin-right: 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 12px;
+  white-space: nowrap;
+}
 .facts { margin-top: 6px; font-size: 13px; line-height: 1.45; }
 .duty { max-width: 18ch; font-size: 12px; white-space: normal; }
 

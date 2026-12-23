@@ -7,13 +7,16 @@ import json
 from pathlib import Path
 import shlex
 
+from jsonschema import Draft202012Validator
 import yaml
 
-from flexus_config.configuration import StrictLoader, resolve_config
-from panel import runtime as promoted
+from flexus_config.configuration import SCHEMA, StrictLoader, resolve_config, validate
+from flexus_config.workflows import ALIASES
+from panel import runtime as promoted, workflows
+from panel.records import STEPS
 from providers import HARNESSES, resolve_agent
 from runner import prices
-from runner.roles import ROLES
+from runner.roles import REVIEWER, SECOND_REVIEWER
 
 NAME = "flexus.yaml"
 FIELDS = ("model", "effort")
@@ -88,21 +91,37 @@ def _diff(before: str | None, after: str) -> str:
 
 
 def _checked(changes: object) -> dict:
-    if not isinstance(changes, dict) or not changes or set(changes) - set(ROLES) or any(
+    if not isinstance(changes, dict) or not changes or set(changes) - set(STEPS) or any(
             not isinstance(values, dict) or set(values) != set(FIELDS) or not isinstance(values["model"], str)
             or not isinstance(values["effort"], (str, type(None))) for values in changes.values()):
         raise ValueError("Informe modelo e esforço de papéis conhecidos.")
-    return {role: changes[role] for role in ROLES if role in changes}
+    return {role: changes[role] for role in STEPS if role in changes}
 
 
-def _notes(chosen: dict, runtime: dict | None, running: str | None, execution: dict | None, trial: bool) -> list[dict]:
+def _repeated(chosen: dict, agents: dict) -> str | None:
+    """The version that both reviews would use after the change. The Runner then refuses the most careful workflow."""
+    if not {REVIEWER, SECOND_REVIEWER} & set(chosen):
+        return None
+    first, second = ((agents[role]["harness"], chosen.get(role, agents[role])["model"])
+                     for role in (REVIEWER, SECOND_REVIEWER))
+    return first[1] if first == second else None
+
+
+def _notes(chosen: dict, runtime: dict | None, running: str | None, execution: dict | None, trial: bool,
+           repeated: str | None) -> list[dict]:
     """What the person needs to know before applying, the state of the runtime first."""
     notes = []
     if not chosen:
         return notes
     if runtime is None:
         notes.append(("warning", "Runtime promovido não encontrado: não dá para saber se ele aceita a mudança."))
-    refused = [item["model"] for item in chosen.values() if item["refused"]]
+    if absent := [role for role, item in chosen.items() if item["absent"]]:
+        notes.append(("critical", f"O runtime promovido ({runtime['commit']}) não conhece a etapa {', '.join(absent)} "
+                                  "e recusaria o arquivo inteiro. Promova um runtime com os workflows antes."))
+    if repeated:
+        notes.append(("critical", f"As duas revisões usariam {repeated}. A segunda precisa de outro modelo, e o Runner "
+                                  "recusa uma tarefa do workflow critical enquanto forem iguais."))
+    refused = [item["model"] for item in chosen.values() if item["refused"] and not item["absent"]]
     swapped = [item for item in chosen.values() if item["written"] != item["chosen"]]
     if refused:
         notes.append(("critical", f"O runtime promovido ({runtime['commit']}) só aceita alias, e nenhum alias dele usa "
@@ -145,7 +164,7 @@ def _verify(project: Path, before: str | None, after: str, chosen: dict, harness
             del agent["effort"]
     effective = resolve_config(project, committed_config=after)
     if yaml.load(after, Loader=StrictLoader) != expected or any(
-            resolve_agent(effective, role, harness).model != item["model"] for role, item in chosen.items()
+            resolve_agent(effective, role, harness).model != item["here"] for role, item in chosen.items()
             # The runtime may give an alias a version other than the one of this checkout.
             if item["written"] == item["chosen"]):
         raise ValueError(BY_HAND)
@@ -162,8 +181,9 @@ def propose(project: Path, changes: object, runtime: dict | None, *, harness: st
     before = path.read_text(encoding="utf-8") if path.is_file() else None
     current = resolve_config(project)["agents"]
     # The schema refuses a value out of the contract before it reaches the text of the file.
-    resolve_config(project, committed_config=json.dumps({"agents": {
-        role: {key: value for key, value in values.items() if value is not None} for role, values in wanted.items()}}))
+    validate({"agents": {role: {key: value for key, value in values.items() if value is not None}
+                         for role, values in wanted.items()}},
+             Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8"))), NAME)
     after, chosen = before or "", {}
     for role, values in wanted.items():
         if (current[role]["model"], current[role].get("effort")) == (values["model"], values["effort"]):
@@ -172,16 +192,20 @@ def propose(project: Path, changes: object, runtime: dict | None, *, harness: st
         # The rules of the cycle: harness, usable version and supported effort.
         agent = resolve_agent({"agents": {role: {**current[role], **values}}}, role, name)
         written, refused = values["model"], False
+        absent = runtime is not None and not any(promoted.accepts(runtime, alias, role) for alias in ALIASES)
         if runtime is not None and not promoted.accepts(runtime, written):
             alias = promoted.alias_of(runtime, name, agent.model, current[role]["model"])
             written, refused = alias or written, alias is None
         kept = (current[role]["model"], current[role].get("effort")) == (written, values["effort"])
-        chosen[role] = {"chosen": values["model"], "model": agent.model, "written": written, "refused": refused,
-                        "effort": values["effort"], "kept": kept}
+        # The cycle resolves an alias with the runtime, which may name another version than this checkout.
+        version = (runtime or {}).get("models", {}).get(name, {}).get(values["model"], agent.model)
+        chosen[role] = {"chosen": values["model"], "model": version, "here": agent.model, "written": written,
+                        "effort": values["effort"], "refused": refused or absent, "absent": absent, "kept": kept}
         if kept:
             continue
         after = _edit(after, role, {"model": written, "effort": values["effort"]})
-    notes = _notes(chosen, runtime, running, execution, trial)
+    notes = _notes(chosen, runtime, running, execution, trial,
+                   _repeated(chosen, workflows.agents(project, runtime, harness)["agents"]))
     # The alias in use already names this version in the runtime, so there is nothing to write yet.
     chosen = {role: item for role, item in chosen.items() if not item["kept"]}
     if chosen:

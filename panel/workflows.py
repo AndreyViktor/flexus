@@ -3,18 +3,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import runtime as promoted
-from panel.records import MINIMUM, middle
+from panel import costs, runtime as promoted
+from panel.records import MINIMUM, STEPS, middle
 from providers import HARNESSES, resolve_agent
 from providers.claude_code import EFFORTS
 from providers.contract import HarnessError, TOKEN_CATEGORIES
-from runner import prices
-from runner.roles import DEVELOPER, REVIEWER, ROLES
+from runner import calibration, prices, report
 
 DEFAULT = "claude-code"
-# Workflows of the Runner today. Both read the same agents until T070 gives each one its own.
-FLOWS = ({"id": "feature-delivery", "roles": list(ROLES)}, {"id": "[TRIVIAL]", "roles": [DEVELOPER, REVIEWER]})
+# What a workflow decides besides its agents, which are the same in every one until T070.
+RULES = ("roles", "red", "gates", "corrections", "recoveries", "escalation")
 # Latest sessions of a role that estimate its cost in another model.
 SAMPLE = 30
 # Latest finished tasks that tell the part of each role in the cost.
@@ -26,15 +26,27 @@ def harness_in_use(rows: list[dict]) -> str:
     return next((row["harness"] for row in reversed(rows) if row["harness"] in HARNESSES), DEFAULT)
 
 
+def flows(found: dict) -> list[dict]:
+    """The workflows as the Runner resolved them, from the simplest one, and the fields that the project adjusted."""
+    standard = declared.defaults()
+    return [{"id": name, **{key: found[name].get(key) or None if key == "escalation" else found[name][key]
+                            for key in RULES},
+             "adjusted": [key for key in RULES if found[name].get(key) != standard[name].get(key)]}
+            for name in declared.NAMES]
+
+
 def agents(project: Path, runtime: dict | None = None, harness: str = DEFAULT) -> dict:
-    """The effective agent of each role. An alias has the version of the promoted runtime, which runs the cycle."""
+    """The workflows and the effective agent of each role.
+
+    An alias has the version of the promoted runtime, which runs the cycle.
+    """
     try:
         effective = resolve_config(project)
-        declared = resolve_config(project, committed_config="{}")["agents"]
+        standard = resolve_config(project, committed_config="{}")["agents"]
     except ConfigError as exc:
-        return {"agents": {}, "error": str(exc)}
+        return {"agents": {}, "flows": [], "error": str(exc)}
     found = {}
-    for role in ROLES:
+    for role in STEPS:
         agent = effective["agents"][role]
         name = harness if agent["provider"] == "default" else agent["provider"]
         try:
@@ -44,8 +56,8 @@ def agents(project: Path, runtime: dict | None = None, harness: str = DEFAULT) -
         found[role] = {"configured": agent["model"], "harness": name, "effort": agent.get("effort"), "error": error,
                        "model": (runtime or {}).get("models", {}).get(name, {}).get(agent["model"], model),
                        "alias": agent["model"] in HARNESSES[name].models if name in HARNESSES else False,
-                       "origin": "default" if agent == declared[role] else "project"}
-    return {"agents": found, "error": None}
+                       "origin": "default" if agent == standard[role] else "project"}
+    return {"agents": found, "flows": flows(effective["workflows"]), "error": None}
 
 
 def _price(table: dict, model: str) -> dict | None:
@@ -82,7 +94,7 @@ def history(document: dict, rows: list[dict]) -> list[dict]:
                       "tasks": len({row["task"] for row in own}), "cost": middle(own, "cost"),
                       "seconds": middle(own, "duration_seconds"), "last": max(row["day"] for row in own),
                       "first_review": group and group["first_review"], "corrections": group and group["corrections"]})
-    return sorted(found, key=lambda item: (ROLES.index(item["role"]) if item["role"] in ROLES else len(ROLES),
+    return sorted(found, key=lambda item: (STEPS.index(item["role"]) if item["role"] in STEPS else len(STEPS),
                                            item["last"]), reverse=False)
 
 
@@ -123,8 +135,23 @@ def shares(rows: list[dict], finished: list[str]) -> dict:
     whole = sum(row["cost"] for row in own)
     if not whole:
         return {}
-    spent = {role: sum(row["cost"] for row in own if row["role"] == role) for role in ROLES}
+    spent = {role: sum(row["cost"] for row in own if row["role"] == role) for role in STEPS}
     return {role: round(cost / whole, 4) for role, cost in spent.items() if cost}
+
+
+def delivery(rows: list[dict], done: list[dict]) -> dict:
+    """Cost of a delivery of the usual workflow, and the part of each role in it."""
+    typical = costs.typical(done)
+    return {"cost": typical["all"]["cost"],
+            "shares": shares(rows, [task["id"] for task in done if task["workflow"]["name"] == typical["workflow"]])}
+
+
+def calibrated(document: dict) -> dict:
+    """Changes of agent that the report proposes from finished tasks. A person decides each one."""
+    rows = document["calibration"]["proposal"]
+    return {"proposed": [row for row in rows if row["decision"] == calibration.PROPOSE],
+            "without_sample": sum(row["reason"] == report.INSUFFICIENT for row in rows), "of": len(rows),
+            "minimum": report.MINIMUM_TASKS}
 
 
 def workflows(project: Path, document: dict, rows: list[dict], records: list[dict], table: dict,
@@ -133,17 +160,21 @@ def workflows(project: Path, document: dict, rows: list[dict], records: list[dic
     harness = harness_in_use(rows)
     current = agents(project, runtime, harness)
     offered = models(table, runtime)
-    return {**current, "flows": list(FLOWS), "harness": harness, "models": offered, "history": history(document, rows),
-            "repriced": repriced(records, offered, current["agents"], table),
-            "runtime": runtime and {"commit": runtime["commit"], "models": runtime["models"],
-                                    "versions": any(promoted.accepts(runtime, item["id"]) for item in offered)}}
+    exact = any(promoted.accepts(runtime, item["id"]) for item in offered) if runtime else None
+    return {**current, "calibration": calibrated(document), "harness": harness, "models": offered,
+            "history": history(document, rows), "repriced": repriced(records, offered, current["agents"], table),
+            "runtime": runtime and {"versions": exact,
+                                    **{key: runtime[key] for key in ("commit", "models", "workflows")}}}
 
 
 def settings(project: Path) -> dict:
     """The rest of the configuration, with who chose each value: the project or the defaults of Flexus."""
     def values(found: dict) -> dict:
         # Only a project that is not Flexus says which version of the runtime it uses.
+        changed = {f"workflows.{flow['id']}": flow["adjusted"] for flow in flows(found["workflows"])}
+        minimum = [f"{rule['path']}: {rule['profile']}" for rule in found.get("minimum_profiles", ())]
         return {**{key: found[key] for key in ("runtime", "workflow", "profiles") if key in found},
+                **{name: fields for name, fields in {**changed, "minimum_profiles": minimum}.items() if fields},
                 **{f"paths.{name}": path for name, path in found["paths"].items()}}
     try:
         effective, standard = (values(resolve_config(project, committed_config=text)) for text in (None, "{}"))
