@@ -296,18 +296,22 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 .venv/bin/python -m panel --project-dir . --project-dir ../outro-projeto
 ```
 
-Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama modelo, não usa lock e não grava nada, então pode ficar aberto durante um ciclo. Os valores seguem o [relatório](#relatório-da-linha-de-base).
+Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama modelo, não usa lock e não grava nada, então pode ficar aberto durante um ciclo. Os valores seguem o [relatório](#relatório-da-linha-de-base). O menu separa o que é do projeto aberto do que o Flexus define para todos.
 
-| Seção | Uso |
+| Seção do projeto | Uso |
 | --- | --- |
-| Status | O que roda, o que precisa de uma pessoa e o que vem depois. Cada sessão abre a página do agente, com contexto, ferramentas, leituras e entrega. |
+| Status | O que roda, o que precisa de uma pessoa e o que vem depois. Clique em uma etapa para abrir o detalhe do agente, com contexto, ferramentas, leituras e entrega. Outro clique, **Fechar** ou Esc fecha. |
 | Tarefas | Backlog com o motivo de cada espera, e custo, tempo e revisões das concluídas. |
+| Assistente | Conversa com a skill mais adequada ao pedido. |
 | Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, e o que as revisões mais reprovam. |
 | Experimento | Execuções por condição, em projeto com experimento. |
 | Workflows | Modelo, versão e esforço de cada etapa, e a preparação da troca. |
-| Configuração | Aliases, preços, gates e caminhos em uso. |
+| Configuração | Valores e gates do projeto, quem definiu cada valor e o que falta para o Runner aceitar um ciclo. |
+
+| Seção do Flexus | Uso |
+| --- | --- |
+| Runtime | Versão que executa os ciclos, o que ela fixa em qualquer projeto, aliases e preços. No próprio Flexus, também o que ainda não foi promovido. |
 | Projetos | Resumo de cada projeto, com dois ou mais. |
-| Assistente | Conversa com a skill mais adequada ao pedido. |
 
 | Opção | Efeito |
 | --- | --- |

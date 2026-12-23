@@ -5,6 +5,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 ## Fase L
 
 - **Objetivo.** Painel local, conforme a [fase L](specs/fase-l-painel.md).
-- **Estado.** T058 a T060, T062 a T069 e T071 implementadas na branch `feat/painel-local`, em sessão manual, por pedido de uma pessoa em 2026-12-23. O parecer de cada função está em [T071](evidence/T071.md). T061, T070 e T072 estão só especificadas.
+- **Estado.** T058 a T060, T062 a T069, T071 e T073 implementadas na branch `feat/painel-local`, em sessão manual, por pedido de uma pessoa em 2026-12-23. O parecer de cada função está em [T071](evidence/T071.md), e os ajustes do primeiro uso, em [T073](evidence/T073.md). T061, T070 e T072 estão só especificadas.
 - **Pendente de pessoa.** Primeira mensagem real ao assistente, primeira pausa de um ciclo em andamento pelo painel e promoção de um runtime com T069, sem a qual `flexus.yaml` só aceita alias.
-- **Próximo passo.** Sem ciclo em andamento: atualizar a branch com `main`, rodar os gates completos, fazer a revisão independente, marcar `DONE` e integrar. Enquanto as tarefas estiverem `IN_PROGRESS`, a branch não deve entrar no `main`, porque o Runner recusaria novos ciclos. Os IDs T058 a T072 e os ADRs 0028 e 0029 estão em uso nela.
+- **Próximo passo.** Quando o ciclo atual terminar, atualizar a branch com `main`, adaptar o painel, rodar os gates completos e abrir o PR para `main`, como a pessoa pediu em 2026-12-23. Enquanto as tarefas estiverem `IN_PROGRESS`, a branch não deve entrar no `main`, porque o Runner recusaria novos ciclos.
+- **Adaptações previstas.** `main` já usa o ADR 0028, então os ADRs 0028 e 0029 da branch mudam de número. Workflows e Runtime passam a ler os perfis de T038 e T039, o que pode concluir T061. T070 é especificada de novo depois de T041 e T042. Experimento mostra a decisão de T037. Os IDs T058 a T073 estão em uso.

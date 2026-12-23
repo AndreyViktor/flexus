@@ -8,6 +8,7 @@
 
 - **Leitor separado.** `panel/` é um servidor local da biblioteca padrão com uma página sem build nem recurso externo. Fica fora do runtime: o ciclo não o importa, e ele não entra na conferência de promoção.
 - **Fontes.** Lê registros e estado em `.git`, backlog, handoffs, `flexus.yaml` e catálogo de gates dos projetos informados, e não grava nada. Consumo, custo e qualidade vêm de `runner.report`. Espera, pausa e cancelamento vêm do estado registrado, porque o fim do ciclo só diz `stopped`. As regras ficam em Python, com teste, e a página só desenha.
+- **Fronteira.** O que o projeto registra e escolhe fica separado do que o runtime promovido fixa em todos. Um valor ou gate sempre diz de quem é.
 - **Ciclo ativo.** Um ciclo sem `cycle_end` está ativo quando o processo que lhe deu nome existe e começou antes dele.
 - **Avisos.** Cada etapa é comparada com o tempo que ela já levou, e não com um limite fixo. Só falha, Runner ausente e backlog que o Runner recusa são críticos.
 - **Acesso.** Atende só em `127.0.0.1`, recusa outro `Host`, para que um site não leia os registros por DNS, e exige origem local, token da página e JSON em todo POST.
