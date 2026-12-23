@@ -12,4 +12,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `providers` e `worktrees-consumer`, além dos obrigatórios do runtime.
 
+**Estado atual.** Developer entregou o coletor, os testes de função pura em `tests/runner/test_experiment_decision.py`, a [evidência](evidence/T037.md) e o [ADR 0027](adr/0027-decisao-do-experimento-de-contexto.md): B aprovada, reuso não proposto. Próximo passo: revisão.
+
 **Bloqueios.** Nenhum. A repetição depende das transcrições das sessões B no diretório pessoal; sem elas, fica indisponível e o reuso não é proposto.

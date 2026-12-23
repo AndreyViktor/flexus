@@ -1,0 +1,31 @@
+{
+  "version": "0.3.0",
+  "task": "T037",
+  "role": "developer",
+  "summary": "Coletor python -m runner.experiment_report com posições A, B, B, A, exclusões, critério do ADR 0020, referência da linha de base e repetição por sha256 dos manifestos B; first_prompt no provedor; dados reais dão B aprovada e reuso não proposto, registrados no ADR 0027.",
+  "evidence": ["docs/evidence/T037.md"],
+  "decisions": [
+    "Custo da execução é cost_usd do report.build do ciclo quando todas as sessões o têm, senão estimated_cost_usd, com a origem em cost_origin.",
+    "Custos e reduções infinitos saem como as strings +∞ e −∞, porque JSON não tem infinito.",
+    "A fração de repetição é a soma dos bytes repetidos nos pares relacionados dividida pela soma dos bytes únicos incluídos nos pacotes B dessas tarefas; limite de 20 % do plano.",
+    "Cancelamentos por qualidade somam reason quality do registro e quality.restarts do ciclo.",
+    "Fase de cada tarefa lida da coluna de entrega do backlog (prefixo antes de ' · '), dependências de backlog.parse_tasks."
+  ],
+  "deviations": [
+    {"reason": "Testes de função pura dos casos de C3 e C5 que o tester deixou como lacuna, em arquivo novo para não alterar mais o teste do RED.", "paths": ["tests/runner/test_experiment_decision.py"]}
+  ],
+  "components": [
+    {"path": "runner/experiment_report.py", "symbols": ["collect", "build", "positions", "metrics", "decide", "repetition", "manifest", "markdown", "main"]},
+    {"path": "providers/claude_code.py", "symbols": ["first_prompt"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["EXECUTION"]},
+    {"path": "docs/adr/0027-decisao-do-experimento-de-contexto.md", "symbols": []},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Decisão do experimento"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_experiment_decision.py", "symbols": ["DecisionTests", "RepetitionTests"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_experiment_report.py", "reason": "run_report calculava a mensagem do assertEqual com splitlines()[-1] antes da asserção, o que dava IndexError com stderr vazio mesmo com saída 0; a mensagem agora só usa a última linha quando existe, sem mudar nenhuma asserção"},
+    {"path": "tests/worktrees/worktree_case.py", "reason": "acrescenta runner/experiment_report.py a RUNTIME_CODE, como previsto no plano, para worktrees-consumer"}
+  ]
+}

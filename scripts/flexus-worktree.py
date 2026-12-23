@@ -46,6 +46,7 @@ EXECUTION = (
     "runner/experiment.py",
     "runner/report.py",
     "runner/report_sections.py",
+    "runner/experiment_report.py",
     "runner/versions.py",
     "runner/status.py",
     "schemas/status-0.1.0.schema.json",

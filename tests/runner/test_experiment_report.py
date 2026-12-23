@@ -142,7 +142,8 @@ class ExperimentReportTests(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, "-B", "-m", "runner.experiment_report", "--project-dir", str(self.root), "--json",
              *options], cwd=CHECKOUT, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8").strip().splitlines()[-1].rsplit(": ", 1)[-1])
+        lines = result.stderr.decode("utf-8").strip().splitlines()
+        self.assertEqual(result.returncode, 0, lines[-1].rsplit(": ", 1)[-1] if lines else "")
         return json.loads(result.stdout.decode("utf-8"))
 
     def write_executions(self):

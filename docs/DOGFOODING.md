@@ -458,6 +458,14 @@ python ../flexus-runtime/scripts/flexus-worktree.py experiment --task T030 --con
 
 **Revisão adicional.** Quando o protocolo a prevê e a tarefa termina `DONE`, uma sessão extra do reviewer avalia o commit final com o Context Builder desligado, sem a condição e sem pacote, e grava `docs/handoffs/{tarefa}/revisao-adicional.json`. Antes dela, o comando lê o estado do ciclo para o registro e remove `.git/flexus-*` do repositório descartável, porque esse estado guarda a condição. A sessão grava o parecer no repositório descartável. O registro guarda `approved`, a contagem de achados `high`, `medium` e `low` (`note` não conta) e as métricas da sessão. Um handoff ausente ou inválido conta como não aprovado, com a causa. Sem `DONE`, `review` fica nulo. Essa sessão não entra em `.git/flexus-runs`, para não somar ao custo da tarefa.
 
+### Decisão do experimento
+
+```sh
+.venv/bin/python -m runner.experiment_report --project-dir . [--json] [--transcripts DIR]
+```
+
+O coletor só lê: o registro de `.git/flexus-experiment`, a lista de execuções não aceitas em `decisions.json` (tarefa, início e motivo), o protocolo, as sessões e eventos de cada ciclo em `.git/flexus-runs`, o backlog e as datas dos últimos commits dos ADRs 0020 e 0026 e de `experiments/contexto.json`. Cada execução soma só as sessões do seu ciclo, pelo mesmo cálculo do [relatório](#relatório-da-linha-de-base). As duas primeiras execuções válidas de cada tarefa e condição, pela ordem de início, ocupam as posições; `waiting_quota`, `interrupted` e cancelamentos por `infrastructure` ou `configuration` saem da amostra e aparecem em `exclusions` com a execução que ocupou a posição. Aceita é `finished` com a tarefa `DONE`. A saída traz `decision` (`aprovada`, `reprovada` com os motivos, `insuficiente` com as execuções faltantes por tarefa e condição, ou `recusada` quando o protocolo mudou depois da primeira B), o critério do ADR 0020 em `criterion`, as posições, as diferenças registradas e `reference`, a linha de base só descritiva. Com `--transcripts`, o coletor procura `{session_id}.jsonl` das sessões B no diretório indicado e lê do primeiro prompt só as linhas do manifesto, para contar por sha256 os itens incluídos repetidos entre tarefas; regras obrigatórias e itens `referência` não contam. Sem a opção, a repetição fica indisponível e o reuso não é proposto. Markdown é a saída padrão, e `--json` imprime o documento inteiro.
+
 **Cancelar.** Interrompa o comando com Ctrl+C ou SIGTERM. O controlador repassa o sinal, o ciclo para, o repositório descartável é removido e o registro guarda o estado `interrupted`. Uma execução interrompida não se retoma: o ADR manda repeti-la, respeitando o intervalo. `pause` e `cancel` atuam sobre o estado do projeto, não sobre o do repositório descartável.
 
 ## Promover e reativar
