@@ -1,0 +1,93 @@
+{
+  "version": "0.3.0",
+  "task": "T057",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "Os arquivos do runtime vêm de uma só declaração, os pacotes runner, providers e flexus_config e os dados schemas, defaults, prices e quality-gates/methodology.json, e a lista é derivada dos arquivos rastreados no commit sob ela. EXECUTION e RUNTIME_CODE deixam de existir como listas de arquivos.", "verification": "tests/runner/test_runtime_files.py: num repositório Git temporário com a declaração, um módulo novo rastreado num pacote aparece em runtime_files(root, revision) sem outra alteração, e um módulo não rastreado ou só no índice fica fora. O mesmo teste confirma que o namespace de scripts/flexus-worktree.py (runpy.run_path) não tem EXECUTION e que tests/worktrees/worktree_case.py não tem RUNTIME_CODE."},
+    {"id": "C2", "criterion": "A conferência do commit em catalog(), usada por promote, rollback, run e experiment, continua recusando um commit sem os arquivos do runtime, agora pela declaração: pacote sem __init__.py, diretório de dados sem arquivo rastreado, arquivo declarado ausente ou entrada que não seja arquivo regular. A mensagem mantém 'não contém os arquivos do runtime' e nomeia o caminho que falta ou não é regular.", "verification": "tests/worktrees/test_runtime_promotion.py: um caso novo de promote por recusa (runner/__init__.py removido, schemas sem nenhum arquivo, um arquivo de pacote trocado por link simbólico), cada um com a mensagem, o caminho nomeado e o runtime ainda no commit inicial. Os testes existentes de recusa mantêm a asserção."},
+    {"id": "C3", "criterion": "As suítes de worktree montam o projeto com a mesma derivação, importada de runner/runtime_files.py, sem cópia da lista, e as instruções e os papéis vêm de INSTRUCTIONS e ROLE_INSTRUCTIONS de scripts/flexus-worktree.py.", "verification": "Teste em tests/worktrees/test_runtime_promotion.py que compara os arquivos rastreados do projeto montado sob a declaração com runtime_files(ROOT, 'HEAD') e exige cada caminho de INSTRUCTIONS e ROLE_INSTRUCTIONS no commit inicial do projeto. Leitura de worktree_case.py pelo reviewer."},
+    {"id": "C4", "criterion": "Um teste lê pela AST os imports de scripts/flexus-worktree.py e de cada módulo .py da lista derivada, inclusive os feitos dentro de funções e os relativos, e exige que todo import de primeira parte resolva para um arquivo da lista. Um import de pacote de primeira parte fora da declaração falha com o módulo e o arquivo que o importa.", "verification": "tests/runner/test_runtime_files.py: sobre o repositório real, undeclared_imports(ROOT, 'HEAD', ...) é vazio; num repositório temporário com o pacote rastreado extra/ fora da declaração e um módulo de runner que o importa dentro de uma função, o resultado traz o módulo extra e o caminho do importador, e um import relativo resolvido dentro do pacote não é apontado. Falha antes da correção."},
+    {"id": "C5", "criterion": "docs/DOGFOODING.md, na seção Promover e reativar, diz o que acrescentar ao criar um módulo, um pacote ou um arquivo de dados.", "verification": "Leitura pelo reviewer: módulo num pacote declarado e arquivo num diretório de dados declarado só precisam de commit; um pacote ou diretório de dados novo entra na declaração em runner/runtime_files.py; um import de primeira parte fora dela falha no teste de C4."}
+  ],
+  "steps": [
+    "Tester: RED em tests/runner/test_runtime_files.py (C1, C4) e em tests/worktrees/test_runtime_promotion.py (C2, C3), com gates runner e worktrees-promotion. Repositório temporário montado com git init como em tests/worktrees/worktree_case.py:WorktreeCase.setUp, com commit.gpgsign false.",
+    "Tester: adaptar os testes existentes de recusa de test_runtime_promotion.py que removem um só arquivo (runner/state.py e schemas/execution-0.1.0.schema.json no subTest, runner/telemetry.py, schemas/handoff-0.3.0.schema.json) para remover o que a declaração exige, mantendo a asserção 'não contém os arquivos do runtime' e o runtime no commit inicial. prices/api.json continua igual, porque prices fica vazio. Justificar cada um em test_changes.",
+    "Developer: criar runner/runtime_files.py com PACKAGES = ('runner', 'providers', 'flexus_config'), DATA = ('schemas', 'defaults', 'prices', 'quality-gates/methodology.json') e runtime_files(root, revision) que lê git ls-tree -r -z do commit sob a declaração, exige __init__.py em cada pacote, ao menos um arquivo em cada diretório de dados, o arquivo declarado presente e modo 100 em toda entrada, e levanta RuntimeError com o caminho. Reutilizar runner/gates.py:git.",
+    "Developer: undeclared_imports(root, revision, entries) no mesmo módulo, com ast.walk sobre o texto do commit (git show), tratando Import, ImportFrom com level > 0 e imports dentro de funções; primeira parte é o nome de topo com nome.py ou algum .py sob nome/ rastreado no commit; resolve para a/b.py ou a/b/__init__.py, e em from a import c tenta primeiro o módulo a/c; devolve pares (módulo, importador) ordenados.",
+    "Developer: em scripts/flexus-worktree.py, remover EXECUTION e fazer catalog() chamar runtime_files(worktrees.development, revision) por import tardio, como faz com runner.gates, mantendo a conferência de ENTRY, LEGACY, CATALOG, INSTRUCTIONS e ROLE_INSTRUCTIONS como arquivos regulares, agora nomeando o que falta. METHODOLOGY continua constante para read_catalog.",
+    "Developer: em tests/worktrees/worktree_case.py, remover RUNTIME_CODE; no nível do módulo, ler INSTRUCTIONS e ROLE_INSTRUCTIONS por runpy.run_path(ROOT / ENTRY), como tests/runner/test_task_runner.py faz com o script legado; em setUp, copiar ENTRY, LEGACY, INSTRUCTIONS, ROLE_INSTRUCTIONS.values() e runtime_files(ROOT, 'HEAD'), e continuar sobrescrevendo RULES com 'METODOLOGIA ESTÁVEL'.",
+    "Developer: atualizar docs/DOGFOODING.md em Promover e reativar (C5) e registrar docs/evidence/T057.md com o critério de cada teste e os limites, inclusive a cobertura que mudou nos testes adaptados."
+  ],
+  "files": [
+    {"path": "runner/runtime_files.py", "symbols": ["PACKAGES", "DATA", "runtime_files", "undeclared_imports"], "reason": "declaração única e derivação dos arquivos do runtime, e resolução dos imports de primeira parte pela AST (C1, C2, C4)", "new": true},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["EXECUTION", "catalog", "INSTRUCTIONS", "ROLE_INSTRUCTIONS"], "reason": "remove EXECUTION e confere o commit pela derivação, com a mensagem que nomeia o caminho (C1, C2)"},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["RUNTIME_CODE", "WorktreeCase.setUp"], "reason": "monta o projeto pela derivação e por INSTRUCTIONS e ROLE_INSTRUCTIONS do script (C1, C3)"},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["test_candidate_without_the_execution_state_is_refused", "test_candidate_without_the_session_records_module_is_refused", "test_candidate_without_the_price_table_is_refused", "test_candidate_without_the_handoff_schema_is_refused"], "reason": "recusas novas pela declaração, adaptação dos testes que removem um só arquivo e comparação do projeto montado com a derivação (C2, C3)"},
+    {"path": "tests/runner/test_runtime_files.py", "symbols": [], "reason": "RED da derivação, da ausência das listas e dos imports de primeira parte (C1, C4)", "new": true},
+    {"path": "docs/DOGFOODING.md", "symbols": [], "reason": "seção Promover e reativar: o que acrescentar ao criar módulo, pacote ou arquivo de dados (C5)"},
+    {"path": "docs/evidence/T057.md", "symbols": [], "reason": "evidências por critério e limites", "new": true},
+    {"path": "docs/TASKS.md", "symbols": [], "reason": "estado da linha T057"},
+    {"path": "docs/PROGRESS.md", "symbols": [], "reason": "seção da tarefa em andamento"}
+  ],
+  "patterns": [
+    "runner/gates.py:git e o uso de ls-tree -r -z em runner/gates.py:profiles_since para ler arquivos rastreados de um commit",
+    "scripts/flexus-worktree.py:tracked recusa entrada que não começa com 100 com mensagem que nomeia revisão e caminho",
+    "scripts/flexus-worktree.py:catalog e project_catalog importam runner dentro da função, depois que main põe o checkout do script em sys.path",
+    "tests/runner/test_task_runner.py:RUNNER carrega um script com runpy.run_path",
+    "tests/worktrees/worktree_case.py:WorktreeCase.setUp monta um repositório Git temporário com assinatura desligada",
+    "tests/worktrees/test_runtime_promotion.py:test_candidate_without_the_price_table_is_refused é o formato de recusa por promote: git rm, commit, cli(..., 'promote', code=1) e runtime no commit inicial"
+  ],
+  "constraints": [
+    "Só arquivos rastreados no commit entram na lista; um módulo novo sem commit continua fora, inclusive só no índice.",
+    "promote, rollback, run e experiment não mudam de comportamento além da regra de recusa, e o runtime continua sendo um worktree do commit promovido.",
+    "Nenhuma dependência nova: ast, subprocess e runpy da biblioteca padrão.",
+    "A mensagem de recusa continua contendo 'não contém os arquivos do runtime', que os testes existentes verificam.",
+    "O runtime continua sem bytecode: o novo módulo é importado do checkout do script como os demais, e a leitura pela AST usa o texto do commit, sem importar o código lido.",
+    "O Runner não é promovido nesta tarefa: o runtime ativo segue em 796a518 até o fim do experimento."
+  ],
+  "dependencies": ["T037 DONE no commit inicial 909f6ac"],
+  "decisions": [
+    "A declaração e a derivação ficam em runner/runtime_files.py, e não no script de 1.130 linhas, para que worktree_case.py e os testes de runner as importem sem carregar o script. O próprio módulo é coberto pela declaração.",
+    "undeclared_imports fica no mesmo módulo, chamado só pelo teste de C4. A conferência do promote não resolve imports: as recusas são as da declaração, como o aceite descreve.",
+    "INSTRUCTIONS e ROLE_INSTRUCTIONS ficam em scripts/flexus-worktree.py, que os usa em várias funções; worktree_case.py os lê por runpy.run_path.",
+    "worktree_case.py deriva com a revisão HEAD de ROOT e copia o conteúdo do checkout, como hoje, para que edições não commitadas em arquivos rastreados continuem valendo nas suítes.",
+    "Só os pacotes de topo exigem __init__.py; arquivos em subdiretórios de um pacote entram na lista sem outra exigência.",
+    "Primeira parte é o nome de topo que o commit rastreia como nome.py ou como diretório com algum .py; módulos da biblioteca padrão e de terceiros ficam fora.",
+    "Os testes existentes que removem um só módulo ou schema deixam de descrever uma recusa: um candidato sem runner/state.py tem a declaração completa. Eles passam a remover o que a declaração exige, com a mesma asserção; a falta de um módulo importado é apontada pelo teste de C4 e a de um schema pelos gates de release do candidato."
+  ],
+  "test_strategy": [
+    "Unidade em tests/runner/test_runtime_files.py com repositório Git temporário: derivação com módulo novo rastreado, módulo não rastreado e só no índice fora, e as recusas de runtime_files com o caminho nomeado na exceção.",
+    "AST: repositório real sem import não declarado; repositório temporário com pacote extra/ rastreado fora da declaração importado dentro de uma função de um módulo de runner, e com import relativo resolvido.",
+    "Ausência das listas: runpy.run_path do script sem EXECUTION e módulo worktree_case sem RUNTIME_CODE.",
+    "Worktree em test_runtime_promotion.py: três recusas pelo promote, com o caminho nomeado e o runtime inalterado, e a comparação do projeto montado com a derivação.",
+    "RED: o tester roda tests/runner/test_runtime_files.py e test_runtime_promotion.py; a causa esperada é a ausência de runner.runtime_files e de nomes na mensagem de recusa."
+  ],
+  "edge_cases": [
+    "Pacote declarado ausente no commit: falta seu __init__.py.",
+    "Diretório de dados só com subdiretório vazio não existe no Git; diretório sem arquivo rastreado é recusado.",
+    "quality-gates/methodology.json ausente, como diretório ou como link simbólico.",
+    "Link simbólico (120000) ou submódulo (160000) sob um pacote ou diretório de dados.",
+    "Caminhos com espaço ou acento: ls-tree com -z, sem citação do Git.",
+    "Import relativo de nível 1 em providers/codex.py e runner/scheduler.py, e em __init__.py, onde o pacote é o próprio diretório.",
+    "from providers import resolve_agent resolve para providers/__init__.py, porque resolve_agent não é módulo.",
+    "Import de primeira parte dentro de função, como os de scripts/flexus-worktree.py:catalog."
+  ],
+  "invariants": [
+    "O conteúdo do runtime continua sendo o worktree completo do commit promovido.",
+    "ENTRY, LEGACY, CATALOG, INSTRUCTIONS e ROLE_INSTRUCTIONS continuam conferidos como arquivos regulares do commit.",
+    "RULES continua sobrescrito com 'METODOLOGIA ESTÁVEL' no projeto das suítes de worktree.",
+    "Os demais testes das suítes de worktree passam sem mudança."
+  ],
+  "out_of_scope": [
+    "Informar ao developer o import que falhou num gate.",
+    "O summary do reviewer fora do contrato, que parou a segunda execução A de T053.",
+    "Resolver imports ou referências a schemas na conferência do promote.",
+    "Imports dinâmicos por importlib ou strings, e o script legado scripts/run-codex-tasks.py na leitura pela AST.",
+    "Promoção do runtime e ADR: a declaração é interna ao runtime e não muda contrato nem formato gravado."
+  ],
+  "risks": [
+    "Os testes existentes de recusa em test_runtime_promotion.py precisam de nova preparação, e a revisão avalia se a cobertura continua equivalente; a ausência de um schema isolado passa a ser apontada só pelos gates do candidato.",
+    "Um developer que roda as suítes de worktree antes de commitar um módulo novo verá o projeto montado sem ele; a restrição de só arquivos rastreados é intencional.",
+    "A suíte worktrees-promotion fica mais lenta com quatro casos novos de promote; cada caso deve criar só um commit."
+  ]
+}
