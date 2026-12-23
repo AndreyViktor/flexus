@@ -1,0 +1,27 @@
+{
+  "version": "0.3.0",
+  "task": "T041",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Conferi o diff 9a429f3..19cf373 e rodei os 9 testes de escalonamento do runner e os 3 de config, todos verdes. Fiz mutações em cópias de HEAD: ScopeViolation recuperável quebra o subTest security; Delivery.preview com o agente base e Flow.__init__ sem ler failures do registro quebram o teste de retomada; contar quota ou provider em task.failures quebra os subTests quota e provider e a retomada. ResumeCase tem recoveries 2, então os subTests de C4 não passam por falta de autorização. Observação que não bloqueia: o limite de correções de C2 segue sem teste próprio, como diz a evidência, mas o escalonamento só troca o agente em Flow._session e Flow.run não mudou.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/runner/test_escalation.py (efficient → reasoning após falha; sem política, efficient → efficient), test_escalation_records.py::test_correction_trigger_escalates_the_developer_of_the_correction e test_escalation_policy.py::test_declared_steps_are_read_as_written_and_other_profiles_do_not_change."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_escalation_records.py::test_step_beyond_the_recovery_limit_is_never_used: com 1 recuperação, o ciclo para no limite e o passo failures 2 nunca é usado. O escalonamento não abre sessões, porque só Flow.agent em Flow._session escolhe o agente."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_escalation_policy.py::test_policy_that_does_not_grow_or_breaks_the_floor_is_refused_naming_the_field; test_escalation_records.py::test_policy_below_the_resolved_agent_is_refused_before_any_session, agora só com ConfigError, e test_alias_missing_in_the_harness_of_the_role_is_refused_before_any_session, ambos sem sessão aberta."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_escalation_resume.py::test_causes_other_than_delivery_never_escalate: um subTest por causa, com estado em disco, sem failures nem escalated, sem evento escalation e com agente base, inclusive na retomada de quota e provider; no_progress conta 1 e não abre outra sessão. As mutações de causa recuperável e de contagem de quota falham nele."},
+    {"criterion": "C5", "status": "proven", "evidence": "test_escalation_resume.py::test_escalated_task_interrupted_by_quota_resumes_with_the_escalated_agent: estado com failures e escalated validado pelo schema, retomada com coding, dois eventos escalation iguais e report.build/markdown com escalations e a tabela; fixture 0.9.0 lida por test_versions.py."},
+    {"criterion": "C6", "status": "proven", "evidence": "test_escalation_policy.py::test_dry_run_lists_the_trigger_and_the_agent_of_each_step; no teste de C5, com Delivery em política frontier, a prévia de run --resume --dry-run e a sessão retomada seguem a política gravada (coding). Reverter Delivery.preview para self.agents quebra o teste."}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "test_causes_other_than_delivery_never_escalate cobre as sete causas com estado em disco. Tornar ScopeViolation recuperável faz o subTest security falhar."},
+    {"finding": "R2", "status": "resolved", "reason": "O teste com ResumeCase grava e valida failures e escalated, retoma com o agente escalonado e confere eventos e relatório. Sem a leitura de failures em Flow.__init__, ele falha."},
+    {"finding": "R3", "status": "resolved", "reason": "Delivery.preview usa flow.agent(papel). A prévia e a retomada seguem a política gravada diante de outra no Delivery, e a reversão é detectada."},
+    {"finding": "R4", "status": "resolved", "reason": "A recusa de alias ausente tem teste com harness sem frontier, e a asserção do agente resolvido exige ConfigError."},
+    {"finding": "R5", "status": "resolved", "reason": "docs/CONFIGURATION.md diz que o passo herda do passo declarado antes dele, atingido ou não."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_escalation_records.py", "approved": true, "reason": "Em 9a429f3..19cf373, só estreita a asserção para ConfigError e acrescenta o caso do alias ausente. Nenhum caso foi removido nem enfraquecido."},
+    {"path": "tests/runner/test_events.py", "approved": true, "reason": "Em daf9b8c..8780c1d, troca EVENT_VERSION para 0.9.0 e acrescenta escalation às versões anteriores. As asserções continuam exatas."},
+    {"path": "tests/runner/test_versions.py", "approved": true, "reason": "Em daf9b8c..8780c1d, VERSIONS ganha 0.9.0, EXPECTED e EVENT_EARLIER ganham escalation, e a versão fictícia seguinte passa a 0.10.0. As asserções continuam exatas."}
+  ]
+}
