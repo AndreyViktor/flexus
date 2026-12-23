@@ -1,0 +1,36 @@
+{
+  "version": "0.3.0",
+  "task": "T070",
+  "role": "tester",
+  "red": {
+    "gate": "config",
+    "test": "test_each_field_of_a_profile_agent_comes_from_its_own_origin",
+    "cause": "flexus_config.configuration.ConfigError: flexus.yaml.workflows.standard.agents: campo desconhecido."
+  },
+  "tests": [
+    {
+      "path": "tests/config/test_profile_agents.py",
+      "symbols": ["ProfileAgentsTests.test_each_field_of_a_profile_agent_comes_from_its_own_origin"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/config/test_workflow_profiles.py",
+      "symbols": ["WorkflowProfileTests.test_configuration_below_the_floor_names_the_profile_and_field"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "O RED cobre só a precedência campo a campo de um papel do perfil standard (effort do perfil, model de agents do projeto, provider dos defaults). Não prova os três perfis, a versão exata, a recusa de papel fora do perfil nem os outros perfis sem mudança.",
+    "Não há teste para C2 a C8: ciclo com dois perfis pela CLI, conferência antecipada dos perfis, segunda revisão e escalonamento, retomada com --accept-config, experimento e documentação. São da etapa do developer, nos módulos indicados no plano.",
+    "O caso 'agente de papel fora do perfil' de test_workflow_profiles.py passa a declarar second_reviewer em standard, que o perfil não tem, em vez de agents vazio. Hoje passa pela recusa do schema, que nomeia workflows.standard.agents; a recusa por papel fora do perfil ainda não foi implementada.",
+    "O RED vem da recusa do schema de flexus.yaml, não de um AssertionError sobre o valor resolvido. É a ausência do campo, e a falha some quando o schema aceitar agents no perfil.",
+    "A execução rodou só o gate config, que inclui os dois módulos afetados. Os demais gates do catálogo ficam para o Runner."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_workflow_profiles.py",
+      "reason": "o caso 'agentes próprios no perfil' recusava agents vazio, recusa que C1 substitui. Passa a declarar second_reviewer em standard, papel que o perfil não tem, e a expressão esperada workflows.standard.agents fica igual."
+    }
+  ]
+}
