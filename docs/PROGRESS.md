@@ -5,7 +5,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 ## Fase L
 
 - **Objetivo.** Painel local, conforme a [fase L](specs/fase-l-painel.md).
-- **Estado.** T058 a T060, T062 a T069, T071 e T073 implementadas na branch `feat/painel-local`, em sessão manual, por pedido de uma pessoa em 2026-12-23. O parecer de cada função está em [T071](evidence/T071.md), e os ajustes do primeiro uso, em [T073](evidence/T073.md). T061, T070 e T072 estão só especificadas.
-- **Pendente de pessoa.** Primeira mensagem real ao assistente, primeira pausa de um ciclo em andamento pelo painel e promoção de um runtime com T069, sem a qual `flexus.yaml` só aceita alias.
-- **Próximo passo.** Quando o ciclo atual terminar, atualizar a branch com `main`, adaptar o painel, rodar os gates completos e abrir o PR para `main`, como a pessoa pediu em 2026-12-23. Enquanto as tarefas estiverem `IN_PROGRESS`, a branch não deve entrar no `main`, porque o Runner recusaria novos ciclos.
-- **Adaptações previstas.** `main` já usa o ADR 0028, então os ADRs 0028 e 0029 da branch mudam de número. Workflows e Runtime passam a ler os perfis de T038 e T039, o que pode concluir T061. T070 é especificada de novo depois de T041 e T042. Experimento mostra a decisão de T037. Os IDs T058 a T073 estão em uso.
+- **Estado.** T058 a T069, T071 e T073 implementadas na branch `feat/painel-local`, em sessão manual, por pedido de uma pessoa em 2026-12-23. A branch já tem T038 a T042. O parecer de cada função está em [T071](evidence/T071.md), os ajustes do primeiro uso, em [T073](evidence/T073.md), e os perfis, em [T061](evidence/T061.md). T070 e T072 estão só especificadas.
+- **Próximo passo.** Gates completos, revisão independente e PR para `main`, autorizados pela pessoa em 2026-12-23. O merge é decisão dela. Enquanto as tarefas estiverem `IN_PROGRESS`, a branch não deve entrar no `main`, porque o Runner recusaria novos ciclos.
+- **Pendente de pessoa.** Primeira mensagem real ao assistente, primeira pausa de um ciclo em andamento pelo painel e promoção de um runtime com T069 e os perfis, sem a qual `flexus.yaml` só aceita alias e `[FLUXO:critical]` é ignorado.

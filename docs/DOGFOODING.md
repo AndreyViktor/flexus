@@ -302,11 +302,11 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 | Seção do projeto | Uso |
 | --- | --- |
 | Status | O que roda, o que precisa de uma pessoa e o que vem depois. Clique em uma etapa para abrir o detalhe do agente, com contexto, ferramentas, leituras e entrega. Outro clique, **Fechar** ou Esc fecha. |
-| Tarefas | Backlog com o motivo de cada espera, e custo, tempo e revisões das concluídas. |
+| Tarefas | Backlog com o motivo de cada espera, e custo, tempo e revisões das concluídas. Filtra por workflow quando há mais de um. |
 | Assistente | Conversa com a skill mais adequada ao pedido. |
-| Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, e o que as revisões mais reprovam. |
-| Experimento | Execuções por condição, em projeto com experimento. |
-| Workflows | Modelo, versão e esforço de cada etapa, e a preparação da troca. |
+| Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, a entrega típica de cada workflow e o que as revisões mais reprovam. |
+| Experimento | Execuções por condição e a decisão do relatório, em projeto com experimento. |
+| Workflows | Leve, Padrão e Crítico lado a lado, modelo, versão e esforço de cada etapa, e a preparação da troca. |
 | Configuração | Valores e gates do projeto, quem definiu cada valor e o que falta para o Runner aceitar um ciclo. |
 
 | Seção do Flexus | Uso |
@@ -322,6 +322,7 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 
 - **Avisos.** Vermelho é falha, `Runner ausente` (ciclo sem fim registrado cujo processo não existe mais) ou backlog que o Runner recusa. Espera de cota, pausa e etapa lenta são amarelas. Uma etapa é lenta acima de 10 min e de uma vez e meia o maior tempo que ela já levou, e uma sessão fica sem resposta depois de 10 min sem consumo.
 - **Trocar o modelo de uma etapa.** Em Workflows, escolha a versão e o esforço e use **Preparar mudança**. O painel mostra a diferença de `flexus.yaml` e o script do commit, sem aplicar. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069.
+- **Workflow da tarefa.** Leve, Padrão e Crítico são os perfis `lightweight`, `standard` e `critical`. A [marca no backlog](WORKFLOW.md#escolha-do-perfil) continua sendo escrita por uma pessoa. O painel avisa quando o runtime promovido é anterior aos perfis, porque ele ignora `[FLUXO:critical]` e roda a tarefa como Padrão.
 - **Skills do assistente.** Ficam em `panel/skills/`, uma por arquivo, com título, descrição, palavras que a selecionam, modelo e esforço recomendados.
 
 Veja o [ADR 0032](adr/0032-painel-local.md).

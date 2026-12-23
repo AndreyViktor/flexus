@@ -8,10 +8,11 @@
 
 - **Leitor separado.** `panel/` é um servidor local da biblioteca padrão com uma página sem build nem recurso externo. Fica fora do runtime: o ciclo não o importa, e ele não entra na conferência de promoção.
 - **Fontes.** Lê registros e estado em `.git`, backlog, handoffs, `flexus.yaml` e catálogo de gates dos projetos informados, e não grava nada. Consumo, custo e qualidade vêm de `runner.report`. Espera, pausa e cancelamento vêm do estado registrado, porque o fim do ciclo só diz `stopped`. As regras ficam em Python, com teste, e a página só desenha.
+- **Perfis.** Vêm de `resolve_config` e do registro de cada ciclo, sem cópia no painel. Custos e tempos típicos comparam só entregas do mesmo perfil.
 - **Fronteira.** O que o projeto registra e escolhe fica separado do que o runtime promovido fixa em todos. Um valor ou gate sempre diz de quem é.
 - **Ciclo ativo.** Um ciclo sem `cycle_end` está ativo quando o processo que lhe deu nome existe e começou antes dele.
 - **Avisos.** Cada etapa é comparada com o tempo que ela já levou, e não com um limite fixo. Só falha, Runner ausente e backlog que o Runner recusa são críticos.
 - **Acesso.** Atende só em `127.0.0.1`, recusa outro `Host`, para que um site não leia os registros por DNS, e exige origem local, token da página e JSON em todo POST.
 - **Ações.** A troca de modelo só é preparada: a pessoa roda o script e faz o commit. Pausar e cancelar chamam o comando do runtime e exigem `--allow-actions`. O assistente exige `--enable-chat`, escolhe a skill sem modelo e abre sessões só de leitura, com teto de custo por mensagem.
 
-**Consequências.** Uma mudança no relatório, nos eventos ou no estado pode exigir mudança no painel. Os testes usam as classes do Runner, e o gate `panel` acusa. A qualidade exclui o experimento, que repete as mesmas tarefas e misturaria a primeira revisão. O experimento aparece por execução e condição, sem comparação, que é de T037. O consumo do assistente fica fora da telemetria do Runner. Durante uma rodada de gates, o painel só sabe que ela está aberta, até T072.
+**Consequências.** Uma mudança no relatório, nos eventos ou no estado pode exigir mudança no painel. Os testes usam as classes do Runner, e o gate `panel` acusa. A qualidade exclui o experimento, que repete as mesmas tarefas e misturaria a primeira revisão. A decisão do experimento é a de `runner.experiment_report`, sem conta própria. O consumo do assistente fica fora da telemetria do Runner. Durante uma rodada de gates, o painel só sabe que ela está aberta, até T072.
