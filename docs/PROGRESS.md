@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T057 · arquivos do runtime derivados dos pacotes
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T057/1-technical_planner.json). RED do tester no [handoff](handoffs/T057/2-tester.json), com `worktrees-promotion` falhando. Próximo passo: GREEN do developer.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T057/1-technical_planner.json). RED do tester no [handoff](handoffs/T057/2-tester.json), com `worktrees-promotion` falhando. GREEN do developer com `runner/runtime_files.py`, `catalog()` e `WorktreeCase.setUp` pela derivação e as [evidências](evidence/T057.md). Próximo passo: revisão.
 
 **Objetivo.** Os arquivos do runtime vêm de uma só declaração de pacotes e dados em `runner/runtime_files.py`, derivada dos arquivos rastreados no commit. `EXECUTION`, em `scripts/flexus-worktree.py`, e `RUNTIME_CODE`, em `tests/worktrees/worktree_case.py`, deixam de existir, e um teste pela AST exige que todo import de primeira parte resolva para um arquivo da lista derivada.
 

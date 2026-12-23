@@ -1,0 +1,22 @@
+{
+  "version": "0.3.0",
+  "task": "T057",
+  "role": "developer",
+  "summary": "Declaração única PACKAGES e DATA em runner/runtime_files.py, derivação pelos arquivos rastreados no commit, conferência de catalog() pela derivação com o caminho na mensagem, montagem das suítes de worktree pela derivação e por INSTRUCTIONS e ROLE_INSTRUCTIONS do script, e leitura pela AST dos imports de primeira parte.",
+  "evidence": ["docs/evidence/T057.md"],
+  "decisions": [
+    "runtime_files levanta RuntimeError com o caminho, e catalog() o acrescenta à mensagem 'não contém os arquivos do runtime de dogfooding', que os testes existentes conferem.",
+    "Em from a import c, undeclared_imports tenta primeiro o módulo a.c e depois a, como o plano previu; um import relativo acima do topo é ignorado.",
+    "from __future__ import annotations no módulo novo, porque o ambiente local usa Python 3.9."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/runtime_files.py", "symbols": ["PACKAGES", "DATA", "runtime_files", "undeclared_imports"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["catalog"]},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["INSTRUCTIONS", "WorktreeCase.setUp"]}
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {"path": "tests/worktrees/worktree_case.py", "reason": "Fixture: remove RUNTIME_CODE, exigido por C1, e monta o projeto por runtime_files(ROOT, 'HEAD') e pelas instruções lidas do script, exigido por C3. RULES continua sobrescrito."}
+  ]
+}
