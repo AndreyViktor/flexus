@@ -90,7 +90,7 @@ class PromotionTests(WorktreeCase):
         self.assertIn("informe --harness", self.cli(self.runtime, "run", code=1))
         self.assertIn("Harness desconhecido", self.cli(self.runtime, "run", "--harness", "outro", code=1))
         output = self.cli(self.runtime, "run", "--harness", "claude-code", "--dry-run")
-        self.assertIn("claude-opus-5-5", output)
+        self.assertIn("claude-opus-5-6", output)
         self.assertIn("Próxima tarefa elegível: T001", output)
         self.assertFalse((self.root / "prompts.jsonl").exists())
 

@@ -36,8 +36,8 @@ agents:
 | Alias | Codex | Claude Code |
 | --- | --- | --- |
 | `frontier` | `gpt-6.2-astra` | `claude-fable-5-2` |
-| `reasoning` | `gpt-6.2-astra` | `claude-opus-5-5` |
-| `coding` | `gpt-6.2-sol` | `claude-opus-5-5` |
+| `reasoning` | `gpt-6.2-astra` | `claude-opus-5-6` |
+| `coding` | `gpt-6.2-sol` | `claude-opus-5-6` |
 | `efficient` | `gpt-6-luna` | `claude-haiku-5-5` |
 
 `effort` vira `--effort` no Claude Code e `model_reasoning_effort` no Codex. A variável `CLAUDE_CODE_EFFORT_LEVEL` não chega às sessões, para que valha o esforço configurado.

@@ -75,6 +75,18 @@
 - **Documentação.** ADR, configuração e dogfooding.
 - **Fora do escopo.** Perfil `critical` (T040), escolha do workflow por tarefa (T039) e escalonamento (T041).
 
+## T074
+
+**Aliases do Claude Code na linha 5.6.** Pedido de uma pessoa em 2026-12-23.
+
+| Aceite | Verificação |
+| --- | --- |
+| `reasoning` e `coding` resolvem para `claude-opus-5-6`. `frontier` e `efficient` continuam em `claude-fable-5-2` e `claude-haiku-5-5`. | Teste dos aliases do adaptador. |
+| Todo modelo de alias está no catálogo de versões e tem preço. | Teste do catálogo e da tabela. |
+
+- **Restrições.** Registros e fixtures com `claude-opus-5-5` não mudam. A troca vale depois da promoção, fora de uma tarefa em andamento.
+- **Atenção.** A calibração agrupa por alias e esforço, então sessões de 5.5 e 5.6 caem na mesma linha, com os dois modelos listados.
+
 ## T038
 
 **Perfis declarativos.** Transformar o fluxo fixo em dados validados, sem mudar o comportamento.

@@ -717,6 +717,11 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(refused.exception.cause, CONFIGURATION)
         self.assertEqual(self.developer("claude-opus-4-6", "max").effort, "max")
 
+    def test_claude_code_aliases_use_the_current_versions(self):
+        self.assertEqual(HARNESSES["claude-code"].models, {
+            "frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-6", "coding": "claude-opus-5-6",
+            "efficient": "claude-haiku-5-5"})
+
     def test_every_version_of_the_catalog_has_a_price_and_covers_the_aliases(self):
         priced = {entry["model"] for entry in load_table()["entries"]}
         catalog = HARNESSES["claude-code"].versions

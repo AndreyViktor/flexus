@@ -266,7 +266,7 @@ class ClaudeCode(Harness):
     capabilities = ("--print", "--output-format", '"stream-json"', "--verbose", "--model", "--permission-mode",
                     '"auto"', "--permission-prompts", "--strict-mcp-config", "--settings", "--effort",
                     "--include-partial-messages")
-    models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-5", "coding": "claude-opus-5-5",
+    models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-6", "coding": "claude-opus-5-6",
               "efficient": "claude-haiku-5-5"}
     prefix = "claude-"
     versions = {
