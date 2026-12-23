@@ -14,4 +14,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Riscos.** Os eventos do runtime atual não registram o perfil: as execuções antigas recebem o perfil do backlog, e `lightweight` e `critical` não têm amostra. A proposta real deve manter todos os padrões, e esse resultado é a evidência.
 
-**Estado atual.** Plano registrado. RED registrado em `tests/runner/test_calibration.py` (C1 a C3), com cinco testes falhando por `calibration` ausente no relatório. Próximo passo: developer.
+**Estado atual.** Plano e RED registrados. Developer entregou `runner/calibration.py` (comparação, separação e proposta), ligado a `report.collect`, `report.build` e `report.markdown`, com os cinco testes de `tests/runner/test_calibration.py` aprovados, documentação no workflow, na configuração e no guia de dogfooding e [evidências](evidence/T042.md) com a saída real: a proposta mantém todos os padrões. Próximo passo: revisão; ao aprovar, `DONE + ACEITE_PENDENTE` com `[AGUARDA_HUMANO] aprovar ou recusar cada linha da proposta em evidence/T042.md`.

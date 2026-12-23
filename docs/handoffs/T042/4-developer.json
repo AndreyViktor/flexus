@@ -1,0 +1,22 @@
+{
+  "version": "0.3.0",
+  "task": "T042",
+  "role": "developer",
+  "summary": "Calibração no relatório da linha de base: runner/calibration.py monta a comparação por perfil, papel, alias e esforço, a contagem fora da calibração e a proposta de padrão, ligada a report.collect, report.build e report.markdown. Documentação no workflow, na configuração e no guia de dogfooding, e evidência com a saída real, que mantém todos os padrões.",
+  "evidence": ["docs/evidence/T042.md"],
+  "decisions": [
+    "A proposta exige MINIMUM_TASKS tarefas aceitas na atual e na alternativa; com alternativa observada abaixo da amostra ou atual abaixo dela o motivo é 'amostra insuficiente', e sem alternativa ou sem alternativa mais barata com aprovação não menor é 'sem alternativa melhor'.",
+    "Linha sem nenhuma sessão com custo nas tarefas aceitas mostra custo e custo por tarefa ausentes, não zero, e informa priced_sessions.",
+    "O reinício deliberado é atribuído à tentativa anterior: sessões da tentativa N saem quando o task_start com previous_attempt N traz motivo com quality_failure falso em telemetry.REASONS.",
+    "calibration importa runner.report dentro da função para reutilizar _quality, _approval, _rework, MINIMUM_TASKS e INSUFFICIENT sem import circular.",
+    "report.collect lê os agentes por resolve_config do projeto; report.build usa flexus_config.workflows.defaults quando a entrada não traz workflows."
+  ],
+  "deviations": [
+    {"reason": "report.markdown das seções Perfis e Escalonamentos passou a aceitar linhas parciais (sem roles, corrections ou recoveries e agente como texto), porque os eventos sintéticos do RED têm workflow só com name e escalation com alias em texto; sem isso o Markdown quebrava antes das seções novas.", "paths": ["runner/report.py"]}
+  ],
+  "components": [
+    {"path": "runner/calibration.py", "symbols": ["build", "apart", "propose", "markdown"]},
+    {"path": "runner/report.py", "symbols": ["collect", "_workflows", "_sessions", "build", "markdown"]}
+  ],
+  "tests_added": []
+}

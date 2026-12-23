@@ -37,6 +37,14 @@ O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando
 - **Espera humana.** Qualquer papel pode registrar `BLOCKED` com `[AGUARDA_HUMANO]`. Deixe os gates aprovados e os testes existentes como estavam no commit inicial. Ao voltar para `TODO`, o fluxo recomeça pelo plano.
 - **Parada.** Um resultado recusado sem recuperação disponível, a mesma falha repetida no papel ou uma permissão recusada interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Quando houver estado persistente compatível, a [retomada](DOGFOODING.md#retomada) reabre somente o papel pendente. Antes de devolver a tarefa a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
 
+### Escolha do perfil
+
+Critérios derivados das tarefas executadas e da [calibração](evidence/T042.md) do relatório. Na dúvida, use `standard`, o padrão. Aprovação e correções são da tarefa inteira, e tarefas diferentes não provam causa.
+
+- **`lightweight`.** Mudança pequena e localizada, sem contrato, estado ou formato novo. Exemplos: T055 (11 linhas de produto, aprovada na primeira revisão, US$ 3,32 estimados) e T057 (104 linhas, aprovada na primeira revisão, US$ 3,62). Ainda não há amostra do perfil.
+- **`standard`.** Comportamento novo ou alterado do Runner, com teste. É o único perfil com amostra: 31 tarefas aceitas, 33,3% de aprovação na primeira revisão e US$ 2,80 por tarefa aceita no developer `coding · low`. Exemplos: T039 (aprovada na primeira revisão, US$ 8,83) e T050 (aprovada na primeira revisão, US$ 5,28).
+- **`critical`.** Mudança em estado persistente, telemetria ou contrato de versão, em que um defeito escapa da revisão. Exemplos: T044 (3 rodadas de correção, US$ 41,24 e defeito posterior corrigido por T056) e T017 (3 rodadas de correção, US$ 33,78). Ainda não há amostra do perfil.
+
 ### Aceite manual e dependências
 
 Esta notação vale para o ciclo de dogfooding. Consumidores da CLI da fase A usam apenas a [espera humana](#espera-humana).
