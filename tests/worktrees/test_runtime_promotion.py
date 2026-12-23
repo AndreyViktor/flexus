@@ -1,11 +1,13 @@
 """Promotion, activation and rollback of the runtime and the files that it pins."""
 import json
+import os
 import re
+import runpy
 import subprocess
 import sys
 import unittest
 
-from worktree_case import BACKLOG, CATALOG, ENTRY, ON_DEMAND_DOCS, ROLES, RULES, WorktreeCase
+from worktree_case import BACKLOG, CATALOG, ENTRY, ON_DEMAND_DOCS, ROLES, ROOT, RULES, WorktreeCase
 
 
 class PromotionTests(WorktreeCase):
@@ -94,13 +96,44 @@ class PromotionTests(WorktreeCase):
 
     def test_candidate_without_the_execution_state_is_refused(self):
         self.init()
-        for path in ("runner/state.py", "schemas/execution-0.1.0.schema.json"):
+        for path in ("runner/__init__.py", "schemas"):
             with self.subTest(path=path):
-                self.git(self.dev, "rm", "-q", path)
+                self.git(self.dev, "rm", "-rq", path)
                 self.commit("candidato incompleto")
-                self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+                output = self.cli(self.runtime, "promote", code=1)
+                self.assertIn("não contém os arquivos do runtime", output)
+                self.assertIn(path, output)
                 self.git(self.dev, "reset", "-q", "--hard", self.first)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_without_a_package_init_is_refused_with_its_path(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "providers/__init__.py")
+        self.commit("candidato sem __init__ do pacote")
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não contém os arquivos do runtime", output)
+        self.assertIn("providers/__init__.py", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_with_a_linked_package_file_is_refused_with_its_path(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "runner/telemetry.py")
+        os.symlink("state.py", self.dev / "runner/telemetry.py")
+        self.commit("candidato com link simbólico no pacote")
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não contém os arquivos do runtime", output)
+        self.assertIn("runner/telemetry.py", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_mounted_project_follows_the_declaration_and_the_instructions(self):
+        from runner.runtime_files import runtime_files
+
+        self.init()
+        mounted = set(self.git(self.dev, "ls-tree", "-r", "--name-only", self.first).splitlines())
+        self.assertEqual(set(runtime_files(self.dev, self.first)), set(runtime_files(ROOT, "HEAD")))
+        script = runpy.run_path(str(ROOT / ENTRY))
+        for path in (*script["INSTRUCTIONS"], *script["ROLE_INSTRUCTIONS"].values()):
+            self.assertIn(path, mounted)
 
     def test_promotion_uses_release_stage_and_keeps_stricter_definition(self):
         self.init()
@@ -118,9 +151,11 @@ class PromotionTests(WorktreeCase):
 
     def test_candidate_without_the_session_records_module_is_refused(self):
         self.init()
-        self.git(self.dev, "rm", "-q", "runner/telemetry.py")
+        self.git(self.dev, "rm", "-q", "runner/__init__.py")
         self.commit("candidato incompleto")
-        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não contém os arquivos do runtime", output)
+        self.assertIn("runner/__init__.py", output)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
     def test_candidate_without_the_price_table_is_refused(self):
@@ -132,9 +167,11 @@ class PromotionTests(WorktreeCase):
 
     def test_candidate_without_the_handoff_schema_is_refused(self):
         self.init()
-        self.git(self.dev, "rm", "-q", "schemas/handoff-0.3.0.schema.json")
+        self.git(self.dev, "rm", "-rq", "schemas")
         self.commit("candidato sem schema do handoff")
-        self.assertIn("não contém os arquivos do runtime", self.cli(self.runtime, "promote", code=1))
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não contém os arquivos do runtime", output)
+        self.assertIn("schemas", output)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
     def test_operations_leave_runtime_without_bytecode(self):
