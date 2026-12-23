@@ -60,7 +60,7 @@ As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-j) e estão 
 | T039 | DONE | T025,T038 | J · seleção explícita e auditável | Uma pessoa escolhe o perfil de cada tarefa no backlog, com motivo, antes da execução. Nenhuma sessão pode alterá-lo, e o projeto pode exigir perfil mínimo para caminhos sensíveis. [Especificação](specs/fase-j-perfis.md#t039). [Evidências](evidence/T039.md) |
 | T040 | DONE | T039 | J · verificação adicional do perfil critical | O perfil `critical` exige uma segunda revisão independente e os gates de feature antes de concluir. Acrescenta controle só onde o risco justifica. [Especificação](specs/fase-j-perfis.md#t040). [Evidências](evidence/T040.md) |
 | T041 | DONE | T039 | J · escalonamento autorizado | Depois de falhas comprovadas na entrega, permite trocar para um agente mais forte, dentro do limite já autorizado e com o motivo registrado. Evita insistir em um modelo que não está dando conta. [Especificação](specs/fase-j-perfis.md#t041). [Evidências](evidence/T041.md) |
-| T042 | IN_PROGRESS + ACEITE_PENDENTE | T031,T040,T041 | J · calibração com evidência | Usa o relatório de T031 para propor os modelos e esforços padrão de cada perfil. Uma pessoa decide cada mudança. [Especificação](specs/fase-j-perfis.md#t042). [Evidências](evidence/T042.md) |
+| T042 | DONE + ACEITE_PENDENTE | T031,T040,T041 | J · calibração com evidência | Usa o relatório de T031 para propor os modelos e esforços padrão de cada perfil. Uma pessoa decide cada mudança. [Especificação](specs/fase-j-perfis.md#t042). [Evidências](evidence/T042.md). [AGUARDA_HUMANO] Uma pessoa aprova ou recusa cada linha da proposta de padrão em evidence/T042.md. |
 
 ## Fase K
 
