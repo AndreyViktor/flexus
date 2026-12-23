@@ -1,0 +1,134 @@
+{
+  "version": "0.3.0",
+  "task": "T041",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Um perfil pode declarar workflows.<perfil>.escalation.<papel>: lista de passos, cada um com exatamente um gatilho (failures: N, falhas delivery recuperadas do papel na tarefa, ou corrections: N, correções dirigidas já feitas na tarefa) e ao menos um de model (alias) e effort. A sessão do papel aberta depois do gatilho usa o passo ativo de maior índice, com o mesmo harness do agente do papel e alias e esforço do passo (o que o passo omite herda do passo anterior ou do agente base). Sem política, nada muda: defaults sem a chave escalation, mesmas sessões, agentes, estado e eventos.",
+      "verification": "Teste novo de fluxo com política no developer (failures: 1 → effort maior; corrections: 1 → alias maior): o primeiro developer falha num gate, o segundo usa o passo 1, a revisão pede correção e o developer da correção usa o passo 2; conferir (role, alias, model, effort) de cada registro de sessão em self.records.records. O mesmo roteiro sem política mantém o agente base em todas as sessões, e resolve_config sem flexus.yaml não traz escalation em nenhum perfil."
+    },
+    {
+      "id": "C2",
+      "criterion": "O escalonamento não acrescenta sessões: só troca o agente das sessões que o fluxo já abriria, dentro de --recoveries (limitado pelo perfil) e do limite de correções do perfil. Um passo cujo gatilho não é alcançado antes do limite nunca é usado.",
+      "verification": "Teste novo: política com passos failures 1, 2 e 3 no developer e recoveries 1; o developer falha sempre com causas diferentes; o ciclo para com 'limite de 1 recuperações' após exatamente as sessões do mesmo roteiro sem política, a segunda sessão usa o passo 1 e nenhum registro usa os passos 2 e 3. Outro caso com corrections 1 e 2 e revisões sempre pedindo correção para com 'revisão não aprovada após 2 correções' com o mesmo número de sessões do roteiro sem política."
+    },
+    {
+      "id": "C3",
+      "criterion": "A política só aumenta, na ordem declarada, e não troca de provider. É recusada com ConfigError que nomeia workflows.<perfil>.escalation.<papel> antes da primeira sessão: passo com alias ou esforço menor que o efetivo anterior (agente base ou passo anterior), passo que não aumenta nada, campo provider (ou qualquer campo desconhecido) no passo, papel fora de roles do perfil, gatilho failures em reviewer ou second_reviewer, contagens do mesmo gatilho fora de ordem crescente e passo com effort quando o agente base do papel não declara effort. O Delivery repete a conferência com os agentes resolvidos e recusa alias indisponível no harness do papel.",
+      "verification": "Testes novos de resolve_config com flexus.yaml (JSON) para cada caso de recusa, conferindo ConfigError e o campo nomeado, e um caso válido aceito. Teste de fluxo: Delivery com agente resolvido cujo alias está acima do passo (agents= no run_task) para antes da primeira sessão com ConfigError e nenhuma sessão aberta."
+    },
+    {
+      "id": "C4",
+      "criterion": "quota, provider, configuration, permission, security, human e no_progress não escalonam: só uma falha com causa delivery que leva a uma recuperação conta em failures. Depois de qualquer outra causa, o contador do papel no estado não muda, nenhum evento escalation é gravado e a sessão seguinte, quando houver, usa o mesmo agente de antes.",
+      "verification": "Teste novo por causa, com política failures: 1 no papel: quota e provider (HarnessError na sessão, espera, run --resume) retomam com o agente base; configuration (HarnessError), permission (Metrics com denials), security (sessão que altera arquivo fora do papel), human (BLOCKED com [AGUARDA_HUMANO]) e no_progress (mesma falha repetida, cuja primeira ocorrência conta 1 e a repetida não leva a outra sessão) param sem incrementar o contador nem gravar escalation além do esperado. Um subTest por causa."
+    },
+    {
+      "id": "C5",
+      "criterion": "Estado, eventos e relatório mostram agente original, agente usado e motivo. O estado guarda task.failures (papel → falhas delivery) e task.escalated (papel → session, original, used, reason delivery|correction, count), validados pelo schema de execução. Cada sessão aberta com agente escalonado grava o evento escalation (original, used, reason, count) na versão 0.9.0 de eventos, com fixture própria. O relatório ganha a seção escalations e a tabela Escalonamentos no markdown. Uma tarefa escalonada e interrompida por cota retoma com o agente escalonado e repete o evento na sessão retomada.",
+      "verification": "Teste novo com ResumeCase: developer falha num gate, a segunda sessão (escalonada) recebe HarnessError de quota; o estado traz failures e escalated com original, used e reason; run --resume abre o developer com o mesmo agente escalonado; os eventos têm dois escalation com os mesmos original e used; report.build sobre registros e eventos lista as duas linhas em escalations e markdown contém a tabela. Gate runner com test_versions lendo a fixture 0.9.0."
+    },
+    {
+      "id": "C6",
+      "criterion": "A política vem do commit inicial da tarefa: faz parte do perfil gravado em task.workflow no início, e a retomada usa a gravada, não a de Delivery.workflows. O dry-run mostra, por papel com política, cada passo com gatilho e agente resultante.",
+      "verification": "Teste novo de profiles.describe com política: linhas 'T001: escalonamento de developer: ...' com gatilho e alias/esforço de cada passo, e nenhuma linha nova sem política. Teste de retomada: estado gravado com uma política e Delivery com workflows de política diferente; a sessão retomada segue a gravada."
+    }
+  ],
+  "steps": [
+    "Schema schemas/flexus-0.1.0.schema.json: em $defs/workflow, propriedade escalation (objeto por papel, additionalProperties false) com lista de passos em $defs/escalationStep: failures ou corrections (inteiro ≥ 1, exatamente um via oneOf), model (enum de aliases), effort (enum de esforços), ao menos um dos dois, additionalProperties false. Defaults sem escalation.",
+    "flexus_config/workflows.py: ALIASES em ordem crescente (efficient, coding, reasoning, frontier) e EFFORTS (low, medium, high, xhigh, max); check_escalation(name, profile, agents) com as recusas de C3, chamada por effective() com os agentes configurados (model, effort); escalated(steps, base, failures, corrections) puro, que devolve o passo ativo de maior índice e o agente efetivo {model, effort} com reason e count, ou None; describe() acrescenta uma linha por papel com política.",
+    "runner/delivery.py: Delivery.check_profile repete check_escalation com os Agent resolvidos (alias, effort) e recusa alias ausente em agent.harness.models. Flow guarda self.failures do registro (task.failures) e ganha agent(role) → (Agent, escalation|None), usando dataclasses.replace sobre self.delivery.agents[role] e corrections feitas = workflow['corrections'] - corrections_left. _session, _suspension e Delivery.preview usam Flow.agent em vez de self.delivery.agents[role].",
+    "runner/delivery.py Flow._stage: no ramo de recuperação, depois de aceitar a recuperação e antes da próxima sessão, incrementar self.failures[role] e gravar com execution.recover(left, role). Nenhum outro ramo incrementa.",
+    "runner/state.py: Execution.recover(left, role=None) incrementa task.failures[role] na mesma escrita; Execution.open aceita escalated opcional e grava task.escalated[role]. schemas/execution-0.1.0.schema.json: task.failures, task.escalated (original e used com $defs/agent) e task.workflow.escalation com o mesmo formato do schema da configuração.",
+    "runner/telemetry.py e runner/versions.py: evento escalation com original, used, reason e count na versão 0.9.0 (EVENT_VERSION), método Telemetry.escalation chamado em Flow._session logo após records.session quando o agente é escalonado; fixture tests/runner/fixtures/events/0.9.0.ndjson com todos os eventos da versão.",
+    "runner/report_sections.py: escalations(events) ordenado por tarefa, ciclo e sessão; runner/report.py: chave escalations em build() e tabela Escalonamentos em markdown() quando houver linhas, no padrão de workflows e additional_verification.",
+    "Documentação: bullet Escalonamento em docs/CONFIGURATION.md, ADR curto docs/adr/0030-escalonamento-autorizado.md com linha em docs/DECISIONS.md, e docs/evidence/T041.md ligando cada critério ao teste."
+  ],
+  "files": [
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["$defs/workflow", "$defs/escalationStep"], "reason": "C1/C3: contrato de escalation por papel; provider e campos desconhecidos recusados pelo schema"},
+    {"path": "flexus_config/workflows.py", "symbols": ["ALIASES", "EFFORTS", "check_escalation", "escalated", "effective", "describe"], "reason": "C1/C3/C6: validação, resolução pura do passo ativo e linhas do dry-run"},
+    {"path": "runner/delivery.py", "symbols": ["Delivery.check_profile", "Delivery.preview", "Flow.__init__", "Flow.agent", "Flow._stage", "Flow._session", "Flow._suspension"], "reason": "C1/C2/C4/C5: contador de falhas delivery, agente escalonado da sessão, evento e estado"},
+    {"path": "runner/state.py", "symbols": ["Execution.recover", "Execution.open"], "reason": "C4/C5: task.failures e task.escalated gravados com a recuperação e a abertura"},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["task.failures", "task.escalated", "task.workflow.escalation"], "reason": "C5/C6: estado validado com a política gravada e o escalonamento"},
+    {"path": "runner/telemetry.py", "symbols": ["EVENT_VERSION", "Telemetry.escalation"], "reason": "C5: evento escalation"},
+    {"path": "runner/versions.py", "symbols": ["EVENT_HISTORY"], "reason": "C5: escalation na 0.9.0"},
+    {"path": "tests/runner/fixtures/events/0.9.0.ndjson", "symbols": [], "reason": "C5: fixture exigida por test_versions para a versão nova", "new": true},
+    {"path": "runner/report_sections.py", "symbols": ["escalations"], "reason": "C5: linhas de escalonamento por sessão"},
+    {"path": "runner/report.py", "symbols": ["build", "markdown"], "reason": "C5: seção e tabela Escalonamentos"},
+    {"path": "tests/config/test_escalation_policy.py", "symbols": [], "reason": "RED de C1 (defaults sem política), C3 e C6 (describe)", "new": true},
+    {"path": "tests/runner/test_escalation.py", "symbols": [], "reason": "RED de C1, C2, C3 (recusa no Delivery), C4, C5 e C6 (retomada)", "new": true},
+    {"path": "tests/runner/test_versions.py", "symbols": ["VERSIONS", "EventFixtureTests", "HistoryTests", "LaterKeyTests", "FixturePresenceTests"], "reason": "C5: versão atual passa a 0.9.0; a versão fictícia seguinte passa a 0.10.0; alteração justificada em test_changes"},
+    {"path": "tests/runner/test_events.py", "symbols": ["test_task_start_is_a_0_3_0_event"], "reason": "C5: a asserção de EVENT_VERSION passa a 0.9.0; alteração justificada em test_changes"},
+    {"path": "docs/CONFIGURATION.md", "symbols": [], "reason": "Documentação exigida pela especificação"},
+    {"path": "docs/adr/0030-escalonamento-autorizado.md", "symbols": [], "reason": "Mudança de contrato da configuração, do estado e dos eventos", "new": true},
+    {"path": "docs/DECISIONS.md", "symbols": [], "reason": "Índice do ADR 0030"},
+    {"path": "docs/evidence/T041.md", "symbols": [], "reason": "Evidência por critério exigida pelo gate task-evidence", "new": true}
+  ],
+  "patterns": [
+    "flexus_config/workflows.py: check_floor e same_agent recusam com ConfigError(f'workflows.{name}.{campo}: motivo.'); check_escalation segue o mesmo formato.",
+    "runner/delivery.py Delivery.check_profile: recusa com agentes resolvidos antes da primeira sessão, como a segunda revisão de T040.",
+    "flexus_config/workflows.py record(): copia todos os campos do perfil exceto agents para task.workflow, então escalation entra no estado sem código novo de cópia.",
+    "runner/versions.py e tests/runner/fixtures/events: a subida para 0.8.0 em T039 (commit 1e918f0) mostra a entrada no histórico, a fixture e os testes de versão.",
+    "runner/report_sections.py profiles e additional_verification: seções puras sobre eventos e sessões, ligadas em report.build e report.markdown.",
+    "tests/runner/test_second_review.py e tests/runner/test_resume.py ResumeCase: fluxo com Git e gates reais e sessões simuladas, agents= no run_task e retomada por execute/arm.",
+    "tests/runner/test_waits.py e tests/runner/test_causes.py: como provocar quota, provider, permission, security e human nas sessões simuladas.",
+    "tests/config/test_workflow_profiles.py flexus_yaml: flexus.yaml escrito em JSON para ajustar um perfil."
+  ],
+  "constraints": [
+    "Não acrescentar escalation aos defaults nem ao flexus.yaml do Flexus: o teste exato de defaults em tests/config/test_workflow_profiles.py e o runtime ativo, que valida o arquivo com o próprio schema, exigem a ausência.",
+    "Não alterar o formato dos registros de sessão (runner/telemetry.py KEYS, versão 0.6.0): o registro já grava harness, alias, model e effort do agente usado.",
+    "O agente escalonado mantém o harness do agente do papel; o passo não aceita provider.",
+    "Nenhuma sessão nova: recuperações e correções seguem os contadores e limites atuais de Flow._stage e Flow.run.",
+    "Textos de evento sem mensagem de erro nem saída de gate, como os demais eventos."
+  ],
+  "dependencies": [
+    "T039 DONE: perfil por tarefa gravado em task.workflow e lido do commit inicial.",
+    "T040 DONE: Delivery.check_profile e papel second_reviewer."
+  ],
+  "decisions": [
+    "Formato: workflows.<perfil>.escalation.<papel> é uma lista de passos {failures|corrections: N, model?, effort?}; o passo ativo é o de maior índice com gatilho atingido, então o agente nunca diminui durante a tarefa.",
+    "Ordem dos aliases, do menor ao maior: efficient, coding, reasoning, frontier; esforços: low, medium, high, xhigh, max. A comparação é pelo alias, não pelo modelo resolvido.",
+    "failures conta por papel na tarefa inteira, só no ramo de recuperação de Flow._stage (RecoverableError ou GateFailure com causa delivery), e fica em task.failures para a retomada; corrections é derivado de corrections_left na reprodução das etapas e vale para qualquer papel aberto depois da correção.",
+    "Esforço só escala quando o agente base declara effort, porque sem ele não se sabe se o passo aumenta.",
+    "failures em reviewer ou second_reviewer é recusado: revisões não se recuperam, e o passo nunca seria usado.",
+    "O evento escalation é gravado a cada sessão aberta com agente escalonado, inclusive a retomada; task.escalated guarda o último por papel; original e used usam o formato {harness, model, effort} de $defs/agent.",
+    "ADR 0030 curto, porque a tarefa muda o contrato da configuração, do estado e dos eventos."
+  ],
+  "test_strategy": [
+    "Política injetada com patch.object(flexus_config.workflows, 'defaults', ...) devolvendo perfis efetivos com escalation, porque Delivery e cycle.run leem profiles.defaults() quando workflows não é passado.",
+    "Agentes com alias pelo agents= do run_task, por exemplo Agent(HARNESSES['claude-code'], 'claude-haiku-5-5', 'low', 'efficient'); no Claude Code coding e reasoning resolvem o mesmo modelo, então use efficient → coding ou mudança de esforço para ver a diferença no model.",
+    "Conferir o agente de cada sessão pelos telemetry.Record em self.records.records (harness, alias, model, effort), não pelo prompt.",
+    "C3 em resolve_config com flexus.yaml, um subTest por recusa e um caso válido; a recusa no Delivery com agents= e run_task, sem sessões.",
+    "C4 com um subTest por causa e política failures: 1 no papel que falha; conferir task.failures e eventos escalation no estado e nos eventos gravados.",
+    "C5 com ResumeCase e Recorder de test_state, interrupção por quota na sessão escalonada e retomada; report.build com os registros e eventos gravados.",
+    "Regressão: as suítes runner, config e worktrees sem mudança de asserção além das de versão de eventos."
+  ],
+  "edge_cases": [
+    "Passo só com effort ou só com model herda o outro campo do efetivo anterior.",
+    "Gatilhos mistos: uma correção antes de N falhas ativa o passo de corrections mesmo que o de failures anterior não tenha sido atingido.",
+    "Agente base sem alias (resolvido fora da configuração) com passo que muda model: recusado no check_profile.",
+    "Retomada com --accept-config que troca o agente base: check_profile confere a política contra o novo base.",
+    "Registro anterior a T041 sem failures, escalated nem workflow.escalation retoma sem escalonamento.",
+    "Mesma falha repetida: a primeira conta uma falha; a repetida vira no_progress e não conta.",
+    "Perfil lightweight com política no developer: só corrections ou failures do developer se aplicam."
+  ],
+  "invariants": [
+    "Sem política, sessões, agentes, prompts, estado e eventos de task_start ficam iguais aos de antes.",
+    "O número de sessões de uma tarefa com política é o mesmo do roteiro sem política.",
+    "O agente de um papel nunca diminui nem troca de harness dentro da tarefa.",
+    "A política usada é a gravada em task.workflow no início da tarefa.",
+    "Eventos 0.1.0 a 0.8.0 continuam legíveis."
+  ],
+  "out_of_scope": [
+    "Redução automática de modelo.",
+    "Troca de provider ou harness.",
+    "Mostrar o agente escalonado em runner/status.py, no painel ou no experimento.",
+    "Comparação de escalonamentos por perfil e modelo no relatório, que é de T042.",
+    "Usar a política no flexus.yaml do próprio Flexus antes da promoção."
+  ],
+  "risks": [
+    "A subida de EVENT_VERSION para 0.9.0 altera tests/runner/test_versions.py e tests/runner/test_events.py, que usam 0.9.0 como versão fictícia seguinte: o developer troca para 0.10.0 e justifica em test_changes.",
+    "Com o Codex, reasoning e frontier resolvem o mesmo modelo: um passo entre eles só muda o alias registrado, o que o guia deve dizer.",
+    "report._time percorre todos os eventos fora do ciclo de vida; o evento escalation não pode alterar o tempo calculado."
+  ]
+}
