@@ -293,10 +293,18 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 ### Painel local
 
 ```sh
-.venv/bin/python -m panel --project-dir .
+.venv/bin/python -m panel --project-dir . --project-dir ../outro-projeto
 ```
 
-Abre em `http://127.0.0.1:8790`, ou na porta de `--port`, uma página só de leitura com o ciclo em execução, os ciclos recentes, a comparação por tarefa, papel e modelo, as etapas de cada tarefa e as execuções do experimento. Não chama modelo, não usa lock e não grava nada, então pode ficar aberta durante um ciclo. `Runner ausente` indica um ciclo sem fim registrado cujo processo não existe mais. Os valores seguem o [relatório](#relatório-da-linha-de-base). Veja o [ADR 0027](adr/0027-painel-local-de-leitura.md).
+Abre `http://127.0.0.1:8790`, ou a porta de `--port`, com as seções Status, Tarefas, Custos, Desempenho, Qualidade, Experimento, Workflows, Projetos, Configuração e Assistente. No padrão, não chama modelo, não usa lock e não grava nada, então pode ficar aberto durante um ciclo. Os valores seguem o [relatório](#relatório-da-linha-de-base).
+
+| Opção | Efeito |
+| --- | --- |
+| `--allow-actions` | Oferece pausar e cancelar a execução registrada do projeto, com o comando do runtime promovido. Não alcança ciclos do experimento. |
+| `--enable-chat` | Permite enviar mensagens ao Claude Code. Cada envio consome a cota da conta, a mesma dos ciclos, com teto de US$ 1,00 por mensagem. A sessão só lê arquivos do projeto. |
+| `--runtime CAMINHO` | Runtime usado pelas ações. O padrão é `flexus-runtime`, ao lado do repositório. |
+
+`Runner ausente` indica um ciclo sem fim registrado cujo processo não existe mais. As skills do assistente ficam em `panel/skills/`, uma por arquivo, com título, descrição e palavras que a selecionam. Veja o [ADR 0027](adr/0027-painel-local-de-leitura.md).
 
 ## Estado da execução
 

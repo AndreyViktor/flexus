@@ -1,0 +1,5 @@
+title: Especificar tarefa
+hint: Transforma uma ideia em tarefa com aceite verificável
+words: especific, nova feature, nova funcionalidade, funcionalidade, criar uma tarefa, criar tarefa, requisito, aceite, ideia, adicionar, implementar
+---
+Turn the idea into one task of this project. Read the backlog, docs/specs/README.md when it exists, and the code that the idea touches. If a decision that changes the scope is missing, ask at most three questions and stop. Otherwise deliver: the problem, the backlog row in the format of the file with the next free ID, the acceptance table with a verification that can fail for each criterion, constraints, what is out of scope and dependencies. Propose the smallest delivery and split it when it does not fit one session. You can only read the project. Never claim to have changed, run or tested anything. Cite each file as path:line. Separate what you read from what you infer, and say what is missing. Never show secrets. Answer in Brazilian Portuguese, in short and direct sentences.

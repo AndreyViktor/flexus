@@ -14,9 +14,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from panel.__main__ import server  # noqa: E402
 from panel import data  # noqa: E402
-from panel.data import Source, cycles, quality, runner_active, sessions, trials  # noqa: E402
+from panel.__main__ import Panel, server  # noqa: E402
+from panel.data import Source, cycles, deliveries, quality, runner_active, sessions, trials  # noqa: E402
 from panel.timeline import DETAILS, timeline  # noqa: E402
 from runner import report, telemetry  # noqa: E402
 
@@ -130,7 +130,7 @@ class RealRecordsTest(unittest.TestCase):
         mixed = {**inputs, "events": [*inputs["events"], {**inputs["events"][0], "cycle": trial, "purpose": "experiment"},
                                       {**event("review", 2, round=1, verdict="approved"), "cycle": trial}],
                  "records": [*inputs["records"], {**inputs["records"][1], "cycle": trial}]}
-        found = quality(mixed)
+        found = quality(deliveries(mixed)[0])
         for name, group in found["groups"].items():
             for key, value in group.items():
                 self.assertEqual(value, alone["groups"]["configuration"][name][key], (name, key))
@@ -174,45 +174,97 @@ class SourceTest(unittest.TestCase):
                 self.assertEqual(collect.call_count, 1)
                 self.assertEqual({path: path.stat().st_mtime_ns for path in project.rglob("*")}, before)
                 backlog.write_text("| T001 | DONE | — | x | y com mais texto |\n")
-                self.assertEqual(source.read()["tasks"], {"T001": "DONE"})
+                self.assertEqual(source.read()["backlog"]["tasks"][0]["state"], "DONE")
                 self.assertEqual(collect.call_count, 2)
+
+
+def repository(directory, name="projeto"):
+    project = Path(directory).resolve() / name
+    project.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    subprocess.run(["git", "-C", str(project), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "inicio"], check=True)
+    return project
 
 
 class ServerTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.project = Path(directory.name)
-        subprocess.run(["git", "init", "-q", str(self.project)], check=True)
-        subprocess.run(["git", "-C", str(self.project), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-                        "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "inicio"], check=True)
-        self.server = server(Source(self.project), 0)
+        self.project = repository(directory.name)
+        self.other = repository(directory.name, "outro/projeto")
+        self.panel = Panel([self.project, self.other])
+        self.server = server(self.panel, 0)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.origin = "http://127.0.0.1:%d" % self.server.server_address[1]
 
-    def request(self, path, method="GET", **headers):
+    def request(self, path, method="GET", body=None, **headers):
         connection = http.client.HTTPConnection(*self.server.server_address, timeout=10)
         self.addCleanup(connection.close)
-        connection.request(method, path, headers=headers)
+        connection.request(method, path, body, headers)
         response = connection.getresponse()
-        return response.status, response.read()
+        return response.status, response.read(), response
+
+    def post(self, path, body, **changed):
+        headers = {"Origin": self.origin, "X-Flexus-Token": self.panel.token, "Content-Type": "application/json",
+                   **changed}
+        status, content, _ = self.request(path, "POST", json.dumps(body),
+                                          **{key: value for key, value in headers.items() if value is not None})
+        return status, json.loads(content)
 
     def test_project_without_records(self):
-        status, body = self.request("/api/data")
+        status, body, _ = self.request("/api/projects/projeto")
         self.assertEqual(status, 200, body)
         found = json.loads(body)
-        self.assertEqual((found["sessions"], found["cycles"]), ([], []))
+        self.assertEqual((found["sessions"], found["cycles"], found["backlog"]["tasks"]), ([], [], []))
         self.assertFalse((self.project / ".git/flexus-runs").exists())
-        self.assertEqual(json.loads(self.request("/api/tasks/T001")[1]), [])
+        self.assertEqual(json.loads(self.request("/api/projects/projeto/tasks/T001")[1]), [])
 
-    def test_only_local_reading(self):
+    def test_only_local_reading_of_known_paths(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
-        self.assertEqual(self.request("/")[0], 200)
-        self.assertEqual(self.request("/api/data", Host="example.invalid")[0], 403)
-        for path in ("/../flexus.yaml", "/api/tasks/T1", "/api/tasks/T001/x"):
+        self.assertEqual(self.request("/api/projects", Host="example.invalid")[0], 403)
+        for path in ("/../flexus.yaml", "/data.py", "/static/app.js", "/api/projects/ausente",
+                     "/api/projects/projeto/tasks/T1", "/api/chat/" + "0" * 32):
             self.assertEqual(self.request(path)[0], 404, path)
-        self.assertEqual(self.request("/api/data", "POST")[0], 501)
+        self.assertEqual(self.request("/api/projects", "PUT")[0], 501)
+
+    def test_page_has_the_token_and_no_embedded_code(self):
+        status, body, response = self.request("/")
+        self.assertEqual(status, 200)
+        self.assertIn(self.panel.token.encode(), body)
+        self.assertNotIn("unsafe-inline", response.headers["Content-Security-Policy"])
+        self.assertNotRegex(body.decode(), r"<style|<script(?![^>]*src=)|\son\w+=|\sstyle=")
+        for path in ("/style.css", "/app.js", "/ui.js", "/views.js", "/assistant.js"):
+            self.assertEqual(self.request(path)[0], 200, path)
+
+    def test_post_requires_origin_token_and_json(self):
+        body = {"text": "o teste falhou"}
+        self.assertEqual(self.post("/api/skill", body), (200, {"skill": "debug"}))
+        for changed in ({"Origin": None}, {"Origin": "http://example.invalid"}, {"X-Flexus-Token": None},
+                        {"X-Flexus-Token": "outro"}, {"Content-Type": "text/plain"}):
+            self.assertEqual(self.post("/api/skill", body, **changed)[0], 403, changed)
+        self.assertEqual(self.post("/api/skill", [])[0], 400)
+        self.assertEqual(self.post("/api/desconhecido", {})[0], 404)
+        self.assertEqual(self.post("/api/skill", {"text": "x" * 70000})[0], 413)
+
+    def test_actions_and_chat_are_off_by_default(self):
+        for path in ("/api/action", "/api/chat", "/api/chat/stop"):
+            self.assertEqual(self.post(path, {"project": "projeto", "action": "pause", "text": "oi"})[0], 409, path)
+        found = json.loads(self.request("/api/projects")[1])
+        self.assertEqual((found["actions"], found["chat"]["enabled"]), (False, False))
+
+    def test_projects_are_separate_and_a_broken_one_does_not_hide_the_others(self):
+        runs = self.other / ".git/flexus-runs"
+        runs.mkdir()
+        (runs / f"{CYCLE}.events.ndjson").write_text('{"event": "desconhecido"}\n')
+        found = json.loads(self.request("/api/projects")[1])["projects"]
+        self.assertEqual([row["id"] for row in found], ["projeto", "projeto-2"])
+        self.assertIsNone(found[0]["error"])
+        self.assertTrue(found[1]["error"])
+        self.assertEqual(self.request("/api/projects/projeto")[0], 200)
+        self.assertEqual(self.request("/api/projects/projeto-2")[0], 500)
 
 
 if __name__ == "__main__":
