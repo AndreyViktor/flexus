@@ -59,6 +59,8 @@ def _kept_events(events: list[dict], restarts: dict) -> list[dict]:
 def build(sessions: list[dict], events: list[dict], accepted: set, profiles: dict, workflows: dict) -> dict:
     """Comparison rows by (profile, role, alias, effort), the sessions apart by reason and the proposal per role.
 
+    The alias of a row is the configured model: an alias, an exact version, or None in a record without the field.
+
     The quality, approval and rework calculations are those of runner.report, imported here because it imports this.
     """
     from runner import report
@@ -75,7 +77,7 @@ def build(sessions: list[dict], events: list[dict], accepted: set, profiles: dic
         kept.append(session)
         by_task[session["task"]].append(session)
         profile = session["workflow"] or profiles.get(session["task"])
-        groups[(profile, session["role"], session["alias"], session["effort"])].append(session)
+        groups[(profile, session["role"], session["configured"], session["effort"])].append(session)
     task_ids = sorted({session["task"] for session in kept if session["task"]})
     quality = report._quality(_kept_events(events, restarts), kept, task_ids)
     comparison = []

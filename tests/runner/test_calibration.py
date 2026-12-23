@@ -16,7 +16,7 @@ from pathlib import Path
 import unittest
 
 from flexus_config import workflows
-from runner import report
+from runner import calibration, report
 from test_report import event, git, inputs, record
 
 AT = "2026-01-01T00:00:00Z"
@@ -109,6 +109,23 @@ class CalibrationComparisonTests(unittest.TestCase):
         self.assertIn("Calibração por perfil", text)
         for profile, alias in (("standard", "coding"), ("standard", "efficient"), ("lightweight", "efficient")):
             self.assertTrue(any(profile in line and alias in line for line in text.splitlines()), (profile, alias))
+
+    def test_exact_versions_have_a_row_each_and_records_without_the_field_stay_apart(self):
+        # An exact version is recorded with a null alias. T920 predates the field, so nothing says what was configured.
+        rows = [(f"T9{group}{index}", "entrega") for group in (0, 1) for index in range(5)] + [("T920", "entrega")]
+        records = [*[session(f"T90{index}", 1, 1.0, None, "low", "claude-opus-5-6") for index in range(5)],
+                   *[session(f"T91{index}", 1, 0.1, None, "low", "claude-haiku-5-5") for index in range(5)]]
+        old = {**session("T920", 1, 1.0, None, "low", "claude-opus-5-6"), "version": None}
+        events = [value for task, _ in rows for value in (started(task), reviewed(task, "approved"))]
+        document = project_document(rows, [*records, old], events)
+        self.assertEqual({(row["alias"], row["tasks"]) for row in self.section(document, "comparison")},
+                         {("claude-opus-5-6", 5), ("claude-haiku-5-5", 5), (None, 1)})
+        agents = {"developer": {"model": "claude-opus-5-6", "effort": "low"}}
+        proposal = calibration.propose(self.section(document, "comparison"),
+                                       {"standard": {"roles": ["developer"], "agents": agents}},
+                                       report.MINIMUM_TASKS, report.INSUFFICIENT)[0]
+        self.assertEqual((proposal["decision"], proposal["current"]["tasks"], proposal["alternative"]["alias"]),
+                         ("propor", 5, "claude-haiku-5-5"))
 
     def test_experiments_and_deliberate_restarts_stay_out_of_the_comparison(self):
         # T900 has an experiment session in cycle c2. T901 restarts with configuration, so its session is out.

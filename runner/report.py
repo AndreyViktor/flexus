@@ -16,7 +16,7 @@ import sys
 
 from flexus_config import workflows
 from flexus_config.configuration import resolve_config
-from runner import backlog, calibration, ledger, prices, report_sections, telemetry
+from runner import backlog, calibration, ledger, prices, report_sections, telemetry, versions
 from runner.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 
 PATHS = Path(__file__).resolve().parents[1] / "defaults/paths-0.1.0.json"
@@ -190,7 +190,9 @@ def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict
         session.update(session=record["session"],
                        configuration="/".join(_key(record.get(key)) for key in ("role", "model", "effort")),
                        task_attempt=start and start["task_attempt"], purpose=start and start["purpose"],
-                       alias=record.get("alias"), workflow=((start or {}).get("workflow") or {}).get("name"),
+                       alias=record.get("alias"),
+                       configured=_configured(record),
+                       workflow=((start or {}).get("workflow") or {}).get("name"),
                        comparable=start.get("comparable") if start else None,
                        estimated_cost_usd=estimate["usd"], prices=estimate["prices"],
                        approximate=estimate["approximate"],
@@ -370,6 +372,12 @@ def _rework(sessions: list[dict], members: list[dict]) -> dict:
             cost += session["estimated_cost_usd"] or 0
         seen.add(key)
     return {"sessions": count, "estimated_cost_usd": round(cost, 6)}
+
+
+def _configured(record: dict) -> str | None:
+    """What agents.<role>.model held. A null alias is an exact version, but a record older than the field has none."""
+    keys = versions.record_keys(record["version"], telemetry.VERSION) if record.get("version") else None
+    return record["alias"] or record["model"] if keys and "alias" in keys else None
 
 
 def _key(value) -> str:

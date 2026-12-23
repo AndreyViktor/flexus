@@ -64,12 +64,13 @@
 | --- | --- |
 | `flexus.yaml` aceita `workflows.<perfil>.agents.<papel>` nos três perfis, com `provider`, `model` (alias ou versão exata) e `effort`. Cada campo que faltar vem de `agents` do projeto e, depois, dos defaults. Papel que o perfil efetivo não tem é recusado com erro em `workflows.<perfil>.agents.<papel>`. | Precedência campo a campo e recusa. |
 | Cada tarefa usa os agentes do próprio perfil, inclusive num ciclo com tarefas de perfis diferentes. | Ciclo simulado com uma tarefa `standard` e uma `lightweight`, com modelos diferentes no developer. |
-| Todos os perfis das tarefas selecionadas são conferidos antes da primeira sessão do ciclo, e o dry-run mostra o agente resolvido de cada papel por tarefa. | Versão inválida só em `lightweight`, com a primeira tarefa em `standard`. |
+| Os três perfis efetivos, com seus agentes e escalonamento, são conferidos antes da primeira sessão do ciclo, e o dry-run mostra o agente resolvido de cada papel por tarefa. | Versão inválida só em `lightweight`, com a primeira tarefa em `standard`. |
 | A independência da segunda revisão e a política de escalonamento são conferidas com os agentes efetivos do perfil. | `critical` com `second_reviewer` igual ao reviewer só no perfil, e escalonamento abaixo do agente do perfil. |
 | A retomada compara com os agentes do perfil da tarefa registrada. `--accept-config` aceita um commit que mude só `agents` ou só `agents` de `workflows.<perfil>`, e uma sessão que mude qualquer um dos dois é recusada. Mudança em outro campo de `workflows` continua fora de `--accept-config`. | Interrupção, troca e retomada num perfil com agentes próprios, e as recusas. |
 | Sem `workflows.<perfil>.agents`, sessões, estado e mensagens continuam iguais. | Suítes existentes sem mudança de asserção. |
 
-- **Onde muda.** Schema, `effective` em `flexus_config/workflows.py`, resolução dos agentes em `scripts/flexus-worktree.py`, `Delivery`, e `agents_changed` e `config_commit` em `runner/resumption.py`.
+- **Onde muda.** Schema, `effective` em `flexus_config/workflows.py`, resolução dos agentes em `scripts/flexus-worktree.py`, `Delivery`, `check_profile` por tarefa em `runner/cycle.py`, `Execution.agents` em `runner/state.py`, hoje fixo por ciclo, e `agents_changed` e `config_commit` em `runner/resumption.py`.
+- **Experimento.** `experiment` usa os agentes do perfil da tarefa na execução, na configuração registrada e na revisão adicional.
 - **Restrições.** Não criar outra forma de configurar agentes. Os defaults do Flexus não ganham agentes por perfil. Estado e eventos só mudam se um critério exigir.
 - **Documentação.** ADR 0033 (o 0032 está reservado para o painel), configuração e dogfooding.
 - **Fora do escopo.** Modelo por tarefa fora do perfil, edição pelo painel (fase L) e escalonar um papel com versão exata para outro modelo.
