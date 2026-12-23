@@ -49,12 +49,87 @@
 
 | Aceite | Verificação |
 | --- | --- |
-| Pausar e cancelar usam os pedidos existentes, com motivo no cancelamento e confirmação da pessoa. | Estado igual ao produzido pela CLI. |
-| Trocar modelo ou esforço mostra a diferença em `flexus.yaml` e segue T017: vale na próxima sessão, com aceite registrado. A sessão aberta não muda. | Troca com ciclo pausado e recusa com sessão em andamento. |
-| Ações exigem POST com token da página e origem local. O painel inicia em modo de leitura, e uma opção explícita habilita as ações. | Pedido de outra origem, sem token e em modo de leitura recusados. |
-| Nenhuma ação dispensa gate, revisão, autorização de custo ou aceite humano. | Inventário das ações disponíveis. |
+| Pausar e cancelar chamam o comando do runtime promovido, com motivo no cancelamento e confirmação da pessoa. | Comando simulado que registra os argumentos. |
+| Sem `--allow-actions`, o painel não oferece nem aceita as ações. | Pedido recusado no modo padrão. |
+| A ação é recusada quando não há execução aberta, quando a tarefa mostrada não é a registrada e quando o ciclo é do experimento, cujo estado fica em outro clone. | Um caso por recusa, sem chamar o comando. |
+| Todo POST exige origem local, token da página e JSON. | Um caso por item ausente. |
 
-- **Decisão em aberto.** Se o painel faz o commit de `flexus.yaml` ou só prepara a mudança. Recomendação: preparar a mudança e o comando de retomada, e deixar o commit para a pessoa.
+- **Fora do escopo.** Iniciar ou retomar um ciclo, que consome cota, e aceite humano.
+
+## T062
+
+**Painel em seções.** Dividir por assunto sem etapa de build.
+
+| Aceite | Verificação |
+| --- | --- |
+| Cada seção tem endereço próprio, que sobrevive à recarga, e funciona em tela estreita e nos dois temas. | Renderização de todas as seções em 1200 px e 480 px, sem erro nem rolagem lateral. |
+| A página não usa script nem estilo embutido, e o servidor só entrega arquivos de uma lista fechada. | Cabeçalho de política e pedido fora da lista. |
+| A atualização periódica não apaga o que a pessoa está digitando ou lendo. | Seções com formulário não são refeitas pela atualização. |
+
+## T063
+
+**Status e backlog.**
+
+| Aceite | Verificação |
+| --- | --- |
+| Lista o que pede atenção: ciclo cujo processo sumiu, ciclo sem atividade há mais de 10 min, último ciclo parado, espera humana e aceite pendente. | Um caso por aviso. |
+| Mostra cada tarefa com título, estado e dependências que faltam, e indica a próxima elegível pela regra do backlog. | Dependência técnica, comum e de aceite. |
+
+## T064
+
+**Custos.** Todos os valores vêm das sessões do relatório.
+
+| Aceite | Verificação |
+| --- | --- |
+| Mostra custo por dia, por modelo e por tarefa e papel, com o mesmo filtro de finalidade. | Totais iguais entre as visões. |
+| Mostra custo por mil linhas do relatório e a parcela da entrada lida do cache. | Valores do relatório, com amostra insuficiente identificada. |
+| Sessão sem custo é contada e informada. | Registro do Codex. |
+
+## T065
+
+**Desempenho e qualidade.**
+
+| Aceite | Verificação |
+| --- | --- |
+| Mostra o tempo de cada tarefa dividido em sessões, gates, RED e espera do Runner. | Valores iguais aos do relatório. |
+| Mostra mediana, percentil 90 e reprovações de cada gate. Resultado reaproveitado não entra. | Eventos sintéticos com reaproveitamento. |
+| Mostra contexto e saída de ferramentas por papel, e achados por categoria e origem. | Valores iguais aos do relatório. |
+
+## T066
+
+**Vários projetos.**
+
+| Aceite | Verificação |
+| --- | --- |
+| `--project-dir` pode ser repetido, e cada projeto tem dados separados. Nomes iguais recebem identificadores diferentes. | Dois projetos de teste com o mesmo nome. |
+| Um projeto ilegível mostra o erro e não derruba os demais. | Projeto com registro inválido. |
+| Só projetos informados na linha de comando são lidos. | Identificador desconhecido recusado. |
+
+## T067
+
+**Configuração.**
+
+| Aceite | Verificação |
+| --- | --- |
+| Mostra agentes efetivos, modelo de cada alias por harness, preços e gates, lidos das fontes do runtime. | Comparação com as fontes. |
+| A troca de modelo ou esforço gera a diferença de `flexus.yaml`, preservando comentários, e os comandos para aplicá-la. Nada é gravado. | Arquivo igual antes e depois. Resultado aceito pelo validador. |
+| Valor fora do schema é recusado. | Modelo e esforço desconhecidos. |
+
+- **Decisão.** O painel só prepara a mudança. A pessoa faz o commit, e a troca vale na próxima sessão, conforme T017.
+
+## T068
+
+**Assistente.** Conversa que ajuda a pessoa sem agir no projeto.
+
+| Aceite | Verificação |
+| --- | --- |
+| A skill é escolhida pelo texto, sem chamar modelo, aparece antes do envio e pode ser trocada. | Uma frase por skill e uma sem correspondência. |
+| Sem `--enable-chat`, nenhuma chamada é possível. Com ele, só o envio da pessoa chama o modelo. | Pedido recusado no modo padrão. |
+| A sessão só tem ferramentas de leitura, sem MCP, sem escrita e com teto de custo por mensagem. | Argumentos do comando simulado. |
+| Resposta parcial, custo, erro e interrupção aparecem na conversa. O texto não é gravado pelo painel. | CLI simulada com sucesso, erro e interrupção. |
+
+- **Limite.** O consumo do assistente não entra em `.git/flexus-runs` nem nos gráficos.
+- **Pendente de pessoa.** A primeira chamada real, porque consome cota.
 
 ## T061
 
@@ -69,4 +144,4 @@
 
 ## Conclusão da fase
 
-T058 e T059 entregam acompanhamento e comparação. T060 e T061 são independentes entre si e podem ser adiadas sem prejudicar as anteriores.
+T058 e T059 entregam acompanhamento e comparação, e T062 a T067, as seções. T060, T061 e T068 podem ser adiadas sem prejudicar as demais. T061 espera T038 e T039.
