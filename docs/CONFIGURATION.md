@@ -52,7 +52,7 @@ agents:
   tester: { model: claude-haiku-5-5, effort: medium }
 ```
 
-O ciclo recusa, antes da primeira sessão, versão de outro harness, esforço que a versão não aplica e versão que não roda no modo `auto`. As versões conferidas ficam em `versions`, em [claude_code.py](../providers/claude_code.py), e [T069.py](evidence/T069.py) repete a conferência com a CLI instalada, sem chamar modelo. Uma versão fora dessa lista é aceita sem a conferência. Nomes curtos, como `opus`, são recusados.
+O ciclo recusa, antes da primeira sessão, versão de outro harness, esforço que a versão não aplica e versão que não roda no modo `auto`. As versões conferidas ficam em `versions`, em [claude_code.py](../providers/claude_code.py), e [T069.py](evidence/T069.py) repete a conferência com a CLI instalada, sem chamar modelo. Uma versão fora dessa lista é aceita sem a conferência. Nomes curtos, como `opus`, são recusados. Num papel com versão exata, um passo de `escalation` só pode alterar `effort`, e a versão precisa aplicar esse esforço.
 
 O ciclo resolve os agentes uma vez e os grava no estado. Para trocar `agents` numa tarefa em andamento, faça um commit só desse campo depois da parada e retome com `run --resume --accept-config`, conforme a [retomada](DOGFOODING.md#retomada). Uma sessão não pode alterar `agents`.
 
