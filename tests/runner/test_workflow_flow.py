@@ -95,3 +95,28 @@ class WorkflowFlowTests(ResumeCase):
         self.assertIn("workflow", self.load()["task"])
         self.forge(lambda task, document: task["workflow"].update(name="standard"))
         self.assertRefused("perfil")
+
+    def test_profile_without_planner_names_the_profile_in_the_red_exception(self):
+        adjusted = profiles()
+        adjusted["standard"].update(roles=LIGHT, red=False)
+        with patch("flexus_config.workflows.defaults", return_value=adjusted):
+            result, _ = self.run_task(reviewer=[lambda: self.review(exception=ACCEPTED)])
+        self.assertEqual((result, self.roles()), (0, LIGHT))
+        self.assertIn("Exceção ao RED: o perfil standard não tem technical_planner", self.sessions[-1]["prompt"])
+        self.assertNotIn("trivial", self.sessions[-1]["prompt"])
+
+    def test_resumption_of_a_standard_task_keeps_the_recorded_roles_and_corrections(self):
+        self.interrupted((2, "during"))
+        self.assertEqual([item["role"] for item in self.first], [PLANNER, TESTER])
+        changed = profiles()
+        changed["standard"].update(roles=LIGHT, red=False, corrections=0)
+        with patch("flexus_config.workflows.defaults", return_value=changed):
+            result, _ = self.resume(developer=[self.implement, self.correct],
+                                    reviewer=[lambda: self.request_changes("R1"), self.review])
+        self.assertEqual((result, self.roles()), (0, [TESTER, DEVELOPER, REVIEWER, DEVELOPER, REVIEWER]))
+        self.assertEqual(self.load()["task"]["workflow"]["corrections"], 2)
+
+    def test_recorded_profile_below_the_floor_is_refused_without_a_session(self):
+        self.interrupted((2, "during"))
+        self.forge(lambda task, document: task["workflow"].update(roles=[PLANNER, TESTER, DEVELOPER]))
+        self.assertRefused("piso")

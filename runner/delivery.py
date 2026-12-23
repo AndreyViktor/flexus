@@ -241,7 +241,8 @@ class Flow:
     def _prepare(self) -> bool:
         """Plan and prove RED. Return whether RED was waived."""
         if PLANNER not in self.workflow["roles"]:
-            self.red = "Exceção ao RED: tarefa marcada como trivial no backlog"
+            self.red = ("Exceção ao RED: tarefa marcada como trivial no backlog" if self.task.trivial
+                        else f"Exceção ao RED: o perfil {self.workflow['name']} não tem technical_planner")
             return True
         plan = self._stage(PLANNER, accept=self._check_plan)
         self.criteria = plan_criteria(plan)
