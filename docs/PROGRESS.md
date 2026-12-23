@@ -12,4 +12,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `config` e os `worktrees-*`, além dos obrigatórios do runtime.
 
-**Estado atual.** Plano registrado. Próximo passo: RED do tester.
+**Estado atual.** Plano registrado. RED registrado no [handoff do tester](handoffs/T040/2-tester.json): `tests/runner/test_second_review.py` novo e ajustes justificados em `tests/runner/delivery_case.py`, `tests/config/test_workflow_profiles.py` e `tests/runner/test_profile_selection.py`. Próximo passo: GREEN do developer, com `check_feature` no `Delivery`, o papel `second_reviewer` e as sequências de `critical`.

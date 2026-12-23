@@ -11,7 +11,7 @@ import unittest
 
 from jsonschema import Draft202012Validator
 
-from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, TESTER
+from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, SECOND, TESTER
 from runner.backlog import BacklogViolation
 from runner.outcomes import ScopeViolation
 from runner import report, telemetry
@@ -75,16 +75,18 @@ class ChangeTests(ResumeCase):
 
     def test_session_that_keeps_the_markers_runs_the_whole_flow(self):
         # C2: without a change of the marker, the flow is the same.
+        self.feature_check = True
         self.backlog(*rows({"T001": CRITICAL, "T002": "[FLUXO:lightweight] motivo. "}))
-        result, _ = self.execute()
-        self.assertEqual((result, self.roles()), (0, FULL))
+        result, _ = self.execute(reviewer=[self.approve_open], second_reviewer=[self.review])
+        self.assertEqual((result, self.roles()), (0, FULL + [SECOND]))
 
 
 class RecordTests(ResumeCase):
     def test_declared_profile_is_recorded_with_origin_and_reason(self):
         # C3: task.workflow keeps the name, the origin and the reason of the marker.
+        self.feature_check = True
         self.backlog(*rows({"T001": CRITICAL}))
-        result, _ = self.execute()
+        result, _ = self.execute(reviewer=[self.approve_open], second_reviewer=[self.review])
         workflow = self.load()["task"]["workflow"]
         self.assertEqual((result, workflow["name"], workflow["origin"], workflow["reason"]),
                          (0, "critical", "declared", "risco em cálculo"))
@@ -103,8 +105,9 @@ class RecordTests(ResumeCase):
         self.addCleanup(temporary.cleanup)
         directory = Path(temporary.name)
         self.records = Telemetry(directory)
+        self.feature_check = True
         self.backlog(*rows({"T001": CRITICAL}))
-        result, _ = self.run_task()
+        result, _ = self.run_task(reviewer=[self.approve_open], second_reviewer=[self.review])
         self.assertEqual(result, 0)
         path, = directory.glob("*.events.ndjson")
         start, = [item for item in telemetry.load_events(path) if item["event"] == "task_start"]
@@ -156,10 +159,12 @@ class FloorTests(ResumeCase):
 
     def test_critical_task_meets_the_minimum_and_reaches_the_review(self):
         # C4: a task with the declared profile meets the minimum profile of the rule.
+        self.feature_check = True
         self.configure(("src/auth/*", "critical"))
         self.backlog(*rows({"T001": CRITICAL}))
-        result, _ = self.execute(**{DEVELOPER: [self.touch("src/auth/login.py")]})
-        self.assertEqual((result, self.roles()), (0, FULL))
+        result, _ = self.execute(**{DEVELOPER: [self.touch("src/auth/login.py")], REVIEWER: [self.approve_open],
+                                    SECOND: [self.review]})
+        self.assertEqual((result, self.roles()), (0, FULL + [SECOND]))
 
     def test_developer_that_removes_the_rule_still_stops_the_cycle(self):
         # C4: the rule of the base commit applies even when a session alters flexus.yaml.

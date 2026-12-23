@@ -23,6 +23,7 @@ OLD_TEST = "tests/test_name.py"
 CAUSE = "AssertionError: 0 != 3"
 PLANNER, TESTER, DEVELOPER, REVIEWER = ROLES
 FULL = [PLANNER, TESTER, DEVELOPER, REVIEWER]
+SECOND = "second_reviewer"
 PLAN_LISTS = ("patterns", "constraints", "dependencies", "decisions", "test_strategy", "edge_cases", "invariants",
               "out_of_scope")
 PLANNED = [{"path": path, "symbols": [], "reason": "entrega", "new": True}
@@ -72,6 +73,7 @@ class DeliveryCase(unittest.TestCase):
         self.metrics = {}
         self.overage = {}
         self.allow_overage = False
+        self.feature_check = False
         self.extra_gates = []
         self.before_action = lambda: None
         self.after_commit = lambda: None
@@ -149,12 +151,19 @@ class DeliveryCase(unittest.TestCase):
                 for name in (line[1].split(", ") if line else ())] or None
         self.hand(REVIEWER, **fields)
 
+    def approve_open(self):
+        """The first review of a task with a second review approves and leaves the task IN_PROGRESS."""
+        self.review()
+        self.state("IN_PROGRESS")
+
     def request_changes(self, *names, **fields):
         self.review(verdict="changes_requested", findings=[finding(name) for name in names], **fields)
 
-    def run_task(self, *, resume=None, selected=None, limit=1, **overrides):
-        """Run the cycle, or continue the recorded one. Each override lists the actions of the sessions of a role."""
-        defaults = {PLANNER: self.plan, TESTER: self.red, DEVELOPER: self.implement, REVIEWER: self.review}
+    def run_task(self, *, resume=None, selected=None, limit=1, agents=None, **overrides):
+        """Run the cycle, or continue the recorded one. Each override lists the actions of the sessions of a role.
+        agents replaces the agent of a role. The feature check is given to the Delivery only when self.feature_check is set."""
+        defaults = {PLANNER: self.plan, TESTER: self.red, DEVELOPER: self.implement, REVIEWER: self.review,
+                    SECOND: self.review}
         pending = {role: list(actions) for role, actions in overrides.items()}
         catalog = gates.read_catalog(
             (ROOT / gates.METHODOLOGY_CATALOG).read_text(encoding="utf-8"), "metodologia", gates.METHODOLOGY
@@ -180,6 +189,11 @@ class DeliveryCase(unittest.TestCase):
             gates.confirm_failure(context, "task", catalog, red["gate"], (red["test"], red["cause"]), self.records.log,
                                   lambda result, confirmed: self.records.red("task", head, result, confirmed))
 
+        def check_feature(root):
+            head = self.git("rev-parse", "HEAD")
+            gates.conclude(gates.execute(context, "feature", catalog, self.records.log,
+                                         lambda result: self.records.gate("feature", head, result)), "feature")
+
         def make_prompt(task, role, details):
             return "\n".join([f"Papel: {role}", *details])
 
@@ -197,14 +211,16 @@ class DeliveryCase(unittest.TestCase):
             return Session(f"session-{number}", self.metrics.get(number, Metrics(1.0)), self.overage.get(number))
 
         harness = HARNESSES["claude-code"]
-        agents = {role: Agent(harness, f"model-{role}") for role in ROLES}
+        resolved = {role: Agent(harness, f"model-{role}") for role in (*ROLES, SECOND)}
+        resolved.update(agents or {})
+        options = {"check_feature": check_feature} if self.feature_check else {}
         with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
                 contextlib.redirect_stdout(io.StringIO()) as output, self.records, self.execution:
             result = cycle.run(self.root, limit, False, selected, check_clean_git=check_gates, execution=self.execution,
                                resume=resume, records=self.records,
-                               delivery=Delivery(self.root, agents, make_prompt, check_gates, confirm_red,
+                               delivery=Delivery(self.root, resolved, make_prompt, check_gates, confirm_red,
                                                  recoveries=self.recoveries, allow_overage=self.allow_overage, records=self.records,
-                                                 execution=self.execution))
+                                                 execution=self.execution, **options))
         return result, output.getvalue()
 
     def roles(self):
