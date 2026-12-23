@@ -1,0 +1,31 @@
+{
+  "version": "0.3.0",
+  "task": "T038",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Perfis, piso, seleção, registro e dry-run estão corretos com os defaults, e a regressão não muda asserção além do campo novo de test_state.py. Conferi com testes temporários, fora do repositório: retomada em standard com defaults trocados mantém corrections 2 do registro; registro forjado com roles [developer] e com corrections 5 é recusado sem sessão; a prévia da retomada mostra 'Perfil: lightweight' e 'Perfil: standard'. Bloqueiam: R1, fato falso do Runner quando o projeto remove o planner de standard, e R2, C5 sem teste em standard nem da recusa pelo piso. Observações sem bloqueio: validate passa a nomear o campo desconhecido também nas mensagens de handoff, estado e catálogo de gates, que entram na nota de recuperação e na impressão digital da falha repetida; tests/runner/test_state.py fica fora do plano, mas pertence ao escopo, porque C2 grava task.workflow e o teste compara o documento exato.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/config/test_workflow_profiles.py:test_defaults_are_the_three_profiles_with_the_planned_fields compara o dicionário exato dos três perfis com agents; defaults/flexus-0.1.0.json:workflows e schemas/flexus-0.1.0.schema.json:$defs.workflow conferidos."},
+    {"criterion": "C2", "status": "proven", "evidence": "tests/runner/test_workflow_flow.py: seleção e task.workflow em tarefa comum e [TRIVIAL]; diffs de tests/runner/test_state.py (só acrescenta workflow ao estado esperado) e de test_workflow_flow.py (linha em branco) conferidos; gates runner e worktrees-* aprovados em 49071e0."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_configuration_below_the_floor_names_the_profile_and_field cobre cada item do piso; test_project_adjusts_one_field_and_keeps_the_other_profiles, test_standard_profile_with_one_correction_stops_after_the_second_rejection e test_profile_below_the_floor_is_refused_before_the_first_session aprovados. O ajuste sem planner tem o defeito R1."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_describe_gives_the_exact_dry_run_lines_for_each_profile com as linhas exatas nos três perfis e test_dry_run_shows_the_profile_and_sessions_of_each_task na próxima elegível e na seleção. A linha 'Perfil:' da prévia não tem teste, mas conferi a saída em lightweight e standard."},
+    {"criterion": "C5", "status": "not_proven", "evidence": "Só há teste de retomada com o perfil registrado em lightweight. Faltam a retomada em standard com a configuração trocada, exigida pela especificação, e a recusa de um registro abaixo do piso, prevista no plano (R2)."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/adr/0028-perfis-declarativos.md, a linha em docs/DECISIONS.md, docs/CONFIGURATION.md (Workflow e Perfis) e docs/WORKFLOW.md conferem com o código; evidência ligada na linha do backlog."}
+  ],
+  "findings": [
+    {"id": "R1", "severity": "low", "category": "implementation_defect", "origin": "planning", "criterion": "C3",
+     "file": "runner/delivery.py",
+     "problem": "Flow._prepare (linha 244) grava 'Exceção ao RED: tarefa marcada como trivial no backlog' sempre que o perfil não tem technical_planner. Com workflows.standard roles [developer, reviewer] e red false, que o piso aceita, uma tarefa comum sem [TRIVIAL] chega ao reviewer com esse texto em 'Fatos verificados pelo Runner'. Reproduzi: sessões [developer, reviewer] e essa linha no prompt. O reviewer avalia a dispensa do RED com base num fato falso e não distingue o marcador posto por uma pessoa de um perfil alterado em flexus.yaml, que uma sessão ainda pode alterar (ADR 0028).",
+     "correction": "Manter o texto atual quando task.trivial. Sem o marcador, o fato precisa nomear o perfil, por exemplo 'Exceção ao RED: o perfil standard não tem technical_planner'. Acrescentar um teste em tests/runner/test_workflow_flow.py com standard ajustado sem planner, que confere a linha no prompt do reviewer.",
+     "cause": {"description": "O plano manteve 'a mesma mensagem de exceção ao RED' ao trocar task.trivial por PLANNER not in roles, e a condição deixou de implicar o marcador no backlog.", "basis": "confirmed"}},
+    {"id": "R2", "severity": "low", "category": "missing_coverage", "origin": "testing", "criterion": "C5",
+     "file": "tests/runner/test_workflow_flow.py",
+     "problem": "A especificação verifica C5 por 'interrupção e retomada em lightweight e standard', e o plano previa também a recusa de um registro com roles sem reviewer. test_resumption_keeps_the_profile_recorded_by_the_task cobre só lightweight, e nenhum teste exercita a recusa de Flow._workflow pelo piso. Os comportamentos funcionam nos meus testes temporários, mas ficam sem prova no repositório.",
+     "correction": "Acrescentar a retomada de uma tarefa comum interrompida no tester, com defaults trocados por patch, que segue os papéis e corrections registrados, e a recusa sem sessão de um registro forjado com roles sem reviewer, conferindo 'piso' na mensagem.",
+     "cause": {"description": "O tester implementou a metade lightweight da estratégia do plano e registrou só as outras limitações.", "basis": "confirmed"}}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_state.py", "approved": true, "reason": "5958fc2..49071e0 só acrescenta task.workflow com os valores exatos de standard e lightweight ao estado esperado de assertStates. Nenhuma asserção fica mais fraca, e C2 exige gravar o campo."},
+    {"path": "tests/runner/test_workflow_flow.py", "approved": true, "reason": "5958fc2..49071e0 só remove a linha em branco final que reprovava o diff-check. Nenhum teste muda."}
+  ]
+}
