@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-17",
+  "version": "2026-12-23",
   "currency_unit": "per_million_tokens",
   "entries": [
     {
@@ -59,6 +59,186 @@
           }
         }
       ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5-2",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 8,
+        "cache_write_5m": 10,
+        "cache_write_1h": 16,
+        "cache_read": 0.2,
+        "output": 40
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5-1",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 10,
+        "cache_write_5m": 12.5,
+        "cache_write_1h": 20,
+        "cache_read": 0.25,
+        "output": 50
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 10,
+        "cache_write_5m": 12.5,
+        "cache_write_1h": 20,
+        "cache_read": 1,
+        "output": 50
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5-6",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 não conhece esta versão e informa o custo com os preços do Opus 5.5.",
+      "prices": {
+        "input": 4,
+        "cache_write_5m": 5,
+        "cache_write_1h": 8,
+        "cache_read": 0.2,
+        "output": 20
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "cache_read": 0.5,
+        "output": 25
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "cache_read": 0.5,
+        "output": 25
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-7",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "cache_read": 0.5,
+        "output": 25
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-6",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "cache_read": 0.5,
+        "output": 25
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-6",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 não conhece esta versão e informa o custo com os preços do Opus 5.5.",
+      "prices": {
+        "input": 2,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4,
+        "cache_read": 0.1,
+        "output": 10
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 2,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4,
+        "cache_read": 0.1,
+        "output": 10
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 2,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4,
+        "cache_read": 0.2,
+        "output": 10
+      }
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-6",
+      "valid_from": "2026-12-11",
+      "currency": "USD",
+      "source": "official",
+      "basis": "Entrada, saída e leitura da tabela publicada, conferida em 2026-12-10. Escrita de 5 min e de 1 h pelos multiplicadores documentados, 1,25 e 2 sobre a entrada. A CLI 2.1.346 calcula o mesmo custo.",
+      "prices": {
+        "input": 3,
+        "cache_write_5m": 3.75,
+        "cache_write_1h": 6,
+        "cache_read": 0.3,
+        "output": 15
+      }
     }
   ]
 }

@@ -235,6 +235,11 @@ class Harness:
     # Help tokens required by command(). A missing one prevents the launch.
     capabilities: tuple[str, ...]
     models: dict[str, str]
+    # Start of an explicit version of this harness in the configuration.
+    prefix: str
+    # Versions checked with the CLI and the efforts that it really applies. Without any effort, the Runner cannot use the
+    # version. One that is not here is accepted without the check, so that a new model does not wait for a promotion.
+    versions: dict[str, tuple[str, ...]] = {}
     transcript: type[Transcript]
 
     def command(self, model: str, effort: str | None = None) -> list[str]:

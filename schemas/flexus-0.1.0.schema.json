@@ -107,7 +107,12 @@
       "additionalProperties": false,
       "properties": {
         "provider": { "enum": ["default", "codex", "claude-code"] },
-        "model": { "enum": ["frontier", "reasoning", "coding", "efficient"] },
+        "model": {
+          "anyOf": [
+            { "enum": ["frontier", "reasoning", "coding", "efficient"] },
+            { "type": "string", "maxLength": 80, "pattern": "^(claude|gpt)(-[a-z0-9]+([.][a-z0-9]+)*)+(?![\\s\\S])" }
+          ]
+        },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] }
       }
     }

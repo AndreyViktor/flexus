@@ -6,7 +6,7 @@
 
 - `workflow` em `flexus.yaml` aceita só `feature-delivery`. A ordem dos papéis está no código de `runner/delivery.py`.
 - `[TRIVIAL] motivo`, escrito por uma pessoa no backlog, já reduz o fluxo a developer e reviewer, com os mesmos gates. O Runner recusa a sessão que incluir o marcador.
-- Modelo por alias, provider e esforço já são configuráveis por papel, para todas as tarefas do ciclo.
+- Modelo, provider e esforço já são configuráveis por papel, para todas as tarefas do ciclo e para os dois fluxos.
 - Correções (2) e teto de recuperações (3) são constantes.
 - Na terceira tentativa de T008, o developer em `coding` com esforço `medium` entregou uma parte do plano, e a revisão registrou oito achados. É um caso isolado e não prova que o modelo foi a causa. A tarefa também era grande.
 
@@ -22,13 +22,13 @@
 
 **Escolha por pessoa.** O perfil é definido no backlog antes da execução, com motivo. Nenhuma sessão o reduz. Um papel pode recomendar um perfil maior, e uma pessoa decide.
 
-**Sem nome de modelo.** Perfis usam aliases. Os nomes continuam nos adaptadores.
+**Modelo.** Os defaults dos perfis usam aliases, e os nomes continuam nos adaptadores. O projeto pode fixar a versão exata por papel (T069) e por etapa de cada workflow (T070), por decisão de uma pessoa em 2026-12-23.
 
 ## Decisões em aberto
 
 | Decisão | Recomendação | Decide |
 | --- | --- | --- |
-| Precedência entre perfil e `agents` do projeto | Defaults do Flexus, depois `agents` do projeto, depois o perfil declarado pelo projeto. | T038 |
+| Precedência entre perfil e `agents` do projeto | Defaults do Flexus, depois `agents` do projeto, depois o perfil declarado pelo projeto. | T070 |
 | Segunda revisão em `critical` | Outro modelo ou provider, sem acesso ao primeiro parecer. | T040 |
 | Modelos e esforços padrão de cada perfil | Começar iguais aos atuais e mudar só com dados de T031. | T042 |
 
@@ -39,6 +39,41 @@
 3. Nenhuma combinação de configuração remove um item do piso fixo.
 4. O escalonamento só atua dentro do limite autorizado, e seu efeito aparece no relatório.
 5. Uma pessoa decidiu os padrões de cada perfil com base no relatório (aceite de T042).
+
+## T069
+
+**Versão exata por papel.** Escolher o modelo e a versão, e não só o alias.
+
+| Aceite | Verificação |
+| --- | --- |
+| `agents.<papel>.model` aceita um alias ou o ID completo de uma versão. Nome curto, com espaço ou com outra forma é recusado. | Schema com casos válidos e inválidos. |
+| A versão chega ao comando do harness e ao registro da sessão, com `alias` nulo. | Ciclo simulado com troca na retomada. |
+| São recusados antes da primeira sessão: versão de outro harness, versão que não roda no modo `auto` e esforço que a CLI trocaria em silêncio. | Um caso por recusa, com causa `configuration`. |
+| O catálogo de versões e esforços vem de medição com a CLI real, repetível e sem custo. | [T069.py](../evidence/T069.py) sai com 0. |
+| Toda versão utilizável do catálogo tem preço na tabela. | Teste do catálogo contra a tabela. |
+
+- **Restrições.** Versão fora do catálogo é aceita, porque a CLI já confere o modelo no início da sessão.
+- **Documentação.** [ADR 0031](../adr/0031-versao-explicita-do-modelo.md) e configuração.
+- **Fora do escopo.** Agentes diferentes por workflow.
+
+## T070
+
+**Agentes por workflow e etapa.** Escolher modelo, versão e esforço de cada etapa em cada workflow. Hoje o Runner resolve os quatro papéis uma vez por ciclo, e a tarefa comum e a `[TRIVIAL]` usam os mesmos agentes.
+
+| Aceite | Verificação |
+| --- | --- |
+| `flexus.yaml` aceita `workflows.<id>.agents.<papel>`, com `standard` para o fluxo atual e `lightweight` para `[TRIVIAL]`. Cada campo que faltar vem de `agents` do projeto e, depois, dos defaults. Papel que o workflow não tem é recusado. | Precedência campo a campo nos dois workflows. |
+| Cada tarefa usa os agentes do próprio workflow, inclusive num ciclo com tarefas dos dois. | Ciclo simulado com uma tarefa comum e uma `[TRIVIAL]`, com versões diferentes no developer. |
+| Todas as combinações são conferidas antes da primeira sessão, e o dry-run mostra o agente de cada etapa por workflow. | Versão inválida só em `lightweight`, com a primeira tarefa em `standard`. |
+| Estado, evento `task_start` e relatório trazem o workflow da tarefa. Registros anteriores continuam lidos, com o valor ausente. | Fixtures das versões anteriores. |
+| A retomada compara com os agentes do workflow da tarefa registrada. `--accept-config` aceita um commit que mude só `agents` ou `workflows`, e uma sessão que mude qualquer um dos dois é recusada. | Interrupção, troca e retomada nos dois workflows. |
+| Sem `workflows`, sessões, estado e mensagens continuam iguais. | Suítes existentes sem mudança de asserção. |
+| O painel edita cada etapa de cada workflow no mesmo formulário e compara custo e tempo por workflow. | Diferença gerada aceita pelo validador, nos dois workflows. |
+
+- **Onde muda.** Resolução única em `scripts/flexus-worktree.py`, `Delivery.agents`, `accept_configuration`, `agents_changed` e `config_commit` de `runner/resumption.py`, agentes do estado e valores efetivos do experimento.
+- **Restrições.** Os identificadores são os da fase, para que T038 troque só a origem dos dados. Não criar outra forma de configurar agentes.
+- **Documentação.** ADR, configuração e dogfooding.
+- **Fora do escopo.** Perfil `critical` (T040), escolha do workflow por tarefa (T039) e escalonamento (T041).
 
 ## T038
 

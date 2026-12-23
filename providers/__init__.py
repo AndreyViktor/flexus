@@ -15,7 +15,7 @@ class Agent:
     harness: Harness
     model: str
     effort: str | None = None
-    # The alias of the configuration. None when the agent was not resolved from one.
+    # The alias of the configuration. None when it names a version or the agent was not resolved from one.
     alias: str | None = None
 
     def __str__(self) -> str:
@@ -31,8 +31,15 @@ def resolve_agent(settings: dict, role: str, harness: str | None) -> Agent:
                            CONFIGURATION)
     if name not in HARNESSES:
         raise HarnessError(f"Harness desconhecido: {name}. Use {' ou '.join(HARNESSES)}.", CONFIGURATION)
-    alias = configured["model"]
-    model = HARNESSES[name].models.get(alias)
-    if model is None:
-        raise HarnessError(f"O alias {alias} do papel {role} não está disponível em {name}.", CONFIGURATION)
-    return Agent(HARNESSES[name], model, configured.get("effort"), alias)
+    chosen, effort, selected = configured["model"], configured.get("effort"), HARNESSES[name]
+    alias = chosen if chosen in selected.models else None
+    if alias is None and not chosen.startswith(selected.prefix):
+        raise HarnessError(f"O modelo {chosen} do papel {role} não está disponível em {name}.", CONFIGURATION)
+    model = selected.models.get(chosen, chosen)
+    efforts = selected.versions.get(model)
+    if efforts == ():
+        raise HarnessError(f"O modelo {model} do papel {role} não roda no modo auto, que o Runner exige.", CONFIGURATION)
+    if effort and efforts is not None and effort not in efforts:
+        raise HarnessError(f"O modelo {model} do papel {role} não aplica o esforço {effort}. Use {', '.join(efforts)}.",
+                           CONFIGURATION)
+    return Agent(selected, model, effort, alias)
