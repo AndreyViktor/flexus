@@ -682,5 +682,24 @@ class AdapterTests(unittest.TestCase):
             resolve_agent(settings, "developer", "codex")
 
 
+class FirstPromptTests(unittest.TestCase):
+    """The first prompt of an interactive transcript is the text of its first user line, and nothing else of it."""
+
+    def test_first_prompt_is_the_text_of_the_first_user_line(self):
+        from providers import claude_code
+        lines = [{"type": "assistant", "message": {"role": "assistant", "content": "resposta"}},
+                 {"type": "user", "message": {"role": "user", "content": "### Manifesto\n- item a"}},
+                 {"type": "user", "message": {"role": "user", "content": "segundo prompt"}}]
+        self.assertEqual(claude_code.first_prompt(lines), "### Manifesto\n- item a")
+
+    def test_first_prompt_reads_text_blocks_of_the_first_user_line(self):
+        from providers import claude_code
+        lines = [{"type": "user", "message": {"role": "user", "content": [
+            {"type": "text", "text": "primeiro bloco"}, {"type": "text", "text": "segundo bloco"}]}}]
+        text = claude_code.first_prompt(lines)
+        self.assertIn("primeiro bloco", text)
+        self.assertIn("segundo bloco", text)
+
+
 if __name__ == "__main__":
     unittest.main()
