@@ -26,4 +26,4 @@ Give the next roles what they would otherwise rediscover. Reference a path and a
 }
 ```
 
-`risks` is optional. When no test could fail for lack of the behavior, as in documentation or an already covered refactoring, add `exception` with the reason. The Runner skips the tester, and the review evaluates the reason.
+`risks` is optional. When no test could fail for lack of the behavior, as in documentation or an already covered refactoring, add `exception` with the reason. The Runner skips the tester, and the review evaluates the reason. When the risk calls for a profile above the task's, add `profile_recommendation` with `profile` and `reason`: the cycle reports it to the person and changes nothing in the run. A recommendation not above the task's profile is a correctable failure.

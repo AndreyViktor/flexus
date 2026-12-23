@@ -17,7 +17,9 @@ from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import PROVIDER, Metrics, Waiting, cause_of
 from runner import telemetry
-from runner.backlog import BASELINE, Task, parse_tasks
+from fnmatch import fnmatchcase
+
+from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles
 from runner.gates import GateFailure, fingerprint, versionable
 from runner.handoffs import HANDOFF_VERSION, plan_criteria, read_handoff, review_counts
 from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, PermissionDenied,
@@ -28,7 +30,7 @@ from runner.refs import CYCLE_REF, accepted_ref, completed_ref, discard_confirma
 from flexus_config import workflows as profiles
 from flexus_config.workflows import MAX_RECOVERIES
 from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
-                               check_record, open_commits, repeated_evidence, transition)
+                               check_record, open_commits, project_config, repeated_evidence, transition)
 from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, ROLES, TESTER, TEST_FILE, TRACKING,
                           altered_tests, changes, existing_tests, handoff_path, in_scope)
 from runner.session import open_session
@@ -193,10 +195,10 @@ class Flow:
 
     def _workflow(self, record: dict | None) -> dict:
         """The profile recorded by the task, checked against the backlog and the floor, or the one that it selects."""
-        name = profiles.select(self.task.trivial)
+        name, origin, reason = profiles.selected(self.task)
         if record is None or "workflow" not in record:
             # A record from before T038 has no profile and resumes as it did then.
-            return profiles.record(name, self.delivery.workflows[name])
+            return profiles.record(name, self.delivery.workflows[name], origin, reason)
         recorded = record["workflow"]
         if recorded["name"] != name:
             raise refused(self.task.id, f"o perfil registrado {recorded['name']} difere do perfil {name}, que o "
@@ -223,6 +225,7 @@ class Flow:
                                     if reviewed else [])
             deviations.update(path for item in developed.get("deviations", ()) for path in item["paths"])
             history = altered_tests(self.root, self.stages)
+            self._check_minimum_profile()
             review = self._stage(REVIEWER, [planned],
                 lambda handoff, own: self._check_review(handoff, own, exempt, set(history), findings),
                 facts=[f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}",
@@ -474,6 +477,10 @@ class Flow:
         if CONFIG in changed and agents_changed(self.root, before, git(self.root, "rev-parse", "HEAD")):
             # Only a person changes the agents, by a commit of its own accepted with run --resume --accept-config.
             raise ScopeViolation(f"{self.task.id}: {role} alterou o campo agents de {CONFIG}. Parado.")
+        if BACKLOG in changed:
+            # Checked before the state, so that a human wait does not skip it.
+            validate_profiles(parse_tasks(git(self.root, "show", f"{before}:{BACKLOG}")),
+                              parse_tasks(git(self.root, "show", f"HEAD:{BACKLOG}")))
         state = self._state()
         if role != REVIEWER:
             # An improper state stops the cycle even when the handoff is also wrong.
@@ -532,8 +539,30 @@ class Flow:
             raise HumanWait
         return current.state if current else None
 
+    def _check_minimum_profile(self) -> None:
+        """Stop before the review when a changed path needs a profile above the task's, by the rules of the base."""
+        config = project_config(self.root, self.base)
+        if config is None:
+            raise ScopeViolation(f"{self.task.id}: {CONFIG} do commit inicial é inválido; o perfil mínimo por caminho "
+                                 "não pode ser conferido. Parado.")
+        rules = config.get("minimum_profiles", ())
+        if not rules:
+            return
+        level = profiles.level(self.workflow["name"])
+        changed = changes(self.root, self.base, git(self.root, "rev-parse", "HEAD"))
+        above = sorted({rule["profile"] for rule in rules for path in changed
+                        if profiles.level(rule["profile"]) > level and fnmatchcase(path, rule["path"])},
+                       key=profiles.level)
+        if above:
+            raise ScopeViolation(f"{self.task.id}: a mudança exige o perfil {above[-1]} por minimum_profiles de "
+                                 f"{CONFIG}, acima de {self.workflow['name']}. Parado antes da revisão.")
+
     def _check_plan(self, plan: dict, own: str) -> None:
         """A planned file exists in the commit of the session, unless the plan marks it as new."""
+        recommended = plan.get("profile_recommendation")
+        if recommended and profiles.level(recommended["profile"]) <= profiles.level(self.workflow["name"]):
+            raise RecoverableError(f"{own}: profile_recommendation precisa ser maior que o perfil "
+                                   f"{self.workflow['name']} da tarefa.")
         if plan["version"] != "0.3.0":
             return
         missing = [item["path"] for item in plan["files"]

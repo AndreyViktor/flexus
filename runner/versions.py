@@ -25,7 +25,9 @@ EVENT_HISTORY = {
     # comparable is false when a person authorized the package to offer earlier attempts.
     "task_start": {"0.3.0": ("purpose", "task_attempt", "previous_attempt", "previous_state", "reason",
                              "quality_failure"),
-                   "0.6.0": ("comparable",)},
+                   "0.6.0": ("comparable",),
+                   # The recorded profile of the task, as in task.workflow of the state, or null without state.
+                   "0.8.0": ("workflow",)},
     # A session opened. Its role, stage, number and attempt are the common keys.
     "session": {"0.1.0": ()},
     "gate": {"0.1.0": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",

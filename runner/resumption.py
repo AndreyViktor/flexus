@@ -6,6 +6,7 @@ from functools import cache
 import json
 from pathlib import Path
 import re
+import subprocess
 
 from jsonschema import Draft202012Validator
 
@@ -38,7 +39,10 @@ def project_config(root: Path, commit: str) -> dict | None:
     if not entry.startswith("100"):
         return None
     try:
-        return read_project_config(root, _validator(), git(root, "show", f"{commit}:{CONFIG}"))
+        # Read without stripping, so a uniformly indented YAML keeps its first line.
+        content = subprocess.run(["git", "show", f"{commit}:{CONFIG}"], cwd=root, capture_output=True,
+                                 check=True).stdout.decode("utf-8")
+        return read_project_config(root, _validator(), content)
     except (ConfigError, UnicodeDecodeError):
         return None
 

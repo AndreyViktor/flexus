@@ -321,7 +321,8 @@ class TaskStartTests(StateCase):
                 self.assertEqual((event["version"], event["event"], event["task"]), (telemetry.EVENT_VERSION, "task_start", "T001"))
                 self.assertEqual({key: event[key] for key in telemetry.EVENT_KEYS["task_start"]}, {
                     "purpose": "preparation", "task_attempt": 2, "previous_attempt": 1,
-                    "previous_state": "cancelled", "reason": reason, "quality_failure": quality, "comparable": True})
+                    "previous_state": "cancelled", "reason": reason, "quality_failure": quality, "comparable": True,
+                    "workflow": None})
 
     def test_restart_without_a_cancellation_has_no_reason(self):
         event = self.start(stop=True, purpose="experiment")

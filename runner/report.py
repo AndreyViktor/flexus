@@ -419,6 +419,7 @@ def build(inputs: dict) -> dict:
                           opened_by), "baseline": baseline, "indicator": indicator,
             "supervision": report_sections.supervision(inputs.get("supervision", []), inputs["prices"]),
             "lifecycle": report_sections.lifecycle(events, sessions),
+            "workflows": report_sections.profiles(events),
             "quality": {"first_review": _approval(quality, task_ids), "restarts": quality["restarts"],
                         "findings": quality["findings"],
                         "corrections": sum(task["corrections"] for task in quality["tasks"].values()),
@@ -498,6 +499,15 @@ def markdown(document: dict) -> str:
     lines += _table(["tarefa", "eventos", "intervenções", "espera s", "sessões s"],
                     [[task, row["events"], row["interventions"], row["wait_seconds"], row["session_seconds"]]
                      for task, row in document["lifecycle"].items()])
+    lines += ["", "## Perfis", ""]
+    if document["workflows"]:
+        lines += _table(["tarefa", "ciclo", "tentativa", "perfil", "origem", "motivo", "papéis", "correções",
+                         "recuperações"],
+                        [[row["task"], row["cycle"], row["task_attempt"], row["name"], row.get("origin"),
+                          row.get("reason"), " → ".join(row["roles"]), row["corrections"], row["recoveries"]]
+                         for row in document["workflows"]])
+    else:
+        lines.append("Nenhum perfil registrado nos eventos.")
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",
               f"- Rodadas de correção: {quality['corrections']}",

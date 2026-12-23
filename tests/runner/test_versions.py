@@ -101,10 +101,11 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(list(telemetry.EVENT_KEYS), list(EXPECTED))
         self.assertEqual(telemetry.EVENT_KEYS, {name: keys[-1] for name, keys in EXPECTED.items()})
         self.assertEqual(telemetry.LIFECYCLE, LIFECYCLE)
-        self.assertEqual(telemetry.EVENT_EARLIER, {**dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), LIFECYCLE),
+        self.assertEqual(telemetry.EVENT_EARLIER, {"0.7.0": (),
+                                                   **dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), LIFECYCLE),
                                                    "0.2.0": ("task_start", *LIFECYCLE),
                                                    "0.1.0": ("review", "task_start", *LIFECYCLE)})
-        self.assertEqual(list(telemetry.EVENT_EARLIER), ["0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"])
+        self.assertEqual(list(telemetry.EVENT_EARLIER), ["0.7.0", "0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"])
 
     def test_versions_are_compared_by_numeric_order(self):
         # C2
@@ -138,10 +139,10 @@ class LaterKeyTests(unittest.TestCase):
 
     def test_later_keys_are_read_empty_and_refused_filled(self):
         current = {json.loads(line)["event"]: json.loads(line)
-                   for line in (FIXTURES / "0.7.0.ndjson").read_text().splitlines()}
+                   for line in (FIXTURES / "0.8.0.ndjson").read_text().splitlines()}
         for name in ("gate", "task_start", "task_end"):
             for version in VERSIONS[:-1]:
-                keys = versions.event_keys(name, version, "0.7.0")
+                keys = versions.event_keys(name, version, "0.8.0")
                 if keys is None or not keys[1]:
                     continue
                 with self.subTest(name=name, version=version):

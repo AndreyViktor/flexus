@@ -61,13 +61,33 @@ def effective(defaults: dict, project: dict, agents: dict) -> dict:
     return result
 
 
-def select(trivial: bool) -> str:
-    return LIGHTWEIGHT if trivial else WORKFLOW_PROFILES["feature-delivery"]
+def level(name: str) -> int:
+    """The level of a profile: lightweight < standard < critical, the order of NAMES."""
+    return NAMES.index(name)
 
 
-def record(name: str, profile: dict) -> dict:
+def select(trivial: bool, declared: str | None = None) -> str:
+    """The profile declared by [FLUXO:<perfil>], else lightweight for [TRIVIAL], else the default."""
+    return declared or (LIGHTWEIGHT if trivial else WORKFLOW_PROFILES["feature-delivery"])
+
+
+def origin(trivial: bool, declared: str | None = None) -> str:
+    return "declared" if declared else "trivial" if trivial else "default"
+
+
+def record(name: str, profile: dict, origin: str | None = None, reason: str | None = None) -> dict:
     """The format of task.workflow in the execution state, without the agents already in task.agents."""
-    return {"name": name, **{key: value for key, value in profile.items() if key != "agents"}}
+    values = {"name": name, **{key: value for key, value in profile.items() if key != "agents"}}
+    if origin is not None:
+        values.update(origin=origin, reason=reason)
+    return values
+
+
+def selected(task) -> tuple[str, str, str | None]:
+    """Name, origin and reason of the profile of a backlog task, which carries trivial, profile and the reasons."""
+    declared = task.profile
+    reason = task.profile_reason if declared else task.trivial_reason if task.trivial else None
+    return select(task.trivial, declared), origin(task.trivial, declared), reason
 
 
 def describe(task_id: str, name: str, profile: dict) -> list[str]:

@@ -54,6 +54,14 @@ def supervision(lines: list[dict], table: dict) -> dict:
             "tasks": {task: summed(pairs) for task, pairs in sorted(tasks.items())}}
 
 
+def profiles(events: list[dict]) -> list[dict]:
+    """The recorded profile of each task_start that carries one, ordered by task, cycle and attempt."""
+    rows = [{"task": event["task"], "cycle": event["cycle"], "task_attempt": event.get("task_attempt"),
+             **event["workflow"]} for event in events if event["event"] == "task_start" and event.get("workflow")]
+    return sorted(rows, key=lambda row: (row["task"] or "", row["cycle"] or "", row["task_attempt"] or 0,
+                                         json.dumps(row, sort_keys=True)))
+
+
 def lifecycle(events: list[dict], sessions: list[dict]) -> dict:
     """Lifecycle events, interventions, wait time and session time of each task with sessions or events.
 

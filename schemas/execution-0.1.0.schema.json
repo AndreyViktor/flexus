@@ -366,7 +366,9 @@
             "gates": {"type": "array", "uniqueItems": true, "items": {"enum": ["task", "feature", "release"]}},
             "corrections": {"type": "integer", "minimum": 0, "maximum": 2},
             "recoveries": {"type": "integer", "minimum": 0, "maximum": 3},
-            "human_acceptance": {"type": "boolean"}
+            "human_acceptance": {"type": "boolean"},
+            "origin": {"enum": ["declared", "trivial", "default"]},
+            "reason": {"type": ["string", "null"], "maxLength": 1000}
           }
         },
         "configurations": {

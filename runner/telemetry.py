@@ -31,7 +31,7 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.7.0"
+EVENT_VERSION = "0.8.0"
 # Events of the lifecycle of a cycle, from 0.7.0.
 LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
 # Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
@@ -154,6 +154,13 @@ def runs_directory(project: Path) -> Path:
     common = Path(subprocess.run(["git", "-C", str(project), "rev-parse", "--git-common-dir"], check=True,
                                  capture_output=True, text=True).stdout.strip())
     return (common if common.is_absolute() else project / common) / DIRECTORY
+
+
+def masked_workflow(workflow: dict | None) -> dict | None:
+    """The recorded profile, with its free-text reason masked like any other text of the events."""
+    if workflow is None or workflow.get("reason") is None:
+        return workflow
+    return {**workflow, "reason": mask(workflow["reason"])}
 
 
 def normalize(record: dict) -> dict:
@@ -332,11 +339,13 @@ class Telemetry:
             self._metrics.write(json.dumps({key: values[key] for key in KEYS}) + "\n")
             self._metrics.flush()
 
-    def begin(self, task: str, document: dict | None = None, resumed: dict | None = None) -> None:
+    def begin(self, task: str, document: dict | None = None, resumed: dict | None = None,
+              workflow: dict | None = None) -> None:
         """Open or adopt a task. Events kept so far, such as the gates of the initial commit, are written now.
 
         `document` is the recorded state of the execution, when there is one, which tells the purpose and the attempt.
         `resumed` is the record that a resumption adopted, as it was before the adoption: its stop and its wait end now.
+        `workflow` is the profile selected for a new task, used when there is no recorded state.
         """
         self._context = {**dict.fromkeys(EVENT_COMMON[3:]), "cycle": self.name, "task": task}
         self._open_task, self._ended = True, False
@@ -347,7 +356,8 @@ class Telemetry:
                     task_attempt=attempt.get("attempt"), previous_attempt=previous.get("attempt"),
                     previous_state=previous.get("state"), reason=reason,
                     quality_failure=None if reason is None else REASONS[reason],
-                    comparable=not (document and document["cycle"].get("previous_attempts")))
+                    comparable=not (document and document["cycle"].get("previous_attempts")),
+                    workflow=masked_workflow(attempt.get("workflow", workflow)))
         if resumed:
             stopped = resumed["updated_at"]
             self._event("resume", previous_state=resumed["state"], cause=resumed["cause"], stopped_at=stopped)

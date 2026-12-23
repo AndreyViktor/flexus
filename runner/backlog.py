@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import runpy
 
+from flexus_config.workflows import NAMES
 from providers.contract import SECURITY
 
 BASELINE = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/run-codex-tasks.py"))
@@ -21,6 +22,10 @@ TASK_ROW = re.compile(
     r"^\|\s*(T\d{3})\s*\|\s*(TODO|IN_PROGRESS|BLOCKED|DONE|DEFERRED)\s*(?:\+([^|\n]*))?\|\s*([^|]*)\|([^\n]*)", re.M)
 DEPENDENCY = re.compile(r"(T\d{3})(?::(\w+))?")
 TRIVIAL = re.compile(r"\[TRIVIAL\](\s+[^|\s])?")
+# Profile declared by a person: any [FLUXO...] is a marker, and only the names of the profiles are valid.
+PROFILE = re.compile(r"\[FLUXO([^\]\n|]*)\]")
+# The reason of a marker: its text up to the first period, the next marker or the end of the cell.
+REASON = re.compile(r"\s*([^|]*?)\s*(?:\.|\s\[|\||$)")
 RECORD = re.compile(r"\[Aceite\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 # Task that this one corrects after it was DONE. Only the report reads it.
 CORRECTS = re.compile(r"\[CORRIGE:(T\d{3})\]")
@@ -45,6 +50,9 @@ class Task:
     manual: frozenset[str] = frozenset()
     trivial: bool = False
     corrects: tuple[str, ...] = ()
+    profile: str | None = None
+    profile_reason: str | None = None
+    trivial_reason: str | None = None
 
     @property
     def awaits_person(self) -> bool:
@@ -58,6 +66,7 @@ def parse_row(match: re.Match) -> Task:
     trivial = TRIVIAL.search(text)
     if trivial and not trivial.group(1):
         raise RuntimeError(f"{task_id}: [TRIVIAL] exige o motivo.")
+    profile, profile_reason = parse_profile(task_id, text, bool(trivial))
     record = None
     if acceptance is not None:
         acceptance = acceptance.strip()
@@ -82,7 +91,31 @@ def parse_row(match: re.Match) -> Task:
                 split.group(1) if split else None, acceptance, record,
                 # A repeated dependency keeps its strictest kind.
                 frozenset(kinds[TECHNICAL] - kinds[MANUAL] - kinds[""]), frozenset(kinds[MANUAL]), bool(trivial),
-                tuple(dict.fromkeys(found for found in CORRECTS.findall(text) if found != task_id)))
+                tuple(dict.fromkeys(found for found in CORRECTS.findall(text) if found != task_id)),
+                profile, profile_reason, reason_after(text, trivial.start() + len("[TRIVIAL]")) if trivial else None)
+
+
+def reason_after(text: str, position: int) -> str | None:
+    return REASON.match(text, position).group(1) or None
+
+
+def parse_profile(task_id: str, text: str, trivial: bool) -> tuple[str | None, str | None]:
+    """The profile declared by [FLUXO:<perfil>] motivo and its reason, refusing a malformed or combined marker."""
+    found = list(PROFILE.finditer(text))
+    if not found:
+        return None, None
+    if len(found) > 1:
+        raise RuntimeError(f"{task_id}: [FLUXO] aparece mais de uma vez na linha.")
+    marker = found[0]
+    name = marker.group(1)[1:] if marker.group(1).startswith(":") else None
+    if name not in NAMES:
+        raise RuntimeError(f"{task_id}: marcador [FLUXO] inválido; use [FLUXO:{'|'.join(NAMES)}] motivo.")
+    if trivial:
+        raise RuntimeError(f"{task_id}: [FLUXO] não pode ser combinado com [TRIVIAL].")
+    reason = reason_after(text, marker.end())
+    if not reason:
+        raise RuntimeError(f"{task_id}: [FLUXO:{name}] exige o motivo.")
+    return name, reason
 
 
 def parse_tasks(markdown: str) -> list[Task]:
@@ -134,6 +167,16 @@ def validate_acceptance(before: list[Task], after: list[Task]) -> None:
             if weakened or removed:
                 names = ", ".join(sorted(weakened)) or dependency
                 raise BacklogViolation(f"{task.id}: a sessão enfraqueceu a dependência {names}; revise o backlog.")
+
+
+def validate_profiles(before: list[Task], after: list[Task]) -> None:
+    """Refuse sessions that include, remove or change the declared profile of any task."""
+    old = {task.id: task.profile for task in before}
+    new = {task.id: task.profile for task in after}
+    changed = sorted(task_id for task_id in old.keys() | new.keys() if old.get(task_id) != new.get(task_id))
+    if changed:
+        raise BacklogViolation(f"{', '.join(changed)}: a sessão alterou o marcador [FLUXO]; somente uma pessoa pode "
+                               "fazê-lo.")
 
 
 def validate_trivial(before: list[Task], after: list[Task]) -> None:
