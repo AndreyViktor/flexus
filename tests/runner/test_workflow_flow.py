@@ -95,4 +95,3 @@ class WorkflowFlowTests(ResumeCase):
         self.assertIn("workflow", self.load()["task"])
         self.forge(lambda task, document: task["workflow"].update(name="standard"))
         self.assertRefused("perfil")
-
