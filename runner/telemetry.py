@@ -31,7 +31,7 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.8.0"
+EVENT_VERSION = "0.9.0"
 # Events of the lifecycle of a cycle, from 0.7.0.
 LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
 # Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
@@ -403,6 +403,10 @@ class Telemetry:
 
     def recovery(self, cause: str, used: int, limit: int) -> None:
         self._event("recovery", cause=cause, used=used, limit=limit)
+
+    def escalation(self, original: dict, used: dict, reason: str, count: int) -> None:
+        """The session just opened runs with the agent of an escalation step instead of the configured one."""
+        self._event("escalation", original=original, used=used, reason=reason, count=count)
 
     def correction(self, round: int, findings: int, review: str) -> None:
         self._event("correction", round=round, findings=findings, review=review)

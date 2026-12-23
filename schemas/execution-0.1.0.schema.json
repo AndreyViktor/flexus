@@ -353,6 +353,31 @@
           "type": "integer",
           "minimum": 0
         },
+        "failures": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(technical_planner|tester|developer)$": {"type": "integer", "minimum": 1}
+          }
+        },
+        "escalated": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(technical_planner|tester|developer|reviewer|second_reviewer)$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["session", "original", "used", "reason", "count"],
+              "properties": {
+                "session": {"type": "integer", "minimum": 1},
+                "original": {"$ref": "#/$defs/agent"},
+                "used": {"$ref": "#/$defs/agent"},
+                "reason": {"enum": ["delivery", "correction"]},
+                "count": {"type": "integer", "minimum": 1}
+              }
+            }
+          }
+        },
         "workflow": {
           "type": "object",
           "additionalProperties": false,
@@ -368,6 +393,27 @@
             "corrections": {"type": "integer", "minimum": 0, "maximum": 2},
             "recoveries": {"type": "integer", "minimum": 0, "maximum": 3},
             "human_acceptance": {"type": "boolean"},
+            "escalation": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^(technical_planner|tester|developer|reviewer|second_reviewer)$": {
+                  "type": "array", "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "failures": {"type": "integer", "minimum": 1},
+                      "corrections": {"type": "integer", "minimum": 1},
+                      "model": {"enum": ["frontier", "reasoning", "coding", "efficient"]},
+                      "effort": {"enum": ["low", "medium", "high", "xhigh", "max"]}
+                    },
+                    "oneOf": [{"required": ["failures"]}, {"required": ["corrections"]}],
+                    "anyOf": [{"required": ["model"]}, {"required": ["effort"]}]
+                  }
+                }
+              }
+            },
             "origin": {"enum": ["declared", "trivial", "default"]},
             "reason": {"type": ["string", "null"], "maxLength": 1000}
           }

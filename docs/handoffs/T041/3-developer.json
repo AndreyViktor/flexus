@@ -1,0 +1,34 @@
+{
+  "version": "0.3.0",
+  "task": "T041",
+  "role": "developer",
+  "summary": "Escalonamento autorizado por papel: schema e validação da política, passo ativo por falhas delivery ou correções, agente escalonado nas sessões já previstas, task.failures e task.escalated no estado, evento escalation 0.9.0 e tabela Escalonamentos no relatório.",
+  "evidence": ["docs/evidence/T041.md"],
+  "decisions": [
+    "original e used do estado e do evento usam o modelo resolvido em model, como $defs/agent do schema de execução.",
+    "Um passo ativo que não muda alias nem esforço do agente base não conta como escalonamento e não grava evento.",
+    "A tabela Escalonamentos só aparece no markdown quando há linhas, para não alterar relatórios sem escalonamento."
+  ],
+  "deviations": [
+    {"reason": "testes de fluxo de C1 (corrections), C2, C3 no Delivery e C5, sem alterar o arquivo do tester", "paths": ["tests/runner/test_escalation_records.py"]}
+  ],
+  "components": [
+    {"path": "flexus_config/workflows.py", "symbols": ["ALIASES", "EFFORTS", "check_escalation", "escalated", "effective", "describe"]},
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["$defs/workflow", "$defs/escalationStep"]},
+    {"path": "runner/delivery.py", "symbols": ["Delivery.check_profile", "Flow.__init__", "Flow.agent", "Flow._stage", "Flow._session", "Flow._suspension"]},
+    {"path": "runner/state.py", "symbols": ["Execution.recover", "Execution.escalate"]},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": []},
+    {"path": "runner/telemetry.py", "symbols": ["EVENT_VERSION", "Telemetry.escalation"]},
+    {"path": "runner/versions.py", "symbols": ["EVENT_HISTORY"]},
+    {"path": "runner/report_sections.py", "symbols": ["escalations"]},
+    {"path": "runner/report.py", "symbols": ["build", "markdown"]},
+    {"path": "tests/runner/fixtures/events/0.9.0.ndjson", "symbols": []}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_escalation_records.py", "symbols": ["EscalationRecordTests.test_correction_trigger_escalates_the_developer_of_the_correction", "EscalationRecordTests.test_escalation_is_recorded_in_the_events_and_the_report", "EscalationRecordTests.test_step_beyond_the_recovery_limit_is_never_used", "EscalationRecordTests.test_policy_below_the_resolved_agent_is_refused_before_any_session"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_versions.py", "reason": "EVENT_VERSION passa a 0.9.0: VERSIONS inclui 0.9.0 e a versão fictícia seguinte passa a 0.10.0; EXPECTED e EVENT_EARLIER ganham o evento escalation de 0.9.0, como previsto no plano"},
+    {"path": "tests/runner/test_events.py", "reason": "a asserção de EVENT_VERSION passa a 0.9.0 e as versões anteriores também não têm escalation"}
+  ]
+}

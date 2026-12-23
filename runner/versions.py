@@ -53,6 +53,8 @@ EVENT_HISTORY = {
     # Configuration commits accepted by the resumption and the roles whose harness, model or effort changed.
     "configuration": {"0.7.0": ("commits", "roles")},
     "cycle_end": {"0.1.0": ("result", "code", "cause")},
+    # A session opened with the agent of an escalation step: the configured agent, the one used, why and how many.
+    "escalation": {"0.9.0": ("original", "used", "reason", "count")},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c

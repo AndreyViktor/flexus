@@ -25,6 +25,10 @@ MAX_RECOVERIES = 3
 SEQUENCES = ((DEVELOPER, REVIEWER), (PLANNER, TESTER, DEVELOPER, REVIEWER),
              (DEVELOPER, REVIEWER, SECOND_REVIEWER), (PLANNER, TESTER, DEVELOPER, REVIEWER, SECOND_REVIEWER))
 SUPPORTED_GATES = ("task", "feature")
+# Aliases and efforts from the lowest to the highest: an escalation step only moves up these orders.
+ALIASES = ("efficient", "coding", "reasoning", "frontier")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+TRIGGERS = ("failures", "corrections")
 
 
 def check_floor(name: str, profile: dict) -> None:
@@ -68,8 +72,62 @@ def effective(defaults: dict, project: dict, agents: dict) -> dict:
         if SECOND_REVIEWER in profile["roles"] and same_agent(agents.get(SECOND_REVIEWER), agents[REVIEWER]):
             raise ConfigError(f"workflows.{name}.roles: {SECOND_REVIEWER} precisa de provider e model diferentes "
                               f"dos de {REVIEWER}.")
+        check_escalation(name, profile, agents)
         result[name] = {**profile, "agents": {role: agents[role] for role in profile["roles"]}}
     return result
+
+
+def check_escalation(name: str, profile: dict, agents: dict) -> None:
+    """Refuse a policy that does not only grow, from the agent of each role, naming the field.
+
+    `agents` maps a role to {model, effort}, with the alias in model.
+    """
+    for role, steps in profile.get("escalation", {}).items():
+        def refuse(reason: str) -> None:
+            raise ConfigError(f"workflows.{name}.escalation.{role}: {reason}.")
+
+        if role not in profile["roles"]:
+            refuse("o papel não faz parte do perfil")
+        if role in (REVIEWER, SECOND_REVIEWER) and any("failures" in step for step in steps):
+            refuse("revisões não se recuperam, então failures nunca seria atingido")
+        base = agents.get(role) or {}
+        model, effort = base.get("model"), base.get("effort")
+        last = dict.fromkeys(TRIGGERS, 0)
+        for step in steps:
+            trigger = next(key for key in TRIGGERS if key in step)
+            if step[trigger] <= last[trigger]:
+                refuse(f"as contagens de {trigger} precisam crescer na ordem declarada")
+            last[trigger] = step[trigger]
+            grew = False
+            if "model" in step:
+                if model not in ALIASES or ALIASES.index(step["model"]) < ALIASES.index(model):
+                    refuse(f"o alias {step['model']} não pode ficar abaixo de {model}")
+                grew = grew or step["model"] != model
+                model = step["model"]
+            if "effort" in step:
+                if effort is None:
+                    refuse("o agente base não declara effort, então o passo não pode alterá-lo")
+                if EFFORTS.index(step["effort"]) < EFFORTS.index(effort):
+                    refuse(f"o esforço {step['effort']} não pode ficar abaixo de {effort}")
+                grew = grew or step["effort"] != effort
+                effort = step["effort"]
+            if not grew:
+                refuse("cada passo precisa aumentar o alias ou o esforço")
+
+
+def escalated(steps: list[dict] | None, model: str | None, effort: str | None, failures: int,
+              corrections: int) -> dict | None:
+    """The active step of highest index, as {model, effort, reason, count}, or None before any trigger."""
+    active = None
+    for step in steps or ():
+        reached = step.get("failures", 0) and failures >= step["failures"] or \
+            step.get("corrections", 0) and corrections >= step["corrections"]
+        model, effort = step.get("model", model), step.get("effort", effort)
+        if reached:
+            reason = "delivery" if "failures" in step else "correction"
+            active = {"model": model, "effort": effort, "reason": reason,
+                      "count": failures if reason == "delivery" else corrections}
+    return active
 
 
 def level(name: str) -> int:
@@ -107,6 +165,10 @@ def describe(task_id: str, name: str, profile: dict) -> list[str]:
         agent = profile["agents"][role]
         effort = f" · {agent['effort']}" if agent.get("effort") else ""
         lines.append(f"{task_id}: agente de {role}: {agent['provider']} · {agent['model']}{effort}")
+    for role, steps in profile.get("escalation", {}).items():
+        described = (f"{next(f'{key} {step[key]}' for key in TRIGGERS if key in step)} → "
+                     + " · ".join(step[key] for key in ("model", "effort") if key in step) for step in steps)
+        lines.append(f"{task_id}: escalonamento de {role}: {'; '.join(described)}")
     return lines
 
 

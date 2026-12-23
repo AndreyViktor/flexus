@@ -422,6 +422,7 @@ def build(inputs: dict) -> dict:
             "lifecycle": report_sections.lifecycle(events, sessions),
             "workflows": report_sections.profiles(events),
             "additional_verification": report_sections.additional_verification(sessions),
+            "escalations": report_sections.escalations(events),
             "quality": {"first_review": _approval(quality, task_ids), "restarts": quality["restarts"],
                         "findings": quality["findings"],
                         "corrections": sum(task["corrections"] for task in quality["tasks"].values()),
@@ -517,6 +518,14 @@ def markdown(document: dict) -> str:
                          for task, row in document["additional_verification"].items()])
     else:
         lines.append("Nenhuma verificação adicional registrada.")
+    if document["escalations"]:
+        def agent(value: dict) -> str:
+            return " · ".join(filter(None, (value["harness"], value["model"], value["effort"])))
+
+        lines += ["", "## Escalonamentos", ""]
+        lines += _table(["tarefa", "ciclo", "sessão", "papel", "original", "usado", "motivo", "contagem"],
+                        [[row["task"], row["cycle"], row["session"], row["role"], agent(row["original"]),
+                          agent(row["used"]), row["reason"], row["count"]] for row in document["escalations"]])
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",
               f"- Rodadas de correção: {quality['corrections']}",

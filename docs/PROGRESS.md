@@ -12,4 +12,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `config` e os `worktrees-*`, além dos obrigatórios do runtime.
 
-**Estado atual.** Plano registrado. RED registrado no [handoff do tester](handoffs/T041/2-tester.json): o teste de fluxo `test_failure_of_the_developer_escalates_the_recovery_session` falha no gate `runner` com o agente sem escalonamento. Próximo passo: implementação do developer.
+**Estado atual.** Plano registrado. RED registrado no [handoff do tester](handoffs/T041/2-tester.json): o teste de fluxo `test_failure_of_the_developer_escalates_the_recovery_session` falha no gate `runner` com o agente sem escalonamento. Implementação do developer registrada no [handoff](handoffs/T041/3-developer.json), com [evidências](evidence/T041.md) e limites em C4, C5 e C6. Próximo passo: revisão.

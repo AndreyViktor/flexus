@@ -9,7 +9,7 @@ from runner import telemetry, versions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures/events"
 RECORDS = Path(__file__).resolve().parent / "fixtures/records"
-VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0")
+VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0")
 LIFECYCLE = ("wait", "wait_end", "resume", "pause", "cancel", "configuration")
 GATE = ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused", "waiver_expires",
         "same_as")
@@ -35,6 +35,8 @@ EXPECTED = {
     "cancel": (None,) * 6 + (("previous_state", "reason"),) * 2,
     "configuration": (None,) * 6 + (("commits", "roles"),) * 2,
     "cycle_end": (("result", "code", "cause"),) * 8,
+    # The ninth value is the one of 0.9.0; the other events keep in 0.9.0 the keys of 0.8.0.
+    "escalation": (None,) * 8 + (("original", "used", "reason", "count"),),
 }
 # Keys of the session record that each version lacks, and the formats without version.
 UNVERSIONED = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
@@ -81,7 +83,7 @@ class EventFixtureTests(unittest.TestCase):
 
     def test_a_new_version_without_format_change_reads_every_fixture(self):
         # C2
-        with patch.object(telemetry, "EVENT_VERSION", "0.9.0"):
+        with patch.object(telemetry, "EVENT_VERSION", "0.10.0"):
             for path in fixture_paths(FIXTURES, ".ndjson"):
                 with self.subTest(version=path.stem):
                     self.assertTrue(telemetry.load_events(path))
@@ -93,7 +95,7 @@ class HistoryTests(unittest.TestCase):
         for name, expected in EXPECTED.items():
             for version, keys in zip(VERSIONS, expected):
                 with self.subTest(name=name, version=version):
-                    derived = versions.event_keys(name, version, "0.8.0")
+                    derived = versions.event_keys(name, version, "0.9.0")
                     self.assertEqual(None if derived is None else derived[0], keys)
 
     def test_public_names_keep_their_values_and_order(self):
@@ -101,11 +103,13 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(list(telemetry.EVENT_KEYS), list(EXPECTED))
         self.assertEqual(telemetry.EVENT_KEYS, {name: keys[-1] for name, keys in EXPECTED.items()})
         self.assertEqual(telemetry.LIFECYCLE, LIFECYCLE)
-        self.assertEqual(telemetry.EVENT_EARLIER, {"0.7.0": (),
-                                                   **dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), LIFECYCLE),
-                                                   "0.2.0": ("task_start", *LIFECYCLE),
-                                                   "0.1.0": ("review", "task_start", *LIFECYCLE)})
-        self.assertEqual(list(telemetry.EVENT_EARLIER), ["0.7.0", "0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"])
+        later = ("escalation",)
+        self.assertEqual(telemetry.EVENT_EARLIER, {"0.8.0": later, "0.7.0": later,
+                                                   **dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"),
+                                                                   (*LIFECYCLE, *later)),
+                                                   "0.2.0": ("task_start", *LIFECYCLE, *later),
+                                                   "0.1.0": ("review", "task_start", *LIFECYCLE, *later)})
+        self.assertEqual(list(telemetry.EVENT_EARLIER), ["0.8.0", "0.7.0", "0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"])
 
     def test_versions_are_compared_by_numeric_order(self):
         # C2
@@ -193,8 +197,8 @@ class FixturePresenceTests(unittest.TestCase):
         self.assertEqual(missing_fixtures(), [])
 
     def test_a_raised_version_without_fixture_names_the_file(self):
-        with patch.object(telemetry, "EVENT_VERSION", "0.9.0"), patch.object(telemetry, "VERSION", "0.7.0"):
-            self.assertEqual(missing_fixtures(), ["fixtures/events/0.9.0.ndjson", "fixtures/records/0.7.0.jsonl"])
+        with patch.object(telemetry, "EVENT_VERSION", "0.10.0"), patch.object(telemetry, "VERSION", "0.7.0"):
+            self.assertEqual(missing_fixtures(), ["fixtures/events/0.10.0.ndjson", "fixtures/records/0.7.0.jsonl"])
 
 
 if __name__ == "__main__":

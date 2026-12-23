@@ -86,6 +86,14 @@ class Delivery:
             if second is None or (second.harness.name, second.model) == (reviewer.harness.name, reviewer.model):
                 raise ConfigError(f"workflows.{name}.roles: {SECOND_REVIEWER} precisa de um agente com harness e "
                                   f"modelo diferentes dos de {REVIEWER}.")
+        agents = {role: {"model": agent.alias, "effort": agent.effort} for role, agent in self.agents.items()}
+        profiles.check_escalation(name, profile, agents)
+        for role, steps in profile.get("escalation", {}).items():
+            harness = self.agents[role].harness
+            for step in steps:
+                if "model" in step and step["model"] not in harness.models:
+                    raise ConfigError(f"workflows.{name}.escalation.{role}: o alias {step['model']} não está "
+                                      f"disponível em {harness.name}.")
         if "feature" in profile["gates"] and self.check_feature is None:
             raise ConfigError(f"workflows.{name}.gates: a etapa feature exige a verificação de feature do Runner.")
 
@@ -203,6 +211,8 @@ class Flow:
         self.recovery_limit = min(delivery.recoveries, self.workflow["recoveries"])
         self.recoveries = max(self.recovery_limit - record["recoveries_left"], 0) if record else 0
         self.corrections_left = self.workflow["corrections"]
+        # Delivery failures recovered by each role in the task, which the escalation policy counts.
+        self.failures: dict[str, int] = dict(record.get("failures", {})) if record else {}
         # Until the first session that a resumed flow opens.
         self.resumption = resumption
         self.recorded = list(resumption.accepted) if resumption else []
@@ -367,7 +377,11 @@ class Flow:
                 self.delivery.authorize(self.task.id, role)
                 failures.add(failure)
                 self.recoveries += 1
-                self.delivery.execution.recover(limit - self.recoveries)
+                # Only a role with a policy counts its failures, so a profile without one records the same state.
+                counted = role if role in self.workflow.get("escalation", {}) else None
+                if counted:
+                    self.failures[role] = self.failures.get(role, 0) + 1
+                self.delivery.execution.recover(limit - self.recoveries, counted)
                 self.delivery.records.recovery(cause_of(exc), self.recoveries, limit)
                 print(f"{self.task.id}: recuperação {self.recoveries} de {limit} · {role} · {exc}", flush=True)
                 rejected = own if changes(self.root, start, "HEAD").get(own) in ("A", "M") else "nenhum"
@@ -392,7 +406,7 @@ class Flow:
                 return NoProgress(f"{self.task.id}: {role} parou após {len(PROVIDER_WAITS)} esperas seguidas pelo "
                                   f"provedor: {error}")
             resumes_at = later(PROVIDER_WAITS[count - 1])
-        provider = self.delivery.agents[role].harness.name
+        provider = self.agent(role)[0].harness.name
         return Waiting(f"{self.task.id}: {role} em espera · causa {error.cause} · provedor {provider} · "
                        f"{f'retomada a partir de {resumes_at}' if resumes_at else 'renovação não informada'}. "
                        f"Continue com run --resume. {error}", error.cause, provider, resumes_at, count)
@@ -459,11 +473,26 @@ class Flow:
             self.delivery.records.review(self.workflow["corrections"] - self.corrections_left + 1, handoff["verdict"],
                                          review_counts(handoff))
 
+    def agent(self, role: str) -> tuple[Agent, dict | None]:
+        """The agent of the next session of a role: the configured one, or the active step of its escalation policy."""
+        base = self.delivery.agents[role]
+        step = profiles.escalated(self.workflow.get("escalation", {}).get(role), base.alias, base.effort,
+                                  self.failures.get(role, 0), self.workflow["corrections"] - self.corrections_left)
+        if step is None or (step["model"], step["effort"]) == (base.alias, base.effort):
+            return base, None
+        used = replace(base, model=base.harness.models[step["model"]], alias=step["model"], effort=step["effort"])
+
+        def described(agent: Agent) -> dict:
+            return {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
+
+        return used, {"original": described(base), "used": described(used), "reason": step["reason"],
+                      "count": step["count"]}
+
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],
                  details: Sequence[str], accept: Callable[[dict, str], None], facts: Sequence[str] = (),
                  claims: Sequence[str] = ()) -> dict:
         """Run one session and record its numbers, whatever the outcome."""
-        agent = self.delivery.agents[role]
+        agent, escalation = self.agent(role)
         metrics, overage, reported = Metrics(), None, {}
         result = cause = observed = identity = None
 
@@ -485,6 +514,10 @@ class Flow:
         before = git(self.root, "rev-parse", "HEAD")
         started_at = ended_at = None
         self.delivery.records.session(role, len(self.stages) + 1, self.sessions, attempt)
+        if escalation:
+            self.delivery.execution.escalate(role, self.sessions, escalation)
+            self.delivery.records.escalation(escalation["original"], escalation["used"], escalation["reason"],
+                                             escalation["count"])
 
         def record(metrics: Metrics, result: str | None, cause: str | None = None, **reported) -> telemetry.Record:
             return telemetry.Record(

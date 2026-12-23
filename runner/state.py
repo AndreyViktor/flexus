@@ -312,10 +312,20 @@ class Execution:
             self.document.pop("wait", None)
             self._update(stage=following, **fields)
 
-    def recover(self, left: int) -> None:
+    def recover(self, left: int, role: str | None = None) -> None:
+        """Record a recovery and, for a role, one more delivery failure of it in the task, in a single write."""
         if self.document:
             self.document.pop("wait", None)
+            if role is not None:
+                failures = self.document["task"].setdefault("failures", {})
+                failures[role] = failures.get(role, 0) + 1
             self._update(recoveries_left=left)
+
+    def escalate(self, role: str, session: int, escalation: dict) -> None:
+        """Record the escalated agent of the session about to start, the last one of each role."""
+        if self.document:
+            self.document["task"].setdefault("escalated", {})[role] = {"session": session, **escalation}
+            self._write(self.document)
 
     def wait(self) -> None:
         """Record a wait for a person, which the cycle still has to verify."""

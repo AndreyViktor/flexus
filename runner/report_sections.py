@@ -63,6 +63,14 @@ def profiles(events: list[dict]) -> list[dict]:
                                          json.dumps(row, sort_keys=True)))
 
 
+def escalations(events: list[dict]) -> list[dict]:
+    """Each session opened with an escalated agent: original and used agent and reason, by task, cycle and session."""
+    rows = [{"task": event["task"], "cycle": event["cycle"], "session": event.get("session"), "role": event.get("role"),
+             "original": event["original"], "used": event["used"], "reason": event["reason"], "count": event["count"]}
+            for event in events if event["event"] == "escalation"]
+    return sorted(rows, key=lambda row: (row["task"] or "", row["cycle"] or "", row["session"] or 0))
+
+
 def lifecycle(events: list[dict], sessions: list[dict]) -> dict:
     """Lifecycle events, interventions, wait time and session time of each task with sessions or events.
 
