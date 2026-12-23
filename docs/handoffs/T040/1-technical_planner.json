@@ -1,0 +1,289 @@
+{
+  "version": "0.3.0",
+  "task": "T040",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Um perfil pode exigir a segunda revisão incluindo o papel second_reviewer ao fim de roles (sequências planner→tester→developer→reviewer→second_reviewer e developer→reviewer→second_reviewer). O perfil critical dos defaults passa a exigi-la, com o agente agents.second_reviewer {provider default, model frontier}. A segunda revisão abre sessão nova com o agente de second_reviewer e grava N-second_reviewer.json no schema do reviewer. O prompt de cada revisão não traz o handoff, a etapa aceita nem os achados da outra revisão. A configuração em que second_reviewer e reviewer têm o mesmo provider e o mesmo modelo é recusada com ConfigError antes da primeira sessão da tarefa, tanto no flexus.yaml quanto nos agentes resolvidos.",
+      "verification": "Teste novo: tarefa [FLUXO:critical] abre planner, tester, developer, reviewer e second_reviewer; o prompt da second_reviewer não contém o caminho do handoff do reviewer nem linha `Etapa aceita: reviewer`; o agente usado é o de second_reviewer; resolve_config com agents.second_reviewer igual ao reviewer levanta ConfigError que nomeia workflows.critical; Delivery com agentes resolvidos iguais (mesmo harness e modelo) para antes da primeira sessão da tarefa critical, e a tarefa standard do mesmo ciclo não é afetada."
+    },
+    {
+      "id": "C2",
+      "criterion": "Com segunda revisão, cada rodada abre reviewer e second_reviewer sobre o mesmo commit do developer. A conclusão exige as duas aprovações. A primeira revisão deixa IN_PROGRESS em qualquer veredito; a second_reviewer marca DONE só quando aprova e a primeira da rodada aprovou, e deixa IN_PROGRESS nos outros casos. Quando alguma pede correção, os achados das duas voltam ao developer numa única correção dirigida, qualificados como `<handoff>#<id>`, consumindo uma só correção do limite do perfil. Cada revisão da rodada seguinte avalia em previous_findings só os próprios achados anteriores. Sem segunda revisão, prompts, estados e IDs continuam iguais.",
+      "verification": "Teste novo com as quatro combinações (aprovado/aprovado conclui com DONE pela second_reviewer; aprovado/correção, correção/aprovado e correção/correção abrem um único developer com as resoluções dos achados qualificados das duas e mais uma rodada das duas revisões); estado diferente do esperado por revisão para o ciclo com DeliveryError; corrections 1 em critical para após a segunda rodada recusada com NoProgress; suítes existentes de standard e lightweight sem mudança de asserção."
+    },
+    {
+      "id": "C3",
+      "criterion": "Quando gates do perfil inclui feature (critical nos defaults passa a ter task e feature), o Runner roda os gates da etapa feature no commit do developer, depois dos da etapa task e antes de abrir as revisões, e de novo antes da revisão retomada. Um gate reprovado só em feature é falha corrigível do developer e impede a revisão e o DONE. O piso aceita feature e continua recusando release. Um perfil com feature sem verificação de feature fornecida ao Delivery é recusado antes da primeira sessão.",
+      "verification": "Teste novo: catálogo com gate obrigatório só na etapa feature que falha; tarefa critical para no developer (GateFailure, recuperação ou NoProgress) sem sessão de reviewer e sem DONE no backlog; o mesmo gate aprovado deixa seguir; tarefa standard não roda a etapa feature; check_floor aceita gates [task, feature] e recusa release; Delivery sem check_feature recusa a tarefa critical com ConfigError."
+    },
+    {
+      "id": "C4",
+      "criterion": "O relatório mostra o custo da verificação adicional separado: report.build traz, por tarefa, sessões, custo informado e custo estimado das sessões de second_reviewer, e report.markdown tem a seção `## Verificação adicional`, com a linha `Nenhuma verificação adicional registrada.` quando não houver. As sessões de second_reviewer também aparecem como papel próprio nos agrupamentos existentes e contam nas revisões classificadas.",
+      "verification": "Teste novo de report.build e report.markdown com uma fixture de uma revisão (seção vazia, nenhum second_reviewer nos grupos) e outra de duas revisões (linha da tarefa com sessões e custo só da second_reviewer, e groups.role com reviewer e second_reviewer separados)."
+    },
+    {
+      "id": "C5",
+      "criterion": "Uma interrupção depois da primeira aprovação aceita retoma na second_reviewer: o estado registra a etapa second_reviewer, a retomada mantém a primeira revisão aceita, repete os gates (task e feature) antes da sessão, não reabre o reviewer e o prompt da second_reviewer continua sem o primeiro parecer. A aprovação da primeira revisão tem a ref de aceite; só a revisão que conclui a rodada fica sem ref até a verificação final, como hoje.",
+      "verification": "Teste novo com ResumeCase: parada após o commit da primeira aprovação (e entre o commit e o registro do estado), run --resume abre só second_reviewer, aprova e conclui com DONE; o preview mostra `Próxima sessão: second_reviewer`; check_record aceita o registro e recusa uma aprovação da second_reviewer fora da verificação; duas revisões que pedem correção na mesma rodada contam uma correção na conferência do registro."
+    },
+    {
+      "id": "C6",
+      "criterion": "Documentação: docs/WORKFLOW.md (segunda revisão na entrega por papéis, conclusão pelas duas aprovações, correção única e gates de feature), agents/reviewer.md (papel second_reviewer, estado ao aprovar, não ler o handoff da outra revisão), docs/CONFIGURATION.md (agents.second_reviewer, recusa do mesmo agente, etapa feature aceita), ADR 0029 que altera a conclusão da decisão 0008, com a linha em docs/DECISIONS.md, e docs/evidence/T040.md vinculando C1 a C5.",
+      "verification": "Leitura pelo reviewer dos arquivos listados e gate task-evidence."
+    }
+  ],
+  "steps": [
+    "RED (tester): tests/runner/test_second_review.py novo, reutilizando ResumeCase de tests/runner/test_resume.py e DeliveryCase/assertStops de tests/runner/delivery_case.py, como tests/runner/test_profile_selection.py e test_workflow_flow.py. Estender delivery_case.run_task com ação padrão e agente de second_reviewer (Agent(harness, 'model-second_reviewer')) e um check_feature opcional, mantendo os testes atuais; justificar em test_changes.",
+    "RED (tester): ajustar com justificativa tests/config/test_workflow_profiles.py (critical dos defaults com second_reviewer e gates task e feature) e os testes de tests/runner/test_profile_selection.py que rodam tarefa critical e esperam FULL, que passam a esperar a segunda revisão.",
+    "flexus_config/workflows.py: SECOND_REVIEWER; SEQUENCES com as duas sequências terminadas em second_reviewer; SUPPORTED_GATES = ('task', 'feature'); effective recusa com ConfigError `workflows.<perfil>.roles` quando o agente de second_reviewer tem o mesmo provider e model do reviewer. defaults/flexus-0.1.0.json: agents.second_reviewer e critical com roles + second_reviewer e gates task e feature. schemas/flexus-0.1.0.schema.json: second_reviewer em agents e no enum de roles do workflow.",
+    "runner/roles.py: SECOND_REVIEWER e REVIEWERS = (REVIEWER, SECOND_REVIEWER), sem mudar a tupla ROLES; in_scope permite o histórico do progresso a ambos. runner/handoffs.py: read_handoff valida second_reviewer com $defs.reviewer e check_ids trata os dois. Os schemas de handoff não mudam.",
+    "runner/resumption.py: uma regra única de conclusão (aprovação que conclui a rodada: a do reviewer sem segunda revisão no perfil, ou a da second_reviewer com a primeira da rodada aprovada), usada por Resumption.approved_review, check_record (aprovação fora da verificação, ref de aceite exigida para toda aprovação que não conclui) e Flow._record; transition leva em conta os papéis do perfil (reviewer → second_reviewer sem consumir correção; second_reviewer decide pela rodada); a contagem de correções do registro conta rodadas com pedido de correção. Os papéis vêm de document['task']['workflow'] e, sem ele, do fluxo padrão.",
+    "runner/delivery.py Flow.run: depois do reviewer, quando o perfil tem second_reviewer, abrir _stage(SECOND_REVIEWER) com o mesmo accept; concluir só com as duas aprovações; unir os achados qualificados e registrar uma correção por rodada. _facts e _claims omitem da revisão as etapas do outro papel de revisão; cada revisão recebe só os próprios achados anteriores; em perfil com segunda revisão as duas recebem `Estado do backlog ao aprovar: IN_PROGRESS|DONE`. _read_result confere o estado esperado por revisão. _reopen e repeated_evidence tratam second_reviewer como reviewer.",
+    "runner/delivery.py Delivery: kwarg check_feature: Callable[[Path], None] | None = None e check_profile(profile) que recusa com ConfigError perfil com second_reviewer sem agente ou com o mesmo harness e modelo do reviewer, e perfil com feature sem check_feature; Flow.run chama antes da primeira etapa e runner/cycle.py antes de execution.begin quando há delivery. _check_development e a evidência repetida da retomada rodam check_feature depois de check_gates quando o perfil tem feature; a revisão recebe `Gates da etapa feature aprovados em: <commit>`.",
+    "scripts/flexus-worktree.py: ROLE_INSTRUCTIONS['second_reviewer'] = 'agents/reviewer.md'; check_feature com run_gates na etapa feature e report_gate parametrizado pela etapa; passar check_feature ao Delivery; accept_configuration compara só os papéis presentes no registro, para retomar estados anteriores sem second_reviewer. schemas/execution-0.1.0.schema.json: second_reviewer no enum de role, no de stage e nos agentes. runner/context.py build: second_reviewer recebe o pacote do reviewer.",
+    "runner/report_sections.py: função que soma, por tarefa, sessões, cost_usd e estimated_cost_usd das sessões de second_reviewer; runner/report.py build inclui a chave e markdown acrescenta `## Verificação adicional`; _quality conta as sessões dos dois papéis de revisão em unclassified_reviews.",
+    "Documentação: docs/WORKFLOW.md, agents/reviewer.md, docs/CONFIGURATION.md, docs/adr/0029-segunda-revisao-critical.md, docs/DECISIONS.md e docs/evidence/T040.md, vinculando C1 a C5."
+  ],
+  "files": [
+    {
+      "path": "flexus_config/workflows.py",
+      "symbols": [
+        "SECOND_REVIEWER",
+        "SEQUENCES",
+        "SUPPORTED_GATES",
+        "effective",
+        "check_floor"
+      ],
+      "reason": "C1 sequência e recusa do mesmo agente na configuração; C3 etapa feature aceita pelo piso."
+    },
+    {
+      "path": "defaults/flexus-0.1.0.json",
+      "symbols": [
+        "agents.second_reviewer",
+        "workflows.critical"
+      ],
+      "reason": "C1 e C3 critical exige a segunda revisão e os gates de feature."
+    },
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "properties.agents.properties.second_reviewer",
+        "$defs.workflow.properties.roles"
+      ],
+      "reason": "C1 agente e papel da segunda revisão validados."
+    },
+    {
+      "path": "runner/roles.py",
+      "symbols": [
+        "SECOND_REVIEWER",
+        "REVIEWERS",
+        "in_scope"
+      ],
+      "reason": "C1 papel novo com o escopo do reviewer."
+    },
+    {
+      "path": "runner/handoffs.py",
+      "symbols": [
+        "read_handoff",
+        "check_ids"
+      ],
+      "reason": "C1 handoff da segunda revisão no schema do reviewer."
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "Resumption.approved_review",
+        "transition",
+        "check_record",
+        "repeated_evidence"
+      ],
+      "reason": "C2 conclusão e contagem por rodada; C5 retomada na second_reviewer."
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__",
+        "Delivery.check_profile",
+        "Flow.run",
+        "Flow._read_result",
+        "Flow._record",
+        "Flow._reopen",
+        "Flow._facts",
+        "Flow._claims",
+        "Flow._check_development"
+      ],
+      "reason": "C1 sessão e prompt independentes; C2 conclusão e correção única; C3 gates de feature; C5 retomada."
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run"
+      ],
+      "reason": "C1 e C3 check_profile antes de registrar a tarefa."
+    },
+    {
+      "path": "runner/context.py",
+      "symbols": [
+        "build"
+      ],
+      "reason": "C1 pacote de contexto do reviewer também para second_reviewer."
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "$defs.role",
+        "properties.task.properties.stage",
+        "properties.task.properties.agents"
+      ],
+      "reason": "C5 estado com a etapa e o agente de second_reviewer."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "ROLE_INSTRUCTIONS",
+        "run",
+        "report_gate",
+        "accept_configuration"
+      ],
+      "reason": "C1 instruções e agente; C3 gates da etapa feature no ciclo real; C5 retomada de registros sem second_reviewer."
+    },
+    {
+      "path": "runner/report_sections.py",
+      "symbols": [],
+      "reason": "C4 custo das sessões de second_reviewer por tarefa."
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "build",
+        "markdown",
+        "_quality"
+      ],
+      "reason": "C4 seção de verificação adicional."
+    },
+    {
+      "path": "tests/runner/test_second_review.py",
+      "symbols": [],
+      "reason": "RED de C1 a C5.",
+      "new": true
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": [
+        "DeliveryCase.run_task",
+        "DeliveryCase.review"
+      ],
+      "reason": "Ação padrão, agente de second_reviewer e check_feature opcional."
+    },
+    {
+      "path": "tests/config/test_workflow_profiles.py",
+      "symbols": [],
+      "reason": "C1 e C3 defaults novos de critical."
+    },
+    {
+      "path": "tests/runner/test_profile_selection.py",
+      "symbols": [],
+      "reason": "Tarefas critical de T039 passam pela segunda revisão."
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "C6."
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "C6 instruções da segunda revisão."
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "C6 agente, recusa e etapa feature."
+    },
+    {
+      "path": "docs/adr/0029-segunda-revisao-critical.md",
+      "symbols": [],
+      "reason": "C6 mudança da conclusão da decisão 0008.",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "C6 linha do ADR 0029."
+    },
+    {
+      "path": "docs/evidence/T040.md",
+      "symbols": [],
+      "reason": "C6 evidências por critério.",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "flexus_config/workflows.py check_floor: recusa com ConfigError que nomeia workflows.<perfil>.<campo>.",
+    "runner/delivery.py Flow._stage e Flow._check_review: a segunda revisão reusa o mesmo _stage e o mesmo accept do reviewer, sem fluxo paralelo.",
+    "runner/delivery.py Flow._check_minimum_profile e T039: verificação antes da revisão que para sem abrir sessão.",
+    "tests/runner/test_profile_selection.py e test_workflow_flow.py: ResumeCase com execute, interrupted, assertStops, patch de flexus_config.workflows.defaults e importação do módulo novo dentro do teste.",
+    "runner/report_sections.py profiles e lifecycle: seção pura a partir de sessões ou eventos, chamada por report.build e mostrada por report.markdown com linha para o caso vazio.",
+    "scripts/flexus-worktree.py check_with_gates e report_gate: execução de gates por etapa com registro de eventos e head verificado."
+  ],
+  "constraints": [
+    "A tupla ROLES de runner/roles.py continua com quatro papéis, porque delivery_case e outros desempacotam PLANNER, TESTER, DEVELOPER, REVIEWER = ROLES.",
+    "Somente a revisão que conclui a rodada com as duas aprovações marca DONE; a primeira revisão nunca marca DONE em perfil com segunda revisão.",
+    "Sem second_reviewer no perfil, prompts, estados, IDs de achado, eventos e mensagens continuam iguais aos de hoje.",
+    "A correção dirigida da rodada consome uma única correção do limite corrections do perfil.",
+    "A recusa por mesmo agente acontece antes da primeira sessão da tarefa e só para tarefas cujo perfil tem second_reviewer: com codex, frontier e reasoning resolvem o mesmo modelo, e isso não pode impedir tarefas standard.",
+    "Os schemas de handoff 0.3.0 não mudam: a second_reviewer grava role reviewer no schema do reviewer.",
+    "O piso fixo de T038 continua: developer e reviewer obrigatórios, task obrigatório, release recusado, aceite humano e tetos."
+  ],
+  "dependencies": [
+    "T039 DONE: perfil por tarefa no commit inicial, task.workflow no estado e seção Perfis do relatório."
+  ],
+  "decisions": [
+    "A segunda revisão é o papel second_reviewer no Runner, com handoff N-second_reviewer.json, instruções de agents/reviewer.md e agente próprio em agents, para separar estado, retomada, telemetria e custo sem campo novo nos registros de sessão.",
+    "O perfil exige a segunda revisão por roles, não por um campo novo; critical dos defaults passa a tê-la, conforme a linha do backlog, e os modelos dos demais papéis não mudam (T042).",
+    "Mesmo agente significa mesmo provider e mesmo model na configuração, e mesmo harness e modelo concreto depois da resolução; diferença só de esforço não basta.",
+    "As duas revisões rodam em toda rodada, sobre o mesmo commit do developer, para que os achados das duas voltem juntos. Os achados vão ao developer como `<handoff>#<id>`, porque as duas revisões podem repetir IDs.",
+    "A second_reviewer recebe só `Estado do backlog ao aprovar`, nunca o veredito, os achados ou o caminho do primeiro parecer. Simetricamente, o reviewer também não recebe as etapas da second_reviewer.",
+    "Os gates de feature rodam na aceitação do developer, depois dos de task, e antes da revisão retomada; o commit final da revisão só muda backlog, handoff e histórico, e a verificação final continua na etapa task.",
+    "check_feature é um kwarg separado do Delivery para não mudar a assinatura de check_gates usada pelos testes e pelo script."
+  ],
+  "test_strategy": [
+    "Fluxo com Git e gates reais e sessões simuladas por papel, como delivery_case: as quatro combinações de veredito, a correção única com resoluções qualificadas e o limite de correções.",
+    "Prompts conferidos por regex com DeliveryCase.fields: ausência do handoff do reviewer, de `Etapa aceita: reviewer` e de seus achados no prompt da second_reviewer.",
+    "Recusa do mesmo agente em resolve_config com flexus.yaml temporário e em Delivery com agentes resolvidos iguais, antes de qualquer sessão.",
+    "Gate de projeto obrigatório só na etapa feature, reprovado e aprovado, num catálogo do teste.",
+    "Retomada com ResumeCase.arm na sessão da primeira aprovação, nos pontos depois do commit e entre a ref e o estado.",
+    "report.build e report.markdown sobre registros sintéticos com uma e duas revisões."
+  ],
+  "edge_cases": [
+    "Primeira revisão aprova e a segunda pede correção, e o inverso.",
+    "As duas revisões usam o mesmo ID de achado na mesma rodada.",
+    "Reviewer aprovado sem achados na rodada anterior: na rodada seguinte não há previous_findings para ele.",
+    "corrections 0 em critical: a primeira rodada recusada para com NoProgress depois das duas revisões.",
+    "Registro anterior a T040 sem second_reviewer em agents nem em task.workflow: retoma como foi registrado.",
+    "Retomada de uma aprovação final não verificada: reabre só a second_reviewer, mantendo a primeira aprovação aceita.",
+    "Catálogo de consumidor sem gate obrigatório na etapa feature: a etapa termina sem evidência e a tarefa critical para antes da revisão.",
+    "Projeto que ajusta lightweight com second_reviewer: developer, reviewer e second_reviewer."
+  ],
+  "invariants": [
+    "Nenhuma revisão marca DONE sem as duas aprovações da rodada quando o perfil tem second_reviewer.",
+    "Toda aprovação que não conclui a rodada tem ref de aceite; a que conclui só conta com a ref da verificação final.",
+    "A second_reviewer nunca recebe no prompt o handoff, as etapas ou os achados do reviewer.",
+    "As sessões de second_reviewer usam o agente de second_reviewer, diferente do reviewer."
+  ],
+  "out_of_scope": [
+    "Varredura de segurança própria, que pode ser um gate do consumidor.",
+    "Escalonamento de agentes (T041) e calibração dos padrões (T042).",
+    "runner/status.py e o painel: a etapa second_reviewer aparece sem papel restante calculado.",
+    "Impedir que a second_reviewer leia o handoff do reviewer no checkout; a instrução e o prompt cobrem a independência.",
+    "Aprovação na primeira revisão do relatório para tarefas com duas revisões.",
+    "runner/experiment.py e a revisão adicional do experimento."
+  ],
+  "risks": [
+    "Testes existentes que rodam tarefa critical ou conferem os defaults de critical mudam de asserção; precisam de justificativa e avaliação na revisão.",
+    "A second_reviewer pode deduzir que a primeira pediu correção pela linha de estado ao aprovar, e o handoff do developer da rodada seguinte cita os achados da outra revisão; é independência de prompt, não de checkout.",
+    "A entrega mexe em delivery, resumption, script de worktrees e relatório; o developer deve seguir os passos na ordem e rodar os módulos afetados (runner e worktrees-resumption) antes do commit."
+  ]
+}
