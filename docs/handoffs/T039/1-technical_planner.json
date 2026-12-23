@@ -1,0 +1,306 @@
+{
+  "version": "0.3.0",
+  "task": "T039",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Uma pessoa declara o perfil na linha do backlog com `[FLUXO:<perfil>] motivo`, com perfil em lightweight, standard ou critical, nessa ordem declarada de nível. Sem marcador vale standard, e [TRIVIAL] continua lightweight. Marcador com nome desconhecido ou malformado (`[FLUXO]`, `[FLUXO:]`, `[FLUXO:outro]`), repetido na linha, sem motivo ou combinado com [TRIVIAL] é recusado pelo parser com erro que nomeia a tarefa, antes de qualquer sessão, também no dry-run. Linhas sem o marcador mantêm o significado, e o parser da fase A ignora o marcador como texto comum.",
+      "verification": "Teste novo de parse_tasks com cada caso válido e cada recusa (RuntimeError com o ID); parse do docs/TASKS.md real com todas as tarefas sem perfil declarado e a mesma seleção de T038; BASELINE['parse_tasks'] dá a mesma Task para a linha com e sem marcador; ordem lightweight < standard < critical; dry-run de tarefa com [FLUXO:critical] mostra `perfil critical` e as sessões de critical."
+    },
+    {
+      "id": "C2",
+      "criterion": "Uma sessão de qualquer papel que inclua, remova ou troque o marcador [FLUXO] de qualquer tarefa do backlog, a própria ou outra, inclusive em linha acrescentada ou removida, para o ciclo após essa sessão, sem aceitar o handoff nem abrir outra sessão, com causa security.",
+      "verification": "Teste novo com subTest por papel (technical_planner, tester, developer, reviewer) e por mudança (incluir, remover, trocar), em tarefa própria e em outra tarefa: o ciclo para com BacklogViolation, nenhuma sessão seguinte abre e a etapa não é aceita no estado. Sem mudança no marcador o fluxo segue igual."
+    },
+    {
+      "id": "C3",
+      "criterion": "O perfil é lido do backlog do commit inicial da tarefa e registrado em task.workflow do estado, no task_start dos eventos e no relatório, com nome, origem (declared, trivial ou default), motivo e configuração efetiva (papéis, red, gates, correções, recuperações e aceite humano; os agentes já ficam em task.agents e nas sessões). Uma mudança no backlog durante a tarefa não altera o perfil usado.",
+      "verification": "Teste novo: tarefa com [FLUXO:critical] grava task.workflow com name critical, origin declared e o motivo; o task_start 0.8.0 traz o mesmo workflow; report.build e report.markdown mostram a seção de perfis com tarefa, tentativa, perfil, origem e motivo; a retomada usa e mostra o perfil do commit inicial; a recusa de C2 deixa o perfil registrado igual; fixture tests/runner/fixtures/events/0.8.0.ndjson lida por load_events. Eventos 0.7.0 e anteriores continuam legíveis."
+    },
+    {
+      "id": "C4",
+      "criterion": "flexus.yaml pode declarar `minimum_profiles`, uma lista de {path, profile} com padrão fnmatch. Antes de cada sessão de reviewer, se algum arquivo alterado desde o commit inicial da tarefa casa um padrão cujo perfil mínimo é maior que o da tarefa, o ciclo para sem abrir a revisão. Vale a regra de flexus.yaml no commit inicial da tarefa, mesmo que uma sessão a altere depois.",
+      "verification": "Teste novo: regra `src/auth/*` com critical; tarefa standard que altera src/auth/login.py para antes da sessão de reviewer (ScopeViolation, nenhuma sessão de reviewer); alteração fora do padrão ou tarefa critical segue até a revisão; developer que remove a regra em flexus.yaml ainda é parado, e regra acrescentada durante a tarefa não vale; perfil desconhecido em minimum_profiles é recusado pelo schema com ConfigError."
+    },
+    {
+      "id": "C5",
+      "criterion": "O handoff do planner pode trazer `profile_recommendation` {profile, reason} com um perfil maior que o da tarefa. A recomendação aparece na linha de pendências do ciclo, com o handoff de origem, e não muda papéis, sessões, limites nem o perfil registrado. Uma recomendação igual ou menor que o perfil da tarefa é falha corrigível do plano.",
+      "verification": "Teste novo: tarefa standard cujo planner recomenda critical segue as mesmas sessões de standard, grava task.workflow standard, imprime a recomendação em `Pendências:` e o ciclo devolve 2; recomendação standard numa tarefa standard gera recuperação do planner; schema 0.3.0 recusa perfil desconhecido; um plano sem o campo continua válido."
+    },
+    {
+      "id": "C6",
+      "criterion": "Workflow e modelo de backlog documentam o marcador, a origem, a recusa por sessão, o perfil mínimo por caminho e a recomendação; a configuração documenta minimum_profiles; o ADR 0028 registra a seleção por tarefa; agents/technical_planner.md descreve profile_recommendation; a evidência vincula cada critério.",
+      "verification": "Leitura pelo reviewer de docs/WORKFLOW.md, templates/TASKS.md, docs/CONFIGURATION.md, docs/adr/0028-perfis-declarativos.md, agents/technical_planner.md e docs/evidence/T039.md, e gate task-evidence."
+    }
+  ],
+  "steps": [
+    "RED (tester): testes novos em tests/runner/test_profile_marker.py (C1) e tests/runner/test_profile_selection.py (C2 a C5), reutilizando ResumeCase de tests/runner/test_resume.py e DeliveryCase/assertStops de tests/runner/delivery_case.py, como tests/runner/test_workflow_flow.py. Ajustar o formato exato esperado em tests/runner/test_state.py (origin e reason em workflow), tests/runner/test_events.py e tests/runner/test_versions.py (EVENT_VERSION 0.8.0), com justificativa em test_changes.",
+    "flexus_config/workflows.py: declarar a ordem dos níveis (NAMES já é lightweight, standard, critical) e expor level(name); select(trivial, declared=None) mantém a assinatura atual para select(False)/select(True); origin(trivial, declared) devolve declared, trivial ou default; record(name, profile, origin, reason) acrescenta origin e reason ao formato de task.workflow.",
+    "runner/backlog.py: regex do marcador ao lado de TRIVIAL; parse_row extrai o perfil e o motivo e recusa nome inválido, marcador repetido, sem motivo ou com [TRIVIAL], como já faz com [TRIVIAL] sem motivo; Task ganha profile e profile_reason com default None; validate_profiles(before, after) levanta BacklogViolation quando o perfil declarado de algum ID difere, inclusive em ID que só existe de um lado.",
+    "runner/delivery.py: Flow._workflow usa select(task.trivial, task.profile) e record com origem e motivo; Flow._read_result chama validate_profiles com o backlog do commit `before` e o de HEAD logo após as checagens de escopo e antes de self._state(), para que espera humana não pule a verificação; Flow.run verifica o perfil mínimo antes de cada self._stage(REVIEWER) com changes(self.root, self.base, HEAD) e a configuração de runner.resumption.project_config(self.root, self.base); Flow._check_plan recusa recomendação que não seja maior que self.workflow['name'] com RecoverableError.",
+    "runner/cycle.py: described e execution.begin usam select(task.trivial, task.profile) e record com origem e motivo; finish coleta a recomendação do último handoff de planner acrescentado na faixa da tarefa (before..after) e a retomada reconstrói as das tarefas concluídas antes da interrupção (faixa cycle.base..HEAD); a linha `Pendências:` ganha a cláusula `; perfis recomendados: T001 → critical · <handoff>` só quando houver recomendação, e o ciclo devolve 2.",
+    "runner/versions.py e runner/telemetry.py: task_start ganha a chave workflow na versão 0.8.0; EVENT_VERSION passa a 0.8.0; Telemetry.begin preenche workflow com document['task'].get('workflow') ou None. Criar tests/runner/fixtures/events/0.8.0.ndjson a partir de 0.7.0.ndjson, com a versão trocada e workflow no task_start, como pede o docstring de runner/versions.py.",
+    "runner/report_sections.py: profiles(events) devolve, ordenado por tarefa, ciclo e tentativa, o workflow de cada task_start que o tenha; runner/report.py:build inclui `workflows` no documento e markdown acrescenta a seção `## Perfis` com tarefa, tentativa, perfil, origem, motivo, papéis, correções e recuperações, ou uma linha dizendo que nenhum perfil foi registrado.",
+    "Schemas: schemas/execution-0.1.0.schema.json task.workflow aceita origin (enum declared, trivial, default) e reason (string ou null), opcionais para registros de T038; schemas/flexus-0.1.0.schema.json ganha minimum_profiles (array de objetos path string não vazia e profile enum dos três perfis, sem campos extras); schemas/handoff-0.3.0.schema.json $defs.technical_planner ganha profile_recommendation opcional {profile enum, reason $defs.text}.",
+    "Documentação: docs/WORKFLOW.md (perfil por tarefa junto de Tarefa trivial, recusa por sessão, perfil mínimo, recomendação nas pendências), templates/TASKS.md (marcador no parágrafo final, fora da tabela), docs/CONFIGURATION.md (minimum_profiles junto de Perfis), docs/adr/0028-perfis-declarativos.md (seleção por tarefa e limites atualizados), agents/technical_planner.md (campo profile_recommendation) e docs/evidence/T039.md vinculando C1 a C6."
+  ],
+  "files": [
+    {
+      "path": "runner/backlog.py",
+      "symbols": [
+        "TRIVIAL",
+        "Task",
+        "parse_row",
+        "validate_trivial",
+        "validate_profiles"
+      ],
+      "reason": "C1 parser do marcador e campos profile e profile_reason; C2 validate_profiles ao lado de validate_trivial."
+    },
+    {
+      "path": "flexus_config/workflows.py",
+      "symbols": [
+        "NAMES",
+        "level",
+        "select",
+        "origin",
+        "record"
+      ],
+      "reason": "C1 ordem declarada dos níveis; C3 seleção pelo marcador e registro com origem e motivo; C4 comparação de nível."
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._workflow",
+        "Flow._read_result",
+        "Flow.run",
+        "Flow._check_plan"
+      ],
+      "reason": "C2 recusa por sessão; C3 perfil do commit inicial na retomada; C4 perfil mínimo antes do reviewer; C5 validação da recomendação."
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run",
+        "described",
+        "finish",
+        "earlier_entries",
+        "pending_entries"
+      ],
+      "reason": "C1 dry-run com o perfil declarado; C3 registro na abertura da tarefa; C5 recomendação na linha de pendências e código 2."
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.begin"
+      ],
+      "reason": "C3 task_start com workflow na versão 0.8.0."
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "C3 chave workflow de task_start a partir de 0.8.0."
+    },
+    {
+      "path": "runner/report_sections.py",
+      "symbols": [
+        "profiles"
+      ],
+      "reason": "C3 perfis por tentativa a partir dos task_start, como supervision e lifecycle."
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "build",
+        "markdown"
+      ],
+      "reason": "C3 documento e seção de perfis no relatório."
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "properties.task.properties.workflow"
+      ],
+      "reason": "C3 origin e reason opcionais em task.workflow."
+    },
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "properties.minimum_profiles"
+      ],
+      "reason": "C4 regra de perfil mínimo por caminho validada em flexus.yaml."
+    },
+    {
+      "path": "schemas/handoff-0.3.0.schema.json",
+      "symbols": [
+        "$defs.technical_planner.properties.profile_recommendation"
+      ],
+      "reason": "C5 recomendação opcional do planner."
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.8.0.ndjson",
+      "symbols": [],
+      "reason": "C3 fixture exigida para a versão nova dos eventos.",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_profile_marker.py",
+      "symbols": [],
+      "reason": "RED de C1: parser, linhas antigas, fase A, ordem e dry-run.",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_profile_selection.py",
+      "symbols": [],
+      "reason": "RED de C2 a C5: sessões que mudam o marcador, registro em estado, evento e relatório, perfil mínimo e recomendação.",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "symbols": [
+        "TransitionTests.assertStates"
+      ],
+      "reason": "C3 o documento exato de task.workflow passa a ter origin e reason; teste existente, justificar em test_changes."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "test_task_start_is_a_0_3_0_event"
+      ],
+      "reason": "C3 EVENT_VERSION fixado em 0.7.0 passa a 0.8.0; teste existente, justificar em test_changes."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED",
+        "test_a_new_version_without_format_change_reads_every_fixture",
+        "test_a_raised_version_without_fixture_names_the_file"
+      ],
+      "reason": "C3 a versão 0.8.0 passa a existir: incluir 0.8.0 nas tabelas e trocar a versão simulada sem fixture para 0.9.0; teste existente, justificar em test_changes."
+    },
+    {
+      "path": "agents/technical_planner.md",
+      "symbols": [],
+      "reason": "C6 descreve profile_recommendation para o planner."
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [
+        "Entrega por papéis"
+      ],
+      "reason": "C6 perfil por tarefa, recusa por sessão, perfil mínimo e recomendação."
+    },
+    {
+      "path": "templates/TASKS.md",
+      "symbols": [],
+      "reason": "C6 modelo de backlog com o marcador [FLUXO:<perfil>] motivo."
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "C6 minimum_profiles."
+    },
+    {
+      "path": "docs/adr/0028-perfis-declarativos.md",
+      "symbols": [],
+      "reason": "C6 seleção por tarefa, registro com origem e motivo, perfil mínimo e limites atualizados."
+    },
+    {
+      "path": "docs/evidence/T039.md",
+      "symbols": [],
+      "reason": "C6 evidência por critério e limites.",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [],
+      "reason": "Estado da tarefa."
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [],
+      "reason": "Handoff do projeto."
+    }
+  ],
+  "patterns": [
+    "runner/backlog.py: TRIVIAL e a recusa `[TRIVIAL] exige o motivo` em parse_row; o marcador novo segue a mesma forma de erro RuntimeError com o ID.",
+    "runner/backlog.py: validate_trivial e BacklogViolation (cause SECURITY); validate_profiles segue a mesma assinatura (before, after).",
+    "runner/delivery.py: Flow._read_result já para o ciclo com ScopeViolation quando a sessão muda agents de flexus.yaml (agents_changed); a recusa do marcador entra no mesmo ponto.",
+    "runner/resumption.py: project_config(root, commit) lê flexus.yaml de um commit; usar com self.base para a regra do commit inicial.",
+    "runner/versions.py: docstring do módulo manda acrescentar a chave na história, subir EVENT_VERSION e criar a fixture da versão nova; comparable em 0.6.0 é o precedente.",
+    "runner/report_sections.py: supervision e lifecycle são seções puras chamadas por report.build; profiles segue o mesmo formato determinístico.",
+    "tests/runner/test_workflow_flow.py: testes de perfil com ResumeCase, backlog(...) e patch de flexus_config.workflows.defaults; importar módulos novos dentro do teste.",
+    "tests/runner/test_resume.py linha 516: a recusa `a sessão marcou [TRIVIAL]` mostra como uma sessão simulada altera o backlog e o ciclo para."
+  ],
+  "constraints": [
+    "Não alterar scripts/run-codex-tasks.py (fase A congelada); o marcador é ignorado lá por não ter regex.",
+    "select(False) e select(True) continuam devolvendo standard e lightweight: test_selection_gives_standard_or_lightweight não muda.",
+    "flexus_config não importa runner: workflows.py recebe trivial e o perfil declarado como valores simples.",
+    "Os nomes válidos do marcador são flexus_config.workflows.NAMES; o projeto ajusta os perfis mas não cria nomes novos.",
+    "A recusa de C2 compara só o perfil declarado, não o motivo, porque o reviewer acrescenta [Evidências](...) na linha ao concluir.",
+    "Mensagens de recusa nomeiam tarefa e marcador sem copiar texto livre da linha.",
+    "Linha `Pendências:` sem recomendação fica byte a byte igual à atual (tests/runner/test_resume.py linha 298).",
+    "Sem nome de modelo nos perfis; nenhum item do piso de check_floor é afrouxado."
+  ],
+  "dependencies": [
+    "T038: flexus_config/workflows.py, task.workflow e Flow._workflow.",
+    "T025: task_start e a história de versões dos eventos."
+  ],
+  "decisions": [
+    "Sintaxe: `[FLUXO:<perfil>]` seguido de espaço e texto; o motivo registrado é o texto após o marcador até o primeiro ponto final, o próximo ` [` ou o fim da célula, sem espaços nas bordas; vazio é recusado.",
+    "Marcador inválido é qualquer ocorrência de `[FLUXO` até `]` que não seja exatamente `[FLUXO:lightweight]`, `[FLUXO:standard]` ou `[FLUXO:critical]`. Duas ocorrências na linha são recusadas mesmo iguais.",
+    "`[FLUXO:lightweight]` é permitido e equivale ao perfil lightweight com origem declared; a exceção ao RED usa a mensagem do perfil sem planner já existente em Flow._prepare.",
+    "Origem em task.workflow e nos eventos: declared (marcador), trivial ([TRIVIAL], com o motivo dele) ou default (standard sem marcador, motivo null).",
+    "Ordem de nível: lightweight < standard < critical, a ordem de NAMES, exposta por level(name) e documentada.",
+    "A verificação de marcador é por sessão em Flow._read_result, comparando o backlog de HEAD com o do início da sessão; não acrescentar verificação no fim da tarefa em cycle.verified_result.",
+    "minimum_profiles é lista de {path, profile} com fnmatch.fnmatchcase sobre caminhos relativos do diff base..HEAD da tarefa; `*` atravessa `/`. Sem regra, nada muda.",
+    "Violação do perfil mínimo usa ScopeViolation (cause security), parada sem recuperação, antes de cada sessão de reviewer, inclusive após correção dirigida e na retomada.",
+    "Configuração inválida em flexus.yaml no commit inicial (project_config devolve None) também para antes da revisão, em vez de ignorar a regra.",
+    "A recomendação fica no handoff do planner como profile_recommendation; o ciclo a lê do último handoff de planner acrescentado na faixa da tarefa; aparece na linha `Pendências:` e o ciclo devolve 2, como as outras pendências humanas.",
+    "task_start ganha a chave workflow na versão 0.8.0 dos eventos, com o mesmo dicionário de task.workflow, ou null quando não há estado.",
+    "O relatório ganha `workflows` no documento e a seção `## Perfis`, sem mudar colunas das tabelas existentes."
+  ],
+  "test_strategy": [
+    "C1 unitário de runner.backlog.parse_tasks: válido com cada perfil, motivo extraído, sem marcador, [TRIVIAL]; recusas: nome desconhecido, `[FLUXO]`, `[FLUXO:]`, repetido, sem motivo, com [TRIVIAL], cada uma com RuntimeError que nomeia o ID.",
+    "C1 regressão: parse do docs/TASKS.md do checkout com profile None em todas as linhas; BASELINE['parse_tasks'] igual com e sem marcador; dry-run com cycle.run em tarefa [FLUXO:critical].",
+    "C2 com DeliveryCase/ResumeCase: sessão simulada de cada papel altera o backlog (incluir, remover, trocar), subTest por combinação; assertStops com BacklogViolation e lista de papéis abertos terminando no papel culpado.",
+    "C3 com Execution em diretório temporário: task.workflow e task_start do arquivo de eventos; retomada (preview) de tarefa critical mostra `Perfil: critical`; report.build sobre eventos sintéticos com e sem workflow.",
+    "C4 com flexus.yaml commitado no repositório do caso: diff dentro e fora do padrão, perfil igual ao mínimo, regra removida e acrescentada pelo developer; confirmar que nenhuma sessão de reviewer abre.",
+    "C5 com handoff de planner contendo profile_recommendation: mesmas sessões e saída `Pendências:` com a cláusula; recomendação não maior gera recuperação; read_handoff recusa perfil desconhecido.",
+    "Gates de RED: runner (tests/runner). Rodar também config, porque o schema de flexus.yaml muda."
+  ],
+  "edge_cases": [
+    "Marcador citado entre crases numa linha do backlog é lido como marcador, como já acontece com [TRIVIAL]; não citar o marcador dentro de linhas de tarefa.",
+    "Tarefa acrescentada por uma sessão já com marcador conta como inclusão; tarefa com marcador removida por uma sessão conta como remoção.",
+    "ID repetido no backlog: comparar pela última ocorrência, como parse_tasks já faz em by_id.",
+    "Registro de T038 sem origin e reason em task.workflow retoma como antes; registro anterior a T038 sem workflow também.",
+    "Retomada em espera humana: _state levanta HumanWait, por isso validate_profiles roda antes de _state em _read_result.",
+    "Execução sem diretório de estado (Execution() em testes): task_start tem workflow null.",
+    "Recomendação após interrupção: tarefas concluídas antes da interrupção voltam às pendências reconstruídas a partir do Git, como earlier_entries faz com as esperas.",
+    "Tarefa critical não pode receber recomendação maior: qualquer recomendação é falha corrigível.",
+    "Caminho removido ou renomeado no diff (changes com --no-renames) conta para o perfil mínimo pelo caminho antigo e pelo novo."
+  ],
+  "invariants": [
+    "Backlog sem [FLUXO] roda com as mesmas sessões, gates, mensagens e códigos de saída de T038.",
+    "Nenhuma sessão muda o perfil usado pela tarefa: ele vem do commit inicial e da execução registrada.",
+    "check_floor continua aplicado ao perfil registrado e aos efetivos.",
+    "Eventos e relatórios de versões anteriores continuam legíveis e o relatório continua determinístico para a mesma entrada.",
+    "Handoffs 0.3.0 sem profile_recommendation continuam válidos."
+  ],
+  "out_of_scope": [
+    "Classificação automática de risco por LLM.",
+    "Verificação adicional e gates feature de critical (T040); critical continua igual a standard.",
+    "Escalonamento de agentes (T041) e calibração de padrões (T042).",
+    "Recusa da remoção de [TRIVIAL] por sessão: validate_trivial continua recusando só a inclusão.",
+    "Mostrar origem e motivo no dry-run e no comando status."
+  ],
+  "risks": [
+    "Subir EVENT_VERSION obriga a alterar tests/runner/test_events.py e tests/runner/test_versions.py; a revisão precisa aprovar cada alteração declarada.",
+    "O motivo do marcador vem de texto livre do backlog e vai a estado, eventos e relatório; manter uma linha e passar por telemetry.mask antes de gravar nos eventos.",
+    "Em modo experimento, a configuração vem do checkout de desenvolvimento, mas minimum_profiles é lido do flexus.yaml do repositório da tarefa no commit inicial."
+  ]
+}
