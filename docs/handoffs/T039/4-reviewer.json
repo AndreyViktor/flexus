@@ -1,0 +1,114 @@
+{
+  "version": "0.3.0",
+  "task": "T039",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado. Conferi o diff d3b66f4..1e918f0 contra a especificação de T039 e o plano, e rodei sondas próprias com ResumeCase fora do repositório: um marcador malformado escrito por uma sessão para o ciclo com RuntimeError; o teste de remoção da regra em FloorTests falha com dois mutantes, um que lê flexus.yaml do HEAD e outro sem piso, e portanto discrimina o commit inicial; uma regra acrescentada pelo developer durante a tarefa não tem efeito e a revisão abre. O RED (AttributeError em Task.profile) corresponde ao comportamento ausente. As alterações de test_state, test_events e test_versions seguem a versão 0.8.0 e o formato novo, sem enfraquecer asserções. O desvio em runner/resumption.py pertence ao escopo, porque o perfil mínimo passou a depender de project_config. Observações abaixo, nenhuma bloqueia.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_profile_marker.py: os três perfis com motivo, sem marcador e [TRIVIAL], sete recusas nomeando T001, ordem de level, parser da fase A igual com e sem marcador e dry-run com 'T001: perfil critical' e as sessões; docs/evidence/T039.md C1."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "ChangeTests: quatro papéis × seis mudanças (incluir, remover, trocar, na própria tarefa e em outra) param com BacklogViolation na sessão culpada; sem mudança o fluxo segue inteiro. Sonda do reviewer: marcador malformado por sessão também para."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "RecordTests: task.workflow com critical/declared/motivo e standard/default/null, task_start 0.8.0 com o workflow e seção Perfis no relatório; test_state com origin e reason; fixture 0.8.0.ndjson. Mudança por sessão durante a tarefa para o ciclo (C2), e o perfil usado vem do backlog do commit inicial em Flow._workflow."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "FloorTests: diff dentro do padrão para antes do reviewer, fora do padrão e tarefa critical chegam à revisão, remoção da regra pelo developer ainda para (mutantes mortos pela sonda do reviewer); SchemaTests recusa perfil desconhecido em minimum_profiles."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "RecommendationTests: recomendação critical numa tarefa standard mantém as sessões e o workflow standard, aparece em 'Pendências:' com o handoff e devolve 2; recomendação igual gera recuperação do planner; SchemaTests aceita o campo opcional e recusa perfil desconhecido."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "Lidos docs/WORKFLOW.md (Perfil da tarefa), templates/TASKS.md, docs/CONFIGURATION.md (minimum_profiles), ADR 0028 (seleção por tarefa e limite da comparação só do perfil), agents/technical_planner.md (profile_recommendation) e docs/evidence/T039.md com C1 a C6."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "runner/cycle.py",
+      "problem": "Na retomada, verified_result compara o backlog do commit inicial com o final. Sonda: uma pessoa troca o marcador de T001 num commit com T001 no título durante a interrupção; a retomada roda tester, developer e reviewer com o perfil gravado e só então para com 'a sessão alterou o marcador [FLUXO]', atribuindo à sessão a mudança da pessoa. A verificação é necessária: sem ela, a mudança de uma sessão interrompida após o commit passa (sonda).",
+      "correction": "Em tarefa futura, conferir na abertura da retomada os commits de pessoa que mudam marcadores e recusar antes de qualquer sessão, com mensagem própria, e cobrir com teste o caminho da sessão interrompida após o commit.",
+      "cause": {
+        "description": "A verificação de fim de tarefa não distingue commit de pessoa aceito pela retomada de commit de sessão.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "runner/backlog.py",
+      "problem": "parse_profile aceita motivo de qualquer tamanho, mas o schema de task.workflow limita reason a 1000 caracteres. Sonda: motivo de 1100 caracteres passa no parser e no dry-run e para o ciclo com StateError ao gravar o estado, antes de qualquer sessão, sem nomear o marcador.",
+      "correction": "Recusar no parser o motivo acima de 1000 caracteres, com o ID da tarefa.",
+      "cause": {
+        "description": "Validação de fronteira só no schema do estado, não no parser do backlog.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "note",
+      "category": "security",
+      "origin": "planning",
+      "criterion": "C2",
+      "file": "runner/backlog.py",
+      "problem": "validate_profiles compara só o perfil. Sonda: uma sessão reescreve o motivo de [FLUXO:critical] de outra tarefa e o ciclo segue; o motivo trocado é o que essa tarefa registrará no estado, nos eventos e no relatório. A decisão está declarada no plano e no ADR 0028 e não muda a execução.",
+      "correction": "Avaliar comparar também o motivo, que o parser já isola até o primeiro ponto ou o próximo ' [', de modo que acrescentar [Evidências] não o altera.",
+      "cause": {
+        "description": "Decisão do plano, motivada pelo link de evidências que o reviewer acrescenta.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "note",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C4",
+      "file": "docs/evidence/T039.md",
+      "problem": "O limite diz que a regra acrescentada durante a tarefa não é testada 'porque o developer não pode alterar flexus.yaml', mas FloorTests.test_developer_that_removes_the_rule_still_stops_the_cycle já faz o developer alterar flexus.yaml. Sonda: a regra acrescentada pelo developer não tem efeito e a revisão abre; o caso era testável.",
+      "correction": "Corrigir a justificativa do limite ou acrescentar o teste numa tarefa futura.",
+      "cause": {
+        "description": "Premissa do tester repetida na evidência sem conferir.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Tester: EVENT_VERSION 0.8.0 e workflow em EVENT_KEYS de task_start. Developer: as chaves exatas de task_start ganham workflow null. Nenhuma asserção foi removida ou afrouxada."
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "approved": true,
+      "reason": "assertStates passa a esperar origin e reason em task.workflow (trivial com 'só texto', default com null), formato novo exigido por C3; o resto do registro continua igual."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Coluna 0.8.0 em VERSIONS e EXPECTED, versão atual 0.8.0, versões simuladas sem fixture passam a 0.9.0, EVENT_EARLIER ganha 0.7.0 vazio e LaterKeyTests usa a fixture 0.8.0. Consequências diretas da versão nova, sem perder casos."
+    }
+  ]
+}
