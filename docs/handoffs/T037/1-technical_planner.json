@@ -1,0 +1,135 @@
+{
+  "version": "0.3.0",
+  "task": "T037",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "`python -m runner.experiment_report --project-dir . --json` compara A e B só com as execuções de `.git/flexus-experiment/executions.jsonl`, pareadas por tarefa e posição da ordem A, B, B, A: por execução e por tarefa e condição, custo (`cost_usd`, ou `estimated_cost_usd` quando falta em alguma sessão), tokens por categoria, contexto inicial e maior contexto, chamadas, leituras repetidas, duração, aprovação na primeira revisão, rodadas de correção, reinícios (`quality.restarts` e `reason: quality` do registro), achados de origem `context` e revisão adicional (aprovada e achados `high`, `medium`, `low`). A saída lista as execuções, as exclusões com o motivo e a execução que ocupou a posição, e as diferenças registradas.",
+      "verification": "tests/runner/test_experiment_report.py com registros e eventos sintéticos: sessões do mesmo ciclo somadas e as de outro ciclo ou finalidade ignoradas; execução `waiting_quota` listada em exclusões e substituída pela seguinte da mesma tarefa e condição; cada métrica conferida por valor. Evidência: saída 0 do coletor sobre os registros reais, com 20 posições e 1 exclusão."
+    },
+    {
+      "id": "C2",
+      "criterion": "A linha de base aparece só como referência descritiva: as sessões das mesmas tarefas com finalidade diferente de `experiment` vão a uma seção `reference`, e nenhum valor dela entra na decisão.",
+      "verification": "Teste: o mesmo conjunto de execuções com e sem sessões de linha de base dá a mesma `decision` e só muda `reference`."
+    },
+    {
+      "id": "C3",
+      "criterion": "A decisão aplica o critério do ADR 0020 sem ajuste: custo por tarefa aceita (soma das duas execuções dividida pelas aceitas; −∞ sem aceita em B, +100 % sem aceita só em A, tarefa fora da mediana sem aceita nas duas, B reprovada se isso ocorrer em mais de uma), variação como mediana de |c1 − c2| / média por tarefa e condição, redução como mediana de 1 − custo_B / custo_A, sucesso com redução ≥ 15 % e maior que a variação, e os cinco limites de qualidade mínima. Custo menor com qualquer limite violado é reprovação. O coletor confere que o último commit do ADR 0020, do ADR 0026 e de `experiments/contexto.json` é anterior ao início da primeira execução B e recusa decidir se não for.",
+      "verification": "Testes de função pura: B mais barata com qualidade dentro dos limites aprovada; B mais barata com 2 aprovações a menos na primeira revisão reprovada com o limite citado; tarefa sem aceita em B dá −∞; duas tarefas sem aceita nas duas condições reprovam; commit do protocolo posterior à primeira B recusa a decisão. Evidência: datas dos commits e de `started_at` da primeira B."
+    },
+    {
+      "id": "C4",
+      "criterion": "Com amostra insuficiente (alguma posição A, B, B, A de uma tarefa do protocolo sem execução válida), a decisão é `insuficiente`, o pacote continua desligado e a saída informa quantas execuções faltam por tarefa e condição.",
+      "verification": "Teste com 19 posições preenchidas: `decision` insuficiente e 1 execução faltando na tarefa e condição corretas. Evidência registra o número real de execuções que faltam."
+    },
+    {
+      "id": "C5",
+      "criterion": "A repetição de itens entre tarefas relacionadas é medida por sha256 nos manifestos dos pacotes das sessões B, lidos do primeiro prompt de cada sessão em transcrições indicadas por `--transcripts DIR`. Regras obrigatórias ficam fora. A saída traz, por par de tarefas relacionadas, itens e bytes repetidos e a fração dos bytes de itens incluídos. O reuso entre tarefas só é proposto se B for aprovada e a fração atingir o limite da decisão. Sem `--transcripts`, a repetição é indisponível e o reuso não é proposto.",
+      "verification": "Testes: manifestos sintéticos com um hash comum a duas tarefas relacionadas e outro só numa tarefa contam 1 item e os bytes dele; regra obrigatória e item `referência` não contam como incluídos; sem transcrições, `reuse.proposed` falso com motivo; `providers.claude_code.first_prompt` devolve o texto do primeiro `user` e ignora as demais linhas."
+    },
+    {
+      "id": "C6",
+      "criterion": "Um ADR novo (0027) registra a decisão com os dados do coletor: se o pacote vira padrão, se o reuso entre tarefas merece proposta, as execuções faltantes, as exclusões, as diferenças inevitáveis e as causas das paradas observadas. `docs/evidence/T037.md` vincula cada critério à sua verificação e aos limites, e o guia explica o comando.",
+      "verification": "Revisão do ADR, de `docs/DECISIONS.md`, de `docs/DOGFOODING.md#experimento-de-contexto` e da evidência; gate `task-evidence`."
+    }
+  ],
+  "steps": [
+    "RED (tester): criar tests/runner/test_experiment_report.py com registros, eventos, execuções e manifestos sintéticos em memória, chamando `runner.experiment_report.build` (pura) e `providers.claude_code.first_prompt`. Seguir tests/runner/test_report.py, que monta entradas de `report.build` sem disco.",
+    "Criar runner/experiment_report.py: `collect(project, transcripts=None)` lê `experiment.executions`, `.git/flexus-experiment/decisions.json` (só tarefa, início e motivo), `experiment.load_protocol`, `report.collect` e as datas dos commits do protocolo por `git log -1 --format=%cI`; `build(inputs)` pura; `main` com `--project-dir`, `--json` e `--transcripts`, saída Markdown por padrão, como `runner.report.main`.",
+    "Métricas por execução: filtrar `records` e `events` de `report.collect` pelo `cycle` do registro e chamar `report.build` com o resto das entradas, lendo `tasks[tarefa]` (totais de `_total` e `quality`) e `quality.findings.origin.context`. Não duplicar a soma de tokens, custo ou contexto.",
+    "Posições: para cada tarefa do protocolo e condição, ordenar por `started_at`; excluir `state` em `waiting_quota`, `interrupted` ou cancelado com `reason` `infrastructure` ou `configuration` (lista de T030 em `runner.telemetry.REASONS`); as duas primeiras restantes ocupam as posições. Aceita é `state == finished` e `task_state == DONE`; o resto conta como não aceita, com o motivo de decisions.json quando houver.",
+    "Critério do ADR 0020 em funções pequenas dentro de runner/experiment_report.py: custo por tarefa aceita, variação, redução, qualidade mínima e decisão (`aprovada`, `reprovada` com os limites violados, `insuficiente` com as execuções faltantes, `recusada` com o protocolo posterior à primeira B).",
+    "Linha de base: `reference` com o total de `report.build` das sessões das tarefas do protocolo cuja finalidade não é `experiment`, sem entrar em nenhum cálculo da decisão.",
+    "Manifestos: acrescentar `first_prompt(lines)` em providers/claude_code.py, ao lado de `supervisor_responses`; em runner/experiment_report.py, achar `{session_id}.jsonl` sob `--transcripts` para as sessões B (o `session_id` está nos registros de `.git/flexus-runs`), ler com `telemetry.read_lines` e extrair só as linhas sob `### Manifesto` até `### Avisos` (origem, caminho, sha256, bytes, `regra obrigatória`, `referência`), no formato de `runner.context.render`.",
+    "Acrescentar runner/experiment_report.py a `EXECUTION` em scripts/flexus-worktree.py e a `RUNTIME_CODE` em tests/worktrees/worktree_case.py, logo após runner/report_sections.py, e rodar `worktrees-consumer` localmente (é a falha de T046 que T057 vai eliminar).",
+    "Rodar o coletor sobre os dados reais com `--transcripts ~/.claude/projects` e registrar só números em docs/evidence/T037.md; escrever docs/adr/0027-decisao-do-experimento-de-contexto.md, a linha em docs/DECISIONS.md e o comando em docs/DOGFOODING.md#experimento-de-contexto."
+  ],
+  "files": [
+    {"path": "runner/experiment_report.py", "symbols": ["collect", "build", "positions", "decide", "repetition", "markdown", "main"], "reason": "Coletor e decisão do experimento pelo critério do ADR 0020, com a repetição por hash (C1 a C5).", "new": true},
+    {"path": "providers/claude_code.py", "symbols": ["first_prompt"], "reason": "Texto do primeiro prompt de uma transcrição do Claude Code, para ler o manifesto sem o runner conhecer o formato do provedor (C5)."},
+    {"path": "tests/runner/test_experiment_report.py", "symbols": [], "reason": "RED e regressão de C1 a C5 com entradas sintéticas.", "new": true},
+    {"path": "tests/providers/test_adapters.py", "symbols": [], "reason": "Casos de `first_prompt` (C5); teste existente alterado, a justificar em test_changes."},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["EXECUTION"], "reason": "Incluir o módulo novo nos arquivos do runtime, para não repetir a falha do gate worktrees-consumer."},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["RUNTIME_CODE"], "reason": "Mesma lista na suíte de worktree; teste existente alterado, a justificar em test_changes."},
+    {"path": "docs/adr/0027-decisao-do-experimento-de-contexto.md", "symbols": [], "reason": "ADR com a decisão e os dados (C6).", "new": true},
+    {"path": "docs/DECISIONS.md", "symbols": [], "reason": "Linha do ADR 0027 no índice (C6)."},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Experimento de contexto"], "reason": "Comando do coletor, opções e leitura das transcrições (C6)."},
+    {"path": "docs/evidence/T037.md", "symbols": [], "reason": "Evidência por critério, com a saída real e os limites (C1 a C6).", "new": true},
+    {"path": "docs/TASKS.md", "symbols": ["T037"], "reason": "Estado e link das evidências."},
+    {"path": "docs/PROGRESS.md", "symbols": ["T037"], "reason": "Handoff do projeto."}
+  ],
+  "patterns": [
+    "runner/report.py: `collect` lê tudo sem gravar, `build` é pura e determinística, `main` imprime JSON com `sort_keys` ou Markdown e sai 1 com `Erro:` em OSError, ValueError e RuntimeError.",
+    "runner/ledger.py `import_supervision`: lê uma transcrição indicada pela pessoa com `telemetry.read_lines` e delega o formato a `providers.claude_code.supervisor_responses`, sem copiar texto do agente.",
+    "runner/experiment.py `executions`, `load_protocol`, `review_result`, `SEVERITIES` e `DIRECTORY`: leitura do registro, protocolo e contagem dos achados da revisão adicional.",
+    "runner/report.py `_value` e `ORIGINS`: cada número com a origem (reportado, medido, estimado).",
+    "tests/runner/test_report.py `BuildTests`: entradas sintéticas em memória, ordem das entradas sem efeito no documento."
+  ],
+  "constraints": [
+    "Sem sessão de modelo e sem custo: o coletor só lê registros locais.",
+    "Não gravar em `.git/flexus-experiment` nem em `.git/flexus-runs`; o coletor é só leitura.",
+    "Das transcrições, ler apenas o primeiro prompt e só as linhas do manifesto; nenhum outro texto vai à saída, à evidência ou ao Git. Sem `--transcripts`, não ler nada do diretório pessoal.",
+    "O critério, as métricas, os limites e a ordem são os do ADR 0020 com as tarefas do ADR 0026; nenhum valor muda depois de ver os dados.",
+    "runner/ não pode conter mensagens ou campos de provedor (tests/runner/test_causes.py `test_runner_knows_no_message_or_field_of_a_provider`); o formato da transcrição fica em providers/.",
+    "Python 3.9 do .venv: usar `from __future__ import annotations`, como os demais módulos.",
+    "Gates locais da sessão: `runner`, `providers` e `worktrees-consumer`; os demais obrigatórios ficam com o Runner."
+  ],
+  "dependencies": [
+    "T047 (ADR 0020), T048 (registro do experimento) e T056 (leitura dos registros reais) já DONE.",
+    "Registros reais em `.git/flexus-experiment/executions.jsonl`, `decisions.json` e `.git/flexus-runs/{ciclo}.*` do checkout de desenvolvimento.",
+    "Transcrições das sessões B em `~/.claude/projects/-Users-...-flexus-experiment-*/{session_id}.jsonl`, lidas só para os hashes dos manifestos."
+  ],
+  "decisions": [
+    "O coletor fica num módulo novo, runner/experiment_report.py, porque runner/report.py agrupa por tarefa entre ciclos e não conhece condição; ele reaproveita `report.build` por ciclo em vez de recalcular métricas.",
+    "Custo da execução é o das sessões do ciclo em `.git/flexus-runs`; a revisão adicional fica fora do custo, como o guia já diz, e só entra na qualidade.",
+    "Por execução, usa `cost_usd` quando todas as sessões o têm; senão `estimated_cost_usd` da execução inteira, marcado na saída.",
+    "Mediana é a definição usual (`statistics.median`): com número par de valores, a média dos dois centrais. O ADR 0020 já previa 10 valores na variação, número par.",
+    "Exclusão e substituição: `waiting_quota`, `interrupted` e cancelamento com motivo `infrastructure` ou `configuration` saem da amostra e a execução seguinte da mesma tarefa e condição ocupa a posição; `stopped` por entrega conta como não aceita, conforme decisions.json.",
+    "Qualidade contada nas 10 posições de cada condição; uma posição sem revisão adicional (execução não aceita) conta como revisão adicional não aprovada e com 0 achados, como `review_result` faz para handoff ausente.",
+    "Aprovação na primeira revisão por execução é o veredito do primeiro evento `review` do ciclo; execução sem revisão conta como não aprovada.",
+    "Tarefas relacionadas são as do protocolo na mesma fase do backlog (prefixo da coluna de fase, como H2) ou com dependência direta entre elas; a repetição também é mostrada para todos os pares, só como referência.",
+    "O reuso entre tarefas só é proposto se B for aprovada e os bytes de itens incluídos repetidos de outra tarefa relacionada somarem pelo menos 20 % dos bytes de itens incluídos nos pacotes B dessas tarefas. Limite fixado neste plano, antes de qualquer contagem de hash.",
+    "Ativar o pacote por padrão no runtime fica fora de T037: o ADR 0027 registra a decisão e, se aprovada, a mudança do padrão vira tarefa nova aberta por uma pessoa, com promoção."
+  ],
+  "test_strategy": [
+    "Unidade de `build` com execuções, registros e eventos sintéticos: métricas por execução somadas só do próprio ciclo (C1).",
+    "Exclusão `waiting_quota` substituída e listada; diferença registrada em `differences` mostrada (C1).",
+    "Mesmo conjunto com e sem sessões de linha de base: `decision` igual, `reference` diferente (C2).",
+    "Casos do critério: aprovada; reprovada por custo; reprovada por qualidade com custo menor; −∞ e +100 %; duas tarefas sem aceita nas duas condições; protocolo posterior à primeira B (C3).",
+    "19 posições: insuficiente com a contagem faltante (C4).",
+    "Manifestos sintéticos no formato de `runner.context.render` (pode-se gerar com `context.render` de um pacote mínimo para não divergir do formato), com hash comum entre tarefas relacionadas, regra obrigatória e item `referência`; ausência de transcrições (C5).",
+    "`first_prompt` em tests/providers/test_adapters.py com linhas de transcrição sintéticas: primeiro `user` com texto em string e em blocos, linhas anteriores de outros tipos ignoradas (C5).",
+    "Ordem das entradas não muda o documento, como em test_report.py."
+  ],
+  "edge_cases": [
+    "Execução sem arquivo em `.git/flexus-runs` (ciclo sem sessão): custo 0 e métricas ausentes, não erro.",
+    "Execução `stopped` com `task_state` DONE (T053 A2): não aceita.",
+    "Tarefa sem execução aceita em nenhuma condição (T046): sai da mediana e é listada.",
+    "Tarefa sem execução aceita só em B (T045): redução −∞, ainda com mediana finita se os dois valores centrais forem finitos.",
+    "Repetição numerada pulando a excluída (T046 B tem repetições 1, 2 e 3; a 1 é `waiting_quota`).",
+    "Sessão B sem transcrição encontrada ou sem manifesto: contada como manifesto ausente na saída, sem abortar.",
+    "Prompt com `### Manifesto` repetido em leituras posteriores da transcrição: só o primeiro `user` conta.",
+    "Sessões com `cost_usd` só no último registro da sessão: o total de `report._total` já trata."
+  ],
+  "invariants": [
+    "O coletor não grava em nenhum arquivo do projeto nem em `.git`.",
+    "`build` é pura: a mesma entrada em qualquer ordem dá os mesmos bytes.",
+    "Nenhuma execução de finalidade diferente de `experiment` entra no cálculo da decisão.",
+    "Sem `--authorize-cost` ou sessão de modelo: o comando `experiment` e seu registro não mudam.",
+    "O formato do manifesto em runner/context.py não muda."
+  ],
+  "out_of_scope": [
+    "Implementar reuso entre tarefas.",
+    "Ligar o Context Builder por padrão no runtime ou promover o runtime.",
+    "Repetir ou complementar execuções do experimento.",
+    "Corrigir as causas das paradas: listas de arquivos do runtime (T057), `red.cause` com caminho encurtado e `summary` fora do contrato.",
+    "Mudar `runner/report.py`, o comando `experiment` ou o formato de `executions.jsonl`."
+  ],
+  "risks": [
+    "Com 4 tarefas na mediana (T046 sai), a redução é a média dos dois valores centrais; a definição da mediana pesa no resultado e precisa ficar explícita no ADR 0027.",
+    "As transcrições ficam no diretório pessoal; se não estiverem disponíveis ou a sandbox negar a leitura, C5 sai como indisponível e o reuso não é proposto, o que deve constar na evidência.",
+    "Os commits das execuções foram descartados com os repositórios, então os pacotes de tester, developer e reviewer só podem ser reconstituídos pelos manifestos das transcrições.",
+    "Esquecer o módulo novo em `EXECUTION` ou `RUNTIME_CODE` reprova `worktrees-consumer`, como em T046 e T056."
+  ]
+}
