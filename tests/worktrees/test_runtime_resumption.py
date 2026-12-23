@@ -224,6 +224,21 @@ class ResumptionTests(WorktreeCase):
         self.assertIn("max", resumed["args"])
         self.assertEqual([self.execution()["task"][name] for name in ("recoveries_left", "corrections_left")], limits)
 
+    def test_resume_accepts_an_explicit_version_of_the_model(self):
+        self.init()
+        self.stop_at_gate()
+        self.configure_developer("claude-code", "claude-opus-5-6", "medium")
+
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--accept-config"))
+
+        resumed = self.prompts()[-2]
+        self.assertEqual((resumed["role"], resumed["model"]), ("developer", "claude-opus-5-6"))
+        self.assertEqual(self.execution()["task"]["agents"]["developer"],
+                         {"harness": "claude-code", "model": "claude-opus-5-6", "effort": "medium"})
+        path = max((self.dev / ".git/flexus-runs").glob("[0-9]*[0-9].jsonl"))
+        self.assertEqual({(item["model"], item["alias"]) for item in map(json.loads, path.read_text().splitlines())
+                          if item["role"] == "developer"}, {("claude-opus-5-6", None)})
+
     def test_resume_dry_run_shows_the_config_change_and_writes_nothing(self):
         self.init()
         self.stop_at_gate()

@@ -24,7 +24,7 @@ agents:
 
 - **Perfis.** Use `auto` ou uma lista de `typescript`, `react`, `electron` e `swift`. Uma lista explícita substitui a detecção e mantém a ordem fornecida. `[]` declara um projeto sem perfis na saída.
 - **Documentos.** `tasks`, `progress` e `architecture` são caminhos Markdown relativos, distintos e contidos na raiz. Um override troca somente o documento indicado. [Modelo de backlog](../templates/TASKS.md) · [Modelo de handoff](../templates/PROGRESS.md) · [Modelo de ADR](../templates/ADR.md).
-- **Papéis.** `technical_planner`, `tester`, `developer` e `reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`), `model` (`frontier`, `reasoning`, `coding` ou `efficient`) e `effort` (`low`, `medium`, `high`, `xhigh` ou `max`). `provider` e `model` omitidos herdam o default do papel. Sem `effort`, vale o padrão da CLI do harness. `default` herda o harness informado em `--harness` na [execução](DOGFOODING.md). Um provider explícito vale somente para o papel indicado.
+- **Papéis.** `technical_planner`, `tester`, `developer` e `reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`), `model` (um alias, `frontier`, `reasoning`, `coding` ou `efficient`, ou uma [versão exata](#versão-exata)) e `effort` (`low`, `medium`, `high`, `xhigh` ou `max`). `provider` e `model` omitidos herdam o default do papel. Sem `effort`, vale o padrão da CLI do harness. `default` herda o harness informado em `--harness` na [execução](DOGFOODING.md). Um provider explícito vale somente para o papel indicado.
 - **Workflow.** `feature-delivery` é o único identificador reconhecido. Os gates têm [catálogo próprio](GATES.md). O ciclo de dogfooding executa esse fluxo com os papéis descritos no [workflow](WORKFLOW.md#entrega-por-papéis). A política de release entra na fase correspondente do [backlog](TASKS.md). A configuração atual aceita apenas os campos do schema e não concede permissões.
 
 ## Harness e aliases
@@ -38,11 +38,23 @@ agents:
 
 `effort` vira `--effort` no Claude Code e `model_reasoning_effort` no Codex. A variável `CLAUDE_CODE_EFFORT_LEVEL` não chega às sessões, para que valha o esforço configurado.
 
+### Versão exata
+
+`model` também aceita o ID completo de uma versão, por exemplo `claude-opus-5-6`. A versão fica fixa, enquanto a de um alias muda numa promoção do Flexus.
+
+```yaml
+agents:
+  developer: { model: claude-opus-5-6, effort: low }
+  tester: { model: claude-haiku-5-5, effort: medium }
+```
+
+O ciclo recusa, antes da primeira sessão, versão de outro harness, esforço que a versão não aplica e versão que não roda no modo `auto`. As versões conferidas ficam em `versions`, em [claude_code.py](../providers/claude_code.py), e [T069.py](evidence/T069.py) repete a conferência com a CLI instalada, sem chamar modelo. Uma versão fora dessa lista é aceita sem a conferência. Nomes curtos, como `opus`, são recusados.
+
 O ciclo resolve os agentes uma vez e os grava no estado. Para trocar `agents` numa tarefa em andamento, faça um commit só desse campo depois da parada e retome com `run --resume --accept-config`, conforme a [retomada](DOGFOODING.md#retomada). Uma sessão não pode alterar `agents`.
 
-O Flexus declara modelo e esforço dos próprios papéis em [flexus.yaml](../flexus.yaml). Trocar o alias ou o esforço nesse arquivo exige apenas commit. Trocar o modelo de um alias exige commit e promoção. Um campo novo do schema só pode entrar nesse arquivo depois de promovido, porque o runtime ativo valida o arquivo com o próprio schema. Pelo mesmo motivo, um rollback para uma versão sem o campo recusa o arquivo.
+O Flexus declara modelo e esforço dos próprios papéis em [flexus.yaml](../flexus.yaml). Trocar o alias ou o esforço nesse arquivo exige apenas commit. Trocar para uma versão exata também. Trocar o modelo de um alias exige commit e promoção. Um campo novo do schema só pode entrar nesse arquivo depois de promovido, porque o runtime ativo valida o arquivo com o próprio schema. Pelo mesmo motivo, um rollback para uma versão sem o campo recusa o arquivo.
 
-Os nomes ficam em [providers](../providers/). Harness não informado, harness ou alias desconhecido e CLI sem as flags exigidas encerram a execução antes da primeira sessão. Um modelo indisponível para a conta encerra a sessão com o erro do harness. Nenhum desses casos troca de modelo ou de harness. O ciclo de dogfooding resolve os quatro papéis antes da primeira sessão e abre uma sessão por [papel](WORKFLOW.md#entrega-por-papéis).
+Os nomes ficam em [providers](../providers/). Harness não informado, harness ou modelo desconhecido e CLI sem as flags exigidas encerram a execução antes da primeira sessão. Um modelo indisponível para a conta encerra a sessão com o erro do harness. Nenhum desses casos troca de modelo ou de harness. O ciclo de dogfooding resolve os quatro papéis antes da primeira sessão e abre uma sessão por [papel](WORKFLOW.md#entrega-por-papéis).
 
 ## Resolução
 

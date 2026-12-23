@@ -22,7 +22,7 @@ O [backlog](TASKS.md) contém dependências e aceites verificáveis.
 | H1 | 2 · [Linha de base de telemetria](specs/fase-h-telemetria.md#h1--linha-de-base) | T023 a T027 e T030 a T032 | Identidade da sessão, tokens por categoria, consumo incremental, contexto, uso de ferramentas, leituras repetidas, custo estimado, eventos essenciais, achados estruturados e relatório da linha de base. |
 | I | 3 · [Engenharia de contexto](specs/fase-i-contexto.md) | T033 a T037, T047 e T048 | Protocolo do experimento, handoffs reutilizáveis, fatos do Runner, pacote por papel, validade do contexto, execução controlada e decisão com dados. |
 | H2 | 4 · [Observabilidade avançada](specs/fase-h-telemetria.md#h2--observabilidade-avançada) | T028, T029 e T044 a T046 | Acompanhamento pela CLI, notificações, eventos detalhados, supervisão e relatório ampliado. |
-| J | 5 · [Perfis de workflow](specs/fase-j-perfis.md) | T038 a T042 | Perfis declarativos, seleção auditável, verificação adicional e escalonamento. |
+| J | 5 · [Perfis de workflow](specs/fase-j-perfis.md) | T069, T070 e T038 a T042 | Versão exata do modelo, agentes por workflow, perfis declarativos, seleção auditável, verificação adicional e escalonamento. |
 | K | [Eficiência do ciclo](specs/fase-k-eficiencia.md) | T049 a T057 | PROGRESS só com o que está em andamento, gates sem repetição e em paralelo, arquivos divididos por responsabilidade, correções de medição, compatibilidade de versões dos registros e arquivos do runtime derivados dos pacotes. |
 | L | [Painel local](specs/fase-l-painel.md) | T058 a T068 | Acompanhamento e comparação em uma página local, em seções, depois controles, perfis e assistente. |
 
@@ -37,7 +37,7 @@ Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base
 5. **Experimento:** com o runtime promovido após T048 e o custo autorizado, uma pessoa executa as tarefas do protocolo de T047 nas condições A e B. Por decisão de uma pessoa em 2026-12-22, as tarefas são as do [ADR 0026](adr/0026-tarefas-do-experimento-de-contexto.md).
 6. **Avaliação:** T056, por decisão de uma pessoa em 2026-12-21, porque o relatório do desenvolvimento precisa ler os registros reais, e T037. Com amostra insuficiente, o pacote continua desligado.
 7. **Depois:** T057, T055, T053, T054, T017, T022 e H2.
-8. **J:** T038 a T042.
+8. **J:** T069, T070 e T038 a T042. T069 e T070 vêm antes por pedido de uma pessoa em 2026-12-23, e T038 aproveita o formato delas.
 9. **L:** T058 e T059 após T057. T062 a T067, T060 e T068 na ordem do backlog, e T061 após T039.
 
 A linha de base são as execuções feitas entre a promoção após T030 e a promoção após T048. A promoção após T052 corta esse período: antes dela os papéis leem o PROGRESS completo e os gates se repetem, depois não. Uma comparação entre tarefas dos dois lados deve considerar isso. Ela valida a telemetria e descreve o comportamento atual, mas não entra na amostra que comprova ganho. Essa amostra vem só do experimento, com as mesmas tarefas nas duas condições e configurações equivalentes. Enquanto T037 espera o experimento, o Runner pode avançar as tarefas seguintes, mas o runtime não é promovido até o fim do experimento.
@@ -71,6 +71,7 @@ flowchart LR
   T031 --> T046
   T044 --> T046
   T045 --> T046
+  T017 --> T069 --> T070 --> T038
   T019 --> T038 --> T039 --> T040 --> T042
   T025 --> T039 --> T041 --> T042
   T031 --> T042
@@ -105,4 +106,6 @@ Uma pessoa promove o runtime entre tarefas, com o HEAD limpo e aprovado. Até a 
 | T031 | Relatório da linha de base. Não muda o que os papéis recebem. |
 | T052 | PROGRESS enxuto, gates sem repetição e em paralelo e arquivos divididos. Corta a linha de base. Nenhuma outra promoção até T048. |
 | T048 | Handoffs, fatos do Runner, pacote de contexto, ainda desligado, e execução controlada. Pré-requisito do experimento. |
+| T069 | Versão exata do modelo em `flexus.yaml`. Antes disso, o runtime recusa o arquivo que a usa. |
+| T070 | Agentes próprios em cada etapa de cada workflow. |
 | T041 | Perfis e escalonamento. Necessário para coletar os dados de T042. |

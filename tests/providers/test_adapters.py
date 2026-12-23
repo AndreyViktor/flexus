@@ -16,6 +16,8 @@ from unittest.mock import patch
 
 from flexus_config.configuration import resolve_config
 from providers import HARNESSES, HarnessError, resolve_agent
+from providers.contract import CONFIGURATION
+from runner.prices import load_table
 
 
 FAKE_CLI = r"""import json, os, sys
@@ -680,6 +682,44 @@ class AdapterTests(unittest.TestCase):
             resolve_agent(settings, "developer", "gemini")
         with patch.dict(HARNESSES["codex"].models, clear=True), self.assertRaisesRegex(HarnessError, "coding"):
             resolve_agent(settings, "developer", "codex")
+
+    def developer(self, model, effort=None, harness="claude-code"):
+        fields = f"model: {model}" + (f", effort: {effort}" if effort else "")
+        (self.project / "flexus.yaml").write_text(f"agents:\n  developer: {{{fields}}}\n")
+        return resolve_agent(resolve_config(self.project), "developer", harness)
+
+    def test_explicit_version_reaches_the_command_without_an_alias(self):
+        for harness, model in (("claude-code", "claude-opus-5-6"), ("codex", "gpt-6.2-sol")):
+            with self.subTest(harness=harness):
+                agent = self.developer(model, "low", harness)
+                self.assertEqual((agent.harness.name, agent.model, agent.effort, agent.alias),
+                                 (harness, model, "low", None))
+                command = agent.harness.command(agent.model, agent.effort)
+                self.assertEqual(command[command.index("--model") + 1], model)
+        self.assertEqual(self.developer("coding").alias, "coding")
+
+    def test_version_released_after_the_catalog_is_accepted(self):
+        self.assertNotIn("claude-opus-9-9", HARNESSES["claude-code"].versions)
+        self.assertEqual(self.developer("claude-opus-9-9", "max").model, "claude-opus-9-9")
+
+    def test_version_that_the_cli_would_change_in_silence_is_refused(self):
+        # docs/evidence/T069.py measures each case with the real CLI.
+        for model, effort, harness, message in (
+                ("claude-opus-5-6", None, "codex", "não está disponível em codex"),
+                ("gpt-6.2-sol", None, "claude-code", "não está disponível em claude-code"),
+                ("claude-haiku-4-5", None, "claude-code", "modo auto"),
+                ("claude-opus-4-6", "xhigh", "claude-code", "low, medium, high, max"),
+                ("claude-sonnet-4-6", "xhigh", "claude-code", "low, medium, high, max")):
+            with self.subTest(model=model, harness=harness), self.assertRaisesRegex(HarnessError, message) as refused:
+                self.developer(model, effort, harness)
+            self.assertEqual(refused.exception.cause, CONFIGURATION)
+        self.assertEqual(self.developer("claude-opus-4-6", "max").effort, "max")
+
+    def test_every_version_of_the_catalog_has_a_price_and_covers_the_aliases(self):
+        priced = {entry["model"] for entry in load_table()["entries"]}
+        catalog = HARNESSES["claude-code"].versions
+        self.assertLessEqual(set(HARNESSES["claude-code"].models.values()), set(catalog))
+        self.assertEqual({model for model, efforts in catalog.items() if efforts} - priced, set())
 
 
 if __name__ == "__main__":

@@ -136,6 +136,18 @@ agents:
         with self.assertRaisesRegex(ConfigError, "override.*profiles"):
             resolve_config(self.root, profile_override=["swift", "swift"])
 
+    def test_model_accepts_an_alias_or_an_explicit_version(self):
+        for value in ("frontier", "efficient", "claude-opus-5-6", "claude-haiku-5-5", "gpt-6.2-astra"):
+            with self.subTest(value=value):
+                self.write("flexus.yaml", f"agents: {{developer: {{model: {value}}}}}")
+                self.assertEqual(resolve_config(self.root)["agents"]["developer"]["model"], value)
+        for value in ("opus", "claude-", "claude", "Claude-Opus-5-6", "claude-opus-5-5[1m]", "claude-opus 5",
+                      "claude--opus", "gemini-3", "--model", "claude-opus-5-6\\n", "claude-" + "9" * 80):
+            with self.subTest(value=value):
+                self.write("flexus.yaml", f'agents: {{developer: {{model: "{value}"}}}}')
+                with self.assertRaisesRegex(ConfigError, "agents.developer.model"):
+                    resolve_config(self.root)
+
     def test_runtime_is_an_optional_full_commit_hash(self):
         self.assertNotIn("runtime", resolve_config(self.root))
         commit = "0123456789abcdef" * 2 + "01234567"

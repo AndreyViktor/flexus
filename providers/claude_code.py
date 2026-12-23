@@ -23,6 +23,7 @@ SUPERVISOR_VARIABLES = frozenset({
     "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_EFFORT", "CLAUDE_PID",
 })
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # It would override --effort, so the recorded effort would not be the one in use.
 EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
 # Category of an API error, as the CLI reports it. Any other one is unknown.
@@ -252,6 +253,15 @@ class ClaudeCode(Harness):
                     "--include-partial-messages")
     models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-5", "coding": "claude-opus-5-5",
               "efficient": "claude-haiku-5-5"}
+    prefix = "claude-"
+    versions = {
+        **dict.fromkeys(("claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-6", "claude-opus-5-5",
+                         "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-6",
+                         "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5"), EFFORTS),
+        # The CLI replaces xhigh with high in these two, without a warning.
+        **dict.fromkeys(("claude-opus-4-6", "claude-sonnet-4-6"), ("low", "medium", "high", "max")),
+        # The CLI drops the effort and leaves the auto permission mode.
+        "claude-haiku-4-5": ()}
     transcript = ClaudeTranscript
 
     def command(self, model: str, effort: str | None = None) -> list[str]:
