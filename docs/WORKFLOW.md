@@ -39,11 +39,11 @@ O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando
 
 ### Escolha do perfil
 
-Critérios derivados das tarefas executadas e da [calibração](evidence/T042.md) do relatório. Na dúvida, use `standard`, o padrão. Aprovação e correções são da tarefa inteira, e tarefas diferentes não provam causa.
+Critérios derivados das tarefas executadas e da [calibração](evidence/T042.md) do relatório, sem os ciclos de experimento. Na dúvida, use `standard`, o padrão. Aprovação e correções são da tarefa inteira, e tarefas diferentes não provam causa.
 
 - **`lightweight`.** Mudança pequena e localizada, sem contrato, estado ou formato novo. Exemplos: T055 (11 linhas de produto, aprovada na primeira revisão, US$ 3,32 estimados) e T057 (104 linhas, aprovada na primeira revisão, US$ 3,62). Ainda não há amostra do perfil.
 - **`standard`.** Comportamento novo ou alterado do Runner, com teste. É o único perfil com amostra: 31 tarefas aceitas, 33,3% de aprovação na primeira revisão e US$ 2,80 por tarefa aceita no developer `coding · low`. Exemplos: T039 (aprovada na primeira revisão, US$ 8,83) e T050 (aprovada na primeira revisão, US$ 5,28).
-- **`critical`.** Mudança em estado persistente, telemetria ou contrato de versão, em que um defeito escapa da revisão. Exemplos: T044 (3 rodadas de correção, US$ 41,24 e defeito posterior corrigido por T056) e T017 (3 rodadas de correção, US$ 33,78). Ainda não há amostra do perfil.
+- **`critical`.** Mudança em estado persistente, telemetria ou contrato de versão, em que um defeito escapa da revisão. Exemplos: T044 (eventos do ciclo, 1 rodada de correção, US$ 8,22, com defeito posterior corrigido por T056) e T056 (compatibilidade de versões dos registros, 1 rodada de correção, US$ 7,19). Ainda não há amostra do perfil.
 
 ### Aceite manual e dependências
 

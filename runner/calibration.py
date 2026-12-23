@@ -39,6 +39,23 @@ def apart(session: dict, restarts: dict) -> str | None:
     return reason if reason is not None and telemetry.REASONS.get(reason) is False else None
 
 
+def _kept_events(events: list[dict], restarts: dict) -> list[dict]:
+    """The events of the attempts that stay in the comparison: those of a separated attempt are dropped.
+
+    Each event belongs to the last task_start of its cycle and task; an event without one stays.
+    """
+    current, kept = {}, []
+    for event in events:
+        key = (event["cycle"], event["task"])
+        if event["event"] == "task_start":
+            current[key] = event
+        start = current.get(key)
+        if start is None or apart({"purpose": start.get("purpose"), "task": start["task"],
+                                   "task_attempt": start.get("task_attempt")}, restarts) is None:
+            kept.append(event)
+    return kept
+
+
 def build(sessions: list[dict], events: list[dict], accepted: set, profiles: dict, workflows: dict) -> dict:
     """Comparison rows by (profile, role, alias, effort), the sessions apart by reason and the proposal per role.
 
@@ -49,19 +66,18 @@ def build(sessions: list[dict], events: list[dict], accepted: set, profiles: dic
     restarts = _restarts(events)
     escalated = {(event["cycle"], event["task"], event["session"]) for event in events
                  if event["event"] == "escalation"}
-    task_ids = sorted({session["task"] for session in sessions if session["task"]})
-    quality = report._quality(events, sessions, task_ids)
-    by_task = defaultdict(list)
-    for session in sessions:
-        by_task[session["task"]].append(session)
-    groups, outside = defaultdict(list), defaultdict(list)
+    groups, outside, by_task, kept = defaultdict(list), defaultdict(list), defaultdict(list), []
     for session in sessions:
         reason = apart(session, restarts)
         if reason:
             outside[reason].append(session)
             continue
+        kept.append(session)
+        by_task[session["task"]].append(session)
         profile = session["workflow"] or profiles.get(session["task"])
         groups[(profile, session["role"], session["alias"], session["effort"])].append(session)
+    task_ids = sorted({session["task"] for session in kept if session["task"]})
+    quality = report._quality(_kept_events(events, restarts), kept, task_ids)
     comparison = []
     for (profile, role, alias, effort), members in sorted(groups.items(), key=lambda item: _order(item[0])):
         tasks = sorted({session["task"] for session in members if session["task"] in accepted})
