@@ -100,7 +100,9 @@ def check_escalation(name: str, profile: dict, agents: dict) -> None:
             last[trigger] = step[trigger]
             grew = False
             if "model" in step:
-                if model not in ALIASES or ALIASES.index(step["model"]) < ALIASES.index(model):
+                if model not in ALIASES:
+                    refuse("o papel usa uma versão exata, então o passo só pode alterar effort")
+                if ALIASES.index(step["model"]) < ALIASES.index(model):
                     refuse(f"o alias {step['model']} não pode ficar abaixo de {model}")
                 grew = grew or step["model"] != model
                 model = step["model"]

@@ -50,6 +50,11 @@ def second_approved(role: str, review: dict) -> bool:
     return role == SECOND_REVIEWER and review.get("verdict") == "approved"
 
 
+def raised(agent: Agent, alias: str | None, effort: str | None) -> Agent:
+    """The agent of an escalation step. An exact version has no alias, and only its effort changes."""
+    return replace(agent, model=agent.harness.models[alias] if alias else agent.model, alias=alias, effort=effort)
+
+
 class Delivery:
     """check_gates validates HEAD in the task stage. confirm_red proves the failure that a tester declared.
 
@@ -89,11 +94,16 @@ class Delivery:
         agents = {role: {"model": agent.alias, "effort": agent.effort} for role, agent in self.agents.items()}
         profiles.check_escalation(name, profile, agents)
         for role, steps in profile.get("escalation", {}).items():
-            harness = self.agents[role].harness
+            agent = self.agents[role]
             for step in steps:
-                if "model" in step and step["model"] not in harness.models:
+                if "model" in step and step["model"] not in agent.harness.models:
                     raise ConfigError(f"workflows.{name}.escalation.{role}: o alias {step['model']} não está "
-                                      f"disponível em {harness.name}.")
+                                      f"disponível em {agent.harness.name}.")
+                agent = raised(agent, step.get("model", agent.alias), step.get("effort", agent.effort))
+                efforts = agent.harness.versions.get(agent.model)
+                if agent.effort and efforts is not None and agent.effort not in efforts:
+                    raise ConfigError(f"workflows.{name}.escalation.{role}: o modelo {agent.model} não aplica o "
+                                      f"esforço {agent.effort}.")
         if "feature" in profile["gates"] and self.check_feature is None:
             raise ConfigError(f"workflows.{name}.gates: a etapa feature exige a verificação de feature do Runner.")
 
@@ -480,7 +490,7 @@ class Flow:
                                   self.failures.get(role, 0), self.workflow["corrections"] - self.corrections_left)
         if step is None or (step["model"], step["effort"]) == (base.alias, base.effort):
             return base, None
-        used = replace(base, model=base.harness.models[step["model"]], alias=step["model"], effort=step["effort"])
+        used = raised(base, step["model"], step["effort"])
 
         def described(agent: Agent) -> dict:
             return {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
