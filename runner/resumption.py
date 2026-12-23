@@ -10,6 +10,7 @@ import re
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import SCHEMA, ConfigError, read_project_config
+from flexus_config.workflows import MAX_CORRECTIONS
 from providers.contract import INTERRUPTED
 from runner.backlog import BASELINE
 from runner.handoffs import read_handoff
@@ -20,7 +21,6 @@ from runner.roles import DEVELOPER, PLANNER, REVIEWER, TESTER, changes, handoff_
 from runner.state import DONE, VERIFICATION
 
 git = BASELINE["git"]
-MAX_CORRECTIONS = 2
 # The project configuration. Only a person, by a commit of its own, changes the agents of a task in progress.
 CONFIG = "flexus.yaml"
 

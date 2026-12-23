@@ -14,6 +14,7 @@ from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, p
                             validate_trivial)
 from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              discard_confirmations, ref_at, task_base_ref)
+from flexus_config import workflows as profiles
 from runner import state
 from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
 from runner import telemetry
@@ -186,12 +187,16 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         execution: Execution | None = None, resume: dict | None = None,
         check_base: Callable[[], None] | None = None,
         prepare_resume: Callable[[str | None], None] | None = None,
-        records: telemetry.Telemetry | None = None) -> int:
+        records: telemetry.Telemetry | None = None, workflows: dict | None = None) -> int:
     """check_clean_git also applies the gates to a HEAD that has not passed them yet.
 
     Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
     Check_base judges the initial commit of a new cycle, after its backlog is accepted and before any session.
+    Workflows are the effective profiles of the configuration, or the defaults when absent.
     """
+    workflows = workflows if workflows is not None else profiles.defaults()
+    for name, profile in workflows.items():
+        profiles.check_floor(name, profile)
     execution = execution or Execution()
     records = records or telemetry.Telemetry()
     task_file = root / BACKLOG
@@ -223,6 +228,10 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                 print(f"Aviso: {task_id} está DONE no backlog sem revisão aceita pelo Runner: o ciclo parou na etapa "
                       f"{recorded['stage']}. run --resume abre outra revisão.", flush=True)
         return tasks
+
+    def described(task: Task) -> list[str]:
+        name = profiles.select(task.trivial)
+        return profiles.describe(task.id, name, workflows[name])
 
     record = resume["task"] if resume else None
     role = None
@@ -258,9 +267,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if selected is not None:
             validate_selection(tasks, selected)
             print(f"Sequência selecionada: {', '.join(selected[:maximum])}")
+            by_id = {task.id: task for task in tasks}
+            for task_id in selected[:maximum]:
+                print("\n".join(described(by_id[task_id])))
             return 0
         task = eligible_task(tasks)
         print(f"Próxima tarefa elegível: {task.id}" if task else "Nenhuma tarefa elegível.")
+        if task:
+            print("\n".join(described(task)))
         return 0
     if delivery is None:
         raise HarnessError("A execução exige agentes resolvidos.", CONFIGURATION)
@@ -369,9 +383,11 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                 git(root, "update-ref", CYCLE_REF, before)
             git(root, "update-ref", task_base_ref(task.id), before)
             discard_confirmations(root, task.id)
-        execution.begin(task.id, before, DEVELOPER if task.trivial else PLANNER, selection=selected,
-                        queue=None if selected is None else list(queue),
-                        limit=maximum, started=index, corrections=MAX_CORRECTIONS)
+        name = profiles.select(task.trivial)
+        profile = workflows[name]
+        execution.begin(task.id, before, profile["roles"][0], selection=selected,
+                        queue=None if selected is None else list(queue), limit=maximum, started=index,
+                        corrections=profile["corrections"], workflow=profiles.record(name, profile))
         records.begin(task.id, execution.document)
         delivery(task)
         finish(task.id, tasks, before)

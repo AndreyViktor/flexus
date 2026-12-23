@@ -520,6 +520,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
               f"recuperações {recoveries}", flush=True)
     delivery = None
     execution = state.Execution(target.common / state.DIRECTORY)
+    workflows = None
     if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
         committed_config = tracked(target.root, head, "flexus.yaml") if document else None
@@ -533,6 +534,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                                   profile_override=[] if document else None)
         if document and target.consumer:
             check_consumer(revision, settings)
+        workflows = settings["workflows"]
         agents = {role: resolve_agent(settings, role, harness) for role in ROLE_INSTRUCTIONS}
         for role, agent in agents.items():
             print(f"Papel {role}: {agent}", flush=True)
@@ -566,7 +568,11 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             if observe:
                 observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease)
+                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
+                            workflows=workflows)
+    else:
+        # The dry-run without harness also shows and checks the profiles of the configuration.
+        workflows = resolve_config(worktrees.development if experiment else target.root)["workflows"]
 
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
@@ -577,7 +583,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,
                            check_base=check_base if target.consumer or experiment else None, prepare_resume=prepare_resume,
-                           records=records)
+                           records=records, workflows=workflows)
     worktrees.require_active(revision)
     return result
 

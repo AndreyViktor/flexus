@@ -25,6 +25,8 @@ from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAut
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
 from runner.refs import CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, ref_at, task_base_ref
+from flexus_config import workflows as profiles
+from flexus_config.workflows import MAX_RECOVERIES
 from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
                                check_record, open_commits, repeated_evidence, transition)
 from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, ROLES, TESTER, TEST_FILE, TRACKING,
@@ -33,7 +35,6 @@ from runner.session import open_session
 from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Execution, later, now
 
 git = BASELINE["git"]
-MAX_RECOVERIES = 3
 # Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
 
@@ -48,8 +49,10 @@ class Delivery:
     def __init__(self, root: Path, agents: dict[str, Agent], make_prompt: Callable[[Task, str, list[str]], str],
                  check_gates: Callable[[Path], None], confirm_red: Callable[[dict], None], *,
                  recoveries: int = 0, allow_overage: bool = False,
-                 records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None):
+                 records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None,
+                 workflows: dict | None = None):
         self.root = root
+        self.workflows = workflows if workflows is not None else profiles.defaults()
         self.lease = lease
         self.agents = agents
         self.make_prompt = make_prompt
@@ -115,6 +118,7 @@ class Delivery:
         kept = ", ".join(stage["handoff"] for stage in flow.stages) or "nenhuma"
         return role, [f"{task.id}: retomada da tentativa {record['attempt']} · etapa {record['stage']} · "
                 f"causa {resumption.cause}.",
+                f"Perfil: {flow.workflow['name']}",
                 f"Etapas aceitas mantidas: {kept}",
                 f"Commits não aceitos: {', '.join(commit[:12] for commit in resumption.commits) or 'nenhum'}",
                 *following]
@@ -170,8 +174,11 @@ class Flow:
         self.stages: list[dict] = []
         self.sessions = record["sessions"] if record else 0
         # An interruption spends no recovery, so only the recorded ones count against the limit.
-        self.recoveries = max(delivery.recoveries - record["recoveries_left"], 0) if record else 0
-        self.corrections_left = MAX_CORRECTIONS
+        self.workflow = self._workflow(record)
+        # The profile caps what --recoveries authorizes for the task.
+        self.recovery_limit = min(delivery.recoveries, self.workflow["recoveries"])
+        self.recoveries = max(self.recovery_limit - record["recoveries_left"], 0) if record else 0
+        self.corrections_left = self.workflow["corrections"]
         # Until the first session that a resumed flow opens.
         self.resumption = resumption
         self.recorded = list(resumption.accepted) if resumption else []
@@ -184,15 +191,32 @@ class Flow:
         self.red = "RED: ainda não confirmado"
         self.exception: str | None = None
 
+    def _workflow(self, record: dict | None) -> dict:
+        """The profile recorded by the task, checked against the backlog and the floor, or the one that it selects."""
+        name = profiles.select(self.task.trivial)
+        if record is None or "workflow" not in record:
+            # A record from before T038 has no profile and resumes as it did then.
+            return profiles.record(name, self.delivery.workflows[name])
+        recorded = record["workflow"]
+        if recorded["name"] != name:
+            raise refused(self.task.id, f"o perfil registrado {recorded['name']} difere do perfil {name}, que o "
+                          "backlog do commit inicial seleciona")
+        try:
+            profiles.check_floor(recorded["name"], recorded)
+        except ConfigError as exc:
+            raise refused(self.task.id, f"o perfil registrado viola o piso do runtime: {exc}") from exc
+        return recorded
+
     def run(self) -> None:
         exempt = self._prepare()
+        corrections = self.workflow["corrections"]
         findings: list[str] = []
         correction: list[str] = []
         reviewed = ""
         planned = (f"Critérios do plano: {', '.join(self.criteria)}" if self.criteria is not None
                    else "Critérios do plano: sem plano; numere os critérios do aceite do backlog a partir de C1")
         deviations: set[str] = set()
-        for self.corrections_left in range(MAX_CORRECTIONS, -1, -1):
+        for self.corrections_left in range(corrections, -1, -1):
             developed = self._stage(DEVELOPER, correction,
                                     lambda handoff, own: self._check_development(handoff, own, findings),
                                     claims=[f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"]
@@ -209,14 +233,14 @@ class Flow:
             findings = [item["id"] for item in review["findings"]]
             reviewed = self.stages[-1]["handoff"]
             if self.corrections_left:
-                self.delivery.records.correction(MAX_CORRECTIONS - self.corrections_left + 1, len(findings),
+                self.delivery.records.correction(corrections - self.corrections_left + 1, len(findings),
                                                  self.stages[-1]["handoff"])
             correction = [f"Correção dirigida: {reviewed}"]
-        raise NoProgress(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
+        raise NoProgress(f"{self.task.id}: revisão não aprovada após {corrections} correções. Parado.")
 
     def _prepare(self) -> bool:
         """Plan and prove RED. Return whether RED was waived."""
-        if self.task.trivial:
+        if PLANNER not in self.workflow["roles"]:
             self.red = "Exceção ao RED: tarefa marcada como trivial no backlog"
             return True
         plan = self._stage(PLANNER, accept=self._check_plan)
@@ -272,7 +296,7 @@ class Flow:
                     raise
                 raise self._suspension(role, exc) from exc
             except (RecoverableError, GateFailure) as exc:
-                limit = self.delivery.recoveries
+                limit = self.recovery_limit
                 if role == REVIEWER or not limit:
                     raise
                 # The path changes in every session. The output of a gate counts without being shown.
@@ -365,7 +389,7 @@ class Flow:
             git(self.root, "update-ref", accepted_ref(self.task.id, own), head)
         self.delivery.execution.accept(own, head, following, **fields)
         if role == REVIEWER:
-            self.delivery.records.review(MAX_CORRECTIONS - self.corrections_left + 1, handoff["verdict"],
+            self.delivery.records.review(self.workflow["corrections"] - self.corrections_left + 1, handoff["verdict"],
                                          review_counts(handoff))
 
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],

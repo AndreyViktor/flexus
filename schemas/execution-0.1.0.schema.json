@@ -352,6 +352,23 @@
           "type": "integer",
           "minimum": 0
         },
+        "workflow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "roles", "red", "gates", "corrections", "recoveries", "human_acceptance"],
+          "properties": {
+            "name": {"enum": ["lightweight", "standard", "critical"]},
+            "roles": {
+              "type": "array", "uniqueItems": true, "minItems": 1,
+              "items": {"enum": ["technical_planner", "tester", "developer", "reviewer"]}
+            },
+            "red": {"type": "boolean"},
+            "gates": {"type": "array", "uniqueItems": true, "items": {"enum": ["task", "feature", "release"]}},
+            "corrections": {"type": "integer", "minimum": 0, "maximum": 2},
+            "recoveries": {"type": "integer", "minimum": 0, "maximum": 3},
+            "human_acceptance": {"type": "boolean"}
+          }
+        },
         "configurations": {
           "type": "array",
           "minItems": 2,

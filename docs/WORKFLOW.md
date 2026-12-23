@@ -14,7 +14,7 @@ O título segue `tipo(Txxx): descrição`, com o ID da tarefa no escopo e a desc
 
 ### Entrega por papéis
 
-O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando o Runner aceita o resultado. Cada sessão faz commit local conforme as [regras de commit](#commits).
+O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando o Runner aceita o resultado. A tabela é o perfil `standard`; os papéis e limites de cada perfil estão na [configuração](CONFIGURATION.md) e no [ADR 0028](adr/0028-perfis-declarativos.md). Cada sessão faz commit local conforme as [regras de commit](#commits).
 
 | Ordem | Papel | Entrega | O Runner exige |
 | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando
 - **Fatos, alegações e requisito.** Cada prompt de papel separa três blocos, com estes cabeçalhos. `Fatos verificados pelo Runner` traz o commit inicial da tarefa e o atual, os arquivos de cada etapa aceita pelo Git, o resumo do diff desde o commit inicial, o RED, os gates executados pelo Runner na tarefa, só com commit, id, resultado e duração, os testes existentes alterados e, ao reviewer, os arquivos fora do plano. `Alegações de papéis anteriores, a conferir antes de usar` traz os handoffs anteriores, a exceção ao RED do plano e os achados da revisão anterior, cada um com o handoff de origem. Confira uma alegação no Git ou no código antes de usá-la. O reviewer recebe ainda `Requisito original da tarefa`: a linha do backlog e as seções ligadas por link com âncora, lidas do commit inicial e citadas com `> `, com a diferença unificada quando mudaram até o HEAD, ignorando a coluna de estado.
 - **Exceção ao RED.** O planner pode justificar que nenhum teste falharia pela ausência do comportamento. O Runner dispensa o tester, e a revisão aprova ou recusa o motivo.
 - **Defeito posterior.** A tarefa que corrige um defeito descoberto depois que outra ficou `DONE` traz `[CORRIGE:Txxx]` na sua linha do backlog, uma vez por tarefa corrigida, escrito pela pessoa ao criar a tarefa ou pelo planner. Só o [relatório](DOGFOODING.md#relatório-da-linha-de-base) usa o marcador: o Runner não o valida nem muda o fluxo.
-- **Tarefa trivial.** Uma pessoa escreve `[TRIVIAL] motivo` na linha do backlog. O fluxo fica com developer e reviewer, com os mesmos gates e a avaliação da dispensa do RED. Uma sessão não pode incluir esse marcador.
+- **Tarefa trivial.** Uma pessoa escreve `[TRIVIAL] motivo` na linha do backlog. O fluxo segue o perfil `lightweight`, com developer e reviewer, com os mesmos gates e a avaliação da dispensa do RED. Uma sessão não pode incluir esse marcador.
 - **Espera humana.** Qualquer papel pode registrar `BLOCKED` com `[AGUARDA_HUMANO]`. Deixe os gates aprovados e os testes existentes como estavam no commit inicial. Ao voltar para `TODO`, o fluxo recomeça pelo plano.
 - **Parada.** Um resultado recusado sem recuperação disponível, a mesma falha repetida no papel ou uma permissão recusada interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Quando houver estado persistente compatível, a [retomada](DOGFOODING.md#retomada) reabre somente o papel pendente. Antes de devolver a tarefa a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
 

@@ -12,5 +12,19 @@
     "tester": { "provider": "default", "model": "efficient" },
     "developer": { "provider": "default", "model": "coding" },
     "reviewer": { "provider": "default", "model": "reasoning" }
+  },
+  "workflows": {
+    "lightweight": {
+      "roles": ["developer", "reviewer"], "red": false, "gates": ["task"],
+      "corrections": 2, "recoveries": 3, "human_acceptance": true
+    },
+    "standard": {
+      "roles": ["technical_planner", "tester", "developer", "reviewer"], "red": true, "gates": ["task"],
+      "corrections": 2, "recoveries": 3, "human_acceptance": true
+    },
+    "critical": {
+      "roles": ["technical_planner", "tester", "developer", "reviewer"], "red": true, "gates": ["task"],
+      "corrections": 2, "recoveries": 3, "human_acceptance": true
+    }
   }
 }

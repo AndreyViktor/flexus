@@ -13,6 +13,15 @@
       ]
     },
     "workflow": { "const": "feature-delivery" },
+    "workflows": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lightweight": { "$ref": "#/$defs/workflow" },
+        "standard": { "$ref": "#/$defs/workflow" },
+        "critical": { "$ref": "#/$defs/workflow" }
+      }
+    },
     "runtime": { "type": "string", "pattern": "^[0-9a-f]{40}(?![\\s\\S])" },
     "paths": {
       "type": "object",
@@ -35,6 +44,21 @@
     }
   },
   "$defs": {
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "roles": {
+          "type": "array", "uniqueItems": true, "minItems": 1,
+          "items": { "enum": ["technical_planner", "tester", "developer", "reviewer"] }
+        },
+        "red": { "type": "boolean" },
+        "gates": { "type": "array", "uniqueItems": true, "items": { "enum": ["task", "feature", "release"] } },
+        "corrections": { "type": "integer", "minimum": 0 },
+        "recoveries": { "type": "integer", "minimum": 0 },
+        "human_acceptance": { "type": "boolean" }
+      }
+    },
     "profile": { "enum": ["typescript", "react", "electron", "swift"] },
     "documentPath": {
       "type": "string",

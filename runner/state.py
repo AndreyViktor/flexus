@@ -157,7 +157,7 @@ class Execution:
                                   if schema else None)
 
     def begin(self, task_id: str, base: str, stage: str, *, selection: list[str] | None, queue: list[str] | None,
-              limit: int, started: int, corrections: int) -> None:
+              limit: int, started: int, corrections: int, workflow: dict | None = None) -> None:
         """Archive the previous state and record a new attempt. The caller has just validated the base commit."""
         if not self.directory:
             return
@@ -176,6 +176,11 @@ class Execution:
                      "roles": [], "sessions": 0, "session": None, "red": None, "correction": None,
                      "approved_commit": base, "recoveries_left": self.cycle["authorizations"]["recoveries"],
                      "corrections_left": corrections, "agents": self.agents}}
+        if workflow is not None:
+            task = document["task"]
+            task["workflow"] = workflow
+            # The profile caps what --recoveries authorizes for the task.
+            task["recoveries_left"] = min(task["recoveries_left"], workflow["recoveries"])
         if previous:
             document["task"]["previous"] = previous
         self._write(document)

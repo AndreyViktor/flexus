@@ -12,6 +12,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `config` e os `worktrees-*`, além dos obrigatórios do runtime. As suítes existentes não mudam.
 
-**Estado atual.** Plano registrado. RED confirmado pelo gate `config` em `tests/config/test_workflow_profiles.py`, com o [handoff do tester](handoffs/T038/3-tester.json). Os testes de runner em `tests/runner/test_workflow_flow.py` também falham, pela ausência do comportamento. Próximo passo: GREEN do developer.
+**Estado atual.** Plano registrado. RED confirmado pelo gate `config` em `tests/config/test_workflow_profiles.py`, com o [handoff do tester](handoffs/T038/3-tester.json). Os testes de runner em `tests/runner/test_workflow_flow.py` também falham, pela ausência do comportamento. GREEN do developer: `flexus_config/workflows.py`, perfis nos defaults e schemas, `task.workflow` no estado, papéis e limites do perfil no `Flow`, piso antes da primeira sessão e dry-run com perfil, sessões e agentes. ADR 0028 e [evidências](evidence/T038.md). Próximo passo: revisão.
 
 **Bloqueios.** Nenhum.

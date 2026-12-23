@@ -85,7 +85,11 @@ class TransitionTests(DeliveryCase):
 
         fields = {"state": "running", "cause": None, "stage": DEVELOPER if trivial else PLANNER, "roles": [],
                   "sessions": 0, "session": None, "red": None, "correction": None, "approved_commit": 0,
-                  "recoveries_left": 2, "corrections_left": 2}
+                  "recoveries_left": 2, "corrections_left": 2,
+                  "workflow": {"name": "lightweight" if trivial else "standard",
+                               "roles": [DEVELOPER, REVIEWER] if trivial else [PLANNER, TESTER, DEVELOPER, REVIEWER],
+                               "red": not trivial, "gates": ["task"], "corrections": 2, "recoveries": 3,
+                               "human_acceptance": True}}
         expected = [fields]
         for change in changes:
             following = copy.deepcopy(expected[-1])
