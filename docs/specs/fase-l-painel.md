@@ -141,14 +141,19 @@
 
 ## T061
 
-**Perfis no painel.** Mostrar os perfis da [fase J](fase-j-perfis.md) a partir dos dados de T038.
+**Perfis no painel.** Mostrar os perfis da [fase J](fase-j-perfis.md) a partir dos dados de T038 a T042. Na página, eles se chamam workflows: Leve, Padrão e Crítico.
 
 | Aceite | Verificação |
 | --- | --- |
-| Cada perfil mostra papéis em ordem, agente efetivo, exigência de RED, gates e limites. | Leitura dos dados versionados, sem cópia no painel. |
-| Cada tarefa mostra o perfil usado e o motivo, e a comparação aceita filtro por perfil. | Tarefas de perfis diferentes. |
+| Cada perfil mostra papéis em ordem, agente efetivo, exigência de RED, gates, limites e escalonamento, e diz se o projeto o ajustou. | Leitura dos dados versionados, sem cópia no painel, em projeto com e sem ajuste. |
+| Cada tarefa mostra o perfil usado, a origem e o motivo. O que o ciclo registrou prevalece sobre o backlog. | Tarefa comum, `[TRIVIAL]` e `[FLUXO:critical]`, com e sem registro do ciclo. |
+| Tarefas filtra por perfil, e Custos compara a entrega típica de cada um. A tendência do custo não muda só porque rodaram tarefas de outro perfil. | Entregas de perfis diferentes na mesma lista. |
+| A segunda revisão aparece em todas as seções, com nome e cor próprios. Escalonamento aparece nas etapas da tarefa, com o agente original e o usado. | Fixture 0.9.0 e ciclo simulado em `critical`. |
+| A mudança preparada avisa quando os dois revisores ficariam com o mesmo modelo, e não oferece comando para uma etapa que o runtime promovido não conhece. | Runtime de teste com o schema anterior e com o atual. |
+| Com um runtime anterior aos perfis, o painel avisa que ele ignora a marca da tarefa. | Projeto com tarefa `[FLUXO:critical]` e runtime anterior. |
+| Experimento mostra a decisão de `runner.experiment_report`, com redução, variação, qualidade e motivos. | Valores iguais aos do módulo. |
 
-- **Fora do escopo.** Editar perfis pelo painel.
+- **Fora do escopo.** Editar perfis pelo painel e agentes diferentes por perfil, que são de T070.
 
 ## T071
 
@@ -195,4 +200,4 @@
 
 ## Conclusão da fase
 
-T058 e T059 entregam acompanhamento e comparação, T062 a T067, as seções, e T071, a revisão delas. T060, T061, T068 e T072 podem ser adiadas sem prejudicar as demais. T061 espera T038 e T039.
+T058 e T059 entregam acompanhamento e comparação, T062 a T067, as seções, e T071, a revisão delas. T061 acompanha os perfis da fase J. T060, T068 e T072 podem ser adiadas sem prejudicar as demais.
