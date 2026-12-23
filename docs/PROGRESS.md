@@ -14,4 +14,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Riscos.** Os eventos do runtime atual não registram o perfil: as execuções antigas recebem o perfil do backlog, e `lightweight` e `critical` não têm amostra. A proposta real deve manter todos os padrões, e esse resultado é a evidência.
 
-**Estado atual.** Plano registrado. Próximo passo: RED do tester.
+**Estado atual.** Plano registrado. RED registrado em `tests/runner/test_calibration.py` (C1 a C3), com cinco testes falhando por `calibration` ausente no relatório. Próximo passo: developer.

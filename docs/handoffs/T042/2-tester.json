@@ -1,0 +1,54 @@
+{
+  "version": "0.3.0",
+  "task": "T042",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_comparison_has_a_row_per_profile_role_alias_and_effort",
+    "cause": "AssertionError: 'calibration' not found in"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": ["CalibrationComparisonTests.test_comparison_has_a_row_per_profile_role_alias_and_effort"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": ["CalibrationComparisonTests.test_experiments_and_deliberate_restarts_stay_out_of_the_comparison"],
+      "criteria": ["C2"]
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": ["CalibrationProposalTests.test_proposal_names_the_cheapest_alternative_with_sample_and_equal_approval"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": ["CalibrationProposalTests.test_proposal_keeps_the_default_with_small_sample_or_less_approval"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": ["CalibrationProposalTests.test_critical_without_records_keeps_every_role_of_the_profile"],
+      "criteria": ["C3"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": ["record", "event", "inputs", "git"]
+    }
+  ],
+  "limitations": [
+    "O contrato do documento de calibração (chaves comparison, excluded, proposal, current, alternative, first_review, rework e os motivos) é definido por este teste, porque o planner deixou o formato aberto. O developer deve cumpri-lo ou pedir ajuste ao tester.",
+    "C4 não tem teste: a conferência dos IDs citados em docs/WORKFLOW.md, a documentação e a evidência docs/evidence/T042.md são revisão, conforme a verificação do plano.",
+    "A proposta de C3 cobre um papel com duas alternativas e o caso de perfil critical sem registros. Não cobre a escolha entre perfis diferentes nem a alternativa de esforço diferente do atual.",
+    "O limiar de MINIMUM_TASKS aparece só na proposta, com 4 e 5 tarefas. Na comparação de C1 a amostra é conferida com 5 e 1 tarefa, sem o caso exato de 4.",
+    "Não cobrem a ordem de entrada, o determinismo do Markdown, a sessão sem estimated_cost_usd, a tarefa aceita sem evento review, nem o esforço nulo fora do critical.",
+    "A seção Fora da calibração é conferida só pelo título no Markdown. Não há teste do conteúdo das linhas de exclusão no texto.",
+    "Não cobrem a tarefa de fora do backlog, que o plano deixa sem perfil, nem a retomada do ciclo com registros de versões antigas.",
+    "A evidência é simulada: registros e eventos sintéticos, e docs/TASKS.md de um projeto temporário lido por report.collect. Nenhum registro real de .git/flexus-runs é lido, e o perfil sem task_start vem do backlog.",
+    "O RED confirmado pelo gate runner, com 529 testes, falha só nos cinco testes novos; o restante da suíte passa."
+  ]
+}
