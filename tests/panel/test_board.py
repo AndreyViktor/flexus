@@ -62,7 +62,7 @@ class BoardTest(unittest.TestCase):
 
 class HistoryTest(unittest.TestCase):
     def test_steps_of_each_cycle_in_order(self):
-        events = [event("task_start", 1, purpose="implementation", task_attempt=1), event("session", 1, role=DEVELOPER),
+        events = [event("task_start", 1, purpose="implementation", task_attempt=1), event("session", 1, session=1),
                   # Two gates together, from 2 to 5 and from 3 to 6.
                   gate("a", 2, 5, written=6), gate("b", 3, 6, "FAIL"),
                   event("correction", 7, round=1, findings=2),
@@ -80,6 +80,17 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual((gates["duration_seconds"], gates["passed"], gates["of"], gates["failed"], gates["last"]),
                          (240.0, 1, 2, ["b"], "b"))
         self.assertEqual((first["steps"][4]["at"], first["steps"][4]["duration_seconds"]), (at(8), 60))
+
+    def test_facts_of_the_same_second_keep_the_order_of_the_file(self):
+        events = [event("task_start", 1), event("session", 1, session=1), event("review", 3, round=1),
+                  event("correction", 3, round=1), event("session", 3, session=2), event("review", 5, round=2),
+                  event("task_end", 5, result="done"), event("cycle_end", 5, result="finished")]
+        rows = [row(REVIEWER, minute=1), row(minute=3, number=2)]
+        found, = history(events, rows, "T001")
+        self.assertEqual([step["kind"] for step in found["steps"]], [item["event"] for item in events])
+        # A session older than the events has only its time.
+        older, = history([], [row(minute=3, number=None), row(REVIEWER, minute=1, number=None)], "T001")
+        self.assertEqual([step["role"] for step in older["steps"]], [REVIEWER, DEVELOPER])
 
     def test_gate_without_start_uses_its_duration(self):
         found, = history([{**gate("a", 2, 5), "started_at": None, "finished_at": None}], [], "T001")

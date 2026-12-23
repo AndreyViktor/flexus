@@ -22,6 +22,8 @@ export const CAUSES = {
   unknown: ["causa não reconhecida", "Leia a mensagem de erro no terminal."],
 };
 export const cause = name => (CAUSES[name] || [name])[0];
+/** Stops without anything wrong in the delivery. */
+export const HARMLESS = ["quota", "provider", "interrupted"];
 
 export const PASSES = {
   first: "primeira passagem", correction: "correção", recovery: "recuperação", restart: "recomeço",

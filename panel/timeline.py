@@ -13,8 +13,6 @@ DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "find
            "resume": ("previous_state", "cause"), "pause": ("previous_state",), "cancel": ("previous_state", "reason"),
            "configuration": ("roles",), "task_start": ("purpose", "task_attempt"), "task_end": ("result",),
            "cycle_end": ("result", "cause")}
-# In the same second, a task opens before its first session and the cycle ends last.
-RANK = {"task_start": 0, "task_end": 2, "cycle_end": 3}
 SESSION = ("number", "role", "model", "effort", "duration_seconds", "cost", "partial", "pass", "result")
 
 
@@ -47,24 +45,35 @@ def _gates(events: list[dict]) -> dict:
             "failed": sorted(event["gate"] for event in events if event["status"] != "PASS")}
 
 
+def _session(row: dict) -> dict:
+    return {"kind": "session", "at": row["started_at"], **{key: row[key] for key in SESSION}}
+
+
 def _steps(events: list[dict], rows: list[dict]) -> list[dict]:
-    steps = [{"kind": "session", "at": row["started_at"], **{key: row[key] for key in SESSION}}
-             for row in rows if row["started_at"]]
+    """The order of the file is the order of the facts, also inside the same second."""
+    opened = {event["session"] for event in events if event["event"] == "session"}
+    timed = [row for row in rows if row["started_at"]]
+    by_number = {row["number"]: row for row in timed}
+    # A session older than the events has only its time.
+    steps = [_session(row) for row in timed if row["number"] not in opened]
     together: list[dict] = []
     for event in [*events, None]:
         if together and (event is None or event["event"] != "gate"):
             steps.append(_gates(together))
             together = []
-        if event is None or event["event"] == "session":
+        if event is None:
             continue
-        if event["event"] == "gate":
+        if event["event"] == "session":
+            if row := by_number.get(event["session"]):
+                steps.append(_session(row))
+        elif event["event"] == "gate":
             together.append(event)
         elif event["event"] in DETAILS:
             duration = event.get("duration_seconds")
             steps.append({"kind": event["event"], "duration_seconds": duration,
                           "at": event.get("started_at") or _before(event["at"], duration),
                           **{key: event.get(key) for key in DETAILS[event["event"]]}})
-    return sorted(steps, key=lambda step: (step["at"], RANK.get(step["kind"], 1)))
+    return sorted(steps, key=lambda step: step["at"])
 
 
 def history(events: list[dict], rows: list[dict], task: str) -> list[dict]:

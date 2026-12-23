@@ -13,6 +13,7 @@ const STATES = {
   IN_PROGRESS: ["●", "Em andamento", "single"],
   BLOCKED: ["✕", "Bloqueada", "critical"], DEFERRED: ["◌", "Adiada", "soft"],
 };
+const HELD = ["◌", "Parou", "warning"];
 const LEVELS = { critical: "✕", warning: "!", good: "✓" };
 
 export const card = (title, note, ...children) => el("section", { class: "card" },
@@ -50,7 +51,8 @@ export function fold(key, summary, children, open = false) {
 export const asTable = (key, ...content) => fold(`tabela-${key}`, "Ver em tabela", table(...content));
 
 export function badge(state, why) {
-  const [icon, label, color] = STATES[state] || ["◌", state || "Sem registro", "soft"];
+  const known = state === "stopped" && say.HARMLESS.includes(why) ? HELD : STATES[state];
+  const [icon, label, color] = known || ["◌", state || "Sem registro", "soft"];
   return el("span", { class: "badge" }, el("span", { css: { color: `var(--${color})` }, "aria-hidden": "true" }, icon),
     ` ${label}`, why && el("span", { class: "soft" }, ` · ${say.cause(why)}`));
 }
