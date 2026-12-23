@@ -83,7 +83,8 @@
 
 | Aceite | Verificação |
 | --- | --- |
-| Mostra custo por dia, por modelo e por tarefa e papel, com o mesmo filtro de finalidade. | Totais iguais entre as visões. |
+| Mostra custo por modelo e por tarefa e papel, com o mesmo filtro de finalidade. | Totais iguais entre as visões. |
+| Diz se uma entrega típica está mais cara ou mais barata, sem depender de quantas tarefas rodaram. | Mediana das últimas dez concluídas contra as dez anteriores. |
 | Mostra o que pesa no custo, por tipo de token, com a parcela do total que tem esse dado, e o que foi refeito, em correção e recuperação. | As partes somam o custo de cada sessão. |
 | Mostra custo por mil linhas do relatório e a parcela da entrada lida do cache. | Valores do relatório, com amostra insuficiente identificada. |
 | Sessão sem custo é contada e informada. | Registro do Codex. |
@@ -114,7 +115,7 @@
 
 | Aceite | Verificação |
 | --- | --- |
-| Workflows mostra as etapas de cada fluxo com alias, versão que vai rodar, esforço, preço e o que cada combinação já entregou. Configuração mostra aliases, preços, gates e caminhos. | Comparação com as fontes. |
+| Workflows mostra as etapas de cada fluxo com alias, versão que vai rodar, esforço, preço e o que cada combinação já entregou. | Comparação com as fontes. |
 | Cada etapa oferece as versões e os esforços que o harness aplica e mostra o custo de uma entrega típica com os mesmos tokens. | Catálogo do adaptador e soma dos registros. |
 | A escolha gera a diferença de `flexus.yaml`, preservando comentários, e os comandos para aplicá-la. Nada é gravado. | Arquivo igual antes e depois. Script executado em um repositório de teste e aceito pelo Runner. |
 | Se o runtime promovido só aceita alias, a mudança usa o alias da mesma versão ou diz que falta uma promoção. | Runtime com e sem T069. |
@@ -156,7 +157,7 @@
 | Aceite | Verificação |
 | --- | --- |
 | Cada função tem utilidade, defeito encontrado, mudança e limite registrados. | [Evidência](../evidence/T071.md). |
-| Cada sessão tem página própria, com contexto por resposta, ferramentas, leituras repetidas, tempo usual da mesma configuração e o que foi entregue. | Sessão encerrada, aberta e antiga, sem os campos novos. |
+| Cada sessão tem detalhe próprio, com contexto por resposta, ferramentas, leituras repetidas, tempo usual da mesma configuração e o que foi entregue. | Sessão encerrada, aberta e antiga, sem os campos novos. |
 | Os números exibidos são iguais aos do relatório e aos registros brutos. | Testes contra o relatório e conta independente sobre os registros reais. |
 | Os estados que o projeto real não tem agora também são conferidos na página. | Projetos descartáveis com registros das classes do Runner. |
 
@@ -176,6 +177,21 @@
 - **Onde muda.** `execute` em `runner/gates.py`, eventos em `runner/telemetry.py` e `runner/versions.py`, `runner/status.py` e `panel/live.py`.
 - **Restrições.** Só vale depois de promovido. A falha provisória não encerra a rodada antes do fim.
 - **Fora do escopo.** Saída dos gates e mudança na ordem ou no paralelismo.
+
+## T073
+
+**Ajustes do primeiro uso.** Corrigir o que atrapalhou a pessoa ao usar o painel em 2026-12-23.
+
+| Aceite | Verificação |
+| --- | --- |
+| No assistente, a conversa rola sozinha e a caixa de mensagem fica fixa. A conversa acompanha o texto só quando a pessoa está no fim dela. | Resposta longa em duas larguras: posição da caixa igual do começo ao fim, e leitura no meio da conversa sem salto. |
+| O detalhe do agente abre na própria página, abaixo das etapas, e fecha com outro clique na etapa, com **Fechar**, com Esc ou com o voltar do navegador. | Interação em Status e em Tarefas, com uma leitura periódica no meio e com o ciclo terminando com o detalhe aberto. |
+| Nenhum gráfico depende de quantas tarefas rodaram no período. Custo por dia sai. | Leitura das seções e teste da tendência. |
+| O menu separa o que é do projeto do que é do Flexus. Configuração mostra os valores do projeto, se cada um é dele ou padrão do Flexus e o que falta para o Runner aceitar um ciclo. Runtime mostra a versão que executa, aliases, preços e o que o Flexus fixa em qualquer projeto. | Projeto com e sem `flexus.yaml`. |
+| No projeto Flexus, Runtime diz quantos commits e quais tarefas concluídas ainda não foram promovidos. | Repositório de teste com runtime no commit anterior. |
+| Cada gate aparece como do projeto, do Flexus ou fora dos catálogos atuais, e o do projeto diz quando roda e se é obrigatório. | Eventos com um gate de cada tipo e catálogo com um gate só de diagnóstico. |
+
+- **Restrições.** Nenhuma seção nova sem pergunta própria. Os números continuam iguais aos do relatório.
 
 ## Conclusão da fase
 
