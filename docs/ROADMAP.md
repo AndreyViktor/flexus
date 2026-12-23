@@ -96,6 +96,6 @@ Uma pessoa promove o runtime entre tarefas, com o HEAD limpo e aprovado. Até a 
 | T031 | Relatório da linha de base. Não muda o que os papéis recebem. |
 | T052 | PROGRESS enxuto, gates sem repetição e em paralelo e arquivos divididos. Corta a linha de base. Nenhuma outra promoção até T048. |
 | T048 | Handoffs, fatos do Runner, pacote de contexto, ainda desligado, e execução controlada. Pré-requisito do experimento. |
-| T069 | Versão exata do modelo em `flexus.yaml`. Antes disso, o runtime recusa o arquivo que a usa. |
+| T074 | Versão exata do modelo em `flexus.yaml` (T069) e aliases na linha 5.6. Antes disso, o runtime recusa o arquivo que usa uma versão exata. |
 | T070 | Agentes próprios em cada etapa de cada workflow. |
 | T041 | Perfis e escalonamento. Necessário para coletar os dados de T042. |

@@ -49,7 +49,7 @@ def session(task, number, usd, alias, effort, model, cycle="c1", at="2026-01-01T
 def started(task, attempt=1, at=AT, cycle="c1", purpose="implementation", workflow="standard", **values):
     """A task_start of the standard profile unless another workflow is given, as the Runner records it."""
     return event("task_start", at, task=task, cycle=cycle, task_attempt=attempt, purpose=purpose,
-                 workflow={"name": workflow}, **values)
+                 workflow=workflows.record(workflow, workflows.defaults()[workflow], "default", None), **values)
 
 
 def reviewed(task, verdict, number=1, at=AT):
@@ -77,7 +77,8 @@ class CalibrationComparisonTests(unittest.TestCase):
                    reviewed("T900", "changes_requested", at="2026-01-01T00:02:00Z"),
                    reviewed("T900", "approved", number=2, at="2026-01-01T00:12:00Z"),
                    event("escalation", "2026-01-01T00:01:00Z", task="T902", session=1, role="developer",
-                         original="coding", used="reasoning", reason="delivery", count=1)]
+                         original={"harness": "claude", "model": "coding", "effort": "high"},
+                         used={"harness": "claude", "model": "reasoning", "effort": "high"}, reason="delivery", count=1)]
         events += [reviewed(task, "approved") for task in ("T901", "T902", "T903", "T904", "T910", "T911", "T912",
                                                            "T913", "T914", "T920")]
         document = project_document(rows, records, events)
@@ -117,6 +118,7 @@ class CalibrationComparisonTests(unittest.TestCase):
         records = [session("T900", 1, 1.0, "coding", "high", "modelo-a"),
                    session("T900", 2, 3.0, "coding", "high", "modelo-a", cycle="c2", at="2026-01-02T00:00:10Z"),
                    session("T901", 3, 4.0, "coding", "high", "modelo-a"),
+                   session("T901", 8, 1.0, "coding", "high", "modelo-a", at="2026-01-01T00:06:00Z"),
                    session("T902", 4, 2.0, "coding", "high", "modelo-a"),
                    session("T902", 5, 5.0, "coding", "high", "modelo-a", at="2026-01-01T00:06:00Z"),
                    session("T903", 6, 1.0, "coding", "high", "modelo-a", at="2026-01-01T00:20:00Z"),
@@ -127,13 +129,24 @@ class CalibrationComparisonTests(unittest.TestCase):
                   started("T902"),
                   started("T902", attempt=2, at="2026-01-01T00:05:00Z", previous_attempt=1, reason="quality"),
                   started("T904", purpose="preparation")]
+        # Reviews and corrections of the separated attempts stay out of the quality of the row.
+        events += [event("review", "2026-01-02T00:01:00Z", task="T900", cycle="c2", round=1,
+                         verdict="changes_requested"),
+                   event("correction", "2026-01-02T00:02:00Z", task="T900", cycle="c2", round=1, findings=1,
+                         review="r1"),
+                   reviewed("T901", "changes_requested", at="2026-01-01T00:02:00Z"),
+                   event("correction", "2026-01-01T00:03:00Z", task="T901", round=1, findings=1, review="r1"),
+                   reviewed("T901", "approved", number=2, at="2026-01-01T00:10:00Z"),
+                   reviewed("T902", "approved", at="2026-01-01T00:10:00Z")]
         document = project_document(rows, records, events)
         comparison = self.section(document, "comparison")
         self.assertEqual([(row["profile"], row["alias"]) for row in comparison], [("standard", "coding")])
         row, = comparison
-        self.assertEqual((row["sessions"], row["tasks"]), (4, 3))
-        self.assertAlmostEqual(row["estimated_cost_usd"], 9.0)
-        self.assertAlmostEqual(row["cost_per_task_usd"], 3.0)
+        self.assertEqual((row["sessions"], row["tasks"]), (5, 4))
+        self.assertAlmostEqual(row["estimated_cost_usd"], 10.0)
+        self.assertAlmostEqual(row["cost_per_task_usd"], 2.5)
+        self.assertEqual((row["first_review"]["tasks"], row["first_review"]["approved"]), (2, 2))
+        self.assertEqual((row["corrections"], row["rework"]["sessions"]), (0, 1))
         excluded = {row["reason"]: (row["sessions"], row["tasks"], row["estimated_cost_usd"])
                     for row in self.section(document, "excluded")}
         self.assertEqual(excluded, {"experiment": (1, 1, 3.0), "preparation": (1, 1, 0.25),

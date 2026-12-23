@@ -1,0 +1,21 @@
+{
+  "version": "0.3.0",
+  "task": "T042",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Rodei runner.report sobre .git/flexus-runs: as três tabelas de docs/evidence/T042.md conferem, salvo uma sessão a mais em reviewer reasoning high (a revisão anterior, de T042, que não está aceita), com amostra e custo iguais. Mutações: passar todos os eventos a report._quality ou pôr as sessões separadas em by_task faz falhar o teste de C2. Recalculei com _kept_events os dados por tarefa de T055, T057, T039, T050, T044 e T056 citados no workflow (sessões, 1ª revisão, correções, custo e linhas) e conferem; todos os IDs estão DONE. Notas sem bloqueio: com 5 ou mais tarefas aceitas mas menos de 5 revisões conhecidas, a proposta diz 'sem alternativa melhor' em vez de 'amostra insuficiente'; o escalonamento conta na linha do alias usado pela sessão; calibration importa símbolos privados de report por import tardio.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/runner/test_calibration.py test_comparison_has_a_row_per_profile_role_alias_and_effort confere cada campo calculado à mão, a amostra e 'amostra insuficiente'; a tabela 'Calibração por perfil' de docs/evidence/T042.md, reproduzida nesta revisão, traz as linhas por perfil, papel, alias e esforço com amostra."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_experiments_and_deliberate_restarts_stay_out_of_the_comparison agora tem revisão e correção no ciclo experiment e na tentativa reiniciada por configuration e confere first_review, corrections e rework; falha com as duas mutações do filtro. Na saída real, 85 sessões de experiment ficam fora e as correções das linhas standard são 22."},
+    {"criterion": "C3", "status": "proven", "evidence": "CalibrationProposalTests cobre alternativa mais barata com aprovação igual, alternativa com 4 tarefas, aprovação menor e critical sem registros com second_reviewer; a tabela 'Proposta de padrão' de docs/evidence/T042.md traz amostra por linha e mantém todos os padrões."},
+    {"criterion": "C4", "status": "proven", "evidence": "docs/WORKFLOW.md#escolha-do-perfil cita T055, T057, T039, T050, T044 e T056, todas DONE, com números que conferem com o recálculo sem os ciclos de experimento; CONFIGURATION.md e DOGFOODING.md descrevem a calibração, MINIMUM_TASKS e a decisão humana. A aprovação de cada linha da proposta é o aceite manual registrado no backlog."}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "calibration.build passa a report._quality só os eventos de _kept_events e as sessões mantidas, e by_task exclui as separadas; o teste de C2 falha se qualquer um dos dois filtros for removido."},
+    {"finding": "R2", "status": "resolved", "reason": "T017 saiu; T044 (1 correção, US$ 8,22) e T056 (1 correção, US$ 7,19) conferem com o recálculo sem experimento, e a tabela da evidência declara a origem dos números."},
+    {"finding": "R3", "status": "resolved", "reason": "report.markdown voltou ao acesso estrito em Perfis e Escalonamentos; o diff de report.markdown desde o commit inicial só acrescenta calibration.markdown, e as fixtures usam workflows.record e escalation com dicionários."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_calibration.py", "approved": true, "reason": "Arquivo criado pelo tester; a correção dirigida acrescenta eventos de revisão e correção nas tentativas separadas, uma sessão da tentativa 2 de T901 e asserções de first_review, corrections e rework, e põe as fixtures no formato real. Os valores antigos mudaram só pela sessão acrescentada; nenhuma asserção foi afrouxada."}
+  ]
+}

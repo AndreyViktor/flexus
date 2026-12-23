@@ -523,7 +523,7 @@ def markdown(document: dict) -> str:
         lines += _table(["tarefa", "ciclo", "tentativa", "perfil", "origem", "motivo", "papéis", "correções",
                          "recuperações"],
                         [[row["task"], row["cycle"], row["task_attempt"], row["name"], row.get("origin"),
-                          row.get("reason"), " → ".join(row.get("roles") or []), row.get("corrections"), row.get("recoveries")]
+                          row.get("reason"), " → ".join(row["roles"]), row["corrections"], row["recoveries"]]
                          for row in document["workflows"]])
     else:
         lines.append("Nenhum perfil registrado nos eventos.")
@@ -535,9 +535,7 @@ def markdown(document: dict) -> str:
     else:
         lines.append("Nenhuma verificação adicional registrada.")
     if document["escalations"]:
-        def agent(value) -> str:
-            if not isinstance(value, dict):
-                return value
+        def agent(value: dict) -> str:
             return " · ".join(filter(None, (value["harness"], value["model"], value["effort"])))
 
         lines += ["", "## Escalonamentos", ""]

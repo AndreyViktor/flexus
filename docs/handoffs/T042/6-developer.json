@@ -1,0 +1,25 @@
+{
+  "version": "0.3.0",
+  "task": "T042",
+  "role": "developer",
+  "summary": "Correção dirigida de R1 a R3: a qualidade e o retrabalho da calibração usam só as sessões e os eventos que ficam na comparação, os exemplos de critical citam dados sem os ciclos de experimento e report.markdown volta ao formato estrito, com as fixtures do teste no formato real.",
+  "evidence": ["docs/evidence/T042.md"],
+  "decisions": [
+    "Cada evento pertence ao último task_start do seu ciclo e tarefa; sai da calibração quando esse task_start tem purpose experiment ou preparation ou a tentativa foi reiniciada deliberadamente. Evento sem task_start no ciclo continua.",
+    "T017 saiu dos exemplos de critical: fora do experimento foi aprovada na primeira revisão sem correção. T056, que corrige T044 em compatibilidade de versões dos registros, a substitui."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/calibration.py", "symbols": ["_kept_events", "build"]},
+    {"path": "runner/report.py", "symbols": ["markdown"]}
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {"path": "tests/runner/test_calibration.py", "reason": "R1: o teste de C2 ganha review changes_requested e correction no ciclo de experimento e na tentativa reiniciada por configuration, mais uma sessão da tentativa 2 de T901, e confere first_review, corrections e rework da linha. R3: started grava o workflow com workflows.record e o evento escalation traz original e used como dicionários, como a telemetria real."}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "calibration.build filtra as sessões separadas antes de by_task e passa a report._quality só os eventos de _kept_events; na saída real as correções das linhas standard caem de 29 para 22."},
+    {"finding": "R2", "action": "docs/WORKFLOW.md Escolha do perfil cita T044 (1 correção, US$ 8,22) e T056 (1 correção, US$ 7,19) sem o experimento; a tabela da evidência foi recalculada só com sessões e eventos da calibração e declara a origem; as tabelas do coletor foram regravadas."},
+    {"finding": "R3", "action": "Revertidos row.get em Perfis e isinstance em agent de Escalonamentos em report.markdown; as fixtures de test_calibration.py usam o formato real."}
+  ]
+}
