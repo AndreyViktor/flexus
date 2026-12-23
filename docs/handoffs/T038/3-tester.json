@@ -1,0 +1,38 @@
+{
+  "version": "0.3.0",
+  "task": "T038",
+  "role": "tester",
+  "red": {
+    "gate": "config",
+    "test": "test_defaults_are_the_three_profiles_with_the_planned_fields (test_workflow_profiles.WorkflowProfileTests)",
+    "cause": "AssertionError: 'workflows' not found in {'flexus_version': '0.1.0'"
+  },
+  "tests": [
+    {"path": "tests/config/test_workflow_profiles.py", "symbols": ["WorkflowProfileTests.test_defaults_are_the_three_profiles_with_the_planned_fields"], "criteria": ["C1"]},
+    {"path": "tests/config/test_workflow_profiles.py", "symbols": ["WorkflowProfileTests.test_project_adjusts_one_field_and_keeps_the_other_profiles"], "criteria": ["C3"]},
+    {"path": "tests/config/test_workflow_profiles.py", "symbols": ["WorkflowProfileTests.test_configuration_below_the_floor_names_the_profile_and_field"], "criteria": ["C3"]},
+    {"path": "tests/config/test_workflow_profiles.py", "symbols": ["WorkflowProfileTests.test_describe_gives_the_exact_dry_run_lines_for_each_profile"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_selection_gives_standard_or_lightweight"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_ordinary_task_records_the_standard_profile_before_its_first_session"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_trivial_task_records_the_lightweight_profile_and_starts_at_developer"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_standard_profile_with_one_correction_stops_after_the_second_rejection"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_profile_below_the_floor_is_refused_before_the_first_session"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_dry_run_shows_the_profile_and_sessions_of_each_task"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_resumption_keeps_the_profile_recorded_by_the_task"], "criteria": ["C5"]},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": ["WorkflowFlowTests.test_recorded_profile_with_another_name_is_refused_without_a_session"], "criteria": ["C5"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/delivery_case.py", "symbols": ["DeliveryCase"]},
+    {"path": "tests/runner/test_resume.py", "symbols": ["ResumeCase"]}
+  ],
+  "limitations": [
+    "O RED declarado é o teste de C1; os demais testes de configuração e de runner também falham antes da implementação, por ausência do comportamento.",
+    "Os testes de select, de corrections com patch e de piso em cycle.run importam flexus_config.workflows dentro do próprio teste; enquanto o módulo não existir, falham por ModuleNotFoundError, e não por asserção.",
+    "O teste de describe também importa flexus_config.workflows dentro do teste e fixa o formato das linhas do plano; a mensagem de recusa do piso é conferida só pelo campo, como workflows.standard.<campo>.",
+    "A recusa do registro com nome trocado confere apenas a palavra perfil na mensagem, porque o plano não fixa o texto da exceção.",
+    "Não há teste de substituição inteira de roles e gates pelo ajuste do projeto, nem do perfil critical além de describe e do piso.",
+    "A retomada de registros anteriores a T038, sem task.workflow, não tem teste novo; fica com as suítes existentes de tests/runner/test_resume.py.",
+    "Não cobre tests/worktrees nem o dry-run de scripts/flexus-worktree.py com perfis; essa verificação fica para o gate worktrees-* após a implementação.",
+    "O dry-run usa cycle.run com delegate sem sessão e sem check_clean_git; não prova o comportamento com o harness real."
+  ]
+}

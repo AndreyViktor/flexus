@@ -1,0 +1,111 @@
+{
+  "version": "0.3.0",
+  "task": "T038",
+  "role": "developer",
+  "summary": "Perfis lightweight, standard e critical como dados validados, com piso no código, registro em task.workflow, papéis e limites do perfil no Flow, recusa antes da primeira sessão e dry-run com perfil, sessões e agentes.",
+  "evidence": [
+    "docs/evidence/T038.md"
+  ],
+  "decisions": [
+    "validate nomeia o primeiro campo desconhecido no caminho da mensagem, para que agents e campos extras do perfil apareçam como workflows.<perfil>.<campo>; vale para todas as mensagens de campo desconhecido.",
+    "flexus_config.configuration importa effective dentro de resolve_config, porque workflows.py importa ConfigError de configuration.",
+    "O limite de recuperações da tarefa é min(--recoveries, recoveries do perfil), aplicado em Execution.begin, Flow.recovery_limit e runner/status.py.",
+    "cycle.run continua exportando DEVELOPER, PLANNER e MAX_CORRECTIONS; delivery.py e resumption.py reexportam MAX_RECOVERIES e MAX_CORRECTIONS de flexus_config.workflows."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "flexus_config/workflows.py",
+      "symbols": [
+        "check_floor",
+        "effective",
+        "select",
+        "record",
+        "describe",
+        "defaults",
+        "MAX_CORRECTIONS",
+        "MAX_RECOVERIES",
+        "SEQUENCES"
+      ]
+    },
+    {
+      "path": "flexus_config/configuration.py",
+      "symbols": [
+        "validate",
+        "resolve_config"
+      ]
+    },
+    {
+      "path": "defaults/flexus-0.1.0.json",
+      "symbols": [
+        "workflows"
+      ]
+    },
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "properties.workflows",
+        "$defs.workflow"
+      ]
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "properties.task.properties.workflow"
+      ]
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.begin"
+      ]
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__",
+        "Delivery.preview",
+        "Flow.__init__",
+        "Flow._workflow",
+        "Flow.run",
+        "Flow._prepare",
+        "Flow._stage"
+      ]
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "MAX_CORRECTIONS"
+      ]
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "snapshot"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle"
+      ]
+    },
+    {
+      "path": "docs/adr/0028-perfis-declarativos.md",
+      "symbols": []
+    }
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "TransitionTests.assertStates compara o documento de estado exato; o estado esperado passa a incluir task.workflow, que C2 exige gravar no início da tarefa, com o perfil standard ou lightweight. Nenhuma outra asserção muda."
+    }
+  ]
+}

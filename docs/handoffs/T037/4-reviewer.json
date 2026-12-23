@@ -1,0 +1,32 @@
+{
+  "version": "0.3.0",
+  "task": "T037",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Reproduzi o coletor sobre os dados reais, com e sem --transcripts: saída 0, B aprovada (21,9 % contra 13,2 %), qualidade, custos A 57,21 e B 52,69 USD, chamadas 1 289 e 1 084, exclusão de T046 B 1, datas do protocolo e repetição 0 % nos pares relacionados conferem com docs/evidence/T037.md e o ADR 0027. Bloqueia a prova de C1: numa cópia de HEAD, tirar waiting_quota de EXCLUDED_STATES ou fixar corrections, context_findings, additional_review_approved, quality_cancellation ou as métricas de METRICS em constantes deixa as duas suítes novas verdes. Notas sem bloqueio: o módulo usa cinco funções privadas de runner.report (_seconds, _canonical, _starts, _table, _cell); statistics.median daria nan com +∞ e −∞ como valores centrais, caso ausente nos dados; by_task_and_condition não traz contexto inicial, só por execução.",
+  "criteria": [
+    {"criterion": "C1", "status": "not_proven", "evidence": "Os dados reais mostram as métricas e a exclusão corretas, mas o plano pede cada métrica conferida por valor e a substituição da excluída. O teste de exclusão aceita a waiting_quota ocupando a posição, e nenhum teste confere tokens, contexto, chamadas, leituras repetidas, duração, rodadas de correção, reinícios, achados context e revisão adicional (R1, R2)."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_baseline_sessions_leave_the_decision_and_only_change_the_reference; build monta reference só com sessões de finalidade diferente de experiment e decide não lê reference; dados reais: 29 sessões de referência fora da decisão."},
+    {"criterion": "C3", "status": "proven", "evidence": "decide segue os itens 1 a 4 e os cinco limites do ADR 0020; test_fewer_first_approvals_in_b_refuse_the_decision_even_if_cheaper (custo menor e qualidade pior reprova), test_protocol_commit_after_the_first_execution_b_refuses_the_decision e DecisionTests (−∞, +100 %, duas tarefas sem aceita, variação); datas reais 2026-12-16 e 2026-12-22T03:32:56Z antes da primeira B em 06:39:14Z, reproduzidas."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_one_missing_execution_makes_the_decision_insufficient com 19 posições: insuficiente e 1 faltando em T905 A; dados reais sem posição faltante, registrado na evidência."},
+    {"criterion": "C5", "status": "proven", "evidence": "RepetitionTests (regra obrigatória e referência fora, 1 item e 100 bytes), FirstPromptTests e test_reuse_is_not_proposed_without_transcripts; o formato lido por manifest confere com runner/context.py render; rodada real com --transcripts: nenhum manifesto ausente, fração 0 nos pares relacionados, reuso não proposto."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/adr/0027-decisao-do-experimento-de-contexto.md com decisão, reuso, amostra, mediana, diferenças e paradas; linha em docs/DECISIONS.md; seção Decisão do experimento em docs/DOGFOODING.md; docs/evidence/T037.md por critério com limites."}
+  ],
+  "findings": [
+    {"id": "R1", "severity": "medium", "category": "defective_test", "origin": "testing", "criterion": "C1",
+     "file": "tests/runner/test_experiment_report.py",
+     "problem": "test_positions_sum_each_cycle_and_substitute_the_excluded_run só exige algum dicionário com cycle q01 e o valor waiting_quota. Se a execução waiting_quota não for excluída, ela entra em positions com state waiting_quota e o teste passa igual, com a decisão ainda aprovada. Reproduzido: EXCLUDED_STATES = (\"interrupted\",) deixa a suíte verde.",
+     "correction": "Conferir que q01 não está em positions, que as posições de T901 A são c01 e c04, e que a exclusão de q01 traz replaced_by c01.",
+     "cause": {"description": "a busca por entries em todo o documento casa a linha de positions tanto quanto a de exclusions", "basis": "confirmed"}},
+    {"id": "R2", "severity": "medium", "category": "missing_coverage", "origin": "testing", "criterion": "C1",
+     "file": "runner/experiment_report.py",
+     "problem": "metrics não tem teste das métricas por valor: trocar a leitura de METRICS por zeros, corrections por 0, context_findings por 99, additional_review_approved por True ou quality_cancellation por False deixa test_experiment_report e test_experiment_decision verdes. Três dessas leituras alimentam os limites de qualidade da decisão.",
+     "correction": "Um teste com um ciclo sintético que tenha tokens por categoria, contexto, chamadas, leitura repetida, duração, um evento de correção, um achado de origem context, reason quality e review com achados, conferindo cada campo da linha em positions e a soma em criterion.quality.",
+     "cause": {"description": "o tester declarou a lacuna de C1 e o developer cobriu só as de C3 e C5", "basis": "confirmed"}}
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "approved": true, "reason": "git diff e4c0d67..9ff2179: só acrescenta FirstPromptTests ao final, sem alterar casos existentes."},
+    {"path": "tests/runner/test_experiment_report.py", "approved": true, "reason": "git diff 9ff2179..cac5cf8: só a mensagem do assertEqual em run_report deixa de dar IndexError com stderr vazio; nenhuma asserção mudou."},
+    {"path": "tests/worktrees/worktree_case.py", "approved": true, "reason": "git diff 9ff2179..cac5cf8: acrescenta runner/experiment_report.py a RUNTIME_CODE, igual a EXECUTION em scripts/flexus-worktree.py."}
+  ]
+}

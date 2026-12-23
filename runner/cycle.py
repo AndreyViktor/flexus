@@ -4,16 +4,20 @@ Selection and Git checks come from the phase A script, which stays frozen for th
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
+import re
 import shutil
 from typing import Callable, Protocol
 
 from providers import HarnessError
 from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, cause_of
 from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, parse_tasks, validate_acceptance,
-                            validate_trivial)
+                            validate_profiles, validate_trivial)
 from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              discard_confirmations, ref_at, task_base_ref)
+from runner.roles import changes
+from flexus_config import workflows as profiles
 from runner import state
 from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
 from runner import telemetry
@@ -173,6 +177,18 @@ def pending_entries(task: Task) -> list[str]:
     return found + ([f"{task.id} (aceite manual)"] if task.awaits_person else [])
 
 
+def recommendation(root: Path, task_id: str, before: str, after: str) -> list[str]:
+    """The profile recommended by the last plan of the task committed between the two commits, with its handoff."""
+    plan = re.compile(rf"docs/handoffs/{task_id}/(\d+)-{PLANNER}\.json")
+    added = [(int(found.group(1)), path) for path, status in changes(root, before, after).items()
+             if status == "A" and (found := plan.fullmatch(path))]
+    if not added:
+        return []
+    path = max(added)[1]
+    recommended = json.loads(git(root, "show", f"{after}:{path}")).get("profile_recommendation")
+    return [f"{task_id} → {recommended['profile']} · {path}"] if recommended else []
+
+
 def earlier_entries(initial: list[Task], current: list[Task], resumed: str | None) -> list[str]:
     """Rebuild what an interrupted cycle had to report, from the backlog of its initial commit."""
     states = {task.id: task.state for task in initial}
@@ -186,12 +202,16 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         execution: Execution | None = None, resume: dict | None = None,
         check_base: Callable[[], None] | None = None,
         prepare_resume: Callable[[str | None], None] | None = None,
-        records: telemetry.Telemetry | None = None) -> int:
+        records: telemetry.Telemetry | None = None, workflows: dict | None = None) -> int:
     """check_clean_git also applies the gates to a HEAD that has not passed them yet.
 
     Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
     Check_base judges the initial commit of a new cycle, after its backlog is accepted and before any session.
+    Workflows are the effective profiles of the configuration, or the defaults when absent.
     """
+    workflows = workflows if workflows is not None else profiles.defaults()
+    for name, profile in workflows.items():
+        profiles.check_floor(name, profile)
     execution = execution or Execution()
     records = records or telemetry.Telemetry()
     task_file = root / BACKLOG
@@ -223,6 +243,10 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                 print(f"Aviso: {task_id} está DONE no backlog sem revisão aceita pelo Runner: o ciclo parou na etapa "
                       f"{recorded['stage']}. run --resume abre outra revisão.", flush=True)
         return tasks
+
+    def described(task: Task) -> list[str]:
+        name, _, _ = profiles.selected(task)
+        return profiles.describe(task.id, name, workflows[name])
 
     record = resume["task"] if resume else None
     role = None
@@ -258,9 +282,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if selected is not None:
             validate_selection(tasks, selected)
             print(f"Sequência selecionada: {', '.join(selected[:maximum])}")
+            by_id = {task.id: task for task in tasks}
+            for task_id in selected[:maximum]:
+                print("\n".join(described(by_id[task_id])))
             return 0
         task = eligible_task(tasks)
         print(f"Próxima tarefa elegível: {task.id}" if task else "Nenhuma tarefa elegível.")
+        if task:
+            print("\n".join(described(task)))
         return 0
     if delivery is None:
         raise HarnessError("A execução exige agentes resolvidos.", CONFIGURATION)
@@ -277,6 +306,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     queue = list(selected or ())
     waiting: list[str] = []
     skipped: list[str] = []
+    recommended: list[str] = []
     index = 0
 
     def verified_result(task_id: str, known: list[Task], before: str) -> tuple[Task, str]:
@@ -291,6 +321,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         check_clean_git(root)
         validate_acceptance(known, updated)
         validate_trivial(known, updated)
+        validate_profiles(known, updated)
         if current.state == "DONE":
             validate_split(known, updated, task_id)
         return current, after
@@ -298,6 +329,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     def finish(task_id: str, known: list[Task], before: str, document: dict | None = None) -> None:
         current, after = verified_result(task_id, known, before)
         waiting.extend(pending_entries(current))
+        recommended.extend(recommendation(root, task_id, before, after))
         if current.state == "BLOCKED":
             if document and not execution.document:
                 execution.adopt(document)
@@ -317,7 +349,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     if resume:
         cycle = resume["cycle"]
         index, queue = cycle["started"], list(cycle["queue"] or ())
-        waiting = earlier_entries(backlog_at(root, cycle["base"]), tasks, None if concluded else resumed.id)
+        cycle_backlog = backlog_at(root, cycle["base"])
+        waiting = earlier_entries(cycle_backlog, tasks, None if concluded else resumed.id)
+        # The recommendations of the tasks that the interrupted cycle ended, rebuilt from Git like the waits.
+        states = {task.id: task.state for task in cycle_backlog}
+        for task in tasks:
+            if (task.id != resumed.id or concluded) and task.state in ("DONE", "BLOCKED") \
+                    and task.state != states.get(task.id):
+                recommended.extend(recommendation(root, task.id, cycle["base"], git(root, "rev-parse", "HEAD")))
         by_id = {task.id: task for task in effective(tasks)}
         # Selected tasks that left the queue without being done were skipped for their dependencies.
         for task_id in (selected or [])[:len(selected or []) - len(queue)]:
@@ -369,17 +408,23 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                 git(root, "update-ref", CYCLE_REF, before)
             git(root, "update-ref", task_base_ref(task.id), before)
             discard_confirmations(root, task.id)
-        execution.begin(task.id, before, DEVELOPER if task.trivial else PLANNER, selection=selected,
-                        queue=None if selected is None else list(queue),
-                        limit=maximum, started=index, corrections=MAX_CORRECTIONS)
-        records.begin(task.id, execution.document)
+        name, origin, reason = profiles.selected(task)
+        profile = workflows[name]
+        workflow = profiles.record(name, profile, origin, reason)
+        if hasattr(delivery, "check_profile"):
+            delivery.check_profile(workflow)
+        execution.begin(task.id, before, profile["roles"][0], selection=selected,
+                        queue=None if selected is None else list(queue), limit=maximum, started=index,
+                        corrections=profile["corrections"], workflow=workflow)
+        records.begin(task.id, execution.document, workflow=workflow)
         delivery(task)
         finish(task.id, tasks, before)
     if concluded_head is not None:
         execution.finish_concluded(resume, concluded_head)
-    if waiting or skipped:
+    if waiting or skipped or recommended:
+        clause = f"; perfis recomendados: {', '.join(recommended)}" if recommended else ""
         print(f"Pendências: aguardam ação humana: {', '.join(waiting) or 'nenhuma'}; "
-              f"dependências: {', '.join(skipped) or 'nenhuma'}.")
+              f"dependências: {', '.join(skipped) or 'nenhuma'}{clause}.")
         records.finish(2)
         return 2
     print("Ciclo concluído. Revise os commits antes de continuar.")

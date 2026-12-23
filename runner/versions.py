@@ -25,7 +25,9 @@ EVENT_HISTORY = {
     # comparable is false when a person authorized the package to offer earlier attempts.
     "task_start": {"0.3.0": ("purpose", "task_attempt", "previous_attempt", "previous_state", "reason",
                              "quality_failure"),
-                   "0.6.0": ("comparable",)},
+                   "0.6.0": ("comparable",),
+                   # The recorded profile of the task, as in task.workflow of the state, or null without state.
+                   "0.8.0": ("workflow",)},
     # A session opened. Its role, stage, number and attempt are the common keys.
     "session": {"0.1.0": ()},
     "gate": {"0.1.0": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
@@ -51,6 +53,8 @@ EVENT_HISTORY = {
     # Configuration commits accepted by the resumption and the roles whose harness, model or effort changed.
     "configuration": {"0.7.0": ("commits", "roles")},
     "cycle_end": {"0.1.0": ("result", "code", "cause")},
+    # A session opened with the agent of an escalation step: the configured agent, the one used, why and how many.
+    "escalation": {"0.9.0": ("original", "used", "reason", "count")},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c

@@ -38,7 +38,7 @@ class Case(unittest.TestCase):
         """A finished cycle in the current formats, written by the constants of the Runner."""
         common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "cycle": name}
         start = event("task_start", 0, purpose=purpose, task_attempt=1, previous_attempt=None, previous_state=None,
-                      reason=None, quality_failure=None, comparable=True)
+                      reason=None, quality_failure=None, comparable=True, workflow=None)
         review = event("review", 29, round=1, verdict="approved", **dict.fromkeys(
             ("criteria", "severity", "category", "origin", "basis", "previous"), {})) if purpose == "experiment" else None
         end = event("cycle_end", 30, result="finished", code=0, cause=None)
@@ -59,6 +59,20 @@ class ReaderTest(Case):
             change()
             self.assertEqual(reader.collect(), report.collect(self.project))
         self.assertEqual(len(reader.collect()["records"]), 5)
+
+    def test_invalid_configuration_leaves_the_records_readable(self):
+        self.cycle(CYCLE, "implementation")
+        found = Source(self.project)
+        found.refresh()
+        before = found.document["calibration"]["proposal"]
+        # The report itself refuses this file, and the panel shows the error in the section of the configuration.
+        (self.project / "flexus.yaml").write_text("workflows: { critical: { gates: [] } }\n")
+        found.refresh()
+        self.assertIsNone(found.reader.collect()["workflows"])
+        self.assertEqual(found.document["calibration"]["proposal"], before)
+        (self.project / "flexus.yaml").write_text("agents: { developer: { model: reasoning } }\n")
+        found.refresh()
+        self.assertNotEqual(found.document["calibration"]["proposal"], before)
 
     def test_only_the_changed_file_is_read_again(self):
         self.cycle(CYCLE, "implementation")

@@ -1,0 +1,76 @@
+{
+  "version": "0.3.0",
+  "task": "T057",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Li runner/runtime_files.py, catalog() e WorktreeCase.setUp contra o requisito original: uma só declaração PACKAGES e DATA, lista pelos arquivos rastreados do commit, EXECUTION e RUNTIME_CODE removidos e mensagem com o caminho. A lista derivada do HEAD (47 arquivos) cobre a união das listas antigas. Quebrei a leitura pela AST num clone temporário: um pacote extra/ rastreado e importado dentro de uma função de runner/ledger.py fez test_real_repository_imports_resolve_to_declared_files falhar com ('extra', 'runner/ledger.py'). Notas sem bloqueio: testes adaptados redundantes e com nomes antigos (R1), DATA sem distinguir arquivo de diretório (R2) e from runner import modulo_inexistente, que resolve para runner/__init__.py e não é apontado. Evidências em docs/evidence/T057.md.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "runner/runtime_files.py:PACKAGES, DATA e runtime_files por git ls-tree -r -z; EXECUTION e RUNTIME_CODE removidos no diff 909f6ac..HEAD; tests/runner/test_runtime_files.py:RuntimeFilesTests (módulo novo rastreado entra, não rastreado e só no índice ficam fora, listas ausentes)."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "scripts/flexus-worktree.py:catalog acrescenta o erro de runtime_files à mensagem 'não contém os arquivos do runtime de dogfooding'; tests/worktrees/test_runtime_promotion.py: recusas por providers/__init__.py, link simbólico em runner/telemetry.py, schemas sem arquivo e prices/api.json, com o caminho e o runtime no commit inicial; asserções antigas mantidas."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/worktrees/worktree_case.py importa runtime_files e lê INSTRUCTIONS e ROLE_INSTRUCTIONS por runpy.run_path do script, sem cópia da lista; test_mounted_project_follows_the_declaration_and_the_instructions compara a derivação do projeto montado com a de ROOT e exige cada instrução."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_runtime_files.py:ImportTests cobre import em função fora da declaração e relativo resolvido; reproduzido num clone com extra/ importado em runner/ledger.py, que falhou com o módulo e o importador."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "docs/DOGFOODING.md, Promover e reativar: módulo ou arquivo de dados novo só precisa de commit, pacote ou diretório novo entra na declaração, import fora dela falha em tests/runner/test_runtime_files.py."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "note",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/worktrees/test_runtime_promotion.py",
+      "problem": "test_candidate_without_the_session_records_module_is_refused remove runner/__init__.py e test_candidate_without_the_handoff_schema_is_refused remove schemas, os mesmos casos dos subTests de test_candidate_without_the_execution_state_is_refused; os três nomes já não descrevem a recusa.",
+      "correction": "Numa tarefa futura, manter um caso por recusa e renomear os testes pela regra da declaração.",
+      "cause": {
+        "description": "a adaptação preservou os nomes antigos para manter os testes existentes",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "runner/runtime_files.py",
+      "problem": "DATA mistura arquivo e diretório: quality-gates/methodology.json como diretório com um arquivo, ou schemas como arquivo, passa runtime_files; o primeiro só falha depois em read_catalog sem nomear o caminho.",
+      "correction": "Separar arquivos e diretórios de dados na declaração se o caso aparecer.",
+      "cause": {
+        "description": "a mesma condição aceita o caminho exato ou um prefixo de diretório",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "eceaa0a..9c84528: as recusas por um só módulo ou schema deixaram de existir pela nova regra do requisito; a preparação passou a remover o que a declaração exige, as asserções antigas ficaram e cada uma ganhou a exigência do caminho. Redundância registrada em R1."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "9c84528..85ac2d0: fixture sem teste; RUNTIME_CODE trocado por runtime_files(ROOT, 'HEAD') e pelas instruções do script, como C1 e C3 exigem, mantendo RULES sobrescrito."
+    }
+  ]
+}

@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from flexus_config import workflows as declared
+from flexus_config.configuration import ConfigError, resolve_config
 from panel import board, costs, live, performance, proposal, quality, runtime, session, timeline, trials, workflows
 from panel.records import EXPERIMENT, middle, sessions, total
 from runner import backlog, experiment, ledger, prices, report, state, telemetry
@@ -62,7 +64,15 @@ class Reader:
                 "tasks": {task.id: [task.state, task.acceptance] for task in tasks},
                 "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
                 "supervision": ledger.load_supervision(self.runs / ledger.SUPERVISION),
-                "prices": prices.load_table(), "paths": report.load_paths(), "commits": self._delivered()}
+                "prices": prices.load_table(), "paths": report.load_paths(), "commits": self._delivered(),
+                "profiles": {task.id: declared.selected(task)[0] for task in tasks}, "workflows": self._workflows()}
+
+    def _workflows(self) -> dict | None:
+        """The profiles of the project. With an invalid configuration, the report uses the ones of Flexus."""
+        try:
+            return report._workflows(resolve_config(self.project)["workflows"])
+        except ConfigError:
+            return None
 
 
 def _stamp(nanoseconds: int) -> str:
@@ -89,7 +99,7 @@ class Source:
         self._signature: tuple | None = None
 
     def _current(self) -> tuple:
-        paths = [*self.reader.paths(), self.project / BACKLOG,
+        paths = [*self.reader.paths(), self.project / BACKLOG, self.project / "flexus.yaml",
                  self.common / experiment.DIRECTORY / experiment.EXECUTIONS]
         found = [(path, path.stat()) for path in paths if path.is_file()]
         return tuple((path.name, status.st_mtime_ns, status.st_size) for path, status in found)

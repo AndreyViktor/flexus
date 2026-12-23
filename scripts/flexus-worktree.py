@@ -20,49 +20,6 @@ LEGACY = Path("scripts/run-codex-tasks.py")
 CATALOG = "quality-gates/dogfood.json"
 CONSUMER_CATALOG = "quality-gates/project.json"
 METHODOLOGY = "quality-gates/methodology.json"
-EXECUTION = (
-    METHODOLOGY,
-    "schemas/gates-0.1.0.schema.json",
-    "runner/gates.py",
-    "runner/backlog.py",
-    "runner/cycle.py",
-    "runner/delivery.py",
-    "runner/outcomes.py",
-    "runner/session.py",
-    "runner/roles.py",
-    "runner/handoffs.py",
-    "runner/refs.py",
-    "runner/prompt.py",
-    "runner/context.py",
-    "runner/validity.py",
-    "runner/resumption.py",
-    "runner/telemetry.py",
-    "runner/prices.py",
-    "prices/api.json",
-    "schemas/prices-0.1.0.schema.json",
-    "runner/state.py",
-    "runner/attempts.py",
-    "runner/scheduler.py",
-    "runner/experiment.py",
-    "runner/report.py",
-    "runner/report_sections.py",
-    "runner/versions.py",
-    "runner/status.py",
-    "schemas/status-0.1.0.schema.json",
-    "runner/ledger.py",
-    "defaults/paths-0.1.0.json",
-    "schemas/execution-0.1.0.schema.json",
-    "schemas/handoff-0.1.0.schema.json",
-    "schemas/handoff-0.2.0.schema.json",
-    "schemas/handoff-0.3.0.schema.json",
-    "providers/__init__.py",
-    "providers/contract.py",
-    "providers/codex.py",
-    "providers/claude_code.py",
-    "flexus_config/configuration.py",
-    "defaults/flexus-0.1.0.json",
-    "schemas/flexus-0.1.0.schema.json",
-)
 INSTRUCTIONS = (
     "agents/codex-executor.md",
     "AGENTS.md",
@@ -73,6 +30,8 @@ INSTRUCTIONS = (
 # Rules owned by the project whose backlog runs. The other instructions always come from the runtime.
 LOCAL_INSTRUCTIONS = ("AGENTS.md", "docs/ENGINEERING-STANDARDS.md")
 ROLE_INSTRUCTIONS = {role: f"agents/{role}.md" for role in ("technical_planner", "tester", "developer", "reviewer")}
+# The second review of a critical profile follows the instructions of the reviewer, with an agent of its own.
+ROLE_INSTRUCTIONS["second_reviewer"] = ROLE_INSTRUCTIONS["reviewer"]
 VALIDATED = "refs/flexus/validated"
 # The cycle ended in a wait for quota or provider. 2 already reports pending items.
 WAITING_EXIT = 3
@@ -236,12 +195,18 @@ def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...
 def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None) -> gates.Catalog:
     """Join the methodology of a Flexus commit with its own project gates or with those of a consumer."""
     from runner import gates
+    from runner.runtime_files import runtime_files
 
-    # Verify that the runtime entry points and instruction sources are tracked regular files.
-    assets = (ENTRY, LEGACY, CATALOG, *EXECUTION, *INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())
-    entries = git(worktrees.development, "ls-tree", revision, "--", *map(str, assets)).splitlines()
-    if len(entries) != len(assets) or any(not entry.startswith("100") for entry in entries):
-        raise RuntimeError(f"{revision[:12]} não contém os arquivos do runtime de dogfooding.")
+    # Verify that the runtime entry points, instruction sources and declared packages are tracked regular files.
+    refused = f"{revision[:12]} não contém os arquivos do runtime de dogfooding"
+    try:
+        runtime_files(worktrees.development, revision)
+    except RuntimeError as error:
+        raise RuntimeError(f"{refused}: {error}") from None
+    for path in map(str, (ENTRY, LEGACY, CATALOG, *INSTRUCTIONS, *ROLE_INSTRUCTIONS.values())):
+        entry = git(worktrees.development, "ls-tree", revision, "--", path)
+        if not entry.startswith("100"):
+            raise RuntimeError(f"{refused}: {path} precisa ser um arquivo regular rastreado.")
     methodology = gates.read_catalog(git(worktrees.development, "show", f"{revision}:{METHODOLOGY}"),
                                      f"{revision[:12]}:{METHODOLOGY}", gates.METHODOLOGY)
     if consumer:
@@ -346,6 +311,8 @@ def accept_configuration(root: Path, document: dict, described: dict,
 
     record = document["task"]
     commits = configuration_commits(root, record["id"], document)
+    # A record from before the second review has no agent for it, and its task never opens one.
+    described = {role: agent for role, agent in described.items() if role in record["agents"]}
     changed = [role for role in described if described[role] != record["agents"][role]]
     if not commits:
         if changed:
@@ -495,8 +462,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                               lambda result, confirmed: records.red("task", head, result, confirmed))
         worktrees.require_active(revision)
 
-    def report_gate(commit: str):
-        return lambda result: records.gate("task", commit, result, getattr(pinned.waivers.get(result.gate.id),
+    def report_gate(commit: str, stage: str = "task"):
+        return lambda result: records.gate(stage, commit, result, getattr(pinned.waivers.get(result.gate.id),
                                                                            "expires", None),
                                            gates.definition(result.gate, revision))
 
@@ -532,6 +499,21 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             worktrees.require_active(revision)
             verified_head = head
 
+    verified_feature = None
+
+    def check_feature(root: Path) -> None:
+        """The feature stage of a profile that requires it, on the commit that already passed the task stage."""
+        nonlocal verified_feature
+        cycle.BASELINE["check_clean_git"](root)
+        worktrees.require_active(revision)
+        head = git(root, "rev-parse", "HEAD")
+        require_commit(root, head)
+        if head != verified_feature:
+            run_gates(root, head, "feature", pinned, trusted=target.base, previous=target.base,
+                      capture=records.log, report=report_gate(head, "feature"))
+            worktrees.require_active(revision)
+            verified_feature = head
+
     if document:
         # The record says what the operator chose. Sessions can write it, so it never authorizes cost or capture:
         # --allow-overage and --logs count only when this command repeats them.
@@ -557,6 +539,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
               f"recuperações {recoveries}", flush=True)
     delivery = None
     execution = state.Execution(target.common / state.DIRECTORY)
+    workflows = None
     if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
         committed_config = tracked(target.root, head, "flexus.yaml") if document else None
@@ -570,6 +553,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                                   profile_override=[] if document else None)
         if document and target.consumer:
             check_consumer(revision, settings)
+        workflows = settings["workflows"]
         agents = {role: resolve_agent(settings, role, harness) for role in ROLE_INSTRUCTIONS}
         for role, agent in agents.items():
             print(f"Papel {role}: {agent}", flush=True)
@@ -603,7 +587,11 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             if observe:
                 observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease)
+                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
+                            workflows=workflows, check_feature=check_feature)
+    else:
+        # The dry-run without harness also shows and checks the profiles of the configuration.
+        workflows = resolve_config(worktrees.development if experiment else target.root)["workflows"]
 
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
@@ -614,7 +602,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,
                            check_base=check_base if target.consumer or experiment else None, prepare_resume=prepare_resume,
-                           records=records)
+                           records=records, workflows=workflows)
     worktrees.require_active(revision)
     return result
 
@@ -687,7 +675,7 @@ def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace
     started = experiment.now()
     experiment.check_interval(history, args.task, protocol.interval_hours, started)
     agents = {role: resolve_agent(resolve_config(worktrees.development), role, args.harness)
-              for role in ROLE_INSTRUCTIONS}
+              for role in ROLE_INSTRUCTIONS if role != "second_reviewer"}
     described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
                  for role, agent in agents.items()}
     required = [gate.id for gate in catalog(worktrees, revision).gates if gate.required and "task" in gate.stages]

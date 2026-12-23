@@ -147,6 +147,15 @@
         "exception": {
           "$ref": "#/$defs/text"
         },
+        "profile_recommendation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profile", "reason"],
+          "properties": {
+            "profile": { "enum": ["lightweight", "standard", "critical"] },
+            "reason": { "$ref": "#/$defs/text" }
+          }
+        },
         "patterns": {
           "$ref": "#/$defs/list"
         },

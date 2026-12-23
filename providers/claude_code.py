@@ -72,6 +72,21 @@ def supervisor_responses(lines: list) -> dict[str, dict]:
     return responses
 
 
+def first_prompt(lines: list) -> str | None:
+    """Text of the first user line of an interactive transcript, joining its text blocks. Nothing else is read."""
+    for line in lines:
+        if not isinstance(line, dict) or line.get("type") != "user" or not isinstance(line.get("message"), dict):
+            continue
+        content = line["message"].get("content")
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            return "\n".join(block["text"] for block in content
+                             if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str))
+        return None
+    return None
+
+
 class ClaudeTranscript(Transcript):
     # Category of the last API error and details of the last refused limit, until the session answers again.
     category: object = None

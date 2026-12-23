@@ -14,7 +14,9 @@ import re
 import subprocess
 import sys
 
-from runner import backlog, ledger, prices, report_sections, telemetry
+from flexus_config import workflows
+from flexus_config.configuration import resolve_config
+from runner import backlog, calibration, ledger, prices, report_sections, telemetry
 from runner.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 
 PATHS = Path(__file__).resolve().parents[1] / "defaults/paths-0.1.0.json"
@@ -115,7 +117,17 @@ def collect(project: Path) -> dict:
     return {"records": records, "events": events, "tasks": {task.id: [task.state, task.acceptance] for task in tasks},
             "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
             "supervision": ledger.load_supervision(runs / ledger.SUPERVISION),
-            "prices": prices.load_table(), "paths": load_paths(), "commits": commits(project)}
+            "prices": prices.load_table(), "paths": load_paths(), "commits": commits(project),
+            "profiles": {task.id: workflows.selected(task)[0] for task in tasks},
+            "workflows": _workflows(resolve_config(project)["workflows"])}
+
+
+def _workflows(profiles: dict) -> dict:
+    """Only the roles and the alias and effort of each agent, the part of the profiles that calibration reads."""
+    return {name: {"roles": list(profile["roles"]),
+                   "agents": {role: {"model": agent["model"], "effort": agent.get("effort")}
+                              for role, agent in profile["agents"].items()}}
+            for name, profile in profiles.items()}
 
 
 def _ratio(part: int, total: int, count: int):
@@ -178,6 +190,7 @@ def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict
         session.update(session=record["session"],
                        configuration="/".join(_key(record.get(key)) for key in ("role", "model", "effort")),
                        task_attempt=start and start["task_attempt"], purpose=start and start["purpose"],
+                       alias=record.get("alias"), workflow=((start or {}).get("workflow") or {}).get("name"),
                        comparable=start.get("comparable") if start else None,
                        estimated_cost_usd=estimate["usd"], prices=estimate["prices"],
                        approximate=estimate["approximate"],
@@ -297,7 +310,8 @@ def _quality(events: list[dict], sessions: list[dict], tasks: list[str]) -> dict
                          key=lambda event: (event["at"], event["round"] or 0))
         rounds = len({(event["cycle"], event["round"]) for event in events
                       if event["event"] == "correction" and event["task"] == task})
-        reviewers = sum(session["role"] == "reviewer" for session in sessions if session["task"] == task)
+        reviewers = sum(session["role"] in ("reviewer", report_sections.SECOND_REVIEWER) for session in sessions
+                        if session["task"] == task)
         for event in reviews:
             for name in findings:
                 for value, count in (event.get(name) or {}).items():
@@ -419,6 +433,12 @@ def build(inputs: dict) -> dict:
                           opened_by), "baseline": baseline, "indicator": indicator,
             "supervision": report_sections.supervision(inputs.get("supervision", []), inputs["prices"]),
             "lifecycle": report_sections.lifecycle(events, sessions),
+            "workflows": report_sections.profiles(events),
+            "additional_verification": report_sections.additional_verification(sessions),
+            "escalations": report_sections.escalations(events),
+            "calibration": calibration.build(
+                sessions, events, {task for task in task_ids if inputs["tasks"].get(task, [None])[0] == "DONE"},
+                inputs.get("profiles", {}), inputs.get("workflows") or _workflows(workflows.defaults())),
             "quality": {"first_review": _approval(quality, task_ids), "restarts": quality["restarts"],
                         "findings": quality["findings"],
                         "corrections": sum(task["corrections"] for task in quality["tasks"].values()),
@@ -498,6 +518,31 @@ def markdown(document: dict) -> str:
     lines += _table(["tarefa", "eventos", "intervenções", "espera s", "sessões s"],
                     [[task, row["events"], row["interventions"], row["wait_seconds"], row["session_seconds"]]
                      for task, row in document["lifecycle"].items()])
+    lines += ["", "## Perfis", ""]
+    if document["workflows"]:
+        lines += _table(["tarefa", "ciclo", "tentativa", "perfil", "origem", "motivo", "papéis", "correções",
+                         "recuperações"],
+                        [[row["task"], row["cycle"], row["task_attempt"], row["name"], row.get("origin"),
+                          row.get("reason"), " → ".join(row["roles"]), row["corrections"], row["recoveries"]]
+                         for row in document["workflows"]])
+    else:
+        lines.append("Nenhum perfil registrado nos eventos.")
+    lines += ["", "## Verificação adicional", ""]
+    if document["additional_verification"]:
+        lines += _table(["tarefa", "sessões", "custo informado", "custo estimado"],
+                        [[task, row["sessions"], row["cost_usd"], row["estimated_cost_usd"]]
+                         for task, row in document["additional_verification"].items()])
+    else:
+        lines.append("Nenhuma verificação adicional registrada.")
+    if document["escalations"]:
+        def agent(value: dict) -> str:
+            return " · ".join(filter(None, (value["harness"], value["model"], value["effort"])))
+
+        lines += ["", "## Escalonamentos", ""]
+        lines += _table(["tarefa", "ciclo", "sessão", "papel", "original", "usado", "motivo", "contagem"],
+                        [[row["task"], row["cycle"], row["session"], row["role"], agent(row["original"]),
+                          agent(row["used"]), row["reason"], row["count"]] for row in document["escalations"]])
+    lines += calibration.markdown(document["calibration"], _table)
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",
               f"- Rodadas de correção: {quality['corrections']}",

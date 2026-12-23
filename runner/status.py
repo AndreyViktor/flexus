@@ -115,6 +115,9 @@ def snapshot(inputs: dict, now: datetime.datetime) -> dict:
     role = stage if stage in ROLES else None
     done = [item["role"] for item in task["roles"] if item["commit"] is not None]
     limit = document["cycle"]["authorizations"]["recoveries"]
+    if "workflow" in task:
+        # The recorded profile caps what --recoveries authorized.
+        limit = min(limit, task["workflow"]["recoveries"])
     wait = document.get("wait")
     elapsed = int((now - _moment(task["started_at"])).total_seconds())
     activity = _activity(document, events, inputs["usage"], cycles)

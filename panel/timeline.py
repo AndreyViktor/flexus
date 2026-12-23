@@ -12,7 +12,7 @@ DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "find
            "interruption": ("cause",), "wait": ("cause", "resumes_at"), "wait_end": ("cause",),
            "resume": ("previous_state", "cause"), "pause": ("previous_state",), "cancel": ("previous_state", "reason"),
            "configuration": ("roles",), "task_start": ("purpose", "task_attempt"), "task_end": ("result",),
-           "cycle_end": ("result", "cause")}
+           "escalation": ("role", "original", "used", "reason", "count"), "cycle_end": ("result", "cause")}
 SESSION = ("number", "role", "model", "effort", "duration_seconds", "cost", "partial", "pass", "result")
 
 

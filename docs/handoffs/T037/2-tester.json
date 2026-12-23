@@ -1,0 +1,36 @@
+{
+  "version": "0.3.0",
+  "task": "T037",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_positions_sum_each_cycle_and_substitute_the_excluded_run",
+    "cause": "AssertionError: 1 != 0 : No module named runner.experiment_report"
+  },
+  "tests": [
+    {"path": "tests/runner/test_experiment_report.py", "symbols": ["ExperimentReportTests.test_positions_sum_each_cycle_and_substitute_the_excluded_run"], "criteria": ["C1", "C3"]},
+    {"path": "tests/runner/test_experiment_report.py", "symbols": ["ExperimentReportTests.test_baseline_sessions_leave_the_decision_and_only_change_the_reference"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_experiment_report.py", "symbols": ["ExperimentReportTests.test_fewer_first_approvals_in_b_refuse_the_decision_even_if_cheaper"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_experiment_report.py", "symbols": ["ExperimentReportTests.test_protocol_commit_after_the_first_execution_b_refuses_the_decision"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_experiment_report.py", "symbols": ["ExperimentReportTests.test_one_missing_execution_makes_the_decision_insufficient"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_experiment_report.py", "symbols": ["ExperimentReportTests.test_reuse_is_not_proposed_without_transcripts"], "criteria": ["C5"]},
+    {"path": "tests/providers/test_adapters.py", "symbols": ["FirstPromptTests.test_first_prompt_is_the_text_of_the_first_user_line", "FirstPromptTests.test_first_prompt_reads_text_blocks_of_the_first_user_line"], "criteria": ["C5"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_experiment_report.py", "symbols": ["ExperimentReportTests.setUp", "ExperimentReportTests.fill", "ExperimentReportTests.review", "record", "event", "BACKLOG"]}
+  ],
+  "limitations": [
+    "O RED roda a CLI em subprocess sobre um repositório temporário sintético. A falha vem da ausência de runner/experiment_report.py; a assinatura interna de build não é fixada pelo plano e não é testada.",
+    "C1 cobre só custo por execução, posição ocupada e exclusão waiting_quota. Não cobre tokens por categoria, contexto inicial e máximo, chamadas, leituras repetidas, duração, rodadas de correção, reinícios e achados da revisão adicional.",
+    "C3 cobre a decisão aprovada, a reprovação por aprovações a menos na primeira revisão e a recusa por commit do protocolo posterior à primeira B. Faltam os casos −∞, +100 %, tarefa sem aceita nas duas condições, mediana e variação, que o desenvolvedor deve cobrir com testes de função pura.",
+    "A reprovação por qualidade confere só o texto 'primeira revisão' na saída, não o limite numérico nem a contagem.",
+    "C5 não mede a repetição por sha256 dos manifestos com --transcripts: itens repetidos, regra obrigatória e item referência ficam sem RED. Só o caso sem transcrições e o primeiro prompt estão cobertos.",
+    "C2 compara só a decisão e a seção reference com e sem uma sessão de linha de base; não confere os valores da referência.",
+    "C6 (ADR 0027, evidência e guia) não tem teste automatizado; vale a revisão do documento e o gate task-evidence.",
+    "Os registros e as tarefas são sintéticos; o caso real de 20 posições com as tarefas do ADR 0026 fica para a evidência do coletor.",
+    "O gate runner completo não foi concluído nesta sessão. Foram rodados o módulo novo e FirstPromptTests, e o RED foi confirmado nos dois."
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "reason": "acrescenta FirstPromptTests ao final, com o caso de first_prompt do C5 do plano; nenhum teste existente foi alterado"}
+  ]
+}

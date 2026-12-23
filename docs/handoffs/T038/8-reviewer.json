@@ -1,0 +1,23 @@
+{
+  "version": "0.3.0",
+  "task": "T038",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. A correção resolve R1 e R2 sem tocar asserções existentes. Rodei os 11 testes de tests/runner/test_workflow_flow.py numa cópia temporária de HEAD e apliquei mutações em runner/delivery.py: voltar ao texto trivial em Flow._prepare reprova test_profile_without_planner_names_the_profile_in_the_red_exception; ignorar task.workflow em Flow._workflow reprova a retomada em standard e as duas recusas; retirar check_floor do registro reprova test_recorded_profile_below_the_floor_is_refused_without_a_session. Observações sem bloqueio: test_resumption_keeps_the_profile_recorded_by_the_task, em lightweight, continua aprovado com Flow._workflow ignorando o registro, porque o reviewer aprova na primeira revisão e corrections nunca é consumido; a prova de C5 vem do teste novo em standard. As observações da revisão 6 sobre validate e tests/runner/test_state.py continuam válidas e não bloqueiam.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "tests/config/test_workflow_profiles.py:test_defaults_are_the_three_profiles_with_the_planned_fields compara o dicionário exato dos três perfis com agents; defaults/flexus-0.1.0.json:workflows e o schema conferidos; gate config aprovado em af26826."},
+    {"criterion": "C2", "status": "proven", "evidence": "tests/runner/test_workflow_flow.py: seleção e task.workflow em tarefa comum e [TRIVIAL]; o texto da exceção ao RED com [TRIVIAL] ficou igual; gates runner e worktrees-* aprovados em af26826, com test_state.py só acrescentando o campo novo."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_configuration_below_the_floor_names_the_profile_and_field (11 casos), test_project_adjusts_one_field_and_keeps_the_other_profiles, test_standard_profile_with_one_correction_stops_after_the_second_rejection, test_profile_below_the_floor_is_refused_before_the_first_session e test_profile_without_planner_names_the_profile_in_the_red_exception, que reprova com o texto antigo."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_describe_gives_the_exact_dry_run_lines_for_each_profile nos três perfis e test_dry_run_shows_the_profile_and_sessions_of_each_task na próxima elegível e na seleção; Delivery.preview acrescenta 'Perfil: <nome>'."},
+    {"criterion": "C5", "status": "proven", "evidence": "test_resumption_of_a_standard_task_keeps_the_recorded_roles_and_corrections (interrupção no tester, defaults com roles leves e corrections 0, retomada segue tester e uma correção) e test_recorded_profile_below_the_floor_is_refused_without_a_session; ambos reprovam quando Flow._workflow ignora o registro ou o piso. Recusa por nome em test_recorded_profile_with_another_name_is_refused_without_a_session."},
+    {"criterion": "C6", "status": "proven", "evidence": "docs/adr/0028-perfis-declarativos.md, índice em docs/DECISIONS.md, docs/CONFIGURATION.md e docs/WORKFLOW.md conferem com o código; docs/evidence/T038.md registra a correção dirigida e está ligada na linha do backlog."}
+  ],
+  "previous_findings": [
+    {"finding": "R1", "status": "resolved", "reason": "Flow._prepare usa o texto trivial só com task.trivial e, sem o marcador, grava 'Exceção ao RED: o perfil <nome> não tem technical_planner'. O teste novo confere a linha no prompt do reviewer e reprova ao reverter a correção."},
+    {"finding": "R2", "status": "resolved", "reason": "Os testes novos cobrem a retomada em standard com a configuração trocada e a recusa de um registro sem reviewer pelo piso, sem sessão. Ambos reprovam nas mutações correspondentes de Flow._workflow."}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_state.py", "approved": true, "reason": "5958fc2..49071e0 só acrescenta task.workflow com os valores exatos de standard e lightweight ao estado esperado de assertStates. Nenhuma asserção fica mais fraca, e C2 exige gravar o campo."},
+    {"path": "tests/runner/test_workflow_flow.py", "approved": true, "reason": "5958fc2..49071e0 só remove a linha em branco final; 6f19a55..af26826 só acrescenta os três testes pedidos por R1 e R2. Nenhum teste do tester muda."}
+  ]
+}

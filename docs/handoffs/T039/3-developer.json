@@ -1,0 +1,38 @@
+{
+  "version": "0.3.0",
+  "task": "T039",
+  "role": "developer",
+  "summary": "Marcador [FLUXO:<perfil>] motivo no parser, recusa da sessão que muda o marcador, perfil registrado com origem e motivo em estado, task_start 0.8.0 e relatório, perfil mínimo por caminho antes da revisão, recomendação do planner nas pendências e documentação.",
+  "evidence": ["docs/evidence/T039.md"],
+  "decisions": [
+    "O motivo de [TRIVIAL] vira Task.trivial_reason e é o motivo registrado com origem trivial, como test_state espera.",
+    "Telemetry.begin recebe o workflow selecionado, para que task_start o traga mesmo sem diretório de estado; com estado, vale task.workflow.",
+    "O motivo vai mascarado por telemetry.mask aos eventos.",
+    "validate_profiles roda em Flow._read_result só quando a sessão altera o backlog, e também em cycle.verified_result, ao lado de validate_trivial.",
+    "flexus.yaml inválido no commit inicial para o ciclo antes da revisão com ScopeViolation."
+  ],
+  "deviations": [
+    {"reason": "project_config lia flexus.yaml por git com strip, quebrando YAML com indentação uniforme; o perfil mínimo passou a depender dele e parava test_resume_resolves_agents_from_uniformly_indented_yaml. A correção na função compartilhada também vale para agents_changed.", "paths": ["runner/resumption.py"]}
+  ],
+  "components": [
+    {"path": "runner/backlog.py", "symbols": ["PROFILE", "REASON", "Task", "parse_row", "parse_profile", "reason_after", "validate_profiles"]},
+    {"path": "flexus_config/workflows.py", "symbols": ["level", "select", "origin", "record", "selected"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow._workflow", "Flow._read_result", "Flow.run", "Flow._check_minimum_profile", "Flow._check_plan"]},
+    {"path": "runner/cycle.py", "symbols": ["recommendation", "run"]},
+    {"path": "runner/telemetry.py", "symbols": ["EVENT_VERSION", "masked_workflow", "Telemetry.begin"]},
+    {"path": "runner/versions.py", "symbols": ["EVENT_HISTORY"]},
+    {"path": "runner/report_sections.py", "symbols": ["profiles"]},
+    {"path": "runner/report.py", "symbols": ["build", "markdown"]},
+    {"path": "runner/resumption.py", "symbols": ["project_config"]},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["properties.task.properties.workflow"]},
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["properties.minimum_profiles"]},
+    {"path": "schemas/handoff-0.3.0.schema.json", "symbols": ["$defs.technical_planner.properties.profile_recommendation"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/fixtures/events/0.8.0.ndjson", "symbols": []}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_events.py", "reason": "TaskStartTests.test_each_reason_reaches_the_next_attempt_with_its_classification compara as chaves exatas de task_start e passa a esperar workflow null, chave nova de 0.8.0 (C3)."},
+    {"path": "tests/runner/test_versions.py", "reason": "Com 0.8.0 atual, EVENT_EARLIER ganha 0.7.0 sem eventos ausentes, e LaterKeyTests passa a usar a fixture e a versão 0.8.0, porque 0.7.0 deixou de ser a última (C3)."}
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "version": "0.3.0",
+  "task": "T057",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-promotion",
+    "test": "test_candidate_without_a_package_init_is_refused_with_its_path (test_runtime_promotion.PromotionTests)",
+    "cause": "AssertionError: 'providers/__init__.py' not found in 'ERRO:"
+  },
+  "tests": [
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["RuntimeFilesTests.test_new_tracked_module_of_a_declared_package_joins_the_runtime"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["RuntimeFilesTests.test_untracked_and_staged_only_modules_stay_out_of_the_commit"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["RuntimeFilesTests.test_scripts_and_worktree_fixture_no_longer_keep_file_lists"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["ImportTests.test_first_party_import_outside_the_declaration_is_reported"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["ImportTests.test_real_repository_imports_resolve_to_declared_files"], "criteria": ["C4"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["PromotionTests.test_candidate_without_a_package_init_is_refused_with_its_path"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["PromotionTests.test_candidate_with_a_linked_package_file_is_refused_with_its_path"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["PromotionTests.test_candidate_without_the_execution_state_is_refused"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["PromotionTests.test_candidate_without_the_session_records_module_is_refused"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["PromotionTests.test_candidate_without_the_handoff_schema_is_refused"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["PromotionTests.test_mounted_project_follows_the_declaration_and_the_instructions"], "criteria": ["C3"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["RepositoryCase.setUp", "RepositoryCase.declared_layout", "RepositoryCase.commit"]},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase.setUp", "WorktreeCase.init", "WorktreeCase.cli", "WorktreeCase.commit"]}
+  ],
+  "limitations": [
+    "RED confirmado pelo gate worktrees-promotion: test_candidate_without_a_package_init_is_refused_with_its_path falha porque a recusa atual não nomeia providers/__init__.py. Os testes de runner falham por ModuleNotFoundError de runner.runtime_files, que é o módulo ausente, e não por asserção sobre o comportamento.",
+    "O teste de C5, o texto de docs/DOGFOODING.md em Promover e reativar, não tem teste; o reviewer lê o texto.",
+    "Imports dinâmicos por importlib ou por string, e o script legado scripts/run-codex-tasks.py, ficam fora da leitura pela AST, como o plano prevê.",
+    "A recusa de um único módulo importado não é mais recusada pela promoção. Só o teste pela AST aponta a falta, e no repositório temporário ele cobre um import de primeira parte fora da lista e um relativo resolvido.",
+    "A cobertura de schema isolado depende do teste adaptado test_candidate_without_the_handoff_schema_is_refused, que remove a pasta schemas inteira. Um schema sozinho ausente não é mais recusado pela promoção.",
+    "Os testes adaptados de execução e de sessão removem runner/__init__.py e repetem a recusa de test_candidate_without_a_package_init_is_refused_with_its_path. A cobertura fica redundante, e a revisão avalia se é aceitável.",
+    "O teste de montagem compara a lista do projeto montado com runtime_files(ROOT, 'HEAD') no checkout de desenvolvimento. Não mede edições não commitadas de arquivos rastreados, que o worktree_case copia do checkout.",
+    "Os repositórios temporários de test_runtime_files.py têm a camada mínima declarada com um arquivo cada, e não o checkout real. Só o teste de imports pelo repositório real lê HEAD do projeto."
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_promotion.py", "reason": "Três testes que removiam um só arquivo deixam de ser recusados, porque a declaração exige um __init__.py por pacote e um arquivo por diretório de dados. test_candidate_without_the_execution_state_is_refused passa a remover runner/__init__.py e a pasta schemas, e test_candidate_without_the_session_records_module_is_refused passa a remover runner/__init__.py em lugar de runner/telemetry.py. test_candidate_without_the_handoff_schema_is_refused passa a remover a pasta schemas em lugar de schemas/handoff-0.3.0.schema.json. Em todos a asserção 'não contém os arquivos do runtime' e o runtime no commit inicial continuam, e a mensagem passa a nomear o caminho removido. test_candidate_without_the_price_table_is_refused continua igual, porque prices/api.json é o único arquivo de prices."}
+  ]
+}

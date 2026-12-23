@@ -1,0 +1,169 @@
+{
+  "version": "0.3.0",
+  "task": "T042",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O relatório da linha de base (runner.report, Markdown e --json) traz a comparação de calibração: uma linha por perfil, papel, alias e esforço, com sessões, modelos observados, tarefas aceitas (amostra), custo estimado total das sessões da linha nas tarefas aceitas dividido por essas tarefas, aprovação na primeira revisão dessas tarefas (report._approval, com 'amostra insuficiente' abaixo de MINIMUM_TASKS), retrabalho (report._rework), rodadas de correção e escalonamentos (sessões da linha abertas com evento escalation do mesmo ciclo, tarefa e sessão). Tarefa aceita é DONE no backlog, com ou sem aceite. O perfil vem de task_start.workflow.name; sem ele, de flexus_config.workflows.selected da linha do backlog; tarefa fora do backlog fica sem perfil.",
+      "verification": "Teste novo em tests/runner/test_calibration.py com report.build sobre registros e eventos sintéticos (helpers record, event e inputs de tests/runner/test_report.py): duas combinações do developer em standard (uma via task_start.workflow, outra pelo backlog) e uma em lightweight por [TRIVIAL], com custo, revisões, correção, sessão repetida e um evento escalation; confere cada campo da linha calculado à mão, a amostra e 'amostra insuficiente' com menos de 5 tarefas; report.markdown traz a seção e uma linha por combinação."
+    },
+    {
+      "id": "C2",
+      "criterion": "Experimentos e reinícios deliberados ficam separados da comparação: sessões com purpose experiment ou preparation e sessões de uma tentativa cancelada e reaberta com motivo cujo quality_failure é falso (telemetry.REASONS) não entram nas linhas e aparecem numa contagem própria por motivo, com sessões, tarefas e custo estimado. Sessões de tentativa reiniciada por qualidade e sessões sem purpose (registros antigos, implementação) continuam na comparação.",
+      "verification": "Teste novo: mesma tarefa com uma sessão de ciclo experiment, uma tentativa 1 reiniciada com reason configuration, outra tarefa reiniciada com reason quality e uma sessão sem task_start; a comparação conta só as de qualidade e a sem purpose, e a contagem separada traz experiment e o reinício deliberado com as sessões e o custo corretos; o Markdown mostra a contagem."
+    },
+    {
+      "id": "C3",
+      "criterion": "O relatório traz a tabela de proposta: uma linha para cada perfil de flexus_config.workflows.NAMES e cada papel dos roles efetivos do perfil, com o agente atual (alias e esforço do perfil efetivo do projeto, por resolve_config), a decisão e os dados citados, amostra por linha. Propõe outra combinação só se a atual e a alternativa tiverem ao menos MINIMUM_TASKS tarefas aceitas no mesmo perfil e papel, a alternativa custar menos por tarefa aceita e não tiver aprovação na primeira revisão menor; entre várias, a de menor custo. Caso contrário mantém o padrão atual, com o motivo (amostra insuficiente ou sem alternativa melhor). Nada grava defaults nem flexus.yaml.",
+      "verification": "Teste novo com report.build e inputs de defaults sintéticos: (a) atual e alternativa com 5 tarefas aceitas, alternativa mais barata e com aprovação igual: propõe e cita amostra, custo e aprovação de ambas; (b) alternativa com 4 tarefas: mantém com 'amostra insuficiente'; (c) alternativa mais barata com aprovação menor: mantém; (d) perfil critical sem registros: uma linha por papel, inclusive second_reviewer, mantendo o atual. Markdown com a coluna de amostra por linha. Evidência: saída real do coletor em docs/evidence/T042.md."
+    },
+    {
+      "id": "C4",
+      "criterion": "O workflow traz critérios curtos para escolher lightweight, standard e critical, derivados das tarefas executadas, cada critério com ao menos um exemplo real do backlog (ID existente) e o dado do relatório que o apoia; o guia de configuração e o de dogfooding descrevem a calibração, a regra de amostra e que uma pessoa aprova ou recusa cada mudança de padrão.",
+      "verification": "Revisão: cada ID citado em docs/WORKFLOW.md existe em docs/TASKS.md como DONE, e o dado citado confere com a saída do coletor registrada em docs/evidence/T042.md; docs/CONFIGURATION.md e docs/DOGFOODING.md mencionam a proposta, MINIMUM_TASKS e a decisão humana. Gate progress aprovado."
+    }
+  ],
+  "steps": [
+    "Tester: RED em tests/runner/test_calibration.py (C1 a C3) reusando record, event, inputs, TABLE e PATHS de tests/runner/test_report.py por import, sem alterar test_report.py; falha com ausência de document['calibration'].",
+    "Developer: criar runner/calibration.py com funções puras sobre as sessões internas de report.build (já com estimated_cost_usd e task_attempt), os eventos ordenados, os estados do backlog, os perfis por tarefa e os agentes atuais por perfil: compare (linhas de C1), excluded (C2), propose (C3) e as linhas de Markdown.",
+    "Reusar report._approval, report._quality, report._rework, report._ratio, report.MINIMUM_TASKS, report.INSUFFICIENT, report._starts (o task_start de cada sessão), report_sections._value e telemetry.REASONS; não duplicar esses cálculos.",
+    "Em report._sessions guardar alias do registro e o workflow do task_start na sessão interna, sem acrescentar a FIELDS nem a _shown, para não mudar groups.*.missing nem sessions do documento.",
+    "Em report.collect acrescentar 'profiles' (flexus_config.workflows.selected de cada linha do backlog) e 'workflows' (resolve_config(project)['workflows'], só nome, roles e agents); em report.build ler ambos com inputs.get, usando flexus_config.workflows.defaults() quando faltar, e acrescentar a chave 'calibration' com comparison, excluded e proposal; em report.markdown renderizar 'Calibração por perfil', 'Fora da calibração' e 'Proposta de padrão' com report._table.",
+    "Rodar o coletor nos registros reais e gravar docs/evidence/T042.md com as três tabelas, o mapa critério → teste e os limites (perfil inferido do backlog, alias ausente em registros antigos, critical e lightweight sem amostra).",
+    "Documentar: docs/DOGFOODING.md (bullet Calibração em Relatório da linha de base), docs/CONFIGURATION.md (bullet Perfis: padrões iguais aos atuais até decisão humana sobre a proposta) e docs/WORKFLOW.md (seção curta Escolha do perfil com critérios e exemplos reais).",
+    "Developer atualiza docs/PROGRESS.md; o reviewer, ao aprovar, marca DONE + ACEITE_PENDENTE com [AGUARDA_HUMANO] aprovar ou recusar cada linha da proposta em evidence/T042.md e move a seção para docs/history/progress/T042.md."
+  ],
+  "files": [
+    {
+      "path": "runner/calibration.py",
+      "symbols": [
+        "compare",
+        "excluded",
+        "propose",
+        "markdown"
+      ],
+      "reason": "comparação por perfil, papel, alias e esforço, separação de experimentos e reinícios deliberados e proposta de padrão (C1 a C3)",
+      "new": true
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "collect",
+        "_sessions",
+        "build",
+        "markdown"
+      ],
+      "reason": "lê perfis do backlog e agentes atuais, mantém alias e workflow na sessão interna, liga a seção calibration ao documento e ao Markdown"
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": [],
+      "reason": "RED e regressão de C1 a C3",
+      "new": true
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Relatório da linha de base"
+      ],
+      "reason": "descreve a comparação, a separação e a proposta do coletor (C4)"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [
+        "Perfis"
+      ],
+      "reason": "padrões atuais mantidos até a decisão humana sobre a proposta (C4)"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [
+        "Escolha do perfil"
+      ],
+      "reason": "critérios curtos por perfil com exemplos reais do backlog (C4)"
+    },
+    {
+      "path": "docs/evidence/T042.md",
+      "symbols": [],
+      "reason": "saída real do coletor, mapa critério → teste e limites",
+      "new": true
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [
+        "T042"
+      ],
+      "reason": "estado atual da tarefa"
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [
+        "T042"
+      ],
+      "reason": "estado e evidência na linha da tarefa"
+    }
+  ],
+  "patterns": [
+    "runner/report_sections.py: profiles, escalations e additional_verification são funções puras chamadas por report.build e renderizadas em report.markdown com report._table; calibration segue o mesmo formato.",
+    "runner/report.py: _approval e _ratio aplicam MINIMUM_TASKS e devolvem INSUFFICIENT; a proposta usa o mesmo limiar e o mesmo texto.",
+    "runner/report.py: groups com COMPARED já combinam custo, first_review, corrections e rework por modelo e esforço; a calibração acrescenta perfil e restringe a tarefas aceitas.",
+    "runner/experiment_report.py: EXCLUDED_REASONS e _excluded separam execuções fora da amostra e as listam em exclusions; a separação de C2 segue a ideia, sem importar o coletor do experimento.",
+    "tests/runner/test_report.py: record, event e inputs montam entradas sintéticas para report.build; test_escalation_resume.py confere seção Markdown com assertIn.",
+    "flexus_config/workflows.py: selected(task) dá nome, origem e motivo do perfil de uma linha do backlog; NAMES dá a ordem dos perfis."
+  ],
+  "constraints": [
+    "O relatório continua puro e determinístico: mesma entrada, mesmos bytes; sem rede, modelo, transcrição, lock nem escrita.",
+    "Não alterar defaults/flexus-0.1.0.json nem flexus.yaml: a mudança de padrão é decisão humana no aceite.",
+    "Não mudar chaves e valores existentes do documento do relatório nem as asserções de tests/runner/test_report.py; só acrescentar a chave calibration e seções novas no fim do Markdown, antes de Qualidade ou depois de Escalonamentos.",
+    "Sem benchmark dedicado: usar só os registros existentes em .git/flexus-runs.",
+    "Perfis usam aliases: a linha e a proposta usam alias e esforço; o nome do modelo aparece só como modelos observados.",
+    "Evidência e documentação sem texto de agentes, sem caminhos privados fora do repositório e sem segredos; só números agregados e IDs de tarefa."
+  ],
+  "dependencies": [
+    "T031 (relatório da linha de base), T040 (second_reviewer e custo da verificação adicional) e T041 (evento escalation), todas DONE."
+  ],
+  "decisions": [
+    "A calibração é uma seção do relatório existente (runner.report), em módulo próprio runner/calibration.py, para que 'saída do coletor' seja o mesmo comando de T031 e report.py não cresça com a lógica.",
+    "Combinação = (perfil, papel, alias, esforço); alias ausente em registro antigo aparece como linha própria e nunca é proposto.",
+    "Perfil de uma sessão: task_start.workflow.name; sem ele, o perfil da linha atual do backlog por workflows.selected, porque os eventos anteriores a T038 não têm perfil; tarefa fora do backlog fica sem perfil e fora da proposta.",
+    "Custo por tarefa aceita usa estimated_cost_usd (origem estimated) de todas as tentativas incluídas, inclusive retrabalho, dividido pelo número de tarefas aceitas da linha; sessões de tarefas não aceitas contam só nas sessões da linha.",
+    "Aprovação na primeira revisão e correções são da tarefa e valem para todas as linhas que têm sessões nela; o relatório já avisa que tarefas diferentes não provam causa.",
+    "Separados: purpose experiment e preparation, e tentativas reiniciadas com motivo de quality_failure falso; purpose ausente conta como implementation, o padrão de telemetry.PURPOSE.",
+    "Regra de proposta: amostra mínima MINIMUM_TASKS (5) tarefas aceitas na atual e na alternativa, custo menor e aprovação não menor; empate de custo mantém o atual.",
+    "Escalonamentos contam as sessões da linha com evento escalation do mesmo ciclo, tarefa e sessão, porque o evento traz o modelo concreto, não o alias."
+  ],
+  "test_strategy": [
+    "Testes de unidade sobre report.build e report.markdown com entradas sintéticas; nenhum teste lê .git/flexus-runs real.",
+    "Um caso por campo da linha de C1 com valores calculados à mão, incluindo amostra abaixo e no limiar de MINIMUM_TASKS.",
+    "C2 com uma sessão por motivo de separação e uma de reinício por qualidade que permanece.",
+    "C3 com os quatro cenários da verificação, conferindo decisão, motivo e dados citados de cada linha.",
+    "Determinismo: entradas em outra ordem dão o mesmo document['calibration'] e o mesmo Markdown.",
+    "Regressão: tests/runner/test_report.py, test_profile_selection.py e test_escalation_resume.py sem mudança de asserção."
+  ],
+  "edge_cases": [
+    "Nenhum registro: comparação vazia e proposta com todas as linhas mantendo o atual por amostra insuficiente.",
+    "Sessão sem estimated_cost_usd (Codex sem preço): entra na amostra de sessões, fica fora da soma e a linha informa quantas sessões tiveram custo.",
+    "Tarefa aceita sem evento review: aprovação desconhecida, fora do denominador, como em report._approval.",
+    "Perfil efetivo cujo papel não tem effort no agente: esforço atual nulo, comparado como linha própria.",
+    "Mesmo perfil e papel com uma só combinação observada: mantém por sem alternativa.",
+    "Tarefa DONE + ACEITE_PENDENTE e DONE + ACEITO contam como aceitas; IN_PROGRESS e TODO não."
+  ],
+  "invariants": [
+    "report.build com as entradas antigas, sem profiles e workflows, continua gerando as mesmas chaves e valores existentes.",
+    "Nenhum gate, perfil, agente ou piso do runtime muda; a proposta é só texto do relatório.",
+    "A soma das sessões das linhas da comparação, inclusive as de perfil nulo, com as separadas é o total de sessões do relatório."
+  ],
+  "out_of_scope": [
+    "Escolha automática de perfil ou modelo e qualquer aplicação da proposta.",
+    "Mudar os padrões de defaults/flexus-0.1.0.json ou flexus.yaml.",
+    "Novos experimentos, execuções dedicadas ou reprocessar transcrições.",
+    "Novo evento ou versão de telemetria para registrar o perfil em ciclos antigos.",
+    "Alterar runner/experiment_report.py ou a supervisão importada."
+  ],
+  "risks": [
+    "Os registros reais quase só têm standard com uma combinação por papel: a proposta real deve manter todos os padrões, e lightweight e critical não terão amostra; isso é resultado esperado, não falha.",
+    "O perfil inferido do backlog atual pode divergir do perfil do commit inicial em tarefas antigas; o limite fica registrado na evidência.",
+    "Atribuir aprovação e correções da tarefa a todos os papéis confunde causa; a documentação deve repetir o aviso de report.NOTICES."
+  ]
+}

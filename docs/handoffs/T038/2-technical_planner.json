@@ -1,0 +1,127 @@
+{
+  "version": "0.3.0",
+  "task": "T038",
+  "role": "technical_planner",
+  "criteria": [
+    {"id": "C1", "criterion": "Os perfis lightweight, standard e critical existem como dados versionados em defaults/flexus-0.1.0.json, validados por $defs.workflow de schemas/flexus-0.1.0.schema.json. Cada perfil efetivo devolvido por resolve_config em settings['workflows'] define roles em ordem, agents de cada papel de roles, red, gates, corrections e recoveries, além de human_acceptance.", "verification": "tests/config/test_workflow_profiles.py: resolve_config num projeto sem flexus.yaml devolve exatamente os três perfis: lightweight com roles [developer, reviewer] e red false; standard e critical com os quatro papéis e red true; todos com gates ['task'], corrections 2, recoveries 3, human_acceptance true e agents iguais a settings['agents'] dos papéis do perfil. Falha sem o campo workflows ou com um valor diferente."},
+    {"id": "C2", "criterion": "feature-delivery equivale a standard e [TRIVIAL] a lightweight: a seleção dá esse perfil, o estado grava task.workflow com ele e o Runner abre as mesmas sessões, com os mesmos gates e mensagens de antes.", "verification": "tests/runner/test_workflow_flow.py: select(False) é standard, select(True) é lightweight; com Execution em diretório, uma tarefa comum grava task.workflow.name standard e uma [TRIVIAL] grava lightweight, com as sessões FULL e [developer, reviewer]. Regressão: gates runner, config e worktrees-* aprovados sem alteração de arquivo de teste existente (fato 'Testes existentes alterados: nenhum' do Runner)."},
+    {"id": "C3", "criterion": "O projeto ajusta um perfil em workflows de flexus.yaml, campo a campo, e o Runner usa o valor ajustado. Configuração sem developer, sem reviewer, com a etapa task de gates dispensada, com human_acceptance false ou com corrections ou recoveries acima do teto do runtime é recusada com ConfigError antes da primeira sessão.", "verification": "tests/config/test_workflow_profiles.py: uma configuração inválida por item do piso (roles sem developer, roles sem reviewer, gates [] , human_acceptance false, corrections 3, recoveries 4), cada uma recusada com mensagem que nomeia workflows.<perfil>.<campo>; também sequência não suportada, red incoerente com tester, etapa feature e campo agents ou desconhecido no perfil. tests/runner/test_workflow_flow.py: standard com corrections 1 para após uma correção com 'após 1 correções'; cycle.run com perfil inválido levanta ConfigError sem abrir sessão."},
+    {"id": "C4", "criterion": "O dry-run mostra, para cada tarefa que anuncia, o perfil, as sessões previstas em ordem e o agente configurado de cada papel; a prévia da retomada mostra o perfil usado.", "verification": "tests/config/test_workflow_profiles.py: describe dá as linhas exatas nos três perfis. tests/runner/test_workflow_flow.py: cycle.run com dry_run True mostra o bloco de lightweight para uma tarefa [TRIVIAL] e o de standard para uma comum, na próxima elegível e na sequência selecionada; a prévia de run --resume traz a linha do perfil."},
+    {"id": "C5", "criterion": "A retomada usa o perfil registrado em task.workflow, não o da configuração atual. Um registro cujo nome difere do que o backlog do commit inicial seleciona ou que viola o piso é recusado. Um registro anterior a T038, sem o campo, retoma como antes.", "verification": "tests/runner/test_workflow_flow.py, sobre ResumeCase: interrupção em lightweight (developer) e em standard (tester), retomada com flexus_config.workflows.defaults trocado para perfis ajustados (por exemplo corrections diferentes): o fluxo segue papéis e limites registrados. Registro com nome trocado ou com roles sem reviewer é recusado sem sessão. As retomadas existentes de tests/runner/test_resume.py, com registros sem workflow, seguem aprovadas."},
+    {"id": "C6", "criterion": "A documentação descreve perfis, precedência, piso e registro: ADR 0028 indexado em docs/DECISIONS.md, docs/CONFIGURATION.md e docs/WORKFLOW.md, com evidência em docs/evidence/T038.md ligada na linha do backlog.", "verification": "Revisão dos documentos contra C1 a C5 e gate task-evidence, que falha sem a evidência ligada."}
+  ],
+  "steps": [
+    "Criar flexus_config/workflows.py com LIGHTWEIGHT, STANDARD, CRITICAL, NAMES, WORKFLOW_PROFILES = {'feature-delivery': STANDARD}, os tetos MAX_CORRECTIONS = 2 e MAX_RECOVERIES = 3, SEQUENCES = ((developer, reviewer), (technical_planner, tester, developer, reviewer)) e as funções puras effective, check_floor, select, record, describe e defaults. Os nomes dos papéis ficam como texto aqui, porque flexus_config não importa runner.",
+    "effective(defaults, project): para cada perfil, os campos de defaults['workflows'][nome] substituídos campo a campo por project['workflows'][nome]; listas são substituídas inteiras; agents = {papel: settings['agents'][papel] para papel em roles}, com a mescla já feita em resolve_config. Chamar check_floor em cada perfil efetivo.",
+    "check_floor(nome, perfil) levanta ConfigError 'workflows.<nome>.<campo>: ...' nesta ordem: roles sem developer; roles sem reviewer; roles fora de SEQUENCES; red diferente de tester em roles; gates sem task; etapa de gates diferente de task (ainda não suportada, T040); human_acceptance falso; corrections acima de MAX_CORRECTIONS; recoveries acima de MAX_RECOVERIES.",
+    "select(trivial: bool) devolve LIGHTWEIGHT para [TRIVIAL] e WORKFLOW_PROFILES['feature-delivery'] nos demais. record(nome, perfil) devolve {'name': nome, **perfil sem agents}, o formato de task.workflow. describe(task_id, nome, perfil) devolve as linhas do dry-run definidas em decisions. defaults() lê defaults/flexus-0.1.0.json a cada chamada e devolve effective(defaults, {}) com os agents dos defaults, para que um teste possa trocá-la com patch.",
+    "defaults/flexus-0.1.0.json: acrescentar workflows com os três perfis completos (sem agents). schemas/flexus-0.1.0.schema.json: propriedade workflows com lightweight, standard e critical opcionais, additionalProperties false, e $defs.workflow com roles (array, uniqueItems, minItems 1, enum dos quatro papéis), red (boolean), gates (array, uniqueItems, enum task, feature, release), corrections e recoveries (integer, minimum 0) e human_acceptance (boolean), todos opcionais e additionalProperties false. workflow continua const feature-delivery.",
+    "flexus_config/configuration.py resolve_config: depois de montar agents, devolver também 'workflows': effective(defaults, project) usando os agents resolvidos. Reaproveitar validate e ConfigError; nada mais muda na resolução.",
+    "runner/resumption.py e runner/delivery.py: importar MAX_CORRECTIONS e MAX_RECOVERIES de flexus_config.workflows, mantendo os nomes importáveis de onde cycle.py e scripts/flexus-worktree.py já os importam. O teto da retomada em check_record continua MAX_CORRECTIONS.",
+    "schemas/execution-0.1.0.schema.json: task.workflow opcional com name (enum dos três), roles, red, gates, corrections (maximum 2), recoveries (maximum 3) e human_acceptance, additionalProperties false. runner/state.py Execution.begin: novo argumento nomeado workflow=None; com ele, grava task.workflow e recoveries_left = min(authorizations.recoveries, workflow['recoveries']).",
+    "runner/cycle.py run: novo argumento nomeado workflows=None, que vale flexus_config.workflows.defaults() quando ausente; chamar check_floor em cada perfil antes do dry-run e de delivery.check(). No dry-run, imprimir describe para a próxima elegível e para cada tarefa da sequência selecionada. Na abertura de cada tarefa, perfil = workflows[select(task.trivial)] e begin recebe stage perfil['roles'][0], corrections perfil['corrections'] e workflow record(nome, perfil), no lugar de DEVELOPER if task.trivial else PLANNER e MAX_CORRECTIONS.",
+    "runner/delivery.py Delivery: novo argumento nomeado workflows=None, com o mesmo padrão de cycle.run. Flow.__init__ define self.workflow: o task.workflow do registro, se houver, depois de conferir que o nome é select(task.trivial) e que check_floor aprova, senão refused(task.id, ...); sem registro, record(select(task.trivial), delivery.workflows[...]).",
+    "Flow: _prepare usa PLANNER not in self.workflow['roles'] no lugar de task.trivial, com a mesma mensagem; run, self.corrections_left e records.correction/review usam self.workflow['corrections'] no lugar de MAX_CORRECTIONS; _stage e __init__ usam o limite min(delivery.recoveries, self.workflow['recoveries']) no lugar de delivery.recoveries. Delivery.preview acrescenta 'Perfil: <nome>' logo após a primeira linha.",
+    "runner/status.py: o limite de recuperações exibido é min(authorizations.recoveries, task.workflow.recoveries) quando task.workflow existe; sem ele, como hoje.",
+    "scripts/flexus-worktree.py run_cycle: resolver settings também no dry-run sem harness e sem registro (resolve_config(target.root)), para mostrar e validar os perfis; passar workflows=settings['workflows'] a Delivery e a cycle.run. Agentes, described e Execution continuam só no ramo atual.",
+    "Testes RED nos dois arquivos novos, sem alterar teste existente. Reaproveitar DeliveryCase e ResumeCase (tests/runner/delivery_case.py, tests/runner/test_resume.py) e o padrão de tests/config/test_configuration.py.",
+    "Documentação: docs/adr/0028-perfis-declarativos.md (contrato, piso, precedência, registro e limites), linha em docs/DECISIONS.md, seção em docs/CONFIGURATION.md trocando a frase de feature-delivery único, menção em docs/WORKFLOW.md (entrega por papéis e tarefa trivial = lightweight) e docs/evidence/T038.md ligada na linha do backlog."
+  ],
+  "files": [
+    {"path": "flexus_config/workflows.py", "symbols": ["LIGHTWEIGHT", "STANDARD", "CRITICAL", "NAMES", "WORKFLOW_PROFILES", "MAX_CORRECTIONS", "MAX_RECOVERIES", "SEQUENCES", "effective", "check_floor", "select", "record", "describe", "defaults"], "reason": "dados, piso, seleção e descrição dos perfis, num só lugar", "new": true},
+    {"path": "flexus_config/configuration.py", "symbols": ["resolve_config"], "reason": "devolver workflows efetivos validados pelo piso"},
+    {"path": "defaults/flexus-0.1.0.json", "symbols": ["workflows"], "reason": "os três perfis versionados"},
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["properties.workflows", "$defs.workflow"], "reason": "contrato dos perfis e do ajuste pelo projeto"},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["properties.task.properties.workflow"], "reason": "perfil registrado no estado, opcional para registros antigos"},
+    {"path": "runner/state.py", "symbols": ["Execution.begin"], "reason": "gravar task.workflow e o limite de recuperações do perfil"},
+    {"path": "runner/cycle.py", "symbols": ["run"], "reason": "validar o piso antes das sessões, selecionar o perfil, registrar e mostrar no dry-run"},
+    {"path": "runner/delivery.py", "symbols": ["Delivery.__init__", "Delivery.preview", "Flow.__init__", "Flow.run", "Flow._prepare", "Flow._stage", "MAX_RECOVERIES"], "reason": "papéis e limites vindos do perfil, registrado na retomada"},
+    {"path": "runner/resumption.py", "symbols": ["MAX_CORRECTIONS"], "reason": "teto passa a vir de flexus_config.workflows"},
+    {"path": "runner/status.py", "symbols": ["recoveries"], "reason": "limite exibido coerente com o perfil registrado"},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["run_cycle"], "reason": "resolver perfis também no dry-run e repassá-los"},
+    {"path": "tests/config/test_workflow_profiles.py", "symbols": [], "reason": "RED de C1, C3 (piso) e C4 (describe)", "new": true},
+    {"path": "tests/runner/test_workflow_flow.py", "symbols": [], "reason": "RED de C2, C3 (uso do ajuste e recusa em cycle.run), C4 (dry-run) e C5", "new": true},
+    {"path": "docs/adr/0028-perfis-declarativos.md", "symbols": [], "reason": "decisão de contrato, piso e precedência", "new": true},
+    {"path": "docs/DECISIONS.md", "symbols": [], "reason": "índice do ADR 0028"},
+    {"path": "docs/CONFIGURATION.md", "symbols": [], "reason": "campo workflows e ajuste pelo projeto"},
+    {"path": "docs/WORKFLOW.md", "symbols": [], "reason": "papéis por perfil e [TRIVIAL] como lightweight"},
+    {"path": "docs/evidence/T038.md", "symbols": [], "reason": "evidências por critério", "new": true},
+    {"path": "docs/TASKS.md", "symbols": [], "reason": "estado e link de evidência"},
+    {"path": "docs/PROGRESS.md", "symbols": [], "reason": "handoff do projeto"}
+  ],
+  "patterns": [
+    "flexus_config/configuration.py: validate e ConfigError com o caminho do campo, e a mescla de agents em resolve_config; o piso segue esse formato de mensagem.",
+    "runner/delivery.py Delivery.__init__: argumentos nomeados com padrão None (records, execution) que mantêm as construções existentes nos testes.",
+    "runner/state.py Execution.begin: argumentos nomeados que a chamada de cycle.run já passa (corrections).",
+    "runner/outcomes.py refused(task_id, motivo): recusa de registro incoerente na retomada.",
+    "tests/runner/test_resume.py ResumeCase (interrupted, recorded, resume, preview) e tests/runner/delivery_case.py DeliveryCase (backlog, run_task, sessions) para os testes de fluxo e retomada.",
+    "tests/config/test_configuration.py: projeto temporário com flexus.yaml escrito pelo teste e assertRaisesRegex(ConfigError, ...)."
+  ],
+  "constraints": [
+    "Uma lista de etapas em ordem: nada de linguagem de workflow, condição ou paralelismo. Só as sequências que o Flow já executa são aceitas.",
+    "Nenhum arquivo de teste existente muda; os testes novos ficam em arquivos novos de tests/config e tests/runner, que os gates config e runner descobrem.",
+    "Assinaturas atuais de Delivery, cycle.run e Execution.begin continuam válidas; os argumentos novos são nomeados e opcionais.",
+    "Mensagens, sessões e gates do fluxo atual não mudam com os perfis padrão. As linhas novas só aparecem no dry-run e na prévia.",
+    "flexus_config não importa runner nem providers. O piso fica em código, não em dados.",
+    "Perfis usam aliases de modelo; nenhum nome de modelo entra nos dados.",
+    "phase A (scripts/run-codex-tasks.py) não muda."
+  ],
+  "dependencies": [
+    "T019 está DONE.",
+    "jsonschema e PyYAML já usados por flexus_config."
+  ],
+  "decisions": [
+    "Campo workflows em flexus.yaml, com chaves lightweight, standard e critical. 'profiles' já nomeia os perfis de linguagem e não é reutilizado.",
+    "Precedência: defaults do Flexus, depois agents do projeto. O perfil herda os agentes resolvidos e, em T038, não aceita agents próprios (campo desconhecido no schema), porque os padrões por perfil começam iguais (T042) e um agente por perfil exigiria resolver e registrar agentes por tarefa. A camada do perfil declarado pelo projeto fica por último quando T041 ou T042 a introduzirem; o ADR registra essa ordem.",
+    "O ajuste do projeto substitui campo a campo o perfil padrão; roles e gates são substituídos inteiros.",
+    "Piso fixo em check_floor: developer e reviewer presentes, sequência suportada, red coerente com tester, etapa task presente, human_acceptance verdadeiro, corrections até 2 e recoveries até 3. Sessões separadas, parada por permissão, declaração de testes e avaliação da dispensa de RED não têm campo: qualquer tentativa é campo desconhecido no schema.",
+    "gates só aceita task em T038. feature e release passam no schema e são recusadas por check_floor como ainda não suportadas, para nunca serem ignoradas em silêncio; T040 as liga.",
+    "recoveries do perfil é o teto do que --recoveries autoriza na tarefa: o limite efetivo é min(--recoveries, perfil), gravado em recoveries_left no início da tarefa. corrections do perfil substitui MAX_CORRECTIONS no Flow.",
+    "critical é igual a standard em T038 e só é alcançado pelos testes de describe e de check_floor; a escolha por tarefa é T039.",
+    "task.workflow guarda nome e campos do perfil, sem agents, que já estão em task.agents. Na retomada, o nome registrado precisa ser o que o backlog do commit inicial seleciona e o perfil precisa passar no piso.",
+    "Linhas do dry-run por tarefa: '<Txxx>: perfil <nome>', '<Txxx>: sessões previstas: <papel> → <papel>...' e, por papel de roles, '<Txxx>: agente de <papel>: <provider> · <model>[ · <effort>]'. A prévia da retomada acrescenta 'Perfil: <nome>' após a primeira linha.",
+    "cycle.run e Delivery recebem o mesmo dicionário settings['workflows']; quando ausente, flexus_config.workflows.defaults() é chamada em tempo de execução."
+  ],
+  "test_strategy": [
+    "Config: resolve_config sem flexus.yaml compara settings['workflows'] com o dicionário exato dos três perfis (C1).",
+    "Config: ajuste válido de standard (por exemplo corrections 1 e recoveries 1) aparece em settings['workflows'] e não altera lightweight nem critical (C3).",
+    "Config: subTest por item do piso e pelos casos de sequência, red, etapa feature, agents e campo desconhecido, cada um com assertRaisesRegex(ConfigError, 'workflows\\.<perfil>\\.<campo>') (C3).",
+    "Config: describe('T001', nome, perfil) com as linhas exatas para os três perfis padrão (C4).",
+    "Runner: select(True) e select(False); run_task com Execution em diretório grava task.workflow.name e as sessões esperadas para tarefa comum e [TRIVIAL] (C2).",
+    "Runner: run_task com patch de flexus_config.workflows.defaults dando standard corrections 1 e duas revisões changes_requested termina com NoProgress 'após 1 correções' (C3).",
+    "Runner: cycle.run com workflows sem reviewer levanta ConfigError e não abre sessão (C3).",
+    "Runner: cycle.run com dry_run True e redirect_stdout, para backlog com tarefa comum e com [TRIVIAL], na próxima elegível e com selected (C4); ResumeCase.preview contém 'Perfil: <nome>' (C4).",
+    "Runner: ResumeCase interrompe em lightweight no developer e em standard no tester; retoma com defaults trocado por patch e confere que o fluxo segue os campos registrados; registro editado com nome trocado ou roles sem reviewer é recusado sem sessão (C5).",
+    "Regressão: gates runner, config e worktrees-* sem mudança em teste existente (C2)."
+  ],
+  "edge_cases": [
+    "Registro de execução anterior a T038 sem task.workflow: perfil derivado do backlog do commit inicial, como hoje.",
+    "--recoveries maior que recoveries do perfil: limite efetivo é o do perfil, também na contagem da retomada e no status.",
+    "--recoveries 0: nenhuma recuperação, qualquer que seja o perfil.",
+    "Projeto ajusta só um campo de um perfil: os outros campos e os outros perfis ficam com os padrões.",
+    "flexus.yaml ausente ou sem workflows: perfis padrão.",
+    "Dry-run sem --harness: perfis e agentes por alias aparecem sem resolver harness.",
+    "Ajuste que remove planner e tester de standard: aceito pelo piso e então equivalente ao fluxo lightweight, com a mesma mensagem de exceção ao RED."
+  ],
+  "invariants": [
+    "Sem flexus.yaml com workflows, sessões, prompts, gates, mensagens, estado (exceto task.workflow) e telemetria são os mesmos de antes.",
+    "Nenhuma configuração produz um perfil sem developer e reviewer, sem a etapa task ou com limites acima de MAX_CORRECTIONS e MAX_RECOVERIES.",
+    "O perfil de uma tarefa não muda depois que task.workflow foi gravado.",
+    "Somente uma pessoa marca [TRIVIAL]; validate_trivial continua igual.",
+    "MAX_CORRECTIONS e MAX_RECOVERIES continuam importáveis de runner.resumption, runner.delivery e runner.cycle."
+  ],
+  "out_of_scope": [
+    "Escolha de perfil por tarefa no backlog, como [FLUXO:critical] (T039).",
+    "Verificação adicional de critical e etapa feature de gates (T040).",
+    "Escalonamento de agentes (T041) e padrões de modelo e esforço por perfil (T042).",
+    "Agentes próprios por perfil no projeto.",
+    "Impedir que uma sessão altere workflows em flexus.yaml (T039 trata alterações de marcador; ver risks).",
+    "Mudanças na CLI da fase A."
+  ],
+  "risks": [
+    "Uma sessão de developer pode alterar workflows em flexus.yaml; o efeito só vale no próximo ciclo, porque a configuração é resolvida uma vez e a retomada usa o perfil registrado. A revisão e a pessoa veem o commit; vale proteger como agents em T039.",
+    "Resolver settings no dry-run sem harness passa a recusar flexus.yaml inválido nesse caminho; conferir os testes de dry-run de tests/worktrees, que não podem mudar.",
+    "O registro de estado pode ser escrito por sessões: a retomada confere nome e piso, mas um perfil registrado com limites menores que os padrões é aceito, porque só reduz recuperações ou correções.",
+    "Os testes de worktree não cobrem o dry-run com perfis de ponta a ponta; a verificação fica em cycle.run, que a CLI chama com settings['workflows']."
+  ]
+}

@@ -22,6 +22,8 @@ Each finding gives:
 
 When there is `Achados da revisão anterior`, answer each one in `previous_findings` with `resolved`, `persists` or `withdrawn` and the reason. Repeat in `findings` exactly those that persist. The first review has no `previous_findings`.
 
+A profile can require a second review. Its role is `second_reviewer`: it follows these instructions, writes `role` `reviewer` in its handoff and judges the delivery without the other review. Do not read the handoff of the other review of the round. When the prompt has `Estado do backlog ao aprovar`, leave that state when you approve: `IN_PROGRESS` keeps the task open and the section in `docs/PROGRESS.md`, and only `DONE` marks the task and moves the section. The second review always receives `DONE`, whatever the first decided: its approval concludes only with the approval of the first review, and otherwise the developer returns the task to `IN_PROGRESS` in the correction.
+
 When you approve, mark the task `DONE` according to the workflow and move its section of `docs/PROGRESS.md` to `docs/history/progress/{task}.md`, without changing the text:
 
 ```json

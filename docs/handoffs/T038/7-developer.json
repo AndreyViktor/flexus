@@ -1,0 +1,47 @@
+{
+  "version": "0.3.0",
+  "task": "T038",
+  "role": "developer",
+  "summary": "Correção dirigida de R1 e R2: o fato da exceção ao RED nomeia o perfil sem planner quando a tarefa não é [TRIVIAL], e testes novos cobrem a retomada em standard e a recusa de registro abaixo do piso.",
+  "evidence": [
+    "docs/evidence/T038.md"
+  ],
+  "decisions": [
+    "Com [TRIVIAL] o texto do fato continua o mesmo de antes; sem o marcador vira 'Exceção ao RED: o perfil <nome> não tem technical_planner'."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._prepare"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_workflow_flow.py",
+      "symbols": [
+        "WorkflowFlowTests.test_profile_without_planner_names_the_profile_in_the_red_exception",
+        "WorkflowFlowTests.test_resumption_of_a_standard_task_keeps_the_recorded_roles_and_corrections",
+        "WorkflowFlowTests.test_recorded_profile_below_the_floor_is_refused_without_a_session"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_workflow_flow.py",
+      "reason": "acrescenta os três testes pedidos por R1 e R2, sem alterar os existentes"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "Flow._prepare distingue task.trivial do perfil sem technical_planner e nomeia o perfil; teste confere a linha no prompt do reviewer e a ausência de 'trivial'."
+    },
+    {
+      "finding": "R2",
+      "action": "Teste de retomada de tarefa comum interrompida no tester com defaults trocados (papéis e corrections registrados seguem) e teste de registro forjado sem reviewer recusado sem sessão com 'piso'."
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "version": "0.3.0",
+  "task": "T040",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado. Rodei test_second_review (15 OK) e duas mutações numa cópia: concludes sem olhar a primeira revisão derruba três testes novos, e a linha de estado dependente do primeiro veredito derruba test_second_review_prompt_is_the_same_whatever_the_first_verdict. Uma sondagem própria interrompe antes da correção após a segunda aprovação sem a primeira: a retomada aceita DONE, o prompt do developer traz a nota e o achado qualificado, e a tarefa conclui. Notas sem bloqueio: SECOND_DONE_NOTE pede só IN_PROGRESS, sem devolver a seção movida para docs/history/progress ao docs/PROGRESS.md, e o gate progress não cobra isso; após NoProgress com essa aprovação o backlog fica DONE em HEAD, e um novo ciclo só avisa, como já faz com aprovação não verificada; a retomada do developer em DONE e a mensagem de NoProgress com a nota não têm teste no repositório; seguem as notas da revisão 5 (feature repete os gates da task no catálogo do Flexus, rótulo do diff, somas de C4, check_profile duplicado).",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "SecondReviewTests: sessão e modelo próprios, prompt sem o primeiro handoff nem a etapa aceita, recusa do mesmo agente antes da primeira sessão e standard não afetado; test_second_review_prompt_is_the_same_whatever_the_first_verdict iguala a linha de estado nas rodadas com a primeira recusada e aprovada (mutação confirmada); WorkflowProfileTests da recusa que nomeia workflows.critical."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_second_review.py: correção/correção (test_findings_of_both_reviews_return_in_one_correction), aprovado/correção (test_second_review_alone_asking_changes_returns_only_its_findings), correção/aprovado sem concluir (test_second_approval_after_the_first_refusal_does_not_conclude) e limite com NoProgress (test_critical_profile_with_one_correction_stops_after_the_second_refused_round); a mutação de concludes faz três deles falharem."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_feature_gate_failure_stops_the_critical_task_before_the_reviews, test_standard_task_does_not_run_the_feature_stage, o RED test_critical_task_without_the_feature_check_is_refused_before_the_first_session e o caso `etapa feature sem task` de WorkflowProfileTests."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "AdditionalVerificationTests com uma e duas revisões; runner/report_sections.py:additional_verification soma só as sessões de second_reviewer. Valores somados sem asserção própria (nota)."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_interruption_after_the_first_approval_resumes_only_the_second_review: preview com Próxima sessão: second_reviewer, retomada só com a segunda revisão, sem o primeiro handoff, e DONE."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "docs/WORKFLOW.md (Segunda revisão), agents/reviewer.md, docs/CONFIGURATION.md, docs/adr/0029-segunda-revisao-critical.md e docs/DECISIONS.md lidos e coerentes com Flow.run e Flow._approval_state depois da correção de R2; docs/evidence/T040.md vincula C1 a C5 e registra os limites."
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "Os três testes novos cobrem aprovado/correção, correção/aprovado e o limite de correções em critical; troquei concludes por uma versão em que a aprovação da second_reviewer conclui sozinha e três testes de test_second_review falharam."
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "Flow.run manda DONE a toda second_reviewer, Flow._approval_state aceita DONE em toda aprovação dela e a correção dirigida leva SECOND_DONE_NOTE; voltar a linha a depender de round_first faz o teste de prompt falhar."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_workflow_profiles.py",
+      "approved": true,
+      "reason": "04751f3..539d36a: critical passa a esperar second_reviewer e gates task e feature; acrescenta os defaults e a recusa do mesmo agente; o caso renomeado `etapa feature sem task` continua recusando. Nenhuma asserção enfraquecida."
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "539d36a..e2a2ce7: o mapa de harness inclui second_reviewer dos defaults e o teste de esforço dá a ela outro modelo para não cair na recusa do mesmo agente; as asserções dos outros papéis ficam iguais."
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "approved": true,
+      "reason": "04751f3..539d36a: só acrescenta SECOND, approve_open, o agente da second_reviewer, a opção agents e check_feature ligado por self.feature_check; nenhuma asserção existente mudou."
+    },
+    {
+      "path": "tests/runner/test_profile_selection.py",
+      "approved": true,
+      "reason": "04751f3..539d36a: as tarefas critical recebem a primeira aprovação aberta e a segunda revisão e esperam FULL mais second_reviewer, consequência direta do novo perfil; o que cada teste prova sobre a seleção continua igual."
+    },
+    {
+      "path": "tests/runner/test_second_review.py",
+      "approved": true,
+      "reason": "539d36a..e2a2ce7: recoveries 0 e a parada antes da sessão 5, depois do aceite da primeira aprovação, mantêm o que os testes provam. 5dc4328..74723a6: só acrescenta o import de patch, o helper correct e quatro testes, sem mudar asserções existentes."
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-"""Parts of the baseline report that stand apart from the sessions: imported supervision and waits per task.
+"""Parts of the baseline report that stand apart from the sessions: imported supervision, waits per task, profiles and
+the additional verification.
 
 Neither part changes the sessions, groups, tasks, time nor indicator of the report.
 """
@@ -54,6 +55,22 @@ def supervision(lines: list[dict], table: dict) -> dict:
             "tasks": {task: summed(pairs) for task, pairs in sorted(tasks.items())}}
 
 
+def profiles(events: list[dict]) -> list[dict]:
+    """The recorded profile of each task_start that carries one, ordered by task, cycle and attempt."""
+    rows = [{"task": event["task"], "cycle": event["cycle"], "task_attempt": event.get("task_attempt"),
+             **event["workflow"]} for event in events if event["event"] == "task_start" and event.get("workflow")]
+    return sorted(rows, key=lambda row: (row["task"] or "", row["cycle"] or "", row["task_attempt"] or 0,
+                                         json.dumps(row, sort_keys=True)))
+
+
+def escalations(events: list[dict]) -> list[dict]:
+    """Each session opened with an escalated agent: original and used agent and reason, by task, cycle and session."""
+    rows = [{"task": event["task"], "cycle": event["cycle"], "session": event.get("session"), "role": event.get("role"),
+             "original": event["original"], "used": event["used"], "reason": event["reason"], "count": event["count"]}
+            for event in events if event["event"] == "escalation"]
+    return sorted(rows, key=lambda row: (row["task"] or "", row["cycle"] or "", row["session"] or 0))
+
+
 def lifecycle(events: list[dict], sessions: list[dict]) -> dict:
     """Lifecycle events, interventions, wait time and session time of each task with sessions or events.
 
@@ -80,3 +97,23 @@ def lifecycle(events: list[dict], sessions: list[dict]) -> dict:
                         "wait_seconds": _value(round(sum(waits), 3), MEASURED),
                         "session_seconds": session_seconds}
     return result
+
+
+# The role whose sessions are the additional verification of a profile with a second review.
+SECOND_REVIEWER = "second_reviewer"
+
+
+def additional_verification(sessions: list[dict]) -> dict:
+    """Sessions, reported cost and estimated cost of the second review of each task that had one."""
+    by_task = defaultdict(list)
+    for session in sessions:
+        if session["role"] == SECOND_REVIEWER:
+            by_task[session["task"]].append(session)
+
+    def summed(members: list[dict], key: str, origin: str) -> dict:
+        known = [session[key] for session in members if session[key] is not None]
+        return _value(round(sum(known), 6) if known else None, origin)
+
+    return {task: {"sessions": len(members), "cost_usd": summed(members, "cost_usd", REPORTED),
+                   "estimated_cost_usd": summed(members, "estimated_cost_usd", ESTIMATED)}
+            for task, members in sorted(by_task.items(), key=lambda item: item[0] or "")}

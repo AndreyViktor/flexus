@@ -53,7 +53,7 @@
 | Toda versão utilizável do catálogo tem preço na tabela. | Teste do catálogo contra a tabela. |
 
 - **Restrições.** Versão fora do catálogo é aceita, porque a CLI já confere o modelo no início da sessão.
-- **Documentação.** [ADR 0028](../adr/0028-versao-explicita-do-modelo.md) e configuração.
+- **Documentação.** [ADR 0031](../adr/0031-versao-explicita-do-modelo.md) e configuração.
 - **Fora do escopo.** Agentes diferentes por workflow.
 
 ## T070

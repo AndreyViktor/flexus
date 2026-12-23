@@ -1,0 +1,35 @@
+{
+  "version": "0.3.0",
+  "task": "T040",
+  "role": "developer",
+  "summary": "Papel second_reviewer no perfil critical com agente próprio e recusa do mesmo agente, conclusão pelas duas aprovações com regra única em runner/resumption.py, correção única com achados qualificados, gates da etapa feature antes das revisões, retomada na segunda revisão e seção Verificação adicional no relatório.",
+  "evidence": ["docs/evidence/T040.md"],
+  "decisions": [
+    "concludes em runner/resumption.py é a única regra de conclusão, usada por transition, check_record, Resumption.approved_review, Flow._record e Flow._approval_state.",
+    "Delivery.check_profile recusa second_reviewer sem agente ou com o mesmo harness e modelo do reviewer e feature sem check_feature; roda em cycle.run antes de execution.begin e em Flow.run fora do preview.",
+    "Os achados que voltam ao developer incluem os de toda revisão da rodada que pediu correção ou registrou achados; com segunda revisão, qualificados como <handoff>#<id>.",
+    "Com o perfil sem feature, nenhuma linha nova entra no prompt; com feature, a revisão recebe Gates da etapa feature aprovados em.",
+    "O pacote de contexto da revisão termina o diff no último developer quando já houve uma revisão, para não incluir o handoff da outra.",
+    "O experimento resolve só os quatro papéis, para não mudar a configuração efetiva registrada."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "flexus_config/workflows.py", "symbols": ["SECOND_REVIEWER", "SEQUENCES", "SUPPORTED_GATES", "same_agent", "effective"]},
+    {"path": "defaults/flexus-0.1.0.json", "symbols": ["agents.second_reviewer", "workflows.critical"]},
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["properties.agents.properties.second_reviewer", "$defs.workflow.properties.roles"]},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["$defs.role", "$defs.handoff", "properties.task.properties.stage", "properties.task.properties.agents"]},
+    {"path": "runner/roles.py", "symbols": ["SECOND_REVIEWER", "REVIEWERS", "in_scope"]},
+    {"path": "runner/handoffs.py", "symbols": ["read_handoff"]},
+    {"path": "runner/resumption.py", "symbols": ["concludes", "requests_correction", "round_first", "recorded_roles", "Resumption.approved_review", "transition", "check_record"]},
+    {"path": "runner/delivery.py", "symbols": ["Delivery.__init__", "Delivery.check_profile", "Delivery.preview", "Flow.run", "Flow._record", "Flow._reopen", "Flow._read_result", "Flow._approval_state", "Flow._visible", "Flow._facts", "Flow._claims", "Flow._check_feature"]},
+    {"path": "runner/cycle.py", "symbols": ["run"]},
+    {"path": "runner/context.py", "symbols": ["build"]},
+    {"path": "runner/report_sections.py", "symbols": ["additional_verification"]},
+    {"path": "runner/report.py", "symbols": ["build", "markdown", "_quality"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["ROLE_INSTRUCTIONS", "run_cycle", "accept_configuration"]}
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {"path": "tests/runner/test_second_review.py", "reason": "a falha de feature usa recoveries 0, porque com as recuperações de ResumeCase a falha corrigível abre outro developer antes do NoProgress; a interrupção passa a parar antes da sessão 5, depois do aceite da primeira aprovação, porque a parada dentro da sessão 4 deixa a aprovação sem aceite e a retomada reabre o reviewer"}
+  ]
+}

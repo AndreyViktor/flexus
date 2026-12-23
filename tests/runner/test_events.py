@@ -111,11 +111,12 @@ class EventTests(DeliveryCase):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
     def test_task_start_is_a_0_3_0_event(self):
-        # Since 0.6.0 task_start carries comparable; 0.5.0, 0.4.0 and 0.3.0 events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.7.0")
-        # 0.6.0 and earlier lack only the events of the lifecycle, added in 0.7.0.
+        # Since 0.8.0 task_start carries the workflow; 0.7.0 and the earlier events remain readable.
+        self.assertEqual(telemetry.EVENT_VERSION, "0.9.0")
+        self.assertIn("workflow", telemetry.EVENT_KEYS["task_start"])
+        # 0.6.0 and earlier lack only the events of the lifecycle, added in 0.7.0, and escalation, added in 0.9.0.
         self.assertEqual({version: telemetry.EVENT_EARLIER[version] for version in ("0.6.0", "0.5.0", "0.4.0", "0.3.0")},
-                         dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), telemetry.LIFECYCLE))
+                         dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"), (*telemetry.LIFECYCLE, "escalation")))
         self.assertIn("comparable", telemetry.EVENT_KEYS["task_start"])
 
     def test_task_start_records_comparable_and_0_5_0_remains_readable(self):
@@ -320,7 +321,8 @@ class TaskStartTests(StateCase):
                 self.assertEqual((event["version"], event["event"], event["task"]), (telemetry.EVENT_VERSION, "task_start", "T001"))
                 self.assertEqual({key: event[key] for key in telemetry.EVENT_KEYS["task_start"]}, {
                     "purpose": "preparation", "task_attempt": 2, "previous_attempt": 1,
-                    "previous_state": "cancelled", "reason": reason, "quality_failure": quality, "comparable": True})
+                    "previous_state": "cancelled", "reason": reason, "quality_failure": quality, "comparable": True,
+                    "workflow": None})
 
     def test_restart_without_a_cancellation_has_no_reason(self):
         event = self.start(stop=True, purpose="experiment")

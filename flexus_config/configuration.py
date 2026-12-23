@@ -82,6 +82,11 @@ def validate(data: object, validator: Draft202012Validator, source: str) -> None
     field = ".".join(map(str, error.absolute_path))
     context = f"{source}.{field}" if field else source
     if error.validator == "additionalProperties":
+        # Name the unknown field itself, so the message points at what to remove.
+        known = error.schema.get("properties", {})
+        extra = sorted(key for key in error.instance if key not in known)
+        if extra:
+            context = f"{context}.{extra[0]}"
         message = "campo desconhecido"
     elif error.validator == "type" and not field:
         message = "esperava um objeto"
@@ -205,10 +210,13 @@ def resolve_config(project_dir: Path, *, profile_override: list[str] | None = No
         role: {**agent, **project_agents.get(role, {})}
         for role, agent in defaults["agents"].items()
     }
+    from flexus_config.workflows import effective
+
     return {
         **defaults,
         **project,
         "profiles": detect_profiles(root) if profiles == "auto" else list(profiles),
         "paths": paths,
         "agents": agents,
+        "workflows": effective(defaults, project, agents),
     }

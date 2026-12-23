@@ -1,0 +1,97 @@
+{
+  "version": "0.3.0",
+  "task": "T039",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_declared_profile_and_reason_are_read",
+    "cause": "AttributeError: 'Task' object has no attribute 'profile'"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_profile_marker.py",
+      "symbols": [
+        "MarkerTests.test_declared_profile_and_reason_are_read",
+        "MarkerTests.test_row_without_marker_or_with_trivial_declares_no_profile",
+        "MarkerTests.test_malformed_repeated_or_combined_marker_is_refused_naming_the_task",
+        "MarkerTests.test_levels_are_ordered_lightweight_standard_critical",
+        "MarkerTests.test_phase_a_parser_reads_the_marked_row_like_the_plain_one",
+        "DryRunTests.test_dry_run_shows_the_declared_profile_and_its_sessions"
+      ],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_profile_selection.py",
+      "symbols": [
+        "ChangeTests.test_session_that_changes_a_marker_stops_the_cycle_before_the_next_session",
+        "ChangeTests.test_session_that_keeps_the_markers_runs_the_whole_flow",
+        "RecordTests.test_declared_profile_is_recorded_with_origin_and_reason",
+        "RecordTests.test_default_profile_is_recorded_with_origin_default",
+        "RecordTests.test_task_start_event_carries_the_workflow",
+        "RecordTests.test_report_lists_the_profile_of_each_attempt",
+        "FloorTests.test_change_under_a_minimum_profile_stops_before_the_review",
+        "FloorTests.test_change_outside_the_pattern_reaches_the_review",
+        "FloorTests.test_critical_task_meets_the_minimum_and_reaches_the_review",
+        "FloorTests.test_developer_that_removes_the_rule_still_stops_the_cycle",
+        "RecommendationTests.test_recommendation_above_the_profile_is_reported_without_changing_the_run",
+        "RecommendationTests.test_recommendation_not_above_the_profile_is_a_planner_recovery",
+        "SchemaTests.test_minimum_profiles_accepts_known_profiles_and_refuses_others",
+        "SchemaTests.test_planner_handoff_accepts_an_optional_recommendation"
+      ],
+      "criteria": ["C2", "C3", "C4", "C5"]
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "symbols": ["TransitionTests.assertStates"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": ["EventTests.test_task_start_is_a_0_3_0_event"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED",
+        "HistoryTests.test_keys_of_each_event_and_version_come_from_the_history",
+        "HistoryTests.test_public_names_keep_their_values_and_order",
+        "EventFixtureTests.test_a_new_version_without_format_change_reads_every_fixture",
+        "FixturePresenceTests.test_a_raised_version_without_fixture_names_the_file"
+      ],
+      "criteria": ["C3"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "docs/handoffs/T039/1-technical_planner.json",
+      "symbols": []
+    }
+  ],
+  "limitations": [
+    "O RED cobre C1 a C5 com testes novos. C6 é documentação e não tem teste: o reviewer confere os arquivos listados no plano e a evidência T039.",
+    "A retomada com perfil registrado (C3) e a recusa de C2 que deixa o perfil registrado igual não têm teste neste RED.",
+    "A regra de flexus.yaml acrescentada durante a tarefa não é testada: o developer não pode alterar flexus.yaml, então a recusa ocorre antes do piso e não há caso que a isole.",
+    "Os testes de controle passam antes da implementação, por serem caminhos felizes: mudança fora do padrão, tarefa critical dentro do piso, remoção da regra pelo developer, recomendação igual ao perfil e sessão sem mudança de marcador. Protegem regressão, não provam o RED.",
+    "O perfil das linhas reais de docs/TASKS.md não é fixado, porque uma pessoa pode declarar um marcador depois; a mesma seleção de T038 não é conferida neste RED.",
+    "Mensagens de recusa não são fixadas além do nome da tarefa. Os testes conferem o tipo de erro e o ID no texto.",
+    "A fixture tests/runner/fixtures/events/0.8.0.ndjson não existe neste RED; o developer a cria conforme o passo 5 do plano. Com EVENT_VERSION 0.8.0, test_versions depende dela.",
+    "As sessões são simuladas com DeliveryCase e ResumeCase: o harness real, os custos e os limites de provedor não são exercidos.",
+    "Formas de borda do marcador (citado entre crases, motivo com espaços nas bordas, marcador em tarefa acrescentada por sessão) não têm caso próprio."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "TransitionTests.assertStates passa a esperar origin e reason em task.workflow: default sem motivo, ou trivial com o motivo de [TRIVIAL]. O formato é alterado pelo plano, C3."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "test_task_start_is_a_0_3_0_event passa a esperar EVENT_VERSION 0.8.0 e a chave workflow em task_start, por C3."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "VERSIONS e EXPECTED ganham a coluna 0.8.0, com workflow em task_start; HistoryTests usa 0.8.0 como versão atual; os dois testes com versão simulada sem fixture passam de 0.8.0 para 0.9.0, porque 0.8.0 passa a existir no histórico."
+    }
+  ]
+}

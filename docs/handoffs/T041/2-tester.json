@@ -1,0 +1,51 @@
+{
+  "version": "0.3.0",
+  "task": "T041",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_failure_of_the_developer_escalates_the_recovery_session",
+    "cause": "AssertionError: Lists differ: ['efficient', 'efficient'] != ['efficient', 'reasoning']"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_escalation.py",
+      "symbols": ["EscalationFlowTests.test_failure_of_the_developer_escalates_the_recovery_session"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_escalation.py",
+      "symbols": ["EscalationFlowTests.test_profile_without_policy_keeps_the_agent_of_the_role"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/config/test_escalation_policy.py",
+      "symbols": ["EscalationPolicyTests.test_declared_steps_are_read_as_written_and_other_profiles_do_not_change"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/config/test_escalation_policy.py",
+      "symbols": ["EscalationPolicyTests.test_policy_that_does_not_grow_or_breaks_the_floor_is_refused_naming_the_field"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/config/test_escalation_policy.py",
+      "symbols": ["EscalationPolicyTests.test_dry_run_lists_the_trigger_and_the_agent_of_each_step"],
+      "criteria": ["C6"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/delivery_case.py", "symbols": ["DeliveryCase.run_task", "DeliveryCase.implement"]},
+    {"path": "flexus_config/workflows.py", "symbols": ["defaults"]}
+  ],
+  "limitations": [
+    "O RED declarado prova só o escalonamento do developer após uma falha de entrega. Os testes de config (C1, C3, C6) também falham, pela recusa do campo escalation como desconhecido, mas não são o RED declarado.",
+    "Não cobrem C2: o limite de recuperações e de correções e o passo cujo gatilho não é alcançado.",
+    "Não cobrem C4: as causas quota, provider, configuration, permission, security, human e no_progress, que não escalonam.",
+    "Não cobrem C5: task.failures, task.escalated, o evento escalation, a seção de escalonamentos e a retomada depois de cota.",
+    "Não cobrem o gatilho corrections, a recusa do Delivery com agente resolvido sem alias e o passo que altera só o esforço.",
+    "Não cobrem a retomada com a política gravada em task.workflow, nem o dry-run no fluxo do ciclo.",
+    "A evidência é simulada: sessões falsas com Git e gates reais, e o agente efetivo é lido do registro de telemetria, sem harness real.",
+    "O teste sem política já passa: é guarda de regressão para as mesmas sessões e agentes, não parte do RED."
+  ]
+}

@@ -17,7 +17,9 @@ from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import PROVIDER, Metrics, Waiting, cause_of
 from runner import telemetry
-from runner.backlog import BASELINE, Task, parse_tasks
+from fnmatch import fnmatchcase
+
+from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles
 from runner.gates import GateFailure, fingerprint, versionable
 from runner.handoffs import HANDOFF_VERSION, plan_criteria, read_handoff, review_counts
 from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, PermissionDenied,
@@ -25,17 +27,27 @@ from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAut
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
 from runner.refs import CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, ref_at, task_base_ref
+from flexus_config import workflows as profiles
+from flexus_config.workflows import MAX_RECOVERIES
 from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
-                               check_record, open_commits, repeated_evidence, transition)
-from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, ROLES, TESTER, TEST_FILE, TRACKING,
+                               check_record, concludes, open_commits, project_config, repeated_evidence, transition)
+from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, ROLES, SECOND_REVIEWER, TESTER,
+                          TEST_FILE, TRACKING,
                           altered_tests, changes, existing_tests, handoff_path, in_scope)
 from runner.session import open_session
 from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Execution, later, now
 
 git = BASELINE["git"]
-MAX_RECOVERIES = 3
 # Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
+
+
+SECOND_DONE_NOTE = ("Backlog em DONE pela aprovação da segunda revisão, sem a primeira aprovada: volte a tarefa para "
+                    "IN_PROGRESS")
+
+
+def second_approved(role: str, review: dict) -> bool:
+    return role == SECOND_REVIEWER and review.get("verdict") == "approved"
 
 
 class Delivery:
@@ -48,8 +60,12 @@ class Delivery:
     def __init__(self, root: Path, agents: dict[str, Agent], make_prompt: Callable[[Task, str, list[str]], str],
                  check_gates: Callable[[Path], None], confirm_red: Callable[[dict], None], *,
                  recoveries: int = 0, allow_overage: bool = False,
-                 records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None):
+                 records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None,
+                 workflows: dict | None = None, check_feature: Callable[[Path], None] | None = None):
         self.root = root
+        # Validates HEAD in the feature stage, for a profile whose gates include it.
+        self.check_feature = check_feature
+        self.workflows = workflows if workflows is not None else profiles.defaults()
         self.lease = lease
         self.agents = agents
         self.make_prompt = make_prompt
@@ -61,6 +77,25 @@ class Delivery:
         self.execution = execution or Execution()
         # A resumed cycle starts from what was recorded before the interruption.
         self.overage = self.execution.cycle.get("overage", False)
+
+    def check_profile(self, profile: dict) -> None:
+        """Refuse, before any session, a profile that these agents and checks cannot deliver."""
+        name = profile["name"]
+        if SECOND_REVIEWER in profile["roles"]:
+            second, reviewer = self.agents.get(SECOND_REVIEWER), self.agents[REVIEWER]
+            if second is None or (second.harness.name, second.model) == (reviewer.harness.name, reviewer.model):
+                raise ConfigError(f"workflows.{name}.roles: {SECOND_REVIEWER} precisa de um agente com harness e "
+                                  f"modelo diferentes dos de {REVIEWER}.")
+        agents = {role: {"model": agent.alias, "effort": agent.effort} for role, agent in self.agents.items()}
+        profiles.check_escalation(name, profile, agents)
+        for role, steps in profile.get("escalation", {}).items():
+            harness = self.agents[role].harness
+            for step in steps:
+                if "model" in step and step["model"] not in harness.models:
+                    raise ConfigError(f"workflows.{name}.escalation.{role}: o alias {step['model']} não está "
+                                      f"disponível em {harness.name}.")
+        if "feature" in profile["gates"] and self.check_feature is None:
+            raise ConfigError(f"workflows.{name}.gates: a etapa feature exige a verificação de feature do Runner.")
 
     def check(self) -> None:
         for harness in {agent.harness.name: agent.harness for agent in self.agents.values()}.values():
@@ -106,7 +141,7 @@ class Delivery:
             role = point.role
             number = record["sessions"] + 1
             following = [f"Antes da sessão repete {repeated_evidence(point.role, resumption) or 'nada'}.",
-                         f"Próxima sessão: {point.role} · {self.agents[point.role]} · "
+                         f"Próxima sessão: {point.role} · {flow.agent(point.role)[0] if point.role in self.agents else 'agente não resolvido'} · "
                          f"{handoff_path(task.id, number, point.role)}"]
             if self.overage and not self.allow_overage:
                 following.append("A sessão exige --allow-overage, porque o ciclo registrou uso excedente pago.")
@@ -115,6 +150,7 @@ class Delivery:
         kept = ", ".join(stage["handoff"] for stage in flow.stages) or "nenhuma"
         return role, [f"{task.id}: retomada da tentativa {record['attempt']} · etapa {record['stage']} · "
                 f"causa {resumption.cause}.",
+                f"Perfil: {flow.workflow['name']}",
                 f"Etapas aceitas mantidas: {kept}",
                 f"Commits não aceitos: {', '.join(commit[:12] for commit in resumption.commits) or 'nenhum'}",
                 *following]
@@ -170,8 +206,13 @@ class Flow:
         self.stages: list[dict] = []
         self.sessions = record["sessions"] if record else 0
         # An interruption spends no recovery, so only the recorded ones count against the limit.
-        self.recoveries = max(delivery.recoveries - record["recoveries_left"], 0) if record else 0
-        self.corrections_left = MAX_CORRECTIONS
+        self.workflow = self._workflow(record)
+        # The profile caps what --recoveries authorizes for the task.
+        self.recovery_limit = min(delivery.recoveries, self.workflow["recoveries"])
+        self.recoveries = max(self.recovery_limit - record["recoveries_left"], 0) if record else 0
+        self.corrections_left = self.workflow["corrections"]
+        # Delivery failures recovered by each role in the task, which the escalation policy counts.
+        self.failures: dict[str, int] = dict(record.get("failures", {})) if record else {}
         # Until the first session that a resumed flow opens.
         self.resumption = resumption
         self.recorded = list(resumption.accepted) if resumption else []
@@ -183,41 +224,93 @@ class Flow:
         # The RED line of the facts and the RED exception that the plan claims, once known.
         self.red = "RED: ainda não confirmado"
         self.exception: str | None = None
+        # With a second review, the handoff of the first review of the current round.
+        self.round_first: dict | None = None
+
+    def _workflow(self, record: dict | None) -> dict:
+        """The profile recorded by the task, checked against the backlog and the floor, or the one that it selects."""
+        name, origin, reason = profiles.selected(self.task)
+        if record is None or "workflow" not in record:
+            # A record from before T038 has no profile and resumes as it did then.
+            return profiles.record(name, self.delivery.workflows[name], origin, reason)
+        recorded = record["workflow"]
+        if recorded["name"] != name:
+            raise refused(self.task.id, f"o perfil registrado {recorded['name']} difere do perfil {name}, que o "
+                          "backlog do commit inicial seleciona")
+        try:
+            profiles.check_floor(recorded["name"], recorded)
+        except ConfigError as exc:
+            raise refused(self.task.id, f"o perfil registrado viola o piso do runtime: {exc}") from exc
+        return recorded
 
     def run(self) -> None:
+        if not self.preview:
+            self.delivery.check_profile(self.workflow)
         exempt = self._prepare()
+        corrections = self.workflow["corrections"]
+        reviewers = [role for role in REVIEWERS if role in self.workflow["roles"]]
+        second = len(reviewers) > 1
         findings: list[str] = []
         correction: list[str] = []
         reviewed = ""
+        # The findings of each review in the previous round and its handoff, judged only by that review.
+        previous: dict[str, tuple[list[str], str]] = {}
         planned = (f"Critérios do plano: {', '.join(self.criteria)}" if self.criteria is not None
                    else "Critérios do plano: sem plano; numere os critérios do aceite do backlog a partir de C1")
         deviations: set[str] = set()
-        for self.corrections_left in range(MAX_CORRECTIONS, -1, -1):
+        for self.corrections_left in range(corrections, -1, -1):
             developed = self._stage(DEVELOPER, correction,
                                     lambda handoff, own: self._check_development(handoff, own, findings),
                                     claims=[f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"]
                                     if reviewed else [])
             deviations.update(path for item in developed.get("deviations", ()) for path in item["paths"])
             history = altered_tests(self.root, self.stages)
-            review = self._stage(REVIEWER, [planned],
-                lambda handoff, own: self._check_review(handoff, own, exempt, set(history), findings),
-                facts=[f"Gates da etapa task aprovados em: {git(self.root, 'rev-parse', 'HEAD')}",
-                       f"Arquivos fora do plano sem desvio declarado: {self._unplanned(deviations)}"],
-                claims=[f"Achados da revisão anterior: {', '.join(findings)} · {reviewed}"] if reviewed else [])
-            if review["verdict"] == "approved":
+            self._check_minimum_profile()
+            head = git(self.root, "rev-parse", "HEAD")
+            facts = [f"Gates da etapa task aprovados em: {head}",
+                     *([f"Gates da etapa feature aprovados em: {head}"] if "feature" in self.workflow["gates"] else []),
+                     f"Arquivos fora do plano sem desvio declarado: {self._unplanned(deviations)}"]
+            reviews = []
+            self.round_first = None
+            for role in reviewers:
+                own_findings, own_review = previous.get(role, ([], ""))
+                details = [planned]
+                if second:
+                    # The same line whatever the first review decided, so the second one never learns its verdict.
+                    details.append(f"Estado do backlog ao aprovar: {'DONE' if role == SECOND_REVIEWER else 'IN_PROGRESS'}")
+                review = self._stage(role, details,
+                    lambda handoff, own, own_findings=own_findings: self._check_review(
+                        handoff, own, exempt, set(history), own_findings),
+                    facts=facts,
+                    claims=[f"Achados da revisão anterior: {', '.join(own_findings)} · {own_review}"]
+                    if own_review else [])
+                reviews.append((role, review, self.stages[-1]["handoff"]))
+                if role == REVIEWER:
+                    self.round_first = review
+            if concludes(self.workflow["roles"], *reviews[-1][:2], self.round_first):
                 return
-            findings = [item["id"] for item in review["findings"]]
-            reviewed = self.stages[-1]["handoff"]
+            requested = [(role, review, path) for role, review, path in reviews
+                         if review["verdict"] != "approved" or review.get("findings")]
+            previous = {role: ([item["id"] for item in review.get("findings", ())], path)
+                        for role, review, path in requested}
+            # Both reviews may repeat an ID, so with a second review each finding names its handoff.
+            findings = [f"{path}#{item['id']}" if second else item["id"]
+                        for _, review, path in requested for item in review.get("findings", ())]
+            reviewed = ", ".join(path for _, _, path in requested)
             if self.corrections_left:
-                self.delivery.records.correction(MAX_CORRECTIONS - self.corrections_left + 1, len(findings),
+                self.delivery.records.correction(corrections - self.corrections_left + 1, len(findings),
                                                  self.stages[-1]["handoff"])
             correction = [f"Correção dirigida: {reviewed}"]
-        raise NoProgress(f"{self.task.id}: revisão não aprovada após {MAX_CORRECTIONS} correções. Parado.")
+            if second_approved(reviews[-1][0], reviews[-1][1]):
+                correction.append(SECOND_DONE_NOTE)
+        raise NoProgress(f"{self.task.id}: revisão não aprovada após {corrections} correções. Parado."
+                         + (f" {SECOND_DONE_NOTE}." if second_approved(*reviews[-1][:2]) else ""))
 
     def _prepare(self) -> bool:
         """Plan and prove RED. Return whether RED was waived."""
-        if self.task.trivial:
-            self.red = "Exceção ao RED: tarefa marcada como trivial no backlog"
+        if PLANNER not in self.workflow["roles"]:
+            self.red = ("Exceção ao RED: tarefa marcada como trivial no backlog" if self.task.trivial
+                        else f"Exceção ao RED: o perfil {self.workflow['name']} não tem technical_planner")
             return True
         plan = self._stage(PLANNER, accept=self._check_plan)
         self.criteria = plan_criteria(plan)
@@ -254,7 +347,7 @@ class Flow:
             start = git(self.root, "rev-parse", "HEAD")
             self.delivery.authorize(self.task.id, role)
         failures: set[tuple[str, str]] = set()
-        scope = [f"Commit inicial do papel: {start}"] if role != REVIEWER or resumption else []
+        scope = [f"Commit inicial do papel: {start}"] if role not in REVIEWERS or resumption else []
         justified = altered_tests(self.root, self.stages) if role == DEVELOPER else {}
         if role == DEVELOPER:
             scope.append("Testes já justificados em etapas aceitas: " + listed(
@@ -272,8 +365,8 @@ class Flow:
                     raise
                 raise self._suspension(role, exc) from exc
             except (RecoverableError, GateFailure) as exc:
-                limit = self.delivery.recoveries
-                if role == REVIEWER or not limit:
+                limit = self.recovery_limit
+                if role in REVIEWERS or not limit:
                     raise
                 # The path changes in every session. The output of a gate counts without being shown.
                 failure = fingerprint(str(exc).replace(own, "")), getattr(exc, "fingerprint", "")
@@ -284,7 +377,11 @@ class Flow:
                 self.delivery.authorize(self.task.id, role)
                 failures.add(failure)
                 self.recoveries += 1
-                self.delivery.execution.recover(limit - self.recoveries)
+                # Only a role with a policy counts its failures, so a profile without one records the same state.
+                counted = role if role in self.workflow.get("escalation", {}) else None
+                if counted:
+                    self.failures[role] = self.failures.get(role, 0) + 1
+                self.delivery.execution.recover(limit - self.recoveries, counted)
                 self.delivery.records.recovery(cause_of(exc), self.recoveries, limit)
                 print(f"{self.task.id}: recuperação {self.recoveries} de {limit} · {role} · {exc}", flush=True)
                 rejected = own if changes(self.root, start, "HEAD").get(own) in ("A", "M") else "nenhum"
@@ -309,7 +406,7 @@ class Flow:
                 return NoProgress(f"{self.task.id}: {role} parou após {len(PROVIDER_WAITS)} esperas seguidas pelo "
                                   f"provedor: {error}")
             resumes_at = later(PROVIDER_WAITS[count - 1])
-        provider = self.delivery.agents[role].harness.name
+        provider = self.agent(role)[0].harness.name
         return Waiting(f"{self.task.id}: {role} em espera · causa {error.cause} · provedor {provider} · "
                        f"{f'retomada a partir de {resumes_at}' if resumes_at else 'renovação não informada'}. "
                        f"Continue com run --resume. {error}", error.cause, provider, resumes_at, count)
@@ -321,13 +418,15 @@ class Flow:
         """
         stage, pending = resumption.document["task"]["stage"], resumption.pending
         # An approved review and a wait for a person are recorded as already in the verification.
-        verifying = (stage == VERIFICATION and bool(pending or role == REVIEWER)) or (stage == HUMAN_WAIT and pending)
+        verifying = (stage == VERIFICATION and bool(pending or role in REVIEWERS)) or (stage == HUMAN_WAIT and pending)
         if (stage != role and not verifying) or (pending and pending["role"] != role):
             raise refused(self.task.id, f"a etapa registrada {stage} não segue dos handoffs aceitos, que pedem {role}")
         state = self._state()
         if stage == HUMAN_WAIT:
             raise refused(self.task.id, f"a etapa {stage} exige BLOCKED com [AGUARDA_HUMANO] no backlog")
-        expected = ["IN_PROGRESS", *(["DONE"] if role == REVIEWER else []),
+        approved_second = bool(resumption.accepted) and second_approved(
+            resumption.accepted[-1][0]["role"], resumption.accepted[-1][1])
+        expected = ["IN_PROGRESS", *(["DONE"] if role in REVIEWERS or approved_second else []),
                     *([] if resumption.accepted else ["TODO"])]
         if state not in expected:
             raise refused(self.task.id, f"a tarefa está {state} no backlog, e a retomada exige {' ou '.join(expected)}")
@@ -341,6 +440,8 @@ class Flow:
             self.delivery.confirm_red(resumption.accepted[-1][1]["red"])
         elif evidence == GATE_EVIDENCE:
             self.delivery.check_gates(self.root)
+            if role in REVIEWERS:
+                self._check_feature()
         self.delivery.execution.adopt(resumption.document)
         self.delivery.records.begin(self.task.id, self.delivery.execution.document, resumption.document)
         # Configuration commits on top of the last accepted stage belong to no role, so the next stage chains to it.
@@ -352,27 +453,46 @@ class Flow:
         if snapshot and snapshot["role"] == role:
             for item in [*snapshot.get("earlier", []), snapshot]:
                 notes.append(f"Trabalho parcial para consulta: {item['ref']}")
-        if state == "DONE":
+        if state == "DONE" and role == DEVELOPER:
+            notes.append(SECOND_DONE_NOTE)
+        elif state == "DONE":
             notes.append("Backlog em DONE por revisão não aceita: ao pedir correção, volte a tarefa para IN_PROGRESS")
         return start, notes
 
     def _record(self, role: str, handoff: dict, own: str, head: str) -> None:
         """Save what was accepted as references. The text stays in the committed handoffs."""
-        following, fields = transition(role, handoff, own, head, self.corrections_left)
-        # Written before the state, so no record names an acceptance without its ref. An approval counts only with the
-        # ref written after the final verification.
-        if self.delivery.execution.directory and handoff.get("verdict") != "approved":
+        roles = self.workflow["roles"]
+        first = self.round_first if role == SECOND_REVIEWER else None
+        following, fields = transition(role, handoff, own, head, self.corrections_left, roles, first)
+        # Written before the state, so no record names an acceptance without its ref. The approval that concludes counts
+        # only with the ref written after the final verification.
+        if self.delivery.execution.directory and not concludes(roles, role, handoff, first):
             git(self.root, "update-ref", accepted_ref(self.task.id, own), head)
         self.delivery.execution.accept(own, head, following, **fields)
-        if role == REVIEWER:
-            self.delivery.records.review(MAX_CORRECTIONS - self.corrections_left + 1, handoff["verdict"],
+        if role in REVIEWERS:
+            self.delivery.records.review(self.workflow["corrections"] - self.corrections_left + 1, handoff["verdict"],
                                          review_counts(handoff))
+
+    def agent(self, role: str) -> tuple[Agent, dict | None]:
+        """The agent of the next session of a role: the configured one, or the active step of its escalation policy."""
+        base = self.delivery.agents[role]
+        step = profiles.escalated(self.workflow.get("escalation", {}).get(role), base.alias, base.effort,
+                                  self.failures.get(role, 0), self.workflow["corrections"] - self.corrections_left)
+        if step is None or (step["model"], step["effort"]) == (base.alias, base.effort):
+            return base, None
+        used = replace(base, model=base.harness.models[step["model"]], alias=step["model"], effort=step["effort"])
+
+        def described(agent: Agent) -> dict:
+            return {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
+
+        return used, {"original": described(base), "used": described(used), "reason": step["reason"],
+                      "count": step["count"]}
 
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],
                  details: Sequence[str], accept: Callable[[dict, str], None], facts: Sequence[str] = (),
                  claims: Sequence[str] = ()) -> dict:
         """Run one session and record its numbers, whatever the outcome."""
-        agent = self.delivery.agents[role]
+        agent, escalation = self.agent(role)
         metrics, overage, reported = Metrics(), None, {}
         result = cause = observed = identity = None
 
@@ -389,11 +509,15 @@ class Flow:
             self.delivery.execution.identify(session)
 
         prompt = self.delivery.make_prompt(self.task, role, [
-            f"Handoff a gravar: {own}", *details, *self._facts(facts), *self._claims(claims),
-            *(self._requirement() if role == REVIEWER else [])])
+            f"Handoff a gravar: {own}", *details, *self._facts(role, facts), *self._claims(role, claims),
+            *(self._requirement() if role in REVIEWERS else [])])
         before = git(self.root, "rev-parse", "HEAD")
         started_at = ended_at = None
         self.delivery.records.session(role, len(self.stages) + 1, self.sessions, attempt)
+        if escalation:
+            self.delivery.execution.escalate(role, self.sessions, escalation)
+            self.delivery.records.escalation(escalation["original"], escalation["used"], escalation["reason"],
+                                             escalation["count"])
 
         def record(metrics: Metrics, result: str | None, cause: str | None = None, **reported) -> telemetry.Record:
             return telemetry.Record(
@@ -449,8 +573,12 @@ class Flow:
         if CONFIG in changed and agents_changed(self.root, before, git(self.root, "rev-parse", "HEAD")):
             # Only a person changes the agents, by a commit of its own accepted with run --resume --accept-config.
             raise ScopeViolation(f"{self.task.id}: {role} alterou o campo agents de {CONFIG}. Parado.")
+        if BACKLOG in changed:
+            # Checked before the state, so that a human wait does not skip it.
+            validate_profiles(parse_tasks(git(self.root, "show", f"{before}:{BACKLOG}")),
+                              parse_tasks(git(self.root, "show", f"HEAD:{BACKLOG}")))
         state = self._state()
-        if role != REVIEWER:
+        if role not in REVIEWERS:
             # An improper state stops the cycle even when the handoff is also wrong.
             self._check_state(role, state, "IN_PROGRESS")
         if changed.get(own) in (None, "D"):
@@ -463,9 +591,9 @@ class Flow:
             raise RecoverableError(f"{own}: o handoff precisa estar em UTF-8.") from None
         if handoff["version"] != HANDOFF_VERSION:
             raise RecoverableError(f"{own}: uma sessão nova grava o handoff na versão {HANDOFF_VERSION}.")
-        if role == REVIEWER:
-            self._check_state(role, state, "DONE" if handoff["verdict"] == "approved" else "IN_PROGRESS")
-        if role != REVIEWER:
+        if role in REVIEWERS:
+            self._check_state(role, state, self._approval_state(role, handoff))
+        else:
             self._check_declaration(role, handoff, own, start, justified)
         return handoff
 
@@ -483,6 +611,14 @@ class Flow:
         if repeated:
             print(f"Aviso: {own} declara de novo testes já justificados em etapa aceita e não alterados nesta: "
                   f"{listed(repeated)}", flush=True)
+
+    def _approval_state(self, role: str, review: dict) -> str:
+        """Only the approval that concludes the round marks DONE. The second review marks DONE on every approval,
+        because its prompt never depends on the first verdict."""
+        if second_approved(role, review):
+            return "DONE"
+        first = self.round_first if role == SECOND_REVIEWER else None
+        return "DONE" if concludes(self.workflow["roles"], role, review, first) else "IN_PROGRESS"
 
     def _altered(self, start: str) -> set[str]:
         """Compare with the start of the role, so a later attempt still declares what an earlier one changed."""
@@ -507,8 +643,30 @@ class Flow:
             raise HumanWait
         return current.state if current else None
 
+    def _check_minimum_profile(self) -> None:
+        """Stop before the review when a changed path needs a profile above the task's, by the rules of the base."""
+        config = project_config(self.root, self.base)
+        if config is None:
+            raise ScopeViolation(f"{self.task.id}: {CONFIG} do commit inicial é inválido; o perfil mínimo por caminho "
+                                 "não pode ser conferido. Parado.")
+        rules = config.get("minimum_profiles", ())
+        if not rules:
+            return
+        level = profiles.level(self.workflow["name"])
+        changed = changes(self.root, self.base, git(self.root, "rev-parse", "HEAD"))
+        above = sorted({rule["profile"] for rule in rules for path in changed
+                        if profiles.level(rule["profile"]) > level and fnmatchcase(path, rule["path"])},
+                       key=profiles.level)
+        if above:
+            raise ScopeViolation(f"{self.task.id}: a mudança exige o perfil {above[-1]} por minimum_profiles de "
+                                 f"{CONFIG}, acima de {self.workflow['name']}. Parado antes da revisão.")
+
     def _check_plan(self, plan: dict, own: str) -> None:
         """A planned file exists in the commit of the session, unless the plan marks it as new."""
+        recommended = plan.get("profile_recommendation")
+        if recommended and profiles.level(recommended["profile"]) <= profiles.level(self.workflow["name"]):
+            raise RecoverableError(f"{own}: profile_recommendation precisa ser maior que o perfil "
+                                   f"{self.workflow['name']} da tarefa.")
         if plan["version"] != "0.3.0":
             return
         missing = [item["path"] for item in plan["files"]
@@ -525,11 +683,16 @@ class Flow:
             raise RecoverableError(f"{own}: critério fora do plano em tests: {', '.join(unknown)}.")
         self.delivery.confirm_red(tested["red"])
 
-    def _facts(self, extra: Sequence[str]) -> list[str]:
+    def _visible(self, role: str) -> list[dict]:
+        """The accepted stages that a role is told about. Neither review learns about the other one."""
+        hidden = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}.get(role)
+        return [stage for stage in self.stages if stage["role"] != hidden]
+
+    def _facts(self, role: str, extra: Sequence[str]) -> list[str]:
         """What the Runner checked in Git and in its own gates, before the session opens. No output or free text."""
         head = git(self.root, "rev-parse", "HEAD")
         lines = [f"## {FACTS}", f"Commit inicial da tarefa: {self.base}", f"Commit atual: {head}"]
-        for stage in self.stages:
+        for stage in self._visible(role):
             changed = changes(self.root, stage["base"], stage["commit"])
             lines.append(f"Etapa aceita: {stage['role']} · {stage['handoff']} · {stage['base']}..{stage['commit']} · "
                          + (", ".join(f"{status} {path}" for path, status in sorted(changed.items())) or "nenhum"))
@@ -552,10 +715,10 @@ class Flow:
                   f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages]
         return [*lines, *extra]
 
-    def _claims(self, extra: Sequence[str]) -> list[str]:
+    def _claims(self, role: str, extra: Sequence[str]) -> list[str]:
         """Conclusions of earlier roles, each with the handoff it comes from."""
         return [f"## {CLAIMS}",
-                f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self.stages) or 'nenhum'}",
+                f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self._visible(role)) or 'nenhum'}",
                 *([self.exception] if self.exception else []), *extra]
 
     def _requirement(self) -> list[str]:
@@ -610,6 +773,12 @@ class Flow:
         if missing:
             raise RecoverableError(f"{own}: evidência não encontrada: {', '.join(missing)}.")
         self.delivery.check_gates(self.root)
+        self._check_feature()
+
+    def _check_feature(self) -> None:
+        """The feature stage runs after the task stage, before any review, when the profile requires it."""
+        if "feature" in self.workflow["gates"]:
+            self.delivery.check_feature(self.root)
 
     def _check_review(self, review: dict, own: str, exempt: bool, altered: set[str], previous: list[str]) -> None:
         if {item["path"] for item in review.get("test_changes", ())} != altered:
