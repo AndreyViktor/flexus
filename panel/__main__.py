@@ -5,6 +5,7 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
@@ -12,6 +13,7 @@ import threading
 from panel.data import Source
 
 ADDRESS = "127.0.0.1"
+TASK = re.compile(r"/api/tasks/(T\d{3})")
 PAGE = Path(__file__).with_name("index.html")
 POLICY = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -37,10 +39,11 @@ def server(source: Source, port: int) -> ThreadingHTTPServer:
                 self._send(403, "text/plain", b"Host recusado.")
             elif self.path == "/":
                 self._send(200, "text/html", PAGE.read_bytes())
-            elif self.path == "/api/data":
+            elif self.path == "/api/data" or TASK.fullmatch(self.path):
+                task = TASK.fullmatch(self.path)
                 try:
                     with lock:
-                        found = source.read()
+                        found = source.task(task[1]) if task else source.read()
                     self._send(200, "application/json", json.dumps(found, ensure_ascii=False).encode())
                 except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
                     self._send(500, "application/json", json.dumps({"error": str(exc)}).encode())

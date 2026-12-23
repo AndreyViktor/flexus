@@ -7,7 +7,6 @@
 - `runner.report` já calcula consumo, custo e qualidade por tarefa, papel e modelo. `status` mostra a execução registrada pela CLI.
 - `status` lê `.git/flexus-state/current.json` e não mostra as execuções do experimento. Os eventos de `.git/flexus-runs` mostram.
 - O [PRD](../PRD.md) excluiu interface gráfica da primeira entrega. Em 2026-12-23, uma pessoa pediu o painel como ampliação posterior.
-- Um protótipo de leitura está em `panel/`, com testes em `tests/panel/`. Uso: `python -m panel --project-dir .`.
 
 ## Limites da fase
 
@@ -20,12 +19,12 @@
 
 ## T058
 
-**Painel local de leitura.** Concluir o protótipo.
+**Painel local de leitura.** Acompanhar e comparar sem interferir no ciclo.
 
 | Aceite | Verificação |
 | --- | --- |
 | Mostra o ciclo em execução, inclusive o de experimento, com tarefa, papel atual, modelo, esforço, tokens, custo, tempo, contexto e gates. | Eventos e registros sintéticos de um ciclo aberto, um encerrado e um cujo processo não existe mais. |
-| Um número de processo reutilizado não faz um ciclo antigo parecer ativo. | Processo iniciado depois do ciclo, no macOS e no Linux. O protótipo cobre só o macOS. |
+| Um número de processo reutilizado não faz um ciclo antigo parecer ativo. | Processo iniciado depois do ciclo, no macOS e no Linux. |
 | Compara tarefas por papel em custo, tempo e tokens, e mostra a mediana por papel, modelo e esforço. Experimento e entrega ficam separados. Soma com sessão sem dado é identificada. | Totais iguais aos do relatório para a mesma entrada. |
 | Ler não grava nada, e consultas sem mudança nos registros não refazem o relatório. | Árvore e diretório de registros iguais antes e depois. Contagem de chamadas ao relatório. |
 | O servidor recusa outro `Host`, caminho desconhecido e método diferente de GET. | Requisições reais ao servidor local. |

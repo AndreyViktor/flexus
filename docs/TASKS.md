@@ -84,7 +84,7 @@ Painel local. As tarefas entram depois do experimento e de T057, na [ordem de ex
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
-| T058 | TODO | T056 | L · painel local de leitura | Página local com o ciclo em execução, o agente de cada papel, tokens, tempo e custo, e a comparação por tarefa, papel e modelo. Lê a telemetria existente, sem gravar nada. Parte do protótipo em `panel/`, que ainda não passou pelos papéis nem pela revisão. [Especificação](specs/fase-l-painel.md#t058). |
-| T059 | TODO | T058 | L · qualidade e detalhe da tarefa | Mostra aprovação na primeira revisão, correções e esperas ao lado do custo, e a linha do tempo de cada tarefa. Sem isso, o modelo mais barato parece o melhor mesmo quando gera retrabalho. [Especificação](specs/fase-l-painel.md#t059). |
+| T058 | IN_PROGRESS | T056 | L · painel local de leitura | Página local com o ciclo em execução, o agente de cada papel, tokens, tempo e custo, e a comparação por tarefa, papel e modelo. Lê a telemetria existente, sem gravar nada. [Especificação](specs/fase-l-painel.md#t058). [Evidências](evidence/T058.md). |
+| T059 | IN_PROGRESS | T058 | L · qualidade e detalhe da tarefa | Mostra aprovação na primeira revisão, correções e esperas ao lado do custo, e a linha do tempo de cada tarefa. Sem isso, o modelo mais barato parece o melhor mesmo quando gera retrabalho. [Especificação](specs/fase-l-painel.md#t059). [Evidências](evidence/T059.md). |
 | T060 | TODO | T017,T058 | L · controles do ciclo | Pausa, cancela e troca modelo ou esforço de um papel pelo painel, usando os comandos existentes. A troca vale na próxima sessão, nunca na que está aberta. [Especificação](specs/fase-l-painel.md#t060). |
 | T061 | TODO | T039,T058 | L · perfis no painel | Mostra os fluxos `lightweight`, `standard` e `critical` com seus papéis e agentes, e o perfil usado em cada tarefa. [Especificação](specs/fase-l-painel.md#t061). |

@@ -21,6 +21,7 @@ h1{font-size:20px;margin:0}h2{font-size:16px;margin:32px 0 10px}h3{font-size:14p
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:12px}
 .step{border:1px solid var(--line);border-radius:6px;padding:9px 10px}.step.now{border:2px solid var(--ink);padding:8px 9px}
 .key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.link{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 .bar{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center;height:26px}
 .track{display:flex;align-items:center;gap:2px}
@@ -44,14 +45,16 @@ td.n,th.n{text-align:right}details{margin-top:12px}summary{cursor:pointer}
 </div>
 <div class="card"><h3 id="tasksTitle"></h3><div class="soft" id="tasksNote"></div><div class="row" id="legend" style="margin:10px 0"></div><div id="tasks"></div>
 <details id="tasksDetails"><summary>Ver em tabela</summary><div class="scroll" id="tasksTable"></div></details></div>
-<div class="card"><h3>Papel, modelo e esforço</h3><div class="soft">Mediana por sessão. Tarefas diferentes não provam causa: compare com cautela.</div><div class="scroll" id="models"></div></div>
+<div class="card"><h3>Papel, modelo e esforço</h3><div class="soft" id="modelsNote"></div><div class="scroll" id="models"></div></div>
+<div class="card" id="detail" hidden><h3 id="detailTitle"></h3><div class="soft" id="detailNote"></div><div class="scroll" id="steps"></div></div>
+<h2>Execuções do experimento</h2><div class="card"><div class="soft">A, contexto atual. B, pacote de contexto ligado. A comparação e a decisão seguem o protocolo de T037.</div><div class="scroll" id="trials"></div></div>
 <h2>Workflow</h2><div id="workflow"></div>
 </main><div id="tip" hidden></div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
 const NAMES={technical_planner:"Planner",tester:"Tester",developer:"Developer",reviewer:"Reviewer"};
-const STATES={running:["●","Rodando","good"],finished:["✓","Concluído","good"],stopped:["✕","Parado","critical"],lost:["✕","Runner ausente","critical"],unknown:["?","Não verificado","warning"]};
+const STATES={running:["●","Rodando","good"],finished:["✓","Concluído","good"],stopped:["✕","Parado","critical"],waiting_quota:["◌","Esperou cota","warning"],waiting_provider:["◌","Esperou o provedor","warning"],interrupted:["✕","Interrompido","warning"],cancelled:["✕","Cancelado","warning"],lost:["✕","Runner ausente","critical"],unknown:["?","Não verificado","warning"]};
 const PURPOSES={implementation:"Implementação",experiment:"Experimento",preparation:"Preparação"};
 let data=null;
 // Every value enters as text, never as HTML.
@@ -92,10 +95,35 @@ function render(){
  $("now").replaceChildren(...(running.length?running.map(live):[el("div",{class:"card soft"},"Nenhum ciclo em execução.")]));
  $("recent").replaceChildren(table([["Início"],["Tarefa"],["Finalidade"],["Estado"],["Último papel"],["Sessões",1],["Custo",1]],data.cycles.filter(c=>!running.includes(c)).map(c=>[
   c.cycle.replace(/^\d{4}(\d\d)(\d\d)T(\d\d)(\d\d).*/,"$2/$1, $3:$4"),c.task||"—",PURPOSES[c.purpose]||"—",el("span",{},badge(c.state),c.cause?el("span",{class:"soft"}," · "+c.cause):null),NAMES[c.role]||"—",String(c.sessions.length),usd(sum(c.sessions,"cost"))])));
- compare();
+ compare();if(chosen)detail(chosen,false);
+ $("trials").replaceChildren(table([["Início"],["Tarefa"],["Condição"],["Estado"],["1ª revisão"],["Correções",1],["Tempo",1],["Custo",1]],data.trials.map(t=>[when(t.started_at),t.task||"—",t.condition||"—",el("span",{},badge(t.state),t.cause?el("span",{class:"soft"}," · "+t.cause):null),VERDICTS[t.first_review]||"—",String(t.corrections),time(t.duration_seconds),usd(t.cost)])));
  const w=data.workflow;$("workflow").replaceChildren(...(w.error?[el("div",{class:"card"},"Configuração ilegível: "+w.error)]:[]),...w.flows.map(f=>el("div",{class:"card"},el("h3",{},f.id),el("div",{class:"steps"},...f.roles.map((r,i)=>{const a=w.agents[r]||{},last=data.sessions.filter(s=>s.role===r&&s.started_at).sort((x,y)=>x.started_at<y.started_at?-1:1).at(-1);
   return el("div",{class:"step"},el("div",{},key(r),el("strong",{},`${i+1}. ${NAMES[r]}`)),el("div",{},`${a.model||"padrão"} · ${a.effort||"esforço padrão"}`),el("div",{class:"soft"},last?"Último usado: "+last.model:""))})))));
 }
+function judged(s){const g=data.quality.groups[[s.role,s.model,s.effort].map(v=>v==null?"null":v).join("/")];if(!g)return["—","—","—"];const r=g.first_review;
+ return[r.tasks?`${r.approved} de ${r.tasks}${typeof r.percent==="number"?` (${Math.round(r.percent)}%)`:""}`:"—",r.tasks?String(g.corrections):"—",String(g.rework.sessions)]}
+const KINDS={gates:"Gates",red:"RED",correction:"Correção pedida",recovery:"Recuperação",review:"Revisão",interruption:"Interrupção",wait:"Início de espera",wait_end:"Espera",resume:"Retomada",pause:"Pausa",cancel:"Cancelamento",configuration:"Troca de configuração",task_start:"Início da tarefa",task_end:"Fim da tarefa",cycle_end:"Fim do ciclo"};
+const VERDICTS={approved:"aprovada",changes_requested:"correções pedidas"};
+function step(s){switch(s.kind){
+ case"session":return`${agent(s)} · ${usd(s.cost)}${s.partial?" · parcial":""}`;
+ case"gates":return`${s.passed} de ${s.of} aprovados`+(s.failed.length?" · falhou: "+s.failed.join(", "):"");
+ case"red":return`${s.gate} · ${s.confirmed?"confirmado":"não confirmado"}`;
+ case"correction":return`rodada ${s.round} · ${s.findings} achados`;
+ case"recovery":return`${s.cause} · ${s.used} de ${s.limit}`;
+ case"review":return`rodada ${s.round} · ${VERDICTS[s.verdict]||s.verdict}`;
+ case"wait":return[s.cause,s.resumes_at&&"retoma "+when(s.resumes_at)].filter(Boolean).join(" · ");
+ case"configuration":return(s.roles||[]).map(r=>NAMES[r]||r).join(", ");
+ case"task_start":return PURPOSES[s.purpose]||"";
+ default:return[s.result,s.previous_state,s.cause,s.reason].filter(Boolean).join(" · ")}}
+let chosen=null;
+async function detail(task,focus){chosen=task;
+ try{const r=await fetch("/api/tasks/"+task),steps=await r.json();if(!r.ok)throw Error(steps.error);if(chosen!==task)return;
+  const q=data.quality.tasks[task];$("detailTitle").textContent="Etapas de "+task;
+  $("detailNote").textContent=(q?`Entregas: ${q.first_review_approved==null?"primeira revisão não informada":q.first_review_approved?"aprovada na primeira revisão":"não aprovada na primeira revisão"} · ${q.corrections} ${q.corrections===1?"correção":"correções"} · espera ${time(q.wait_seconds)}. `:"")+"Inclui as execuções do experimento.";
+  $("steps").replaceChildren(steps.length?table([["Início"],["Etapa"],["Detalhe"],["Duração",1]],steps.map(s=>[when(s.at),s.kind==="session"?el("span",{},key(s.role),NAMES[s.role]||"—"):KINDS[s.kind]||s.kind,step(s),s.duration_seconds==null?"—":time(s.duration_seconds)])):el("p",{class:"soft"},"Esta tarefa é anterior ao registro de horários."));
+  $("detail").hidden=false;if(focus)$("detail").scrollIntoView({behavior:"smooth",block:"start"})}
+ catch(e){$("error").textContent="Etapas não lidas: "+e.message;$("error").hidden=false}}
+document.addEventListener("click",e=>{const b=e.target.closest(".bar .link");if(b)detail(b.textContent,true)});
 function compare(){
  const p=$("purpose").value,m=$("metric").value,rows=data.sessions.filter(s=>s.task&&(p==="all"||(s.purpose==="experiment")===(p==="experiment")));
  const by=new Map;for(const s of rows){if(!by.has(s.task))by.set(s.task,[]);by.get(s.task).push(s)}
@@ -106,17 +134,18 @@ function compare(){
  $("tasks").replaceChildren(...list.map(t=>{const track=el("div",{class:"track"});
   for(const r of data.roles){const mine=t.s.filter(s=>s.role===r),v=sum(mine,m);if(!v)continue;const seg=el("div",{class:"seg",style:`width:calc((100% - 170px)*${v/max});background:var(--${r})`});
    tip(seg,`${t.task} · ${NAMES[r]}\n${show(m,v)} em ${mine.length} ${mine.length>1?"sessões":"sessão"}\n${[...new Set(mine.map(agent))].join("\n")}`);track.append(seg)}
-  const lacking=t.s.filter(s=>s[m]==null).length;track.append(el("span",{class:"end num"},show(m,t.total),lacking?el("span",{class:"soft"},` · ${lacking} sem dado`):null));return el("div",{class:"bar"},el("span",{},t.task),track)}));
+  const lacking=t.s.filter(s=>s[m]==null).length;track.append(el("span",{class:"end num"},show(m,t.total),lacking?el("span",{class:"soft"},` · ${lacking} sem dado`):null));return el("div",{class:"bar"},el("button",{class:"link",type:"button","aria-label":"Ver etapas de "+t.task},t.task),track)}));
  $("tasksTable").replaceChildren(table([["Tarefa"],["Estado"],...data.roles.map(r=>[NAMES[r],1]),["Total",1]],list.map(t=>[t.task,data.tasks[t.task]||"—",...data.roles.map(r=>show(m,sum(t.s.filter(s=>s.role===r),m))),show(m,t.total)])));
  const groups=new Map;for(const s of rows){const k=[data.roles.indexOf(s.role),s.model,s.effort].join("|");if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)}
- $("models").replaceChildren(table([["Papel"],["Modelo"],["Esforço"],["Sessões",1],["Tarefas",1],["Custo",1],["Tempo",1],["Entrada",1],["Saída",1],["Maior contexto",1]],[...groups].sort(([a],[b])=>a<b?-1:1).map(([,s])=>[
-  el("span",{},key(s[0].role),NAMES[s[0].role]||"—"),s[0].model||"—",s[0].effort||"padrão",int.format(s.length),int.format(new Set(s.map(x=>x.task)).size),usd(median(known(s,"cost"))),time(median(known(s,"duration_seconds"))),tokens(median(known(s,"input_tokens"))),tokens(median(known(s,"output_tokens"))),tokens(median(known(s,"max_context_tokens")))])));
+ $("models").replaceChildren(table([["Papel"],["Modelo"],["Esforço"],["Sessões",1],["Tarefas",1],["Custo",1],["Tempo",1],["Entrada",1],["Saída",1],["Contexto",1],...(p==="delivery"?[["1ª revisão",1],["Correções",1],["Refeitas",1]]:[])],[...groups].sort(([a],[b])=>a<b?-1:1).map(([,s])=>[
+  el("span",{},key(s[0].role),NAMES[s[0].role]||"—"),s[0].model||"—",s[0].effort||"padrão",int.format(s.length),int.format(new Set(s.map(x=>x.task)).size),...[["cost",usd],["duration_seconds",time],["input_tokens",tokens],["output_tokens",tokens],["max_context_tokens",tokens]].map(([k,f])=>{const v=median(known(s,k));return v==null?"—":f(v)}),...(p==="delivery"?judged(s[0]):[])])));
+ $("modelsNote").textContent="Mediana por sessão. Tarefas diferentes não provam causa: compare com cautela."+(p==="delivery"?` 1ª revisão: tarefas aprovadas de primeira. Refeitas: sessões além da primeira do papel na tarefa. Aprovação e correções são das tarefas em que a configuração atuou. Abaixo de ${data.quality.minimum_tasks} tarefas revisadas, a taxa não é calculada.`:" A qualidade aparece só em Entregas, porque o experimento repete as mesmas tarefas.");
 }
 let seen="";
 async function load(){
  try{const r=await fetch("/api/data"),d=await r.json();if(!r.ok)throw Error(d.error);data=d;$("error").hidden=true;
   // Rebuild only what changed, so that focus and tooltips survive an idle refresh.
-  const now=JSON.stringify({...d,at:null});if(now!==seen||d.cycles.some(c=>c.state==="running")){seen=now;const f=document.activeElement;if(!f||!f.classList.contains("seg"))render()}else $("at").textContent="atualizado às "+new Date(d.at).toLocaleTimeString("pt-BR")}
+  const now=JSON.stringify({...d,at:null});if(now!==seen||d.cycles.some(c=>c.state==="running")){seen=now;const f=document.activeElement;if(!f||!f.closest(".bar"))render()}else $("at").textContent="atualizado às "+new Date(d.at).toLocaleTimeString("pt-BR")}
  catch(e){$("error").textContent="Sem dados novos: "+e.message+". Os valores abaixo são da última leitura.";$("error").hidden=false}
  setTimeout(load,document.hidden?60000:10000)}
 for(const id of["purpose","metric"])$(id).addEventListener("change",()=>data&&compare());

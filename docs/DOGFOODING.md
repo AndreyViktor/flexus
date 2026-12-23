@@ -290,6 +290,14 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 - **Amostra mínima.** Percentuais com menos de `MINIMUM_TASKS` (5) tarefas e valores por mil linhas com menos de `MINIMUM_LINES` (20) linhas mostram "amostra insuficiente". Grupos de modelo e esforço trazem custo por mil linhas, aprovação, correções e retrabalho, sem ordenação pelo custo.
 - **Limites.** Tarefas diferentes não provam causa, e linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade. O relatório traz os dois avisos.
 
+### Painel local
+
+```sh
+.venv/bin/python -m panel --project-dir .
+```
+
+Abre em `http://127.0.0.1:8790`, ou na porta de `--port`, uma página só de leitura com o ciclo em execução, os ciclos recentes, a comparação por tarefa, papel e modelo, as etapas de cada tarefa e as execuções do experimento. Não chama modelo, não usa lock e não grava nada, então pode ficar aberta durante um ciclo. `Runner ausente` indica um ciclo sem fim registrado cujo processo não existe mais. Os valores seguem o [relatório](#relatório-da-linha-de-base). Veja o [ADR 0027](adr/0027-painel-local-de-leitura.md).
+
 ## Estado da execução
 
 O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo, a cada sessão aberta, handoff aceito, recuperação, correção e desfecho. O arquivo traz tarefa, tentativa, etapa pendente, commits, limites restantes e causa da parada. Não contém texto de agentes. Ao abrir a próxima tarefa ou tentativa, o ciclo arquiva o estado anterior ao lado, como `TNNN-tentativa.json`. Nada é removido automaticamente.
