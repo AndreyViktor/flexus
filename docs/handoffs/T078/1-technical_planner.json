@@ -1,0 +1,291 @@
+{
+  "version": "0.4.0",
+  "task": "T078",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Rodadas de gates de execuções diferentes esperam vez conforme um limite da máquina, com padrão 1. O tempo de espera fica num evento próprio e não entra na duração de nenhum gate. Quem não espera não grava evento novo.",
+      "verification": "test_runtime_gates.py: limite 1 e duas execuções reais, com um gate que grava início e fim num arquivo comum: os intervalos não se cruzam, a segunda grava gate_wait com duração maior que zero, e a duração do gate dela não inclui a espera. Com limite 2, os intervalos se cruzam. Uma execução sozinha não grava gate_wait. Um caso cobre a rodada do RED."
+    },
+    {
+      "id": "C2",
+      "criterion": "Quando uma sessão encontra a cota esgotada, as outras execuções da mesma conta e harness não abrem sessão nova antes da renovação e gravam a espera sem gastar retomada. Outro harness não é afetado.",
+      "verification": "test_runtime_tick.py, relógio simulado: uma de duas execuções esgota a cota com a outra em sessão; a outra aceita essa sessão, não abre a seguinte, sai com 3 e fica em waiting_quota com o mesmo resumes_at e auto_resume.used igual. Uma execução nova sai com 3 sem sessão. Um tick com espera vencida e cota esgotada de novo por outro projeto grava wait em events.jsonl, sem sessão e sem aumentar used. Uma execução com codex conclui. Depois da renovação, tick conclui todas."
+    },
+    {
+      "id": "C3",
+      "criterion": "Uma pessoa define o máximo de execuções simultâneas da máquina, com padrão 2, e se a execução que excede espera ou é recusada. Vale para execuções em qualquer versão do runtime.",
+      "verification": "test_runtime_signals.py: com duas execuções presas em sessão e sem configuração, a terceira espera, com mensagem e sem sessão, e conclui quando uma termina; com excess refuse, a terceira sai com 1, sem sessão e com o máximo na mensagem. limits sem opções mostra os valores, e um valor inválido é recusado sem gravar. Um run --dry-run funciona com a máquina cheia."
+    },
+    {
+      "id": "C4",
+      "criterion": "O fim abrupto de um processo libera a vez dele, de gate e de execução, sem limpeza manual.",
+      "verification": "test_runtime_signals.py ou test_runtime_gates.py, com SIGKILL real: na execução que espera a vez de gates, na que roda o gate (com o processo do gate ainda vivo) e na que espera ou ocupa a vez de execução. Em cada caso a execução seguinte obtém a vez e conclui, dentro de um prazo."
+    },
+    {
+      "id": "C5",
+      "criterion": "O tick geral retoma cada projeto com espera vencida sem aguardar o ciclo retomado de outro, dentro do máximo de execuções simultâneas. Uma espera que vence enquanto um ciclo retomado ainda roda é atendida em até um intervalo do agendador (15 minutos).",
+      "verification": "test_runtime_tick.py (RED principal): dois projetos com a cota vencida, o primeiro com a sessão presa; o segundo chega a DONE com o primeiro ainda preso. No mesmo tick, uma terceira espera que vence durante essa sessão também chega a DONE, com o intervalo de nova passagem reduzido na fixture. Mais projetos registrados que vagas: todos os vencidos são atendidos, e nunca há mais sessões simultâneas que o máximo. Teste unitário: o intervalo de nova passagem é menor que scheduler.MINUTES."
+    },
+    {
+      "id": "C6",
+      "criterion": "Encerrar o tick por sinal encerra os ciclos que ele abriu, com o estado preservado, e não abre outro. A falha de um projeto não muda a dos demais.",
+      "verification": "test_runtime_tick.py, com SIGINT e SIGTERM: dois ciclos em sessão e um terceiro vencido sem vaga; o tick sai com 130, os dois ficam interrupted, nenhum harness continua vivo e o terceiro não abre sessão. Com um projeto quebrado entre dois válidos, os válidos chegam a DONE, o erro cita o projeto e o código é 1 (test_a_broken_project_does_not_keep_the_others_waiting continua aprovado)."
+    },
+    {
+      "id": "C7",
+      "criterion": "O agendador já instalado continua valendo, sem reinstalação.",
+      "verification": "git diff --exit-code d998a5c3bec7f081affac751b5f0a9c0e1c7d913 HEAD -- runner/scheduler.py tests/runner/test_scheduler.py sai com 0. test_installed_job_resumes_flexus_and_the_registered_consumer e test_printed_jobs_finish_the_task_with_only_the_declared_environment passam sem mudança."
+    },
+    {
+      "id": "C8",
+      "criterion": "ADR 0036, índice de decisões, configuração, dogfooding e arquitetura descrevem os limites, a espera comum de cota, o tick simultâneo e o que não vale para versões anteriores.",
+      "verification": "Leitura na revisão e busca que falha se restar texto superado: 'um por vez e por ordem de caminho', 'Um ciclo retomado longo atrasa os projetos seguintes' e 'A CPU e a cota continuam compartilhadas' não aparecem em docs/DOGFOODING.md, e docs/DECISIONS.md tem a linha 0036."
+    }
+  ],
+  "steps": [
+    "RED em tests/worktrees/test_runtime_tick.py (gate worktrees-tick do runtime): dois projetos com cota vencida e o primeiro preso. Hoje o segundo não abre sessão. A asserção própria, com prazo, falha antes do timeout da suíte e encerra os processos em finally. Os demais casos vão nos módulos citados nos critérios, sem gate novo.",
+    "Criar runner/limits.py: configuração, vagas e cota da máquina em <Git comum do Flexus>/flexus-limits/, o mesmo lugar de flexus-projects. Escrita atômica, como projects.settle.",
+    "Vagas: arquivos <tipo>-<n>.lock com flock, tipos gates e executions. Quem pede entra num mutex curto do tipo, conta as vagas ocupadas em todos os arquivos existentes e só toma uma se a contagem for menor que o limite. O mutex evita que a sondagem de um atrapalhe a de outro e mantém o limite quando ele diminui. Esperar é repetir a tentativa em intervalo curto, relendo a configuração.",
+    "Execuções: o controlador toma a vaga depois do lock do projeto e a passa ao worker em pass_fds, junto com o lease. O worker não precisa conhecê-la, então versões antigas também contam. run e experiment esperam ou são recusados; --dry-run não usa vaga. Um sinal durante a espera sai com 130, sem worker.",
+    "Gates: gates.execute recebe um parâmetro opcional que toma a vez, usado só se houver gate com comando a rodar, antes do snapshot e do begin de cada gate. confirm_failure faz o mesmo. run_cycle o passa nas rodadas task, feature, do commit inicial e do RED. promote e init não passam.",
+    "Evento gate_wait (0.11.0), só quando houve espera: gate_stage, commit, started_at e duration_seconds. Entrada em versions.EVENT_HISTORY, EVENT_VERSION, método em Telemetry e fixture 0.11.0.",
+    "Cota: Delivery._suspension, na causa quota, grava harness, projeto de origem e fim da espera (renovação informada ou, sem ela, o prazo de SILENT_WAITS para aquela contagem). Se já há registro em vigor, vale o fim maior.",
+    "Conferência antes da sessão: em Delivery._stage, depois de execution.attend e antes de execution.open, um registro em vigor de outro projeto, para o harness do agente do papel, levanta Waiting com causa quota, o fim do registro e a contagem já gravada, no mínimo 1.",
+    "tick: Schedule.decide recebe o fim da cota em vigor para o harness do papel pendente (task.agents do estado). Se RESUME cairia antes dele, o evento é wait com o novo vencimento e nada é adotado. Em Flow._reopen, uma retomada agendada confere de novo logo antes de execution.adopt, porque os gates repetidos podem demorar; ali a espera sai sem adoção, e Schedule.refuse a registra como wait, não refused.",
+    "Uma sessão que abriu com registro em vigor, por --now ou no projeto de origem, e terminou sem erro prova que a cota voltou: remover o registro, se for o mesmo.",
+    "Criar runner/controller.py com o que sai do script: Signals (vários workers), abrir e fechar o worker de um projeto, register e o laço do tick. launch de um só projeto usa as mesmas partes.",
+    "Laço do tick geral: fila com o Flexus e os registrados. Cada item tenta lock e vaga sem esperar: lock ocupado sai da fila com a mensagem atual; sem vaga, solta o lock e volta à fila. Enquanto houver ciclo aberto, tenta a fila a cada segundo e, a cada 5 minutos, recoloca nela os registrados que não estão abertos, relendo a lista. Sem ciclo aberto, tenta a fila uma vez e termina; o que ficou sem vaga é informado e fica para o próximo tick, com código 0.",
+    "Sinal no tick: enviar a todos os workers abertos antes de esperar qualquer um, não abrir mais nada, aguardar todos e sair com 130. Um worker criado durante a chegada do sinal também o recebe.",
+    "Comando limits na CLI fixada: sem opções mostra os valores; --executions N, --gates N e --excess wait|refuse gravam só o que foi informado.",
+    "Documentar: ADR 0036, notas em 0016 e 0018, DECISIONS.md, CONFIGURATION.md (seção Limites da máquina), DOGFOODING.md, ARCHITECTURE.md, README.md e docs/evidence/T078.md com o link na linha do backlog."
+  ],
+  "files": [
+    {
+      "path": "runner/limits.py",
+      "symbols": [],
+      "reason": "configuração, vagas de gates e de execuções e registro da cota esgotada",
+      "new": true
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [],
+      "reason": "sinais, abertura e fechamento de workers e laço do tick, extraídos do script de 1.213 linhas",
+      "new": true
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": ["run_gates", "run_cycle", "run_scheduled", "Signals", "launch", "register", "tick_every_project", "main"],
+      "reason": "passar a vez de gates e a cota ao ciclo, comando limits e uso de runner/controller.py"
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": ["execute", "confirm_failure"],
+      "reason": "tomar a vez antes de rodar comandos (C1)"
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": ["Delivery.__init__", "Flow._stage", "Flow._suspension", "Flow._reopen", "Flow._session"],
+      "reason": "gravar, conferir e remover a cota esgotada (C2)"
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": ["scheduled_event", "Schedule.decide", "Schedule.refuse", "SILENT_WAITS"],
+      "reason": "espera comum de cota na decisão do tick, sem gastar retomada (C2)"
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": ["Harness"],
+      "reason": "identificar a conta pelo diretório de configuração do harness"
+    },
+    {
+      "path": "providers/claude_code.py",
+      "symbols": ["ClaudeCode"],
+      "reason": "CLAUDE_CONFIG_DIR ou ~/.claude"
+    },
+    {
+      "path": "providers/codex.py",
+      "symbols": ["Codex"],
+      "reason": "CODEX_HOME ou ~/.codex"
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": ["EVENT_VERSION", "Telemetry"],
+      "reason": "evento gate_wait"
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": ["EVENT_HISTORY"],
+      "reason": "gate_wait em 0.11.0"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": ["TickTests"],
+      "reason": "RED de C5; C2 e C6"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [],
+      "reason": "C1 e C4 durante o gate"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "symbols": ["SignalTests"],
+      "reason": "C3 e C4 na vaga de execução"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase"],
+      "reason": "helpers comuns, se mais de um módulo precisar deles"
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "symbols": [],
+      "reason": "vagas, configuração inválida e registro de cota, sem processos do ciclo",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "symbols": ["DecisionTests"],
+      "reason": "decisão do tick com cota em vigor"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": ["VERSIONS", "EXPECTED", "HistoryTests", "FixturePresenceTests"],
+      "reason": "a versão 0.11.0 passa a existir; os casos de versão futura usam 0.12.0"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": ["test_task_start_is_a_0_3_0_event"],
+      "reason": "asserção literal da versão atual dos eventos"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.11.0.ndjson",
+      "symbols": [],
+      "reason": "fixture obrigatória da versão nova",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0036-limites-da-maquina.md",
+      "symbols": [],
+      "reason": "decisão (C8)",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0016-espera-de-cota-e-provedor.md",
+      "symbols": [],
+      "reason": "nota: a cota passa a valer para as outras execuções"
+    },
+    {
+      "path": "docs/adr/0018-retomada-agendada.md",
+      "symbols": [],
+      "reason": "nota: tick deixa de atender um projeto por vez"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha 0036"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "seção Limites da máquina"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "versões e locks, códigos de saída, espera de cota, retomada agendada, bootout e eventos"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "symbols": [],
+      "reason": "módulos novos e alcance dos locks"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "comando limits, em inglês"
+    },
+    {
+      "path": "docs/evidence/T078.md",
+      "symbols": [],
+      "reason": "evidências por critério",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/projects.py: um arquivo por item no Git do Flexus, com version, arquivo temporário e os.replace.",
+    "runner/runtimes.py: Busy, acquire e exclusive. Uma recusa por máquina cheia derivada de Busy já sai com 1 em run e com 0 em tick.",
+    "scripts/flexus-worktree.py launch: pass_fds entrega o lock ao worker, que o mantém se o controlador morrer.",
+    "runner/state.py Execution.attend: para o ciclo antes de execution.open, sem contar sessão. É o mesmo ponto em que a cota em vigor para o ciclo, e a retomada desse ponto já é testada.",
+    "tests/worktrees/test_runtime_tick.py simulate_clock: muda uma constante ou função no runtime da fixture, porque a produção não tem opção para isso. Usar o mesmo para o intervalo de nova passagem.",
+    "tests/worktrees/worktree_case.py: hold_in segura só os projetos indicados, held_consumer e kill_held_cycle não deixam processo para trás."
+  ],
+  "constraints": [
+    "Ordem fixa: lock do projeto, vaga de execução, vaga de gates. Quem tem uma vaga de gates não espera por mais nada.",
+    "As vagas usam flock em descritor não herdável. Só a de execução vai ao worker, por pass_fds, e nunca ao harness nem aos gates. Protótipo do plano: com o controlador fechado e o worker vivo a vaga continua ocupada; com o worker morto e o filho dele vivo, fica livre.",
+    "Comparar horários de cota com state.now, que a fixture de relógio substitui, e não com time.time nem datetime.",
+    "Schemas de estado, status e configuração não mudam: o campo wait do estado atual basta.",
+    "runner/scheduler.py não muda. O plist instalado declara só PATH e HOME, então o limite não pode vir de variável de ambiente.",
+    "Não ler nem gravar credencial ou resumo dela para identificar a conta. O registro de cota não traz texto da sessão.",
+    "scripts/run-codex-tasks.py e sua suíte continuam idênticos a v0.1.0.",
+    "runtime_files lê o HEAD: um módulo novo em runner/ só chega à fixture dos testes de worktrees depois do commit."
+  ],
+  "dependencies": [
+    "T077, DONE: lock por projeto e worktree por versão"
+  ],
+  "decisions": [
+    "Os limites ficam no Git do Flexus, com um comando para mostrá-los e mudá-los, e não em flexus.yaml: são da máquina, uma versão anterior recusaria o campo novo, e um commit nele com tarefa parada faria a retomada ser recusada.",
+    "Padrões: 2 execuções, 1 rodada de gates por vez e excess wait. O limite 1 é o que impede uma rodada de atrasar a outra, e uma rodada já usa os núcleos disponíveis.",
+    "Conta é o par harness e diretório de configuração efetivo. É a identidade que se obtém sem ler credenciais. O limite de um modelo só, como seven_day_opus, também para as outras execuções da conta, como o aceite pede.",
+    "O projeto que esgotou a cota não é barrado pelo próprio registro: a espera dele já o governa, e run --resume continua permitido sem renovação informada, como hoje.",
+    "run --resume --now ignora a cota em vigor na primeira sessão, porque é a ordem explícita de uma pessoa.",
+    "O tick continua vivo enquanto houver ciclo retomado e refaz a passagem a cada 5 minutos. Sair e deixar os ciclos soltos não serve: o launchd encerra o grupo do trabalho que termina, e o aceite pede que o sinal no tick encerre os ciclos.",
+    "No tick, falta de vaga nunca espera sozinha nem é erro, seja qual for excess: o próximo tick tenta de novo.",
+    "A saída dos ciclos abertos pelo mesmo tick se mistura em tick.log. O tick escreve o projeto ao abrir e ao terminar cada um. Um pipe para prefixar as linhas faria o worker falhar se o tick morresse.",
+    "promote e init não esperam vez de gates: T077 garante que não aguardam consumidores."
+  ],
+  "test_strategy": [
+    "Unitários em tests/runner/test_limits.py para contagem de vagas, redução do limite, configuração inválida, fim da cota e registro ilegível. O comportamento entre processos é provado pela CLI, com harness simulado e sem custo.",
+    "Todo teste concorrente usa hold, arquivos de marca e prazo, nunca espera fixa como prova, e encerra os processos em finally.",
+    "O arquivo quota da fixture vale para todos os projetos: para esgotar a cota de um só, condicionar pelo cwd com change_agent, como hold_in.",
+    "Provar que uma sessão não abriu pela contagem em prompts.jsonl e que nada foi gasto por cycle.auto_resume.used.",
+    "Existentes que mudam por aceite: só test_versions.py e test_events.py, pela versão nova dos eventos. Os casos de tick de T084 passam sem mudança de asserção."
+  ],
+  "edge_cases": [
+    "Quatro projetos registrados, duas vagas e só o último vencido: os três primeiros liberam a vaga em segundos, e o último é atendido no mesmo tick.",
+    "As duas vagas ocupadas por execuções abertas por uma pessoa: o tick termina com 0 e informa.",
+    "Limite reduzido com mais execuções abertas que o novo valor: nenhuma é encerrada, e nenhuma nova entra até a contagem baixar.",
+    "Cota esgotada antes do primeiro commit da outra execução: a tarefa fica em TODO, e tick continua a mesma tentativa.",
+    "Sem renovação informada: as outras esperam o prazo estimado, sem aumentar a própria contagem de esperas seguidas.",
+    "Cota esgotada entre a decisão do tick e a sessão, durante os gates repetidos.",
+    "Todos os gates da rodada reaproveitados: não tomar vez.",
+    "Sinal ou pedido de pausa enquanto a execução espera vaga ou vez de gates.",
+    "Dois ticks ao mesmo tempo, como o cron permite: o lock do projeto evita a retomada dupla.",
+    "flexus-limits ausente, configuração malformada ou registro de cota ilegível: o último avisa e não bloqueia."
+  ],
+  "invariants": [
+    "Um só ciclo por projeto, e o lock dele continua com o harness enquanto estiver vivo.",
+    "Com uma execução só e sem espera, comandos, estado, commits, eventos gravados e códigos de saída continuam iguais, menos o número da versão dos eventos.",
+    "O consumo de uma retomada automática é gravado na adoção, antes da sessão, e nunca sem adoção.",
+    "tick nunca usa --now, --confirm-partial, --allow-overage ou --logs.",
+    "status, schedule, pause, cancel e dry-run não tomam vaga nem esperam."
+  ],
+  "out_of_scope": [
+    "Prever a cota restante.",
+    "Mostrar no painel e no status a espera por gate, vaga ou cota (T082) e listar os projetos em execução (T083).",
+    "Somar gate_wait no relatório: hoje ela cai no tempo do Runner, e o ganho da simultaneidade é de T081.",
+    "Duas execuções no mesmo projeto (T079).",
+    "Ordem de chegada entre quem espera vez.",
+    "A sessão de revisão adicional do experimento, que não passa pelo Delivery.",
+    "Limitar os testes que o agente roda dentro da própria sessão."
+  ],
+  "risks": [
+    "Um consumidor fixado numa versão anterior conta no máximo de execuções, mas não espera vez de gates nem cota. O ADR deve dizer que é preciso atualizar o campo runtime dele.",
+    "Com limite 1, um gate sem timeout que trave segura as rodadas dos outros projetos. A mensagem de espera precisa aparecer na saída, e a documentação deve recomendar timeout.",
+    "Um tick sem nada vencido ocupa vaga por cerca de um segundo, e um run em modo refuse nesse instante pode ser recusado.",
+    "Os testes novos rodam mais processos ao mesmo tempo e alongam os gates worktrees-*: reaproveitar a mesma preparação nos casos próximos.",
+    "A vaga é por processo do Runner: um harness órfão mantém o lock do projeto, mas não a vaga de execução, como o aceite do fim abrupto pede."
+  ]
+}
