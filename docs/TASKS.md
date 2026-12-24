@@ -111,7 +111,7 @@ Execução simultânea de projetos e de tarefas do mesmo projeto. Pedido de uma 
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
-| T077 | TODO | T070 | M · runtime por versão e lock por projeto | Projetos diferentes executam ao mesmo tempo, cada um na versão do runtime que declarou, e uma promoção não interrompe nenhum. Hoje um ciclo de qualquer projeto bloqueia todos os outros. [Especificação](specs/fase-m-simultaneidade.md#t077). |
+| T077 | IN_PROGRESS | T070 | M · runtime por versão e lock por projeto | Projetos diferentes executam ao mesmo tempo, cada um na versão do runtime que declarou, e uma promoção não interrompe nenhum. Hoje um ciclo de qualquer projeto bloqueia todos os outros. [Especificação](specs/fase-m-simultaneidade.md#t077). |
 | T083 | TODO | T077 | M · gestão das versões do runtime | Lista as versões instaladas e quem as usa, e remove só por comando as que não têm uso. [Especificação](specs/fase-m-simultaneidade.md#t083). |
 | T078 | TODO | T077 | M · limites da máquina | Limita gates e execuções simultâneas e faz as execuções esperarem juntas quando a cota acaba. Sem isso, mais execuções deixam os gates instáveis e gastam retomadas à toa. [Especificação](specs/fase-m-simultaneidade.md#t078). |
 | T079 | TODO | T077 | M · várias execuções por projeto | Cada tarefa simultânea ganha estado, worktree e branch próprios. Hoje o repositório guarda uma só execução e usa o checkout principal. [Especificação](specs/fase-m-simultaneidade.md#t079). |

@@ -1,0 +1,271 @@
+{
+  "version": "0.3.0",
+  "task": "T077",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Cada versão validada usada por um consumidor, ou pela retomada do Flexus numa versão que não é a ativa, tem o próprio worktree irmão flexus-runtime-<12 primeiros do hash>, com HEAD destacado e limpo. Nenhum comando move o HEAD dele. Um worktree alterado à mão é recusado.",
+      "verification": "test_runtime_consumer.py: dois consumidores com versões diferentes, as duas sessões seguras em hold ao mesmo tempo; conferir pelo prompt o hash Runtime e a metodologia de cada versão, o HEAD de cada worktree antes, durante e depois, e os dois T001: DONE. Um arquivo alterado no worktree da versão faz o ciclo seguinte sair com 1 e sem sessão."
+    },
+    {
+      "id": "C2",
+      "criterion": "O consumidor executa com a versão do campo runtime, ativa ou não, desde que validada. Campo ausente, malformado ou de versão não validada é recusado antes de qualquer sessão, inclusive em dry-run, com a versão declarada (ou ausente) e a ativa na mensagem.",
+      "verification": "test_runtime_consumer.py: depois de promover a segunda versão, o consumidor que declara a primeira termina com T001: DONE, sem rollback, e o prompt traz a primeira. Recusa com campo ausente, 40 zeros e o hash de um commit real do Flexus sem ref em refs/flexus/validated, sem prompts.jsonl e sem worktree novo."
+    },
+    {
+      "id": "C3",
+      "criterion": "O lock de execução é por projeto: dois projetos executam ao mesmo tempo, e o segundo ciclo do mesmo projeto é recusado com o caminho do projeto na mensagem. O lock continua com o harness enquanto ele estiver vivo. pause e cancel usam o lock do projeto alvo.",
+      "verification": "Processos reais com harness simulado. test_runtime_signals.py: consumidor em hold; um ciclo do Flexus conclui, o segundo ciclo do consumidor sai com 1 e o caminho dele; com o worker morto e o harness vivo, o consumidor continua ocupado e o Flexus livre. test_runtime_control.py: cancel de um consumidor parado é aplicado na hora durante um ciclo do Flexus."
+    },
+    {
+      "id": "C4",
+      "criterion": "promote e rollback mudam só a versão ativa, em flexus-runtime, e não esperam nem interrompem ciclos de consumidores, inclusive de um que usa a versão ativa. Duas promoções não se sobrepõem, e elas continuam excluindo o ciclo do próprio Flexus.",
+      "verification": "test_runtime_promotion.py: consumidor em hold na versão ativa; promote e depois rollback saem com 0, o HEAD de flexus-runtime muda, o do worktree do consumidor não, e o ciclo termina em DONE na versão inicial. Uma promoção presa num gate faz a segunda sair com 1 e 'runtime está ocupado'. test_run_holds_shared_lock_through_simulated_agent continua aprovado."
+    },
+    {
+      "id": "C5",
+      "criterion": "run --resume e tick usam a versão gravada em cycle.runtime do estado, inclusive depois de uma promoção, no Flexus e num consumidor. As demais recusas da retomada não mudam.",
+      "verification": "test_runtime_resumption.py e test_runtime_tick.py: pausa ou espera de cota, promoção e retomada, com run --resume e com tick, nos dois tipos de projeto; o prompt da sessão retomada traz o hash inicial e a tarefa chega a DONE. Os casos 'outro runtime' e 'runtime' das recusas existentes, com 40 zeros, passam sem mudança."
+    },
+    {
+      "id": "C6",
+      "criterion": "Uma instalação atual, com o worktree flexus-runtime e sem arquivo ou ref novos, continua válida sem passo manual. Uma versão validada anterior a esta tarefa executa e retoma pelo próprio código, no worktree da versão, com o lock do projeto.",
+      "verification": "test_runtime_promotion.py: fixture montada com os arquivos do commit 2d5c1be97d742edf7993d3bc441860b1ab3f1134; init e pausa do Flexus e de um consumidor pela CLI antiga, promoção pela CLI antiga da versão atual; depois, sem outro comando, as duas retomadas terminam em DONE com o hash antigo no prompt, e um consumidor novo que declara a versão antiga executa."
+    },
+    {
+      "id": "C7",
+      "criterion": "O painel não diz mais que o Runner recusa um projeto cuja versão é validada e só não é a ativa.",
+      "verification": "tests/panel/test_source.py: pin com accepted verdadeiro para um hash com ref em refs/flexus/validated diferente do ativo, e falso para ausente e para hash sem ref. Leitura do aviso em panel/static/sections/configuration.js."
+    },
+    {
+      "id": "C8",
+      "criterion": "ADR 0035, que substitui parte dos ADRs 0004 e 0010, índice de decisões e guias descrevem versão por projeto, lock por projeto, migração e limites.",
+      "verification": "Leitura na revisão e busca que falha se restar texto superado: 'serializa ciclos de qualquer projeto' e 'hash completo do runtime ativo' não aparecem em docs/DOGFOODING.md, e docs/DECISIONS.md tem a linha 0035."
+    }
+  ],
+  "steps": [
+    "RED pela CLI em módulos que o runtime fixado já executa, sem gate novo: caso principal em test_runtime_consumer.py (gate worktrees-consumer), consumidor na versão anterior depois de promover. Hoje falha com 'O projeto declara o runtime'. Os demais casos vão nos módulos citados nos critérios.",
+    "Criar runner/runtimes.py com o que é de versões e locks: Busy, acquire e exclusive (saem do script), o caminho do lock a partir do Git comum do projeto, o caminho do worktree de uma versão, a instalação sob demanda, a escolha da versão e o comando do processo filho. Worktrees e Target ficam no script.",
+    "Lock: <Git comum do projeto>/flexus-runtime.lock. No Flexus é o mesmo arquivo de hoje, usado pelo ciclo dele, init, promote, rollback e experiment. Num consumidor é um arquivo novo no Git dele. exclusive recebe o Git comum e a raiz. Mensagem de Busy: 'O runtime está ocupado por outra execução ou operação do projeto <raiz>.', que preserva os trechos já testados.",
+    "Instalação sob demanda: se o worktree da versão não existe, git worktree add --detach dentro de um segundo lock curto e bloqueante no Git comum do Flexus (flexus-versions.lock), porque dois projetos podem pedir a mesma versão. Se existe, só conferir. Não apagar nem consertar: um worktree inválido é recusado com o caminho dele.",
+    "Escolha da versão no controlador, uma vez e já com o lock do projeto. run: versão ativa no Flexus; campo runtime no consumidor. run --resume e tick: cycle.runtime do estado do projeto, se for validada; senão, a ativa, para que o worker dê a recusa ou o 'nada a continuar' de hoje. O Flexus na versão ativa usa flexus-runtime; todo o resto usa o worktree da versão.",
+    "Worktrees.locate: aceitar como fonte o worktree irmão de uma versão e, nesse caso, usar runtime = fonte. active, require_active, read_instructions e o cwd passam a valer para ele sem outra mudança. Em main, só _cycle pode partir de um worktree de versão; os demais comandos apontam a CLI de flexus-runtime.",
+    "run_cycle: localizar o alvo antes de conferir a posse e comparar args.lease com o lock do projeto alvo, ou com o do Flexus no experimento. check_consumer continua no worker, com a mensagem ajustada, e valida o restante de flexus.yaml pelo schema da própria versão.",
+    "Versões anteriores: criar runner/runtime_compat.py, executado como arquivo com python -I -B, só com stdlib. Ele carrega scripts/flexus-worktree.py da versão com importlib.util (registrar em sys.modules antes de exec_module, por causa das dataclasses), troca Worktrees.locate e Worktrees.lock_path pelo worktree da versão e pelo lock do projeto, ajusta sys.argv e chama main(). O controlador o usa quando a versão não tem runner/runtimes.py rastreado.",
+    "control: usar exclusive do projeto alvo e trocar 'o runtime continua ocupado' pelo projeto. promote, rollback e init: activate não muda, continua movendo só flexus-runtime sob o lock do Flexus.",
+    "Painel: runtime.pin aceita a versão ativa ou uma com ref em refs/flexus/validated no repositório do runtime, e configuration.js diz que a versão pedida não está validada.",
+    "Documentar: ADR 0035, nota de substituição parcial em 0004 e 0010, DECISIONS.md, DOGFOODING.md (init, --project-dir, pedido pendente, retomada, promover e reativar), CONFIGURATION.md (campo runtime), README.md e docs/evidence/T077.md com o link na linha do backlog."
+  ],
+  "files": [
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "Worktrees.locate",
+        "Worktrees.lock_path",
+        "check_consumer",
+        "exclusive",
+        "run_cycle",
+        "control",
+        "main"
+      ],
+      "reason": "escolha da versão, lock do projeto alvo e worker no worktree da versão"
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": [],
+      "reason": "locks por projeto, worktrees de versão, escolha da versão e comando do worker",
+      "new": true
+    },
+    {
+      "path": "runner/runtime_compat.py",
+      "symbols": [],
+      "reason": "executa o worker de versões validadas anteriores a esta tarefa (C6)",
+      "new": true
+    },
+    {
+      "path": "panel/runtime.py",
+      "symbols": [
+        "pin"
+      ],
+      "reason": "aceitar versão validada que não é a ativa (C7)"
+    },
+    {
+      "path": "panel/static/sections/configuration.js",
+      "symbols": [
+        "pin"
+      ],
+      "reason": "texto do aviso (C7)"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "WorktreeCase"
+      ],
+      "reason": "helpers: segurar um ciclo de consumidor, promover outra versão e montar a versão antiga"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "test_rollback_makes_a_consumer_pinned_to_the_previous_runtime_run_again",
+        "test_consumer_must_pin_the_active_runtime"
+      ],
+      "reason": "RED de C1 e C2; o primeiro caso espera a recusa que C2 substitui"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "symbols": [
+        "SignalTests"
+      ],
+      "reason": "C3: dois projetos, segundo ciclo recusado e harness órfão"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "test_request_to_another_project_stays_pending_while_the_lock_is_busy"
+      ],
+      "reason": "C3: o pedido a outro projeto passa a ser aplicado na hora"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "PromotionTests"
+      ],
+      "reason": "C4 e C6"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "ResumptionTests"
+      ],
+      "reason": "C5 com run --resume"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "TickTests"
+      ],
+      "reason": "C5 com tick"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "symbols": [
+        "test_another_project_has_nothing_to_promote_and_fixes_its_version"
+      ],
+      "reason": "C7"
+    },
+    {
+      "path": "docs/adr/0035-runtime-por-versao.md",
+      "symbols": [],
+      "reason": "decisão (C8)",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0004-runtime-dogfooding.md",
+      "symbols": [],
+      "reason": "nota de substituição parcial"
+    },
+    {
+      "path": "docs/adr/0010-execucao-em-consumidor.md",
+      "symbols": [],
+      "reason": "nota de substituição parcial"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha 0035"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "operação com versões e lock por projeto"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "campo runtime: validada, não só ativa"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "parágrafo Dogfooding runtime, em inglês"
+    },
+    {
+      "path": "docs/evidence/T077.md",
+      "symbols": [],
+      "reason": "evidências por critério",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "scripts/flexus-worktree.py: main passa a posse por pass_fds e o número do descritor na linha de comando; runner/session.py e os adaptadores a repassam ao harness. Só muda o arquivo aberto.",
+    "scripts/flexus-worktree.py: imports de runner.* são feitos dentro das funções, porque main só inclui a fonte em sys.path ao iniciar.",
+    "runner/gates.py: git é o helper de Git já reutilizado por runner/runtime_files.py.",
+    "tests/worktrees/test_runtime_control.py: held_at, release e kill_held_cycle seguram e liberam uma sessão sem deixar processo para trás.",
+    "tests/worktrees/test_runtime_tick.py: simulate_clock e advance vencem a espera sem dormir.",
+    "tests/worktrees/test_runtime_resumption.py: test_resume_rebuilds_the_package_for_the_commit_made_during_the_stop mostra o commit com o ID da tarefa aceito durante a parada, o que permite promover outra versão com a tarefa do Flexus parada."
+  ],
+  "constraints": [
+    "Não usar um segundo arquivo como lock do ciclo: o worker confere que o descritor herdado é o lock do projeto.",
+    "Nenhuma versão executa sem ref em refs/flexus/validated, que só init e promote gravam, depois dos gates. A instalação sob demanda não cria nem move refs.",
+    "Conferir o hash com [0-9a-f]{40} antes de usá-lo em Worktrees.approved ou num caminho: flexus.yaml e o estado podem ser escritos por uma sessão, e for-each-ref aceita padrões.",
+    "O controlador lê de flexus.yaml só o campo runtime, com StrictLoader de flexus_config/configuration.py e sem o schema da versão ativa, que pode recusar campos de outra versão. Do estado, lê só cycle.runtime. Arquivo ilegível não esconde o erro atual do worker.",
+    "Ciclo de consumidor nunca executa a partir de flexus-runtime, nem quando declara a versão ativa, porque a promoção move o HEAD desse worktree.",
+    "Num ciclo de consumidor, não chamar Worktrees.active de flexus-runtime sem necessidade (mensagem de recusa ou falta de registro): durante uma promoção, a conferência pode falhar.",
+    "Schemas de estado, status, eventos e configuração não mudam. scripts/run-codex-tasks.py e sua suíte continuam idênticos a v0.1.0."
+  ],
+  "dependencies": [
+    "T070, DONE",
+    "Commit 2d5c1be97d742edf7993d3bc441860b1ab3f1134, ancestral do HEAD, para a fixture de C6"
+  ],
+  "decisions": [
+    "flexus-runtime continua sendo o ponto de entrada e o worktree da versão ativa. Assim a instalação atual, os agendamentos existentes e o painel não mudam de caminho.",
+    "Promoção e ciclo do Flexus dividem o lock dele: os gates da promoção usam o checkout de desenvolvimento, que o ciclo altera. O aceite só pede que ela não espere consumidores.",
+    "O nome flexus-runtime.lock é mantido para que um runtime anterior, reativado por rollback, continue excluindo os ciclos do próprio Flexus.",
+    "Versões anteriores executam pelo próprio código, com o adaptador, em vez de serem retomadas pelo código novo. Protótipo do plano: o worker de 2d5c1be em outro caminho recusou sem o adaptador ('Use o checkout principal do Flexus') e concluiu um dry-run de consumidor com ele. Todas as versões validadas têm a mesma interface (Worktrees.locate, lock_path e _cycle).",
+    "O dry-run de um consumidor também instala o worktree da versão, porque a simulação executa o código dela. Nada muda no projeto.",
+    "T083 cuidará da remoção, então nenhum registro de uso é criado aqui.",
+    "O painel entra só na correção do aviso, que passaria a contradizer C2."
+  ],
+  "test_strategy": [
+    "Tudo pela CLI, com Git e processos reais e harness simulado, sem custo. Todo teste concorrente usa hold/resume e prazo, nunca espera fixa, e encerra os processos em finally.",
+    "hold é da fixture inteira: para segurar só um projeto, condicionar pelo cwd ou pelo papel com change_agent, como hold_at.",
+    "T001 na fixture quebra módulos do desenvolvimento (raise SystemExit(99)). Para promover com a tarefa do Flexus parada, parar antes do developer ou retirar essa parte com change_agent.",
+    "C6: montar a primeira versão com runtime_files e as instruções do commit antigo, lidos por git show, e só depois gravar os arquivos atuais num commit com o ID da tarefa no título.",
+    "Existentes que mudam por aceite: o caso de rollback do consumidor, o de pedido a outro projeto e, no painel, o de pin. Os demais passam sem mudança de asserção."
+  ],
+  "edge_cases": [
+    "Dois consumidores pedem ao mesmo tempo a mesma versão ainda não instalada.",
+    "Diretório da versão apagado à mão e ainda registrado no Git, ou instalação interrompida no meio.",
+    "tick num consumidor sem execução registrada: sai com 0 e sem sessão.",
+    "Estado com cycle.runtime de versão não validada: recusa atual do worker, com o evento de tick.",
+    "Promoção iniciada entre a escolha da versão e o início do worker de um consumidor.",
+    "Consumidor informado por um worktree secundário do repositório dele: mesmo Git comum, mesmo lock.",
+    "Versão anterior às opções usadas: o argparse dela recusa, e a mensagem chega à pessoa.",
+    "Consumidor que declara uma versão mais nova que a ativa, depois de um rollback."
+  ],
+  "invariants": [
+    "Um só controlador e um só ciclo por projeto.",
+    "O lock só é liberado quando controlador, worker e harness terminam.",
+    "Gates, instruções e código de um ciclo vêm de um único commit validado do início ao fim.",
+    "Com um projeto só, comandos, caminhos, estado, commits e códigos de saída continuam iguais.",
+    "status, schedule e o plano do experimento não usam lock nem instalam versão."
+  ],
+  "out_of_scope": [
+    "Duas execuções no mesmo projeto (T079).",
+    "Listar e remover versões, e mostrar em status os projetos em execução (T083).",
+    "Limites de gates, cota e CPU entre execuções (T078).",
+    "Aliases, schema e preços da versão do projeto no painel, que continua lendo a versão ativa.",
+    "Trocar a versão de uma execução em andamento."
+  ],
+  "risks": [
+    "Depois de um rollback para uma versão anterior a esta tarefa, o controlador antigo usa só o lock do Flexus e não vê o lock de um consumidor. O ADR deve registrar: aguarde os ciclos de consumidores antes desse rollback.",
+    "Mais ciclos ao mesmo tempo disputam CPU e cota até T078, o que pode deixar gates lentos.",
+    "Os worktrees das versões ocupam disco até T083.",
+    "Os testes novos alongam os gates worktrees-*; reaproveitar a mesma preparação nos casos próximos."
+  ],
+  "profile_recommendation": {
+    "profile": "critical",
+    "reason": "muda o lock que impede dois ciclos no mesmo projeto e a compatibilidade entre versões do runtime, inclusive a retomada de estados já gravados, em que um defeito pode escapar de uma só revisão"
+  }
+}
