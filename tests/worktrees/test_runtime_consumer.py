@@ -227,10 +227,12 @@ class ConsumerTests(WorktreeCase):
         second = self.commit("segunda versão")
         self.cli(self.runtime, "promote")
         self.assertIn(second, self.cli(self.runtime, "status"))
-        self.assertIn(second, self.run_consumer(root))
+        # A validated runtime that is no longer the active one still runs the consumer that declares it.
+        self.assertIn("T001: DONE", self.run_consumer(root, code=0))
+        self.assertIn(f"Runtime: {self.first}", self.prompts()[-1]["prompt"])
         self.cli(self.runtime, "rollback", self.first)
-        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001", code=0)
-        self.assertIn("| T001 | DONE |", (root / BACKLOG).read_text())
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T002", code=0)
+        self.assertIn("| T002 | DONE |", (root / BACKLOG).read_text())
 
     def test_experiment_without_cost_authorization_only_shows_the_plan(self):
         self.write("experiments/contexto.json", json.dumps({

@@ -1,0 +1,37 @@
+{
+  "version": "0.3.0",
+  "task": "T077",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-consumer",
+    "test": "test_rollback_makes_a_consumer_pinned_to_the_previous_runtime_run_again",
+    "cause": "AssertionError: 1 != 0 : ERRO: O projeto declara o runtime"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": ["ConsumerTests.test_rollback_makes_a_consumer_pinned_to_the_previous_runtime_run_again"],
+      "criteria": ["C2"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.consumer", "WorktreeCase.run_consumer", "WorktreeCase.prompts"]
+    }
+  ],
+  "limitations": [
+    "Cobre só a parte de C2 em que um consumidor declara a versão validada anterior, depois de promover outra. C1 (worktree irmão por versão, HEAD destacado e limpo, arquivo alterado recusado) não tem RED neste commit.",
+    "Não confere o HEAD dos worktrees antes, durante e depois do ciclo; isso pertence aos casos de C1 e C4.",
+    "Não cobre dois consumidores ao mesmo tempo com versões diferentes nem o lock por projeto (C3).",
+    "A parte de rollback só mostra que o consumidor volta a executar depois de reativar a versão anterior; não prova que a promoção não espera ciclos de consumidores (C4).",
+    "A evidência é simulada: harness fake, sem custo real.",
+    "O RED foi confirmado só no módulo test_runtime_consumer.py; os demais módulos de worktrees não foram executados nesta sessão."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "O caso de rollback esperava a recusa do consumidor que declara a versão anterior depois da promoção. Agora espera T001 concluído nessa versão, e a parte de rollback passa a usar T002, porque T001 já estará concluído."
+    }
+  ]
+}
