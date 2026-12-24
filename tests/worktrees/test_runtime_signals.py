@@ -196,10 +196,6 @@ prompt = sys.stdin.read()""")
         self.assertEqual(cycle.returncode, 0, output)
         self.assertIn("T001: DONE", output)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_each_project_has_its_own_lock_which_stays_with_an_orphan_harness(self):
         self.init()
         root = self.consumer()
@@ -216,3 +212,7 @@ if __name__ == "__main__":
                 self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002")
             finally:
                 os.killpg(process["pid"], signal.SIGKILL)
+
+
+if __name__ == "__main__":
+    unittest.main()

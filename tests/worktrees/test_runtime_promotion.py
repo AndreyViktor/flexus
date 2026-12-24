@@ -5,10 +5,11 @@ import re
 import runpy
 import subprocess
 import sys
+import time
 import unittest
 
 from runner.runtime_files import runtime_files
-from worktree_case import BACKLOG, CATALOG, ENTRY, LEGACY, ON_DEMAND_DOCS, ROLES, ROOT, RULES, WorktreeCase
+from worktree_case import BACKLOG, CATALOG, ENTRY, GATE, LEGACY, ON_DEMAND_DOCS, ROLES, ROOT, RULES, WorktreeCase
 
 
 class PromotionTests(WorktreeCase):
@@ -225,6 +226,29 @@ class PromotionTests(WorktreeCase):
         self.git(self.runtime, "switch", "--detach", second)
         output = self.cli(self.runtime, "run", "--dry-run", code=1)
         self.assertIn("commit validado", output)
+
+    def test_a_second_promotion_is_refused_while_the_first_runs_its_gates(self):
+        self.init()
+        marker, release = self.root / "held-started", self.root / "held-release"
+        held = (f"import pathlib, time; pathlib.Path({str(marker)!r}).touch(); end = time.monotonic() + 30\n"
+                f"while not pathlib.Path({str(release)!r}).exists() and time.monotonic() < end: time.sleep(0.02)")
+        self.write(CATALOG, json.dumps([{"id": "stable", "python": ["-c", GATE]},
+                                        {"id": "held", "python": ["-c", held]}]))
+        second = self.commit("candidato com gate que espera")
+        with subprocess.Popen(self.command(self.runtime, "promote"), cwd=self.root, env=self.env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as first:
+            try:
+                deadline = time.monotonic() + 20
+                while not marker.exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertTrue(marker.exists(), "o gate do candidato não iniciou")
+                self.assertIn("runtime está ocupado", self.cli(self.runtime, "promote", code=1))
+                self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+            finally:
+                release.touch()
+                output, _ = first.communicate(timeout=30)
+        self.assertEqual(first.returncode, 0, output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
 
     def test_promotion_and_rollback_do_not_wait_for_a_consumer_on_the_active_version(self):
         self.init()
