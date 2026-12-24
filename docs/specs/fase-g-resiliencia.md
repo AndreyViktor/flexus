@@ -270,11 +270,14 @@
 | --- | --- |
 | Sem `--auto-resume`, `run` autoriza 5 retomadas automáticas e grava o limite no estado. `--auto-resume N` continua valendo, e 0 desliga. | Ciclo com a opção ausente, 0 e N. |
 | `flexus.yaml` aceita `auto_resume`, de 0 a 20, como padrão do projeto. A opção da linha de comando prevalece. | Precedência e valores recusados. |
-| `run`, inclusive com `--dry-run`, mostra o limite em vigor. Se ele for maior que 0 e não houver agendador reconhecido para o projeto, avisa e imprime o comando de instalação, sem instalar nada nem impedir o ciclo. | Projeto com e sem agendador, no launchd e no cron. |
+| O Flexus sabe quais projetos têm execução com retomada autorizada: `run` registra o projeto no diretório Git do Flexus, e o consumidor não recebe arquivo, configuração nem agendador por causa disso. | Ciclo de um consumidor, com o Git dele conferido antes e depois. |
+| `tick` sem `--project-dir` verifica todos os projetos registrados, então o agendador já instalado para o Flexus passa a atender todos sem reinstalação. Com `--project-dir`, continua verificando só um. | A definição instalada hoje, com espera vencida no Flexus e num consumidor. |
+| Um projeto com erro, ausente ou movido não impede a verificação dos outros e aparece no log. | Projeto removido entre dois com espera vencida. |
+| `run`, inclusive com `--dry-run`, mostra o limite em vigor. Se ele for maior que 0 e não houver agendador do Flexus reconhecido na máquina, avisa e imprime o comando de instalação, sem instalar nem impedir o ciclo. | Máquina com e sem agendador, no launchd e no cron. |
 | Um agendador que não pode ser verificado gera um aviso próprio, sem afirmar que falta. | Consulta que falha. |
 | `experiment` continua sem retomada automática. | Suíte do experimento. |
 | Uma execução registrada antes desta tarefa mantém a autorização que tinha. | Retomada de um estado sem `auto_resume`. |
 
-- **Restrições.** Continuam exigindo uma pessoa: pausa, cancelamento, parada por erro e uso excedente pago. A verificação do agendador só lê.
+- **Restrições.** Retomar é responsabilidade do Flexus, não do projeto. Continuam exigindo uma pessoa: pausa, cancelamento, parada por erro e uso excedente pago. A verificação do agendador só lê.
 - **Documentação.** ADR 0018 atualizado, configuração e dogfooding.
-- **Fora do escopo.** Instalar o agendador e um agendador único para vários projetos.
+- **Fora do escopo.** Instalar o agendador e retomar dois projetos ao mesmo tempo, que depende de T077.
