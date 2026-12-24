@@ -1,0 +1,108 @@
+{
+  "version": "0.3.0",
+  "task": "T077",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os três achados foram resolvidos e o aceite está comprovado. Num clone, rodei o módulo de sinais inteiro (7 testes, com o do lock por projeto na saída de -v) e os dois casos de promoção sem espera e de promoção concorrente: aprovados. Três mutações são detectadas: sem lock para consumidores, sem lock para o Flexus e de volta ao lock único. Reli o controlador, o worker e a escolha da versão, sem defeito novo. Não bloqueiam: as mutações sem lock falham pelo prazo de 25 s da CLI, não por asserção, e o teste de SIGINT na promoção, dado como intermitente na evidência, passou na única rodada que fiz; a causa apontada lá segue como hipótese e merece tarefa própria. Os limites estão em docs/evidence/T077.md.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_two_consumers_run_their_own_versions_at_the_same_time, com as duas sessões seguras ao mesmo tempo, HEAD destacado e worktree alterado recusado"
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: versão anterior validada executa; ausente, 40 zeros e commit sem ref são recusados sem sessão"
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_signals.py: test_each_project_has_its_own_lock_which_stays_with_an_orphan_harness, executado nesta revisão e reprovado sem lock de consumidor e com lock único; test_runtime_control.py cobre o cancel de outro projeto"
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_promotion.py: test_a_second_promotion_is_refused_while_the_first_runs_its_gates e test_promotion_and_rollback_do_not_wait_for_a_consumer_on_the_active_version, executados nesta revisão e reprovados nas mutações do lock"
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_resume_after_a_promotion_keeps_the_version_of_the_cycle e test_tick_after_a_promotion_keeps_the_version_of_the_cycle, nos dois tipos de projeto, nos gates worktrees-resumption e worktrees-tick"
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_promotion.py: test_version_from_before_the_project_locks_runs_and_resumes_with_its_own_code, com os arquivos de 2d5c1be, no gate worktrees-promotion"
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/panel/test_source.py executado nesta revisão, 22 testes aprovados, e leitura do aviso em panel/static/sections/configuration.js"
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "ADR 0035, notas em 0004 e 0010, linha 0035 do índice, DOGFOODING.md, CONFIGURATION.md, README.md, ARCHITECTURE.md e PILOT.md lidos; a busca por lock único e runtime ativo nos guias não achou texto superado"
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "O teste está em SignalTests, aparece como ok com -v e falha quando o lock dos consumidores é retirado ou volta a ser único"
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "O caso de duas promoções foi escrito com um gate preso por arquivo, confere a recusa, o HEAD intacto e a conclusão da primeira, e falha sem o lock do Flexus. O limite incorreto saiu da evidência"
+    },
+    {
+      "finding": "R3",
+      "status": "resolved",
+      "reason": "ARCHITECTURE.md descreve o worktree por versão e o lock por projeto, PILOT.md aceita versão validada, e os dois arquivos constam como desvio no handoff"
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "Só acrescenta a versão validada que não é a ativa; as asserções anteriores ficam"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "O tester troca a recusa que C2 substitui pela execução na versão anterior, e o developer só acrescenta dois casos"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "O pedido pendente vinha do lock único; C3 exige aplicação na hora, e o caso confere estado, motivo e a sessão do Flexus intacta"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "As duas mudanças só acrescentam casos de C4 e C6, com prazo nas esperas e liberação do gate em finally"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de C5 com run --resume"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": true,
+      "reason": "A segunda mudança leva o teste para dentro da classe, sem alterar o corpo nem os casos existentes, e ele é coletado"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de C5 com tick"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "Só acrescenta helpers, com prazo nas esperas e encerramento dos processos em finally"
+    }
+  ]
+}
