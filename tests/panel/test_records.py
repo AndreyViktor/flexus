@@ -54,6 +54,14 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual([row["pass"] for row in sorted(found, key=lambda row: row["number"])],
                          ["first", "first", "recovery", "first", "correction", "correction"])
 
+    def test_session_after_a_wait_or_an_interruption_continues_the_work(self):
+        # A recovery is one more chance after a failure, which the Runner limits. Nothing failed here.
+        for cause, expected in (("quota", "resumed"), ("provider", "resumed"), ("interrupted", "resumed"),
+                                ("delivery", "recovery"), ("configuration", "recovery")):
+            with self.subTest(cause):
+                found = rows([record(1, DEVELOPER, result="failed", cause=cause), record(2, DEVELOPER)])
+                self.assertEqual([row["pass"] for row in found], ["first", expected])
+
     def test_new_attempt_of_the_task_is_a_restart(self):
         started = [{"event": "task_start", "at": at(minute), "cycle": cycle, "task": "T001", "role": None, "session": None,
                     "purpose": "implementation", "task_attempt": attempt, "previous_attempt": None, "reason": None,

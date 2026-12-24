@@ -97,7 +97,17 @@ class HistoryTest(unittest.TestCase):
         gates = first["steps"][2]
         self.assertEqual((gates["duration_seconds"], gates["passed"], gates["of"], gates["failed"], gates["last"]),
                          (240.0, 1, 2, ["b"], "b"))
-        self.assertEqual((first["steps"][4]["at"], first["steps"][4]["duration_seconds"]), (at(8), 60))
+        self.assertEqual((first["steps"][4]["at"], first["steps"][4]["duration_seconds"]), (at(9), 60))
+        # Only a cycle that ended has a duration.
+        self.assertEqual((first["seconds"], latest["seconds"]), (480.0, None))
+
+    def test_cycle_that_resumes_starts_after_the_wait(self):
+        events = [event("task_start", 120), event("wait_end", 120, cause="quota", started_at=at(20), duration_seconds=6000),
+                  event("session", 120, session=2)]
+        found, = history(events, [row(minute=120, number=2, result="failed", cause="quota")], "T001")
+        self.assertEqual((found["at"], [step["kind"] for step in found["steps"]]),
+                         (at(120), ["task_start", "wait_end", "session"]))
+        self.assertEqual((found["steps"][1]["duration_seconds"], found["steps"][2]["cause"]), (6000, "quota"))
 
     def test_facts_of_the_same_second_keep_the_order_of_the_file(self):
         events = [event("task_start", 1), event("session", 1, session=1), event("review", 3, round=1),

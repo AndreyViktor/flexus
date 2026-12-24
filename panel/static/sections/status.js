@@ -10,7 +10,6 @@ import {
 const OPEN = ["running", "unknown"];
 // A task that waits for a person is not an urgent alert.
 const STANDING = ["human", "acceptance"];
-const MARKS = { accepted: "✓", changes_requested: "↺", rejected: "✕", failed: "✕" };
 const HOME = "#status";
 const WAITS = { quota: "a cota renovar", provider: "o provedor voltar" };
 // What the Runner answered to the last action. It stays until the person closes it.
@@ -18,13 +17,13 @@ let answer = null;
 
 /** One session of the cycle, as a step that opens the detail of the agent under the steps. */
 function step(row, now, chosen) {
-  const result = now ? "agora" : say.RESULTS[row.result] || "sem resultado";
+  const [sign, result] = now ? ["●", "agora"] : [say.outcomeMark(row), say.outcome(row)];
   const pass = row.pass === "first" ? null : say.PASSES[row.pass];
   const line = [result, pass].filter(Boolean).join(" · ");
   const key = sessionKey(row);
   return toggle(key, chosen, `${HOME}/${key}`, HOME, `step${now ? " now" : ""}`,
     el("strong", {}, role(row.role)),
-    el("span", { class: "soft" }, `${now ? "●" : MARKS[row.result] || "?"} ${line}`),
+    el("span", { class: "soft" }, `${sign} ${line}`),
     el("span", {}, agent(row)),
     el("span", { class: "num" }, `${say.duration(row.duration_seconds)} · ${say.usd(row.cost)}`,
       now && el("span", { class: "soft" }, " até agora")));
@@ -41,12 +40,14 @@ function pipeline(cycle, execution, chosen) {
   const last = sessions[sessions.length - 1];
   const working = phase && phase.kind === "session";
   const current = (phase && phase.role) || (last && last.role);
-  const open = row => working && row.number === phase.session;
+  const open = row => working && row.cycle === cycle.cycle && row.number === phase.session;
+  // The role whose session failed runs again before the next ones.
+  const again = phase && !phase.role && last && last.result === "failed";
   return el("div", { class: "steps" },
     sessions.map(row => step(row, open(row), chosen)),
     working && !sessions.some(open) && el("div", { class: "step now" }, el("strong", {}, role(current)),
       el("span", { class: "soft" }, "● agora"), el("span", { class: "soft" }, "sem consumo registrado ainda")),
-    phase && roles.slice(roles.indexOf(current) + 1).map(name => el("div", { class: "step ahead" },
+    phase && roles.slice(roles.indexOf(current) + (again ? 0 : 1)).map(name => el("div", { class: "step ahead" },
       el("strong", {}, role(name)), el("span", { class: "soft" }, "a seguir"),
       execution && execution.agents[name] && el("span", {}, agent(execution.agents[name])))));
 }
@@ -108,35 +109,38 @@ function controls(found, cycle, page) {
       + "Para ter os botões aqui, inicie o painel com --allow-actions."), command(found.commands.pause)]);
 }
 
-/** Whether the detail that the address asks for is of this cycle. */
-const holds = (cycle, { chosen }) => Boolean(chosen && chosen.startsWith(`${cycle.cycle}/${cycle.task}/`));
+/** Whether the detail that the address asks for is of the delivery of this cycle. */
+const holds = ({ cycles, task }, { chosen }) => Boolean(chosen
+  && cycles.some(name => chosen.startsWith(`${name}/${task}/`)));
 
-/** One cycle, from what happens now to its steps. The detail of a step opens under them. */
+/** One cycle, from what happens now to the steps of its delivery. The detail of a step opens under them. */
 function shown(found, cycle, page) {
   const { phase, sessions } = cycle;
   const costs = sessions.map(row => row.cost).filter(value => value != null);
   const execution = own(found, cycle);
   const resumes = execution && execution.auto_resume;
-  const lasted = cycle.ended_at && (new Date(cycle.ended_at) - new Date(cycle.started_at)) / 1000;
+  const lasted = cycle.ended_at && (new Date(cycle.ended_at) - new Date(cycle.counted_from)) / 1000;
   const usual = found.typical[cycle.workflow.name] || {};
   const typical = usual.seconds && `uma entrega típica leva ${say.duration(usual.seconds)}`;
   return el("section", { class: `card${OPEN.includes(cycle.state) ? " live" : ""}` },
     el("div", { class: "row spread" }, el("h2", {}, taskLink(cycle.task, cycle.title)),
-      el("span", {}, workflow(cycle.workflow.name), badge(cycle.state, cycle.cause),
+      el("span", {}, workflow(cycle.workflow.name, true), badge(cycle.state, cycle.cause),
         el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose] || ""}`))),
     phase && el("p", { class: "phase" }, phaseText(phase)),
     phase && phase.kind === "session" && el("p", { class: "soft" },
       since(cycle.last_activity, time => `Última resposta do modelo há ${time}.`)),
     phase && ["session", "checks"].includes(phase.kind) && pace(phase),
     phase && phase.kind === "checks" && empty("O Runner grava o resultado dos gates só no fim da rodada."),
-    stats(lasted == null ? ["Desde o início", since(cycle.started_at, time => time), typical]
+    stats(lasted == null ? ["Tempo até agora", since(cycle.counted_from, time => time), typical]
       : ["Duração", say.duration(lasted), typical],
-      ["Custo até agora", say.usd(costs.length ? say.total(costs) : null),
+      [cycle.state === "finished" ? "Custo" : "Custo até agora", say.usd(costs.length ? say.total(costs) : null),
         usual.cost && `uma entrega típica custa ${say.usd(usual.cost)}`],
       gates(cycle),
       cycle.corrections > 0 && ["Correções pedidas", String(cycle.corrections)],
       cycle.recoveries > 0 && ["Recuperações", String(cycle.recoveries)],
       resumes && ["Retomadas automáticas", `${resumes.used} de ${resumes.limit}`, "usadas quando a cota acaba"]),
+    cycle.cycles.length > 1 && empty(`Esta entrega passou por ${cycle.cycles.length} ciclos. O tempo, o custo e as `
+      + `etapas somam todos, sem contar ${say.duration(cycle.waited)} de espera entre eles.`),
     !cycle.ended_at && controls(found, cycle, page),
     pipeline(cycle, execution, page.chosen), holds(cycle, page) && detail(page, HOME));
 }
@@ -225,17 +229,16 @@ function following(found) {
 }
 
 function recent(cycles) {
-  const spent = cycle => {
-    const known = cycle.sessions.map(row => row.cost).filter(value => value != null);
-    return say.usd(known.length ? say.total(known) : null);
-  };
+  const tasks = ({ whole, task, title }) => (whole.tasks.length > 1
+    ? whole.tasks.map((name, index) => [index > 0 && ", ", taskLink(name)]) : taskLink(task, title));
   const lasted = cycle => cycle.ended_at && (new Date(cycle.ended_at) - new Date(cycle.started_at)) / 1000;
   return card("Ciclos anteriores", null, cycles.length ? table(
     ["Início", wide("Tarefa"), "Resultado", number("Duração"), number("Sessões"), number("Custo")],
     cycles.map(cycle => [say.moment(cycle.started_at),
-      el("div", {}, taskLink(cycle.task, cycle.title), cycle.purpose !== "implementation" && say.PURPOSES[cycle.purpose]
+      el("div", {}, tasks(cycle), cycle.purpose !== "implementation" && say.PURPOSES[cycle.purpose]
         && el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose]}`)),
-      badge(cycle.state, cycle.cause), say.duration(lasted(cycle)), String(cycle.sessions.length), spent(cycle)]),
+      badge(cycle.state, cycle.cause), say.duration(lasted(cycle)), String(cycle.whole.sessions),
+      say.usd(cycle.whole.cost)]),
   ) : empty("Nenhum ciclo registrado neste projeto."));
 }
 
@@ -255,8 +258,8 @@ export default {
   draw(found, page) {
     const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
     // A cycle that ends with a detail open stays on the page until the person closes it.
-    const kept = found.cycles.filter(cycle => !open.includes(cycle) && holds(cycle, page));
-    const cards = [...open, ...kept];
+    const kept = !open.some(cycle => holds(cycle, page)) && found.cycles.find(cycle => holds(cycle, page));
+    const cards = kept ? [...open, kept] : open;
     return [
       progress(found),
       answered(page),

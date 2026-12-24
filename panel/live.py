@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 from typing import Callable
 
-from panel.records import EXPERIMENT, usual
+from panel.records import EXPERIMENT, total, usual
 from runner import state
 from runner.state import parse_moment
 from runner.status import IDLE_MINUTES
@@ -49,8 +49,17 @@ def runner_active(cycle: str) -> bool | None:
         return None
 
 
+def standing(name: str, active: Callable[[str], bool | None] = runner_active) -> str:
+    """State of a cycle whose end nobody wrote."""
+    return {True: RUNNING, False: LOST, None: UNKNOWN}[active(name)]
+
+
 def _seconds(start: str, end: str) -> float:
     return (parse_moment(end) - parse_moment(start)).total_seconds()
+
+
+def _before(moment: str, seconds: float) -> str:
+    return (parse_moment(moment) - datetime.timedelta(seconds=seconds)).strftime(state.MOMENT)
 
 
 def _ended(row: dict | None) -> bool:
@@ -119,9 +128,38 @@ def _phase(members: list[dict], sessions: list[dict], known: dict) -> dict:
             "usual": known["session"].get((row["role"], row["model"], row["effort"])) if row else None}
 
 
+def _delivery(by_cycle: dict[str, list[dict]], name: str, start: dict) -> dict[str, list[dict]]:
+    """Events of the task in each cycle of its attempt, until this one and oldest first.
+
+    The Runner opens another cycle each time that a task continues, after a wait or a stop, and keeps its attempt.
+    """
+    def same(event: dict) -> bool:
+        return (event["event"] == "task_start" and event["task"] == start["task"]
+                and event.get("purpose") != EXPERIMENT and event.get("task_attempt") == start["task_attempt"])
+
+    found = {}
+    if start.get("purpose") != EXPERIMENT and start.get("task_attempt") is not None:
+        for cycle in sorted(cycle for cycle in by_cycle if cycle < name):
+            if (first := next(filter(same, by_cycle[cycle]), None)) is not None:
+                members = by_cycle[cycle]
+                found[cycle] = [event for event in members[members.index(first):] if event["task"] == start["task"]]
+    members = by_cycle[name]
+    return {**found, name: members[members.index(start):]}
+
+
+def _worked(stretches: list[list[dict]], written: list[str]) -> float:
+    """Seconds of work in the earlier cycles. Without the end of one, its last consumption says until when it worked."""
+    return sum(_seconds(stretch[0]["at"], stretch[-1]["at"] if stretch[-1]["event"] == "cycle_end"
+                        else max(stretch[-1]["at"], last)) for stretch, last in zip(stretches, written))
+
+
 def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | None] = runner_active,
            written: dict[str, str] | None = None, known: dict | None = None) -> list[dict]:
-    """The latest cycles, newest first. Written has the last change of the consumption of each cycle."""
+    """The latest cycles, newest first, each with the delivery of its last task since the first cycle that worked on it.
+
+    Written has the last change of the consumption of each cycle.
+    """
+    written = written or {}
     known = known or {"session": {}, "checks": {}}
     by_cycle = defaultdict(list)
     for event in events:
@@ -136,24 +174,34 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
         members = by_cycle[name]
         end = next((event for event in reversed(members) if event["event"] == "cycle_end"), None)
         start = next((event for event in reversed(members) if event["event"] == "task_start"), None)
-        since = members[members.index(start):] if start else members
-        task = start["task"] if start else None
-        own = [row for row in rows if row["cycle"] == name and row["task"] == task]
-        alive = None if end else active(name)
+        delivery = _delivery(by_cycle, name, start) if start else {name: members}
+        since, task = delivery[name], start["task"] if start else None
+        history = [event for stretch in delivery.values() for event in stretch]
+        whole = [row for row in rows if row["cycle"] == name]
+        own = [row for row in whole if row["task"] == task]
+        past = [cycle for cycle in delivery if cycle != name]
+        earlier = [row for cycle in past for row in rows if (row["cycle"], row["task"]) == (cycle, task)]
+        worked = _worked([delivery[cycle] for cycle in past], [written.get(cycle, "") for cycle in past])
         asked = next((ASKED[event["event"]] for event in reversed(since) if event["event"] in ASKED), None)
-        gates = {event["gate"]: event["status"] for event in since if event["event"] == "gate"}
+        gates = {event["gate"]: event["status"] for event in history if event["event"] == "gate"}
         found.append({
             "cycle": name, "task": task, "purpose": start.get("purpose") if start else None,
             "workflow": start.get("workflow") if start else None,
-            "state": (asked or end["result"]) if end else {True: RUNNING, False: LOST, None: UNKNOWN}[alive],
+            "state": (asked or end["result"]) if end else standing(name, active),
             "cause": end["cause"] if end else None, "started_at": members[0]["at"],
             "ended_at": end["at"] if end else None,
+            # The time of the delivery leaves out what passed between its cycles.
+            "cycles": list(delivery), "waited": _seconds(history[0]["at"], since[0]["at"]) - worked,
+            "counted_from": _before(since[0]["at"], worked),
             # The consumption of an open session is written between events.
-            "last_activity": max(members[-1]["at"], (written or {}).get(name, "")),
+            "last_activity": max(members[-1]["at"], written.get(name, "")),
             "gates": [{"gate": gate, "status": gates[gate]} for gate in sorted(gates)],
-            "corrections": sum(event["event"] == "correction" for event in since),
-            "recoveries": sum(event["event"] == "recovery" for event in since),
-            "sessions": own, "phase": None if end else _phase(since, own, known)})
+            "corrections": sum(event["event"] == "correction" for event in history),
+            "recoveries": sum(event["event"] == "recovery" for event in history),
+            "sessions": [*earlier, *own], "phase": None if end else _phase(since, own, known),
+            # A cycle may hold more than one task.
+            "whole": {"tasks": list(dict.fromkeys(event["task"] for event in members if event["event"] == "task_start"))
+                      or [task], "sessions": len(whole), "cost": total(whole, "cost")}})
     return found
 
 

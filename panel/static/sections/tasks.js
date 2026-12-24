@@ -96,7 +96,7 @@ const stepName = ({ kind, role: who }) => (kind === "review" && who === "second_
 function facts(step) {
   switch (step.kind) {
     case "session":
-      return [agent(step), say.usd(step.cost), step.partial && "parcial", say.RESULTS[step.result] || "sem resultado"];
+      return [agent(step), say.usd(step.cost), step.partial && "parcial", say.outcome(step)];
     case "gates":
       return [`${step.passed} de ${step.of} passaram`, step.failed.length > 0 && `falhou: ${step.failed.join(", ")}`,
         step.reused > 0 && say.plural(step.reused, "resultado reaproveitado", "resultados reaproveitados"),
@@ -140,7 +140,7 @@ function cycle(item, task, index, page) {
       key && key === page.chosen && detail(page, home));
   });
   const chosen = page.chosen && page.chosen.startsWith(`${item.cycle}/`);
-  return fold(`ciclo-${item.cycle}-${task}`, [joined(title), " · ", badge(item.result || "running", item.cause),
+  return fold(`ciclo-${item.cycle}-${task}`, [joined(title), " · ", badge(item.state, item.cause),
     el("span", { class: "soft num" }, ` · ${joined(totals)}`)],
   rows.length ? el("ol", { class: "timeline" }, rows) : empty("Os registros deste ciclo não têm horário."),
   chosen || (index === 0 && !page.chosen));

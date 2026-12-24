@@ -101,7 +101,7 @@ function byTask({ tasks, typical }, redraw) {
   const note = item => [item.again > 0 && `${say.usd(item.again)} refeito`,
     item.without_cost > 0 && `${say.sessionsOf(item.without_cost)} sem custo`].filter(Boolean).join(" · ");
   return card("Custo por tarefa", "Da mais recente à mais antiga. Refeito é o que veio depois da primeira sessão de "
-    + "cada papel, em correção, recuperação ou recomeço.",
+    + "cada papel, em correção, recuperação, continuação ou recomeço.",
   legend(colors(names), usual != null && `Entrega típica, ${say.usd(usual)}`),
     bars(shown.map(item => ({
       label: taskLink(item.task), parts: byRole(item.roles, item.task), end: say.usd(cost(item)), note: note(item),

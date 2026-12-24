@@ -13,7 +13,7 @@ DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "find
            "resume": ("previous_state", "cause"), "pause": ("previous_state",), "cancel": ("previous_state", "reason"),
            "configuration": ("roles",), "task_start": ("purpose", "task_attempt"), "task_end": ("result",),
            "escalation": ("role", "original", "used", "reason", "count"), "cycle_end": ("result", "cause")}
-SESSION = ("number", "role", "model", "effort", "duration_seconds", "cost", "partial", "pass", "result")
+SESSION = ("number", "role", "model", "effort", "duration_seconds", "cost", "partial", "pass", "result", "cause")
 
 
 def seconds(stamp: str) -> float:
@@ -70,8 +70,10 @@ def _steps(events: list[dict], rows: list[dict]) -> list[dict]:
             together.append(event)
         elif event["event"] in DETAILS:
             duration = event.get("duration_seconds")
-            steps.append({"kind": event["event"], "duration_seconds": duration,
-                          "at": event.get("started_at") or _before(event["at"], duration),
+            # A wait usually starts in the cycle before, and only its end is of this one.
+            start = event["at"] if event["event"] == "wait_end" else (event.get("started_at")
+                                                                      or _before(event["at"], duration))
+            steps.append({"kind": event["event"], "duration_seconds": duration, "at": start,
                           **{key: event.get(key) for key in DETAILS[event["event"]]}})
     return sorted(steps, key=lambda step: step["at"])
 
@@ -92,5 +94,5 @@ def history(events: list[dict], rows: list[dict], task: str) -> list[dict]:
                       "workflow": (start.get("workflow") or {}).get("name"),
                       "result": end.get("result"), "cause": end.get("cause"), "cost": total(sessions, "cost"),
                       "sessions": len(sessions), "at": steps[0]["at"] if steps else None,
-                      "seconds": seconds(own[-1]["at"]) - seconds(own[0]["at"]) if own else None, "steps": steps})
+                      "seconds": seconds(own[-1]["at"]) - seconds(own[0]["at"]) if end else None, "steps": steps})
     return found

@@ -67,7 +67,7 @@ export const role = name => el("span", { class: "role" }, swatch(name), say.ROLE
 export const agent = ({ model, effort }) => `${model || "modelo não informado"} · ${say.effortName(effort)}`;
 
 /** The workflow of a task, said only when it is not the usual one. */
-export const workflow = name => (name && name !== "standard"
+export const workflow = (name, always = false) => (name && (always || name !== "standard")
   ? el("span", { class: "tag" }, `workflow ${say.WORKFLOWS[name] || name}`) : null);
 
 /** A runtime older than the workflows says nothing when it ignores the mark of a task. */

@@ -102,6 +102,16 @@ class StopTest(unittest.TestCase):
         self.assertEqual(found["cycles"][0]["workflow"], {"name": "critical", "roles": [*ROLES, SECOND]})
         self.assertEqual(list(found["execution"]["agents"]), [*ROLES, SECOND])
 
+    def test_history_tells_a_runner_at_work_from_one_that_died(self):
+        for name, expected in ((LATER, "lost"), (ALIVE, "running")):
+            runner_cycle(self.project, name=name, closed=False)
+            source = Source(self.project)
+            source.refresh()
+            self.assertEqual(source.task("T001")["history"][0]["state"], expected)
+        runner_cycle(self.project, QUOTA, name=f"20990102T000000-{os.getpid()}")
+        source.refresh()
+        self.assertEqual(source.task("T001")["history"][0]["state"], "stopped")
+
     def test_finished_cycle_asks_for_nothing(self):
         runner_cycle(self.project)
         self.backlog("DONE")

@@ -28,7 +28,8 @@ export const cause = name => (CAUSES[name] || [name])[0];
 export const HARMLESS = ["quota", "provider", "interrupted"];
 
 export const PASSES = {
-  first: "primeira passagem", correction: "correção", recovery: "recuperação", restart: "recomeço",
+  first: "primeira passagem", correction: "correção", recovery: "recuperação", resumed: "continuação",
+  restart: "recomeço",
 };
 export const TOKENS = {
   write: "Escrita de cache", read: "Leitura de cache", output: "Saída", input: "Entrada sem cache",
@@ -39,6 +40,12 @@ export const RESULTS = {
   accepted: "aceita", changes_requested: "pediu correção", rejected: "recusada pelo Runner", failed: "falhou",
   done: "concluída", finished: "concluído", stopped: "parou",
 };
+const held = ({ result, cause: why }) => result === "failed" && HARMLESS.includes(why);
+/** How a session ended, in words and as a mark. Without quota or provider it stopped, and nothing failed. */
+export const outcome = row => (held(row) ? `parou: ${cause(row.cause)}`
+  : `${RESULTS[row.result] || "sem resultado"}${row.result === "failed" && row.cause ? `: ${cause(row.cause)}` : ""}`);
+export const outcomeMark = row => (held(row) ? "‖"
+  : { accepted: "✓", changes_requested: "↺", rejected: "✕", failed: "✕" }[row.result] || "?");
 export const CATEGORIES = {
   defective_test: "Teste defeituoso", implementation_defect: "Defeito de implementação",
   incorrect_documentation: "Documentação incorreta", missing_coverage: "Cobertura ausente", regression: "Regressão",

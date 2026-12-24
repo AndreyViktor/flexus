@@ -211,22 +211,20 @@ class Source:
     def task(self, name: str) -> dict:
         found = self._board()
         task = next((task for task in found["tasks"] if task["id"] == name), None)
+        history = [{**cycle, "state": cycle["result"] or live.standing(cycle["cycle"])}
+                   for cycle in timeline.history(self.events, self.rows, name)]
         ready = (task and task["state"] == "TODO" and not (task["missing"] or task["human_wait"] or found["blocking"]))
         return {"task": task, "run": self._commands(name).get("run") if ready else None,
                 "done": next((task for task in found["done"] if task["id"] == name), None),
                 "dependents": [task["id"] for task in found["tasks"] if name in task["dependencies"]],
-                "history": timeline.history(self.events, self.rows, name),
+                "history": history,
                 "findings": [item for item in self.quality()["findings"] if item["task"] == name]}
 
     def session(self, cycle: str, task: str, number: int) -> dict | None:
-        own = [(record, row) for record, row in zip(self.records, self.rows)
-               if (row["cycle"], row["task"]) == (cycle, task) and row["number"] is not None]
-        for record, row in own:
-            if row["number"] == number:
+        for record, row in zip(self.records, self.rows):
+            if (row["cycle"], row["task"], row["number"]) == (cycle, task, number):
                 phase = next((item["phase"] for item in self._cycles() if item["cycle"] == cycle), None)
-                return {**session.detail(record, row, self.usual, self.project), "phase": phase,
-                        "others": [{key: other[key] for key in ("number", "role", "result", "pass")}
-                                   for _, other in own]}
+                return {**session.detail(record, row, self.usual, self.project), "phase": phase}
         return None
 
     def costs(self) -> dict:

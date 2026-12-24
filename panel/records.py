@@ -6,9 +6,10 @@ import datetime
 import math
 from statistics import median
 
+from providers.contract import INTERRUPTED
 from runner import prices
 from runner.roles import ROLES, SECOND_REVIEWER
-from runner.telemetry import ACCEPTED, CHANGES_REQUESTED
+from runner.telemetry import ACCEPTED, CHANGES_REQUESTED, PROVIDER_WAITS
 
 VALUES = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "uncached_input_tokens", "calls",
           "duration_seconds", "initial_context_tokens", "max_context_tokens")
@@ -18,7 +19,9 @@ RAW = ("harness", "alias", "result", "cause", "overage", "limit")
 # Name of each type of token in the panel and its key in the record.
 KINDS = {"write": "cache_write_tokens", "read": "cache_read_tokens", "output": "output_tokens",
          "input": "uncached_input_tokens"}
-FIRST, CORRECTION, RECOVERY, RESTART = PASSES = ("first", "correction", "recovery", "restart")
+FIRST, CORRECTION, RECOVERY, RESUMED, RESTART = PASSES = ("first", "correction", "recovery", "resumed", "restart")
+# A session that ends for one of these causes did nothing wrong, and the next one continues its work.
+HARMLESS = (*PROVIDER_WAITS, INTERRUPTED)
 EXPERIMENT = "experiment"
 # Every step that a workflow may have, in order. Only the most careful one asks for the second review.
 STEPS = (*ROLES, SECOND_REVIEWER)
@@ -78,7 +81,7 @@ def classify(rows: list[dict]) -> None:
         elif (row["role"], row["task_attempt"]) not in seen[scope]:
             row["pass"] = RESTART
         elif before["role"] == row["role"] and before["result"] not in (ACCEPTED, CHANGES_REQUESTED):
-            row["pass"] = RECOVERY
+            row["pass"] = RESUMED if before["cause"] in HARMLESS else RECOVERY
         else:
             row["pass"] = CORRECTION
         seen[scope].add((row["role"], row["task_attempt"]))

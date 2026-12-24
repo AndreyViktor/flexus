@@ -195,6 +195,8 @@
 | O menu separa o que é do projeto do que é do Flexus. Configuração mostra os valores do projeto, se cada um é dele ou padrão do Flexus e o que falta para o Runner aceitar um ciclo. Runtime mostra a versão que executa, aliases, preços e o que o Flexus fixa em qualquer projeto. | Projeto com e sem `flexus.yaml`. |
 | No projeto Flexus, Runtime diz quantos commits e quais tarefas concluídas ainda não foram promovidos. | Repositório de teste com runtime no commit anterior. |
 | Cada gate aparece como do projeto, do Flexus ou fora dos catálogos atuais, e o do projeto diz quando roda e se é obrigatório. | Eventos com um gate de cada tipo e catálogo com um gate só de diagnóstico. |
+| Uma tarefa retomada em outro ciclo mostra em Status todas as etapas da entrega, com o tempo e o custo somados, sem as esperas. O cartão diz sempre o workflow. | Dois ciclos da mesma tentativa, com e sem o fim gravado, e comparação com o relatório nas entregas reais retomadas. |
+| A lista de ciclos conta cada ciclo uma vez, com todas as tarefas dele. | Ciclo com mais de uma tarefa. |
 
 - **Restrições.** Nenhuma seção nova sem pergunta própria. Os números continuam iguais aos do relatório.
 

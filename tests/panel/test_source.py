@@ -199,7 +199,6 @@ class SourceTest(Case):
         found = Source(self.project)
         found.refresh()
         self.assertEqual((found.session(CYCLE, "T001", 2)["number"], found.session(CYCLE, "T001", 9)), (2, None))
-        self.assertEqual([other["number"] for other in found.session(CYCLE, "T001", 2)["others"]], [1, 2])
 
     def test_commands_reach_this_project_and_the_next_task(self):
         self.cycle(CYCLE, "implementation")

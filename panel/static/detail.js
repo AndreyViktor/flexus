@@ -22,7 +22,7 @@ const part = (title, note, ...children) => el("section", {}, title && el("h3", {
 
 function summary(found, live) {
   const cached = found.input_tokens ? found.cache_read_tokens / found.input_tokens : null;
-  const about = [say.moment(found.started_at), say.RESULTS[found.result], found.cause && say.cause(found.cause),
+  const about = [say.moment(found.started_at), found.result && say.outcome(found),
     found.pass !== "first" && say.PASSES[found.pass]].filter(Boolean).join(" · ");
   const answered = new Date(found.started_at).getTime() + 1000 * (found.duration_seconds || 0);
   const origin = live || found.partial ? "parcial"

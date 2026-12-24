@@ -301,7 +301,7 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 
 | Seção do projeto | Uso |
 | --- | --- |
-| Status | O que roda, o que precisa de uma pessoa e o que vem depois. Clique em uma etapa para abrir o detalhe do agente, com contexto, ferramentas, leituras e entrega. Outro clique, **Fechar** ou Esc fecha. |
+| Status | O que roda, o que precisa de uma pessoa e o que vem depois. Clique em uma etapa para abrir o detalhe do agente, com contexto, ferramentas, leituras e entrega. Outro clique, **Fechar** ou Esc fecha. Uma tarefa retomada soma os ciclos da entrega, sem as esperas. |
 | Tarefas | Backlog com o motivo de cada espera, e custo, tempo e revisões das concluídas. Filtra por workflow quando há mais de um. |
 | Assistente | Conversa com a skill mais adequada ao pedido. |
 | Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, a entrega típica de cada workflow e o que as revisões mais reprovam. |

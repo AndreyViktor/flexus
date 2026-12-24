@@ -6,13 +6,21 @@ import time
 import unittest
 from unittest import mock
 
-from panel_case import CYCLE, DEVELOPER, REVIEWER, TESTER, at, event, gate, row
+from panel_case import CYCLE, DEVELOPER, PLANNER, REVIEWER, TESTER, at, event, gate, row
 
 from panel import live
 from panel.board import board
 
 START = event("task_start", 0, purpose="implementation", task_attempt=1)
 OPEN = [START, event("session", 1, role=DEVELOPER, session=1)]
+
+# A task that stopped without quota after twenty minutes and continued in another cycle, two hours later.
+FIRST, NEXT = "20261222T230000-1", "20261223T012000-2"
+STOPPED = [{**item, "cycle": FIRST} for item in (
+    START, event("session", 0, role=PLANNER, session=1), event("session", 10, role=DEVELOPER, session=2),
+    gate("runner", 12, 14), event("correction", 15), event("cycle_end", 20, result="stopped", cause="quota"))]
+ROWS = [row(PLANNER, cycle=FIRST), row(cycle=FIRST, minute=10, number=2, result="failed", cause="quota"),
+        row(cycle=NEXT, minute=140, number=3, ended_at=None, partial=True)]
 
 
 def cycle(events, rows=(), alive=True, written=None):
@@ -63,13 +71,63 @@ class CyclesTest(unittest.TestCase):
                       [row(number=1), row(task="T002", number=2)])
         self.assertEqual([(found["task"], [item["number"] for item in found["sessions"]])], [("T002", [2])])
 
-
     def test_past_executions_of_the_experiment_leave_the_room_to_the_deliveries(self):
         events = []
         for name, purpose in (("1-1", "implementation"), ("2-1", "experiment"), ("3-1", "experiment")):
             events += [{**event(kind, 1, purpose=purpose, result="finished", cause=None), "cycle": f"2026121{name}"}
                        for kind in ("task_start", "cycle_end")]
         self.assertEqual([found["cycle"] for found in live.cycles(events, [])], ["20261213-1", "20261211-1"])
+
+
+class DeliveryTest(unittest.TestCase):
+    """A task belongs to a delivery, which may cross cycles, and a cycle may hold more than one task."""
+
+    def resumed(self, events=STOPPED, written=None, **start):
+        opened = [{**item, "cycle": NEXT} for item in (
+            {**START, "at": at(140), **start}, event("resume", 140), event("session", 140, role=DEVELOPER, session=3))]
+        return live.cycles([*events, *opened], ROWS, lambda _: True, written)
+
+    def test_resumed_task_keeps_what_the_cycles_before_it_did(self):
+        now, before = self.resumed()
+        self.assertEqual([(item["cycle"], item["number"]) for item in now["sessions"]],
+                         [(FIRST, 1), (FIRST, 2), (NEXT, 3)])
+        self.assertEqual((now["cycles"], now["corrections"], now["gates"]),
+                         ([FIRST, NEXT], 1, [{"gate": "runner", "status": "PASS"}]))
+        self.assertEqual((now["phase"]["kind"], now["phase"]["session"], now["state"]), ("session", 3, "running"))
+        self.assertEqual([item["number"] for item in before["sessions"]], [1, 2])
+
+    def test_time_of_a_resumed_task_leaves_the_wait_out(self):
+        now, before = self.resumed()
+        self.assertEqual((now["counted_from"], now["waited"]), (at(120), 7200.0))
+        self.assertEqual((before["counted_from"], before["waited"]), (at(0), 0.0))
+        # A copy of the records changes the date of the files, and not when the cycle ended.
+        self.assertEqual(self.resumed(written={FIRST: at(130)})[0]["counted_from"], at(120))
+        # A Runner that died wrote no end. The last consumption says until when it worked.
+        now, _ = self.resumed(STOPPED[:-1], {FIRST: at(30)})
+        self.assertEqual((now["counted_from"], now["waited"]), (at(110), 6600.0))
+
+    def test_only_the_same_attempt_of_the_same_task_is_one_delivery(self):
+        for change in ({"task_attempt": 2}, {"task_attempt": None}, {"task": "T002"}):
+            with self.subTest(change):
+                now = self.resumed(**change)[0]
+                self.assertEqual((now["cycles"], now["counted_from"]), ([NEXT], at(140)))
+        # Each execution of the experiment starts the task again in its own clone.
+        now, _ = self.resumed(purpose="experiment")
+        self.assertEqual(now["cycles"], [NEXT])
+        now, = self.resumed([{**item, "purpose": "experiment"} for item in STOPPED])
+        self.assertEqual(now["cycles"], [NEXT])
+
+    def test_task_of_a_queue_counts_from_its_own_start(self):
+        found = cycle([*OPEN, event("task_end", 5, result="done"), event("task_start", 6, task="T002", task_attempt=1)],
+                      [row(number=1), row(task="T002", number=1, cost=.5)])
+        self.assertEqual((found["started_at"], found["counted_from"]), (at(0), at(6)))
+        self.assertEqual(found["whole"], {"tasks": ["T001", "T002"], "sessions": 2, "cost": 1.5})
+
+    def test_each_cycle_of_the_list_counts_only_what_it_did(self):
+        now, before = self.resumed()
+        self.assertEqual(now["whole"], {"tasks": ["T001"], "sessions": 1, "cost": 1.0})
+        self.assertEqual(before["whole"], {"tasks": ["T001"], "sessions": 2, "cost": 2.0})
+        self.assertIsNone(cycle(OPEN, [row(cost=None)])["whole"]["cost"])
 
 
 class PhaseTest(unittest.TestCase):
