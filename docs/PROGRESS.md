@@ -14,4 +14,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limites.** O `flexus.yaml` do Flexus só pode usar o campo novo depois da promoção. Os testes usam harness simulado, sem custo.
 
-**Estado atual.** Plano registrado. Próximo passo: RED do tester.
+**Estado atual.** Implementação entregue, com [evidências](evidence/T070.md) por critério e [ADR 0033](adr/0033-agentes-por-perfil.md). Próximo passo: gates do Runner e revisão. Depois da conclusão, a promoção depende de uma pessoa.

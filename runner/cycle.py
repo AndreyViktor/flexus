@@ -244,9 +244,28 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                       f"{recorded['stage']}. run --resume abre outra revisão.", flush=True)
         return tasks
 
+    # Only a delivery that resolves the agents of each profile has it.
+    agents_of = getattr(delivery, "agents_of", None)
+
     def described(task: Task) -> list[str]:
         name, _, _ = profiles.selected(task)
-        return profiles.describe(task.id, name, workflows[name])
+        lines = profiles.describe(task.id, name, workflows[name])
+        if agents_of:
+            resolved = agents_of(name)
+            roles = workflows[name]["roles"]
+            if any(resolved[role] != delivery.agents[role] for role in roles):
+                # The cycle already shows agents resolved, so only a profile that differs repeats its roles.
+                lines += [f"{task.id}: agente resolvido de {role}: {resolved[role]}" for role in roles]
+        return lines
+
+    def check_profiles(tasks: list[Task]) -> None:
+        """Refuse, before the first session, a profile of a task that the cycle may run."""
+        if hasattr(delivery, "check_profiles"):
+            names = dict.fromkeys(profiles.selected(task)[0] for task in tasks)
+            delivery.check_profiles([profiles.record(name, workflows[name]) for name in names])
+
+    def candidates(tasks: list[Task], queue: list[str] | None) -> list[Task]:
+        return [task for task in tasks if (task.state == "TODO" if queue is None else task.id in queue)]
 
     record = resume["task"] if resume else None
     role = None
@@ -296,6 +315,10 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     if not shutil.which("git"):
         raise RuntimeError("Git não encontrado no PATH.")
     delivery.check()
+    if resume and resume["cycle"]["started"] < maximum:
+        # Before the checkout changes. Flow checks the resumed task itself.
+        check_profiles([task for task in candidates(backlog_at(root, "HEAD"), resume["cycle"]["queue"])
+                        if task.id != resumed.id])
     if prepare_resume is not None:
         prepare_resume(role)
 
@@ -375,6 +398,8 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             finish(resumed.id, initial, record["base"], resume)
     elif selected is not None:
         validate_selection(effective(tasks), selected)
+    if not resume:
+        check_profiles(candidates(tasks, selected))
     if check_base and not resume:
         check_base()
     while index < maximum:
@@ -413,9 +438,11 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         workflow = profiles.record(name, profile, origin, reason)
         if hasattr(delivery, "check_profile"):
             delivery.check_profile(workflow)
+        agents = ({role: agent.described() for role, agent in agents_of(name).items()}
+                  if agents_of else None)
         execution.begin(task.id, before, profile["roles"][0], selection=selected,
                         queue=None if selected is None else list(queue), limit=maximum, started=index,
-                        corrections=profile["corrections"], workflow=workflow)
+                        corrections=profile["corrections"], workflow=workflow, agents=agents)
         records.begin(task.id, execution.document, workflow=workflow)
         delivery(task)
         finish(task.id, tasks, before)

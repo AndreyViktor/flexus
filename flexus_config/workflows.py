@@ -63,17 +63,25 @@ def same_agent(second: dict | None, reviewer: dict) -> bool:
 
 
 def effective(defaults: dict, project: dict, agents: dict) -> dict:
-    """Default profiles adjusted field by field by the project, with the agents of their roles, checked by the floor."""
+    """Default profiles adjusted field by field by the project, checked by the floor, with the agents of their roles.
+
+    Each field of an agent comes from workflows.<profile>.agents and, when absent there, from agents.
+    """
     adjusted = project.get("workflows", {})
     result = {}
     for name in NAMES:
         profile = {**defaults["workflows"][name], **adjusted.get(name, {})}
         check_floor(name, profile)
-        if SECOND_REVIEWER in profile["roles"] and same_agent(agents.get(SECOND_REVIEWER), agents[REVIEWER]):
+        own = profile.get("agents", {})
+        for role in own:
+            if role not in profile["roles"]:
+                raise ConfigError(f"workflows.{name}.agents.{role}: o papel não faz parte do perfil.")
+        used = {role: {**agent, **own.get(role, {})} for role, agent in agents.items()}
+        if SECOND_REVIEWER in profile["roles"] and same_agent(used.get(SECOND_REVIEWER), used[REVIEWER]):
             raise ConfigError(f"workflows.{name}.roles: {SECOND_REVIEWER} precisa de provider e model diferentes "
                               f"dos de {REVIEWER}.")
-        check_escalation(name, profile, agents)
-        result[name] = {**profile, "agents": {role: agents[role] for role in profile["roles"]}}
+        check_escalation(name, profile, used)
+        result[name] = {**profile, "agents": {role: used[role] for role in profile["roles"]}}
     return result
 
 

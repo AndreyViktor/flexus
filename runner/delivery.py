@@ -60,19 +60,22 @@ class Delivery:
 
     Recoveries is the number of extra sessions that the operator authorized for each task. Without allow_overage,
     no session follows one that used paid extra usage, in this task or in the next ones.
+    Agents_of resolves the agents of a profile by its name. Without it, every profile uses agents.
     """
 
     def __init__(self, root: Path, agents: dict[str, Agent], make_prompt: Callable[[Task, str, list[str]], str],
                  check_gates: Callable[[Path], None], confirm_red: Callable[[dict], None], *,
                  recoveries: int = 0, allow_overage: bool = False,
                  records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None,
-                 workflows: dict | None = None, check_feature: Callable[[Path], None] | None = None):
+                 workflows: dict | None = None, check_feature: Callable[[Path], None] | None = None,
+                 agents_of: Callable[[str], dict[str, Agent]] | None = None):
         self.root = root
         # Validates HEAD in the feature stage, for a profile whose gates include it.
         self.check_feature = check_feature
         self.workflows = workflows if workflows is not None else profiles.defaults()
         self.lease = lease
         self.agents = agents
+        self.agents_of = agents_of
         self.make_prompt = make_prompt
         self.check_gates = check_gates
         self.confirm_red = confirm_red
@@ -83,18 +86,22 @@ class Delivery:
         # A resumed cycle starts from what was recorded before the interruption.
         self.overage = self.execution.cycle.get("overage", False)
 
-    def check_profile(self, profile: dict) -> None:
-        """Refuse, before any session, a profile that these agents and checks cannot deliver."""
+    def agents_for(self, profile: str) -> dict[str, Agent]:
+        return self.agents_of(profile) if self.agents_of else self.agents
+
+    def check_profile(self, profile: dict, resolved: dict[str, Agent] | None = None) -> None:
+        """Refuse, before any session, a profile that its agents and these checks cannot deliver."""
         name = profile["name"]
+        resolved = resolved or self.agents_for(name)
         if SECOND_REVIEWER in profile["roles"]:
-            second, reviewer = self.agents.get(SECOND_REVIEWER), self.agents[REVIEWER]
+            second, reviewer = resolved.get(SECOND_REVIEWER), resolved[REVIEWER]
             if second is None or (second.harness.name, second.model) == (reviewer.harness.name, reviewer.model):
                 raise ConfigError(f"workflows.{name}.roles: {SECOND_REVIEWER} precisa de um agente com harness e "
                                   f"modelo diferentes dos de {REVIEWER}.")
-        agents = {role: {"model": agent.alias, "effort": agent.effort} for role, agent in self.agents.items()}
+        agents = {role: {"model": agent.alias, "effort": agent.effort} for role, agent in resolved.items()}
         profiles.check_escalation(name, profile, agents)
         for role, steps in profile.get("escalation", {}).items():
-            agent = self.agents[role]
+            agent = resolved[role]
             for step in steps:
                 if "model" in step and step["model"] not in agent.harness.models:
                     raise ConfigError(f"workflows.{name}.escalation.{role}: o alias {step['model']} não está "
@@ -110,6 +117,17 @@ class Delivery:
     def check(self) -> None:
         for harness in {agent.harness.name: agent.harness for agent in self.agents.values()}.values():
             harness.check()
+
+    def check_profiles(self, workflows: list[dict]) -> None:
+        """Check the profiles that a cycle may run and the harnesses that only they use. Runs after check()."""
+        checked = {agent.harness.name for agent in self.agents.values()}
+        for profile in workflows:
+            self.check_profile(profile)
+            agents = self.agents_for(profile["name"])
+            for harness in (agents[role].harness for role in profile["roles"]):
+                if harness.name not in checked:
+                    harness.check()
+                    checked.add(harness.name)
 
     def authorize(self, task_id: str, role: str) -> None:
         """Refuse a session that would follow paid extra usage without authorization."""
@@ -151,7 +169,7 @@ class Delivery:
             role = point.role
             number = record["sessions"] + 1
             following = [f"Antes da sessão repete {repeated_evidence(point.role, resumption) or 'nada'}.",
-                         f"Próxima sessão: {point.role} · {flow.agent(point.role)[0] if point.role in self.agents else 'agente não resolvido'} · "
+                         f"Próxima sessão: {point.role} · {flow.agent(point.role)[0] if point.role in flow.agents else 'agente não resolvido'} · "
                          f"{handoff_path(task.id, number, point.role)}"]
             if self.overage and not self.allow_overage:
                 following.append("A sessão exige --allow-overage, porque o ciclo registrou uso excedente pago.")
@@ -217,6 +235,9 @@ class Flow:
         self.sessions = record["sessions"] if record else 0
         # An interruption spends no recovery, so only the recorded ones count against the limit.
         self.workflow = self._workflow(record)
+        # A record from before T038 has no profile, and agents was the only source when it was written.
+        self.agents = (delivery.agents if record and "workflow" not in record
+                       else delivery.agents_for(self.workflow["name"]))
         # The profile caps what --recoveries authorizes for the task.
         self.recovery_limit = min(delivery.recoveries, self.workflow["recoveries"])
         self.recoveries = max(self.recovery_limit - record["recoveries_left"], 0) if record else 0
@@ -255,7 +276,7 @@ class Flow:
 
     def run(self) -> None:
         if not self.preview:
-            self.delivery.check_profile(self.workflow)
+            self.delivery.check_profile(self.workflow, self.agents)
         exempt = self._prepare()
         corrections = self.workflow["corrections"]
         reviewers = [role for role in REVIEWERS if role in self.workflow["roles"]]
@@ -485,17 +506,14 @@ class Flow:
 
     def agent(self, role: str) -> tuple[Agent, dict | None]:
         """The agent of the next session of a role: the configured one, or the active step of its escalation policy."""
-        base = self.delivery.agents[role]
+        base = self.agents[role]
         step = profiles.escalated(self.workflow.get("escalation", {}).get(role), base.alias, base.effort,
                                   self.failures.get(role, 0), self.workflow["corrections"] - self.corrections_left)
         if step is None or (step["model"], step["effort"]) == (base.alias, base.effort):
             return base, None
         used = raised(base, step["model"], step["effort"])
 
-        def described(agent: Agent) -> dict:
-            return {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
-
-        return used, {"original": described(base), "used": described(used), "reason": step["reason"],
+        return used, {"original": base.described(), "used": used.described(), "reason": step["reason"],
                       "count": step["count"]}
 
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],

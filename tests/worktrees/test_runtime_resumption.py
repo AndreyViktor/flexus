@@ -301,6 +301,70 @@ class ResumptionTests(WorktreeCase):
         self.assertIn("flexus.yaml", output)
         self.assertEqual(self.footprint(), before)
 
+    def profile_yaml(self, model, *, project="", fields=""):
+        return f"{project}workflows:\n  standard:\n{fields}    agents:\n      developer: {{model: {model}}}\n"
+
+    def stop_with_profile_agents(self):
+        """T001 stopped at the gate of a developer whose model comes from workflows.standard.agents."""
+        self.write("flexus.yaml", self.profile_yaml("claude-haiku-5-5", project=(
+            "agents:\n  developer: {provider: claude-code}\n")))
+        self.first = self.commit("developer próprio do perfil")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        self.stop_at_gate()
+
+    def test_resume_compares_the_record_with_the_agents_of_its_profile(self):
+        self.stop_with_profile_agents()
+        self.assertEqual(self.execution()["task"]["agents"]["developer"]["model"], "claude-haiku-5-5")
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual([record["model"] for record in self.prompts() if record["role"] == "developer"],
+                         ["claude-haiku-5-5"] * 2)
+
+    def test_record_without_a_profile_keeps_the_agents_of_the_project(self):
+        # A record from before T038: agents was the only source when it was written.
+        self.stop_with_profile_agents()
+        document = self.execution()
+        del document["task"]["workflow"]
+        document["task"]["agents"]["developer"]["model"] = "claude-opus-5-6"
+        self.keep(document)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual(self.prompts()[-2]["model"], "claude-opus-5-6")
+
+    def test_resume_accepts_a_commit_that_changes_only_agents_of_a_profile(self):
+        self.stop_with_profile_agents()
+        project = "agents:\n  developer: {provider: claude-code}\n"
+        path = self.dev / ".git/flexus-state/current.json"
+        saved, head = path.read_bytes(), self.git(self.dev, "rev-parse", "HEAD")
+        new = self.profile_yaml("claude-opus-5-6", project=project)
+        for name, text, title, args in (
+                ("sem a opção", new, "chore(config): modelo", ()),
+                ("só corrections", self.profile_yaml("claude-haiku-5-5", project=project, fields="    corrections: 1\n"),
+                 "chore(config): correções", ("--accept-config",)),
+                ("corrections com agents", self.profile_yaml("claude-opus-5-6", project=project,
+                                                             fields="    corrections: 1\n"),
+                 "chore(config): os dois", ("--accept-config",)),
+                ("commit de sessão", new, "feat(T001): modelo", ("--accept-config",))):
+            with self.subTest(name):
+                self.git(self.dev, "reset", "-q", "--hard", head)
+                path.write_bytes(saved)
+                self.write("flexus.yaml", text)
+                self.commit(title)
+                before = self.footprint()
+                output = self.cli(self.runtime, "run", "--resume", *args, code=1)
+                self.assertIn("retomada recusada", output.lower())
+                self.assertEqual(self.footprint(), before)
+                if not args:
+                    self.assertIn("--accept-config", output)
+
+        self.git(self.dev, "reset", "-q", "--hard", head)
+        self.write("flexus.yaml", new)
+        change = self.commit("chore(config): modelo")
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--accept-config"))
+        self.assertEqual(self.prompts()[-2]["model"], "claude-opus-5-6")
+        task = self.execution()["task"]
+        self.assertEqual([(item["commits"], item["agents"]["developer"]["model"]) for item in task["configurations"]],
+                         [([], "claude-haiku-5-5"), ([change], "claude-opus-5-6")])
+
     def test_resume_records_each_configuration_with_its_first_session(self):
         self.init()
         self.stop_at_gate()

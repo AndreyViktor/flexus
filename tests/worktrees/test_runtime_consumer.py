@@ -367,6 +367,86 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual((difference["field"], difference["expected"]["effort"], difference["actual"]["effort"]),
                          ("agents.developer", None, "max"))
 
+    def two_profiles(self, agents, second="[FLUXO:lightweight] pequena. evidence"):
+        """T001 standard and T002 of another profile, with the agents of workflows and a simulated lightweight flow."""
+        self.write("flexus.yaml", json.dumps({"workflows": agents}))
+        self.write(BACKLOG, f"| T001 | TODO | — | first | evidence |\n| T002 | TODO | T001 | second | {second} |\n")
+        self.first = self.commit("agentes por perfil")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        # Without a planner, the developer opens the task and the reviewer judges the RED exemption.
+        self.change_agent('    Path("done").mkdir(exist_ok=True)',
+                          '    content = content.replace(f"| {task} | TODO |", f"| {task} | IN_PROGRESS |")\n'
+                          '    Path("done").mkdir(exist_ok=True)')
+        self.change_agent('    handoff.update(verdict="approved", summary="simulated",',
+                          '    if task == "T002":\n'
+                          '        handoff["exception"] = {"approved": True, "reason": "simulated"}\n'
+                          '    handoff.update(verdict="approved", summary="simulated",')
+
+    def test_each_task_of_a_cycle_uses_the_agents_of_its_profile(self):
+        developer = {"provider": "claude-code", "model": "claude-haiku-5-5"}
+        self.two_profiles({"standard": {"agents": {"developer": {"model": "gpt-6-luna"}}},
+                           "lightweight": {"agents": {"developer": developer}}})
+        run = ("run", "--harness", "codex", "--tasks", "T001", "T002")
+        preview = self.cli(self.runtime, *run, "--dry-run")
+        for line in ("T001: agente resolvido de technical_planner: Codex · gpt-6.2-astra",
+                     "T001: agente resolvido de developer: Codex · gpt-6-luna",
+                     "T002: agente resolvido de developer: Claude Code · claude-haiku-5-5",
+                     "T002: agente resolvido de reviewer: Codex · gpt-6.2-astra"):
+            self.assertIn(line, preview)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+        self.assertIn("T002: DONE", self.cli(self.runtime, *run))
+
+        self.assertEqual([(item["role"], item["harness"], item["model"]) for item in self.prompts()
+                          if item["role"] in ("developer", "reviewer")],
+                         [("developer", "codex", "gpt-6-luna"), ("reviewer", "codex", "gpt-6.2-astra"),
+                          ("developer", "claude", "claude-haiku-5-5"), ("reviewer", "codex", "gpt-6.2-astra")])
+        [archived] = (self.dev / ".git/flexus-state").rglob("T001-1.json")
+        first = json.loads(archived.read_text())["task"]["agents"]["developer"]
+        second = self.execution()["task"]["agents"]["developer"]
+        self.assertEqual((first["harness"], first["model"]), ("codex", "gpt-6-luna"))
+        self.assertEqual((second["harness"], second["model"]), ("claude-code", "claude-haiku-5-5"))
+
+    def test_task_after_a_resumed_one_uses_the_agents_of_its_own_profile(self):
+        self.two_profiles({"lightweight": {"agents": {"developer": {"model": "gpt-6-luna"}}}})
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002", code=1)
+        (self.root / "break-gate").unlink()
+        self.assertIn("T002: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertEqual([item["model"] for item in self.prompts() if item["role"] == "developer"],
+                         ["gpt-6.2-sol", "gpt-6.2-sol", "gpt-6-luna"])
+        self.assertEqual(self.execution()["task"]["agents"]["developer"]["model"], "gpt-6-luna")
+
+    def test_invalid_agent_of_a_profile_blocks_only_the_cycles_that_use_it(self):
+        self.two_profiles({"lightweight": {"agents": {"developer": {"provider": "claude-code",
+                                                                    "model": "claude-haiku-4-5"}}}})
+        for extra in (("--tasks", "T001", "T002"), ()):
+            with self.subTest(extra):
+                output = self.cli(self.runtime, "run", "--harness", "codex", *extra, code=1)
+                self.assertIn("workflows.lightweight.agents.developer", output)
+                self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001"))
+
+    def test_critical_task_that_codex_cannot_review_twice_is_refused_before_the_first_session(self):
+        self.two_profiles({}, second="[FLUXO:critical] risco. evidence")
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002", code=1)
+        self.assertIn("workflows.critical", output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001"))
+
+    def test_experiment_uses_the_agents_of_the_profile_of_the_task(self):
+        self.accepted_task()
+        self.write("flexus.yaml", json.dumps({"workflows": {"standard": {"agents": {
+            "developer": {"model": "gpt-6-luna"}, "reviewer": {"model": "gpt-6.2-sol"}}}}}))
+        self.experiment("A")
+        self.assertEqual([(item["role"], item["model"]) for item in self.prompts()][2:],
+                         [("developer", "gpt-6-luna"), ("reviewer", "gpt-6.2-sol"), ("reviewer", "gpt-6.2-sol")])
+        [record] = self.experiment_records()
+        agents = record["effective"]["agents"]
+        self.assertEqual(sorted(agents), sorted(ROLES))
+        self.assertEqual((agents["developer"]["model"], agents["reviewer"]["model"]), ("gpt-6-luna", "gpt-6.2-sol"))
+
     def test_experiment_plan_lists_order_and_estimate_without_writing(self):
         self.accepted_task()
         self.experiment("A")
