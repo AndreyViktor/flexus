@@ -56,6 +56,7 @@ class ReuseTests(unittest.TestCase):
         self.write("docs/history/progress/T001.md", "x\n")
         self.write("docs/evidence/T001.md", "x\n")
         self.write("docs/TASKS.md", "x\n")
+        self.write("docs/FINDINGS.md", "x\n")
         self.commit()
         self.assertEqual(self.decide(self.events()), self.passed)
 

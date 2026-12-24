@@ -8,7 +8,7 @@ Give the next roles what they would otherwise rediscover. Reference a path and a
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "task": "T001",
   "role": "technical_planner",
   "criteria": [{"id": "C1", "criterion": "behavior required by the acceptance criteria", "verification": "test or gate that proves it"}],

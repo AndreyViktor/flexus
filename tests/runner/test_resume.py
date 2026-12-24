@@ -13,7 +13,7 @@ from runner import cycle, delivery, state
 from runner.delivery import Delivery
 from runner.state import StateError
 from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLAN_LISTS, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
-                           DeliveryCase, case, declare, judge)
+                           DeliveryCase, case, declare, finding, judge)
 from test_state import CYCLE, Recorder
 
 CORRECTED = FULL + [DEVELOPER, REVIEWER]
@@ -201,6 +201,19 @@ class InterruptionTests(ResumeCase):
         result, _ = self.resume(**{REVIEWER: [lambda: self.review(criteria=judged)]})
         self.assertEqual((result, self.roles()), (0, [REVIEWER]))
         self.assertEqual(self.fields("Critérios do plano"), ["C1, C2"])
+
+    def test_review_0_3_0_accepted_before_the_promotion_returns_every_finding(self):
+        # C9: the recorded review keeps the rule of its version, so its medium finding blocks.
+        earlier = {"version": "0.3.0"}
+        with patch.object(delivery, "HANDOFF_VERSION", "0.3.0"):
+            self.interrupted((5, "before"), **{
+                PLANNER: [lambda: self.plan(**earlier)], TESTER: [lambda: self.red(**earlier)],
+                DEVELOPER: [lambda: self.implement(**earlier)],
+                REVIEWER: [lambda: self.review(**earlier, verdict="changes_requested",
+                                               findings=[finding("R1", "medium")])]})
+        result, _ = self.resume(**{DEVELOPER: [self.correct]})
+        self.assertEqual((result, self.roles()), (0, [DEVELOPER, REVIEWER]))
+        self.assertIn("R1", self.fields("Achados da revisão anterior", 0)[0])
 
     def test_plan_0_2_0_accepted_before_the_promotion_keeps_its_ids(self):
         criteria = [{"id": f"C{number}", "criterion": f"critério {number}", "verification": RED_TEST} for number in (1, 2)]

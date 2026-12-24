@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from flexus_config.configuration import ConfigError
 from providers import HARNESSES, Agent
-from delivery_case import BACKLOG, DEVELOPER, FULL, REVIEWER, SECOND
+from delivery_case import BACKLOG, DEVELOPER, FULL, REVIEWER, SECOND, finding
+from test_findings import FINDINGS, line, table
 from test_report import inputs, record
 from test_resume import ResumeCase
 
@@ -161,6 +162,102 @@ class SecondReviewTests(ResumeCase):
         self.assertEqual((result, self.roles()), (0, [SECOND]))
         self.assertNotIn(FIRST, self.sessions[0]["prompt"])
         self.assertIn("| T001 | DONE |", self.read(BACKLOG))
+
+
+class SecondReviewFindingsTests(ResumeCase):
+    """C6: a high of either review blocks, and the medium and low ones of both reach docs/FINDINGS.md."""
+
+    def setUp(self):
+        super().setUp()
+        self.feature_check = True
+        self.backlog(CRITICAL_ROW)
+
+    def reviewing(self, session, *found, keep_open=False, drop=(), **fields):
+        """A review that writes its lines when it approves, and leaves the task open when asked."""
+        def action():
+            high = any(item["severity"] == "high" for item in found)
+            if high:
+                self.review(verdict="changes_requested", findings=list(found), **fields)
+                return
+            before = self.read(FINDINGS) if (self.root / FINDINGS).exists() else table()
+            kept = "".join(f"{row}\n" for row in before.splitlines() if row not in drop)
+            written = "".join(f"{line(session, item['id'])}\n" for item in found)
+            if found or drop:
+                self.write(FINDINGS, kept + written)
+            self.review(findings=list(found), **fields)
+            if keep_open:
+                self.state("IN_PROGRESS")
+        return action
+
+    def correct_one(self, qualified):
+        def action():
+            self.state("IN_PROGRESS")
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": qualified, "action": "trata vazio"}])
+        return action
+
+    def rows(self):
+        text = self.read(FINDINGS) if (self.root / FINDINGS).exists() else ""
+        return [row for row in text.splitlines() if row.startswith("| T001/")]
+
+    def test_two_approvals_record_the_same_id_as_two_lines(self):
+        medium = finding("R1", "medium")
+        result, _ = self.run_task(reviewer=[self.reviewing(4, medium, keep_open=True)],
+                                  second_reviewer=[self.reviewing(5, medium)])
+        self.assertEqual((result, self.roles()), (0, FULL + [SECOND]))
+        self.assertEqual(self.rows(), [line(4, "R1"), line(5, "R1")])
+
+    def refused_round(self, first, second):
+        """A first round with the given finding of each review and a second one that approves both."""
+        blockers = [path for path, item in ((FIRST, first), (SECOND_FILE, second)) if item["severity"] == "high"]
+
+        def correct():
+            if SECOND_FILE not in blockers:  # The second review approved, so it left the task DONE.
+                self.state("IN_PROGRESS")
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": f"{path}#R2", "action": "trata"} for path in blockers])
+
+        result, _ = self.run_task(
+            developer=[self.implement, correct],
+            reviewer=[self.reviewing(4, first, keep_open=True), self.open_resolved(FIRST in blockers)],
+            second_reviewer=[self.reviewing(5, second), self.open_resolved(SECOND_FILE in blockers, done=True)])
+        self.assertEqual((result, self.roles()), (0, FULL + [SECOND, DEVELOPER, REVIEWER, SECOND]))
+        self.assertEqual(self.fields("Correção dirigida", 5), [", ".join(blockers)])
+        self.assertEqual(self.fields("Achados da revisão anterior", 5),
+                         [f"{', '.join(f'{path}#R2' for path in blockers)} · {', '.join(blockers)}"])
+        self.assertEqual(self.rows(), [])
+
+    def test_high_of_the_first_review_returns_alone_to_the_developer(self):
+        self.refused_round(finding("R2"), finding("R1", "medium"))
+
+    def test_high_of_the_second_review_returns_alone_to_the_developer(self):
+        self.refused_round(finding("R1", "medium"), finding("R2"))
+
+    def test_high_of_both_reviews_returns_in_one_correction(self):
+        self.refused_round(finding("R2"), finding("R2"))
+
+    def open_resolved(self, had_high, done=False):
+        """The second round: a review that had a high resolves it; one that had a medium resolves it and drops its line."""
+        def action():
+            session = 8 if done else 7
+            if not had_high and (self.root / FINDINGS).exists():
+                own = line(5 if done else 4, "R1")
+                self.write(FINDINGS, "".join(f"{row}\n" for row in self.read(FINDINGS).splitlines() if row != own))
+            self.review()
+            if not done:
+                self.state("IN_PROGRESS")
+        return action
+
+    def test_a_new_round_keeps_one_line_of_the_persisting_finding_and_none_of_the_resolved(self):
+        persisting, resolved = finding("R1", "medium"), finding("R3", "medium")
+        result, _ = self.run_task(
+            developer=[self.implement, self.correct_one(f"{SECOND_FILE}#R2")],
+            reviewer=[self.reviewing(4, persisting, resolved, keep_open=True),
+                      self.reviewing(7, persisting, keep_open=True,
+                                     drop=(line(4, "R1"), line(4, "R3")))],
+            second_reviewer=[self.reviewing(5, finding("R2")), self.reviewing(8)])
+        self.assertEqual(result, 0)
+        self.assertEqual(self.rows(), [line(7, "R1")])
 
 
 class AdditionalVerificationTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 # Reviewer
 
-Evaluate the delivery independently. Compare the task's initial commit with the current one and check the original acceptance criteria, the plan, the RED, the code and the evidence. Change only `docs/TASKS.md`, `docs/PROGRESS.md`, your handoff and, when you approve, `docs/history/progress/{task}.md` of this task. Report defects without fixing them.
+Evaluate the delivery independently. Compare the task's initial commit with the current one and check the original acceptance criteria, the plan, the RED, the code and the evidence. Change only `docs/TASKS.md`, `docs/PROGRESS.md`, your handoff and, when you approve, `docs/history/progress/{task}.md` of this task and the new lines of `docs/FINDINGS.md`. Report defects without fixing them.
 
 The gates have already passed. Look for what they do not show: a criterion without proof or weakened, a redundant or fragile test, an assertion that accepts the wrong behavior, a RED cause unrelated to the requirement, a security risk and a change outside the scope.
 
@@ -12,23 +12,48 @@ Judge each criterion in `Critérios do plano` once in `criteria`: `proven` with 
 
 `Arquivos fora do plano sem desvio declarado` lists the files that the developer changed outside `files` of the plan without a declared deviation. It is a fact from Git, not a refusal: judge whether each one belongs to the scope. `não verificado` means a trivial task or a plan earlier than 0.3.0.
 
+You decide whether each finding blocks the delivery, and only `high` does. A `medium` or `low` finding goes to the backlog of findings, where a person decides later.
+
+| `severity` | Use it when | Effect |
+| --- | --- | --- |
+| `high` | With concrete consequence: an acceptance criterion is not met, a wrong result in the intended use, something that worked broke, a security risk, data loss or corruption, or false evidence. | Returns to the developer. |
+| `medium` | A real defect outside the main use, or correct behavior with a missing or weak test. | Goes to `docs/FINDINGS.md`. |
+| `low` | An improvement, imprecise documentation or unnecessary code. | Goes to `docs/FINDINGS.md`. |
+| `note` | An observation that asks for no work. | Stays in the handoff. |
+
+Never lower the severity of a finding in order to approve.
+
+Every `high` finding states in `consequence` what goes wrong, for whom and in which scenario. A `high` finding of category `missing_coverage` is accepted only when its criterion is `not_proven`. If you proved the criterion yourself, mark it `proven` with that proof and make the finding `medium`.
+
 Each finding gives:
 
-- `severity`: `high`, `medium`, `low` or `note`. Only `note` allows approval, as an observation that does not block.
+- `severity`: as in the table above.
 - `category`: `missing_coverage` (a requirement or path without a test), `defective_test` (a test that accepts the wrong behavior or is fragile), `regression` (behavior that worked and broke), `implementation_defect` (code that does not do what the criterion requires), `unproven_acceptance` (a criterion without evidence), `security`, `scope` (a change outside the task), `unnecessary_code` or `incorrect_documentation`.
 - `origin`: the stage where the defect began, `planning`, `testing`, `implementation`, `documentation`, `context`, `infrastructure` or `configuration`.
 - `criterion`: the affected ID, or `null` when it affects none.
 - `cause`: the probable cause, with `basis` `confirmed` when you reproduced or read it in the code, or `assessed` when it is your judgment.
 
-When there is `Achados da revisão anterior`, answer each one in `previous_findings` with `resolved`, `persists` or `withdrawn` and the reason. Repeat in `findings` exactly those that persist. The first review has no `previous_findings`.
+When there is `Achados da revisão anterior`, answer each one in `previous_findings` with `resolved`, `persists` or `withdrawn` and the reason. Repeat in `findings` exactly those that persist, with the same severity or a higher one. If the correction solved the serious part, mark it `resolved` and open another finding for the rest. The developer receives only the `high` findings, so the others come back to you unchanged: they persist unless someone solved them. The first review has no `previous_findings`.
 
 A profile can require a second review. Its role is `second_reviewer`: it follows these instructions, writes `role` `reviewer` in its handoff and judges the delivery without the other review. Do not read the handoff of the other review of the round. When the prompt has `Estado do backlog ao aprovar`, leave that state when you approve: `IN_PROGRESS` keeps the task open and the section in `docs/PROGRESS.md`, and only `DONE` marks the task and moves the section. The second review always receives `DONE`, whatever the first decided: its approval concludes only with the approval of the first review, and otherwise the developer returns the task to `IN_PROGRESS` in the correction.
+
+## Backlog of findings
+
+When you approve, add to `docs/FINDINGS.md` one line for each `medium` or `low` finding of your handoff, at the end of the file, in the order of `findings`. Generate the lines from your handoff, so that the text is the same:
+
+```text
+| ID | Tarefa | Severidade | Categoria | Arquivo | Problema | Correção sugerida | Estado |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| T001/4#R1 | T001 | medium | implementation_defect | src/total.py | defect and scenario | expected result | aberto |
+```
+
+The ID is the task, the number of your handoff (`4` in `4-reviewer.json`), `#` and the ID of the finding. Write a vertical bar inside a cell as `\|`. Create the file with a title and the header when it does not exist. Never change, remove or reorder an existing line: only a person changes the state to `virou Txxx` or `descartado: motivo`. The one exception is a line that an earlier approval of your own role wrote in this delivery: remove it, and write the finding again with the new ID if it persists. A `note` has no line, and with `changes_requested` you add none. Do not read the lines of the current task written by the other review of the round. The Runner compares every cell with your handoff and stops the cycle on any difference.
 
 When you approve, mark the task `DONE` according to the workflow and move its section of `docs/PROGRESS.md` to `docs/history/progress/{task}.md`, without changing the text:
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "approved",
@@ -37,11 +62,11 @@ When you approve, mark the task `DONE` according to the workflow and move its se
 }
 ```
 
-To request changes, keep `IN_PROGRESS` and describe each defect, with a unique `id`. Approval requires no `not_proven` criterion, no finding above `note` and no earlier finding that persists:
+To request changes, keep `IN_PROGRESS` and describe each defect, with a unique `id`. It requires at least one `high` finding. Approval requires no `not_proven` criterion and no `high` finding:
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "changes_requested",
@@ -49,6 +74,7 @@ To request changes, keep `IN_PROGRESS` and describe each defect, with a unique `
   "criteria": [{"criterion": "C1", "status": "not_proven", "evidence": "no test covers the empty list"}],
   "findings": [{"id": "R2", "severity": "high", "category": "defective_test", "origin": "testing", "criterion": "C1",
                 "file": "tests/test_total.py", "problem": "defect and scenario", "correction": "expected result",
+                "consequence": "a wrong total reaches the user without any test failing",
                 "cause": {"description": "the assertion accepts any value", "basis": "confirmed"}}],
   "previous_findings": [{"finding": "R1", "status": "resolved", "reason": "the empty list returns 0"}],
   "test_changes": [{"path": "tests/test_total.py", "approved": false, "reason": "the assertion accepts any value"}],

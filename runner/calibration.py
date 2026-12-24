@@ -57,7 +57,7 @@ def _kept_events(events: list[dict], restarts: dict) -> list[dict]:
 
 
 def build(sessions: list[dict], events: list[dict], accepted: set, profiles: dict, workflows: dict) -> dict:
-    """Comparison rows by (profile, role, alias, effort), the sessions apart by reason and the proposal per role.
+    """Comparison rows by (profile, role, alias, effort, review rule), the sessions apart by reason and the proposal per role.
 
     The alias of a row is the configured model: an alias, an exact version, or None in a record without the field.
 
@@ -76,18 +76,20 @@ def build(sessions: list[dict], events: list[dict], accepted: set, profiles: dic
             continue
         kept.append(session)
         by_task[session["task"]].append(session)
-        profile = session["workflow"] or profiles.get(session["task"])
-        groups[(profile, session["role"], session["configured"], session["effort"])].append(session)
     task_ids = sorted({session["task"] for session in kept if session["task"]})
     quality = report._quality(_kept_events(events, restarts), kept, task_ids)
+    for session in kept:
+        profile = session["workflow"] or profiles.get(session["task"])
+        rule = quality["tasks"][session["task"]]["review_rule"] if session["task"] else None
+        groups[(profile, session["role"], session["configured"], session["effort"], rule)].append(session)
     comparison = []
-    for (profile, role, alias, effort), members in sorted(groups.items(), key=lambda item: _order(item[0])):
+    for (profile, role, alias, effort, rule), members in sorted(groups.items(), key=lambda item: _order(item[0])):
         tasks = sorted({session["task"] for session in members if session["task"] in accepted})
         done = [session for session in members if session["task"] in accepted]
         priced = sum(session["estimated_cost_usd"] is not None for session in done)
         cost = _cost(done) if priced else None
         comparison.append({
-            "profile": profile, "role": role, "alias": alias, "effort": effort, "sessions": len(members),
+            "profile": profile, "role": role, "alias": alias, "effort": effort, "review_rule": rule, "sessions": len(members),
             "models": sorted({session["model"] for session in members if session["model"]}), "tasks": len(tasks),
             "priced_sessions": priced, "estimated_cost_usd": cost,
             "cost_per_task_usd": round(cost / len(tasks), 6) if tasks and cost is not None else None,
@@ -110,12 +112,14 @@ def _cited(row: dict | None, alias, effort, insufficient: str) -> dict:
 
 def propose(comparison: list[dict], workflows: dict, minimum: int, insufficient: str) -> list[dict]:
     """One row per profile and role: the cheapest alternative with the sample and no lower approval, or the default."""
+    # Only the latest rule present is compared, so an alternative measured only under the earlier one is not proposed.
+    latest = next((row["review_rule"] for row in comparison if row["review_rule"]), None)
     proposal = []
     for name, profile in workflows.items():
         for role in profile["roles"]:
             agent = profile["agents"][role]
             alias, effort = agent["model"], agent.get("effort")
-            rows = [row for row in comparison if (row["profile"], row["role"]) == (name, role)]
+            rows = [row for row in comparison if (row["profile"], row["role"], row["review_rule"]) == (name, role, latest)]
             current = next((row for row in rows if (row["alias"], row["effort"]) == (alias, effort)), None)
             alternatives = [row for row in rows if row is not current and row["alias"] is not None]
             others = [row for row in alternatives if row["tasks"] >= minimum]
@@ -149,9 +153,9 @@ def markdown(section: dict, table) -> list[str]:
     """The three tables of the calibration, rendered with report._table."""
     lines = ["", "## Calibração por perfil", "",
              "Custo e aprovação contam só as tarefas aceitas; aprovação e correções são da tarefa inteira.", ""]
-    lines += table(["perfil", "papel", "alias", "esforço", "sessões", "modelos", "amostra", "com custo",
+    lines += table(["perfil", "papel", "alias", "esforço", "regra", "sessões", "modelos", "amostra", "com custo",
                     "custo estimado", "custo por tarefa", "1ª revisão", "retrabalho (sessões · custo)", "correções", "escalonamentos"],
-                   [[row["profile"], row["role"], row["alias"], row["effort"], row["sessions"],
+                   [[row["profile"], row["role"], row["alias"], row["effort"], row["review_rule"], row["sessions"],
                      ", ".join(row["models"]), row["tasks"], row["priced_sessions"], row["estimated_cost_usd"],
                      row["cost_per_task_usd"], row["first_review"]["percent"], f"{row['rework']['sessions']} · {row['rework']['estimated_cost_usd']}",
                      row["corrections"], row["escalations"]] for row in section["comparison"]])

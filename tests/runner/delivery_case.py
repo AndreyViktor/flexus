@@ -12,7 +12,7 @@ from unittest.mock import patch
 from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
 from runner import cycle, gates
-from runner.delivery import ROLES, Delivery
+from runner.delivery import HANDOFF_VERSION, ROLES, Delivery
 from runner.state import Execution
 from runner.telemetry import Telemetry
 
@@ -39,10 +39,11 @@ def declare(*paths):
     return [{"path": path, "reason": "contrato revisto"} for path in paths]
 
 
-def finding(name, severity="medium", **fields):
+def finding(name, severity="high", **fields):
+    consequence = {"consequence": "a soma falha para o usuário"} if severity == "high" else {}
     return {"id": name, "severity": severity, "category": "implementation_defect", "origin": "implementation",
             "criterion": "C1", "file": "product.py", "problem": "caso vazio", "correction": "tratar",
-            "cause": {"description": "soma ignora a lista vazia", "basis": "confirmed"}, **fields}
+            "cause": {"description": "soma ignora a lista vazia", "basis": "confirmed"}, **consequence, **fields}
 
 
 def judge(*paths):
@@ -120,7 +121,7 @@ class DeliveryCase(unittest.TestCase):
             REVIEWER: {"verdict": "approved", "summary": "aceite comprovado",
                        "criteria": [{"criterion": "C1", "status": "proven", "evidence": "docs/evidence/T001.md"}]},
         }[author]
-        handoff = {"version": "0.3.0", "task": "T001", "role": author, **defaults, **fields}
+        handoff = {"version": HANDOFF_VERSION, "task": "T001", "role": author, **defaults, **fields}
         self.write(self.sessions[-1]["handoff"],
                    json.dumps({key: value for key, value in handoff.items() if value is not None}))
 

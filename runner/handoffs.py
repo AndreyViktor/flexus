@@ -10,9 +10,13 @@ from flexus_config.configuration import ConfigError, unique_json_object, validat
 from runner.roles import PLANNER, REVIEWER, SECOND_REVIEWER
 
 SCHEMAS = {version: Path(__file__).resolve().parents[1] / f"schemas/handoff-{version}.schema.json"
-           for version in ("0.1.0", "0.2.0", "0.3.0")}
+           for version in ("0.1.0", "0.2.0", "0.3.0", "0.4.0")}
 # A new session writes this version. The earlier ones stay readable in the history and in a resumed delivery.
-HANDOFF_VERSION = "0.3.0"
+HANDOFF_VERSION = "0.4.0"
+# Versions whose plan lists its files with path, symbols and reason.
+PLAN_WITH_FILES = ("0.3.0", "0.4.0")
+# Versions of the earlier rule, where every finding of a review returns to the developer.
+EVERY_FINDING_BLOCKS = ("0.1.0", "0.2.0", "0.3.0")
 
 
 def read_handoff(text: str, role: str, task_id: str, label: str) -> dict:
@@ -38,7 +42,24 @@ def read_handoff(text: str, role: str, task_id: str, label: str) -> dict:
         raise ConfigError(f"{label}: handoff de {handoff['task']} em vez de {task_id}.")
     if version != "0.1.0":
         check_ids(handoff, role, label)
+    if role == REVIEWER and version not in EVERY_FINDING_BLOCKS:
+        check_coverage(handoff, label)
     return handoff
+
+
+def check_coverage(review: dict, label: str) -> None:
+    """A missing test blocks only when its criterion stayed without proof. A proven one makes the finding medium."""
+    unproven = {item["criterion"] for item in review["criteria"] if item["status"] == "not_proven"}
+    for item in review.get("findings", ()):
+        if (item["severity"], item["category"]) == ("high", "missing_coverage") and item["criterion"] not in unproven:
+            raise ConfigError(f"{label}: {item['id']} é missing_coverage high e só vale com o critério not_proven; "
+                              "com o critério comprovado, o achado é medium.")
+
+
+def blocking(review: dict) -> list[dict]:
+    """The findings that return to the developer: all of them in an earlier version, only the high ones since 0.4.0."""
+    found = review.get("findings", ())
+    return [item for item in found if review["version"] in EVERY_FINDING_BLOCKS or item["severity"] == "high"]
 
 
 def check_ids(handoff: dict, role: str, label: str) -> None:

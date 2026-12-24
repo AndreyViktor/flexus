@@ -38,7 +38,9 @@ EVENT_HISTORY = {
     "recovery": {"0.1.0": ("cause", "used", "limit")},
     "correction": {"0.1.0": ("round", "findings", "review")},
     # One accepted review. Each count maps every value of a list of the handoff schema, never a free text.
-    "review": {"0.2.0": ("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous")},
+    "review": {"0.2.0": ("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),
+               # The version of the review, which says whether it followed the rule of severity of 0.4.0.
+               "0.10.0": ("handoff_version",)},
     "interruption": {"0.1.0": ("cause",)},
     # acceptance_pending is true for DONE + ACEITE_PENDENTE.
     "task_end": {"0.1.0": ("result", "commit"), "0.7.0": ("acceptance_pending",)},

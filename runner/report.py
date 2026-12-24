@@ -17,6 +17,7 @@ import sys
 from flexus_config import workflows
 from flexus_config.configuration import resolve_config
 from runner import backlog, calibration, ledger, prices, report_sections, telemetry, versions
+from runner.findings import BACKLOGGED
 from runner.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 
 PATHS = Path(__file__).resolve().parents[1] / "defaults/paths-0.1.0.json"
@@ -34,13 +35,17 @@ ORIGINS = {**dict.fromkeys(TOKENS, REPORTED), "calls": REPORTED, "initial_contex
            "repeated_reads": MEASURED}
 # Values summed in a group. The context fields keep the first and the largest instead.
 SUMMED = (*TOKENS, "calls", "duration_seconds", "cost_usd", "estimated_cost_usd", "recoveries", "repeated_reads")
-DIMENSIONS = ("task", "role", "task_attempt", "model", "effort", "configuration", "purpose", "comparable")
+DIMENSIONS = ("task", "role", "task_attempt", "model", "effort", "configuration", "purpose", "comparable", "review_rule")
 # Dimensions that also compare quality, size and rework.
-COMPARED = ("model", "effort", "configuration")
+COMPARED = ("model", "effort", "configuration", "review_rule")
 FIELDS = ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "model", "effort", "started_at", "ended_at",
           *TOKENS, "calls", "initial_context_tokens", "max_context_tokens", "duration_seconds", "cost_usd", "partial")
 NOTICES = ("Tarefas diferentes não provam causa: compare configurações com cautela.",
-           "Linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade.")
+           "Linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade.",
+           "Corte da regra de severidade: desde o handoff 0.4.0 só achado high devolve a tarefa. Não compare aprovação, "
+           "correções nem custo entre as regras (review_rule).")
+# Handoff version that began the rule of severity, and the findings that it sends to docs/FINDINGS.md.
+SEVERITY_RULE = "0.4.0"
 # Row of the indicator for the DONE tasks that correct a defect found after another task was DONE.
 LATER_DEFECT = "defeito posterior"
 # Current title tipo(Txxx): and old title "Txxx Descrição".
@@ -206,7 +211,7 @@ def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict
 
 def _shown(session: dict) -> dict:
     shown = {key: session[key] for key in ("cycle", "task", "role", "attempt", "task_attempt", "purpose", "comparable",
-                                           "model", "effort", "started_at", "ended_at", "partial", "prices",
+                                           "review_rule", "model", "effort", "started_at", "ended_at", "partial", "prices",
                                            "approximate", "cost_difference")}
     for key in (*SUMMED, "initial_context_tokens", "max_context_tokens"):
         shown[key] = _value(session[key], ORIGINS.get(key, MEASURED))
@@ -297,6 +302,19 @@ def _time(events: list[dict], sessions: list[dict], starts: dict) -> list[dict]:
     return rows
 
 
+def _rule(review: dict) -> str | None:
+    """The rule of a review event, or None for the rule before SEVERITY_RULE."""
+    version = review.get("handoff_version")
+    return SEVERITY_RULE if version and versions.order(version) >= versions.order(SEVERITY_RULE) else None
+
+
+def _backlogged(reviews: list[dict]) -> int:
+    """Medium and low findings of the last review of each role, when it approved under the rule of severity."""
+    last = {review.get("role"): review for review in reviews}
+    return sum((review.get("severity") or {}).get(value, 0) for review in last.values()
+               if review["verdict"] == "approved" and _rule(review) for value in BACKLOGGED)
+
+
 def _quality(events: list[dict], sessions: list[dict], tasks: list[str]) -> dict:
     per_task = {}
     restarts, seen = defaultdict(int), set()
@@ -319,7 +337,10 @@ def _quality(events: list[dict], sessions: list[dict], tasks: list[str]) -> dict
                 for value, count in (event.get(name) or {}).items():
                     findings[name][value] += count
         per_task[task] = {"first_review_approved": reviews[0]["verdict"] == "approved" if reviews else None,
-                          "corrections": rounds, "unclassified_reviews": max(reviewers - len(reviews), 0)}
+                          "corrections": rounds, "unclassified_reviews": max(reviewers - len(reviews), 0),
+                          "backlog_findings": _backlogged(reviews),
+                          # The first review is the one that the first_review_approved measures.
+                          "review_rule": _rule(reviews[0]) if reviews else None}
     return {"tasks": per_task, "restarts": dict(sorted(restarts.items())),
             "findings": {name: dict(sorted(counts.items())) for name, counts in findings.items()}}
 
@@ -394,6 +415,8 @@ def build(inputs: dict) -> dict:
         s["task"] or "", s["cycle"] or "", s["started_at"] or "", s["role"] or "", _canonical(s)))
     task_ids = sorted({session["task"] for session in sessions if session["task"]})
     quality = _quality(events, sessions, task_ids)
+    for session in sessions:
+        session["review_rule"] = quality["tasks"][session["task"]]["review_rule"] if session["task"] else None
     sizes = _size(inputs["commits"], inputs["paths"])
     by_task = {task: [session for session in sessions if session["task"] == task] for task in task_ids}
     groups = {}
@@ -409,6 +432,7 @@ def build(inputs: dict) -> dict:
                                                  for task in tasks)} for category in ("product", "tests")}
                 group.update(per_thousand_lines=_per_kloc(group, lines), first_review=_approval(quality, tasks),
                              corrections=sum(quality["tasks"][task]["corrections"] for task in tasks),
+                             backlog_findings=sum(quality["tasks"][task]["backlog_findings"] for task in tasks),
                              rework=_rework([s for task in tasks for s in by_task[task]], members))
             groups[dimension][value] = group
     baseline = {}
@@ -450,6 +474,7 @@ def build(inputs: dict) -> dict:
             "quality": {"first_review": _approval(quality, task_ids), "restarts": quality["restarts"],
                         "findings": quality["findings"],
                         "corrections": sum(task["corrections"] for task in quality["tasks"].values()),
+                        "backlog_findings": sum(task["backlog_findings"] for task in quality["tasks"].values()),
                         "unclassified_reviews": sum(task["unclassified_reviews"]
                                                     for task in quality["tasks"].values())}}
 
@@ -495,14 +520,14 @@ def markdown(document: dict) -> str:
         lines += ["", f"## Por {dimension}", ""]
         extra = dimension in COMPARED
         lines += _table([dimension, *columns, "parciais", *(["por mil linhas", "1ª revisão", "correções",
-                                                              "retrabalho"] if extra else [])],
+                                                              "achados no backlog", "retrabalho"] if extra else [])],
                         [[value, group["records"], *(group[key] for key in keys), group["partial_tokens"],
                           *([group["per_thousand_lines"], group["first_review"]["percent"], group["corrections"],
-                             group["rework"]] if extra else [])] for value, group in groups.items()])
+                             group["backlog_findings"], group["rework"]] if extra else [])] for value, group in groups.items()])
     lines += ["", "## Tarefas", ""]
-    lines += _table(["tarefa", *columns, "tamanho", "por mil linhas", "qualidade"],
+    lines += _table(["tarefa", *columns, "tamanho", "por mil linhas", "correções", "achados no backlog", "qualidade"],
                     [[task, row["records"], *(row[key] for key in keys), row["size"], row["per_thousand_lines"],
-                      row["quality"]] for task, row in document["tasks"].items()])
+                      row["quality"]["corrections"], row["quality"]["backlog_findings"], row["quality"]] for task, row in document["tasks"].items()])
     lines += ["", "## Tempo por tentativa", ""]
     lines += _table(["tarefa", "tentativa", "total", "sessões", "gates", "gates em paralelo", "RED", "Runner",
                      "situação", "origem"],
@@ -554,6 +579,7 @@ def markdown(document: dict) -> str:
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",
               f"- Rodadas de correção: {quality['corrections']}",
+              f"- Achados enviados ao backlog: {quality['backlog_findings']}",
               f"- Revisões não classificadas: {quality['unclassified_reviews']}",
               f"- Reinícios por motivo: {_cell(quality['restarts'])}",
               f"- Achados por origem: {_cell(quality['findings']['origin'])}",

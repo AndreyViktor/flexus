@@ -527,6 +527,40 @@ class CorrectionTests(unittest.TestCase):
         self.assertEqual(configuration["developer"]["rework"]["sessions"], 1)
 
 
+class BacklogTests(unittest.TestCase):
+    """C7 and C8: findings sent to the backlog apart from corrections and rework, and the cut of the severity rule."""
+
+    def test_backlog_findings_and_review_rule_per_task_and_model(self):
+        def review(task, at, role="reviewer", verdict="approved", number=1, medium=0, low=0, **values):
+            return event("review", at, task=task, role=role, round=number, verdict=verdict,
+                         severity={"high": 0, "medium": medium, "low": low, "note": 1}, **values)
+
+        new = {"handoff_version": "0.4.0"}
+        records = [record("T900", "developer", 1), record("T900", "developer", 2, attempt=2),
+                   record("T901", "developer", 1, model="m2"), record("T902", "developer", 1, model="m3")]
+        events = [review("T900", "2026-01-01T00:00:00Z", verdict="changes_requested", medium=4, **new),
+                  event("correction", "2026-01-01T00:01:00Z", task="T900", round=1, findings=1, review="r"),
+                  review("T900", "2026-01-01T00:02:00Z", number=2, **new),
+                  # Each role counts its last approval once.
+                  review("T901", "2026-01-01T00:00:00Z", medium=5, **new),
+                  review("T901", "2026-01-01T00:01:00Z", number=2, medium=1, low=2, **new),
+                  review("T901", "2026-01-01T00:02:00Z", role="second_reviewer", number=2, low=1, **new),
+                  review("T902", "2026-01-01T00:00:00Z", low=3)]
+        document = report.build(inputs(records, events))
+        found = {task: (row["quality"]["backlog_findings"], row["quality"]["corrections"],
+                        row["quality"]["review_rule"]) for task, row in document["tasks"].items()}
+        self.assertEqual(found, {"T900": (0, 1, "0.4.0"), "T901": (4, 0, "0.4.0"), "T902": (0, 0, None)})
+        models = {name: (row["backlog_findings"], row["corrections"], row["rework"]["sessions"])
+                  for name, row in document["groups"]["model"].items()}
+        self.assertEqual(models, {"m1": (0, 1, 1), "m2": (4, 0, 0), "m3": (0, 0, 0)})
+        self.assertEqual(set(document["groups"]["review_rule"]), {"0.4.0", "null"})
+        self.assertEqual(document["quality"]["backlog_findings"], 4)
+        text = report.markdown(document)
+        for expected in ("achados no backlog", "Achados enviados ao backlog: 4", "## Por review_rule",
+                         "Corte da regra de severidade"):
+            self.assertIn(expected, text)
+
+
 class CorrectionMarkerTests(unittest.TestCase):
     """C1: a task DONE that corrects an earlier one leaves its state row for the 'defeito posterior' row."""
 

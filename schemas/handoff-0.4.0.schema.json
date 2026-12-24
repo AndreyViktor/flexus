@@ -1,0 +1,709 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Flexus role handoff 0.4.0",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/technical_planner"
+    },
+    {
+      "$ref": "#/$defs/tester"
+    },
+    {
+      "$ref": "#/$defs/developer"
+    },
+    {
+      "$ref": "#/$defs/reviewer"
+    }
+  ],
+  "$defs": {
+    "version": {
+      "const": "0.4.0"
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^T\\d{3}(?![\\s\\S])"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 1000,
+      "pattern": "^\\S[^\\u0000-\\u001f]*(?![\\s\\S])"
+    },
+    "texts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/text"
+      },
+      "maxItems": 30
+    },
+    "test_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "reason"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/path"
+          },
+          "reason": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      },
+      "maxItems": 30
+    },
+    "technical_planner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "task",
+        "role",
+        "criteria",
+        "steps",
+        "files",
+        "patterns",
+        "constraints",
+        "dependencies",
+        "decisions",
+        "test_strategy",
+        "edge_cases",
+        "invariants",
+        "out_of_scope"
+      ],
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "task": {
+          "$ref": "#/$defs/task"
+        },
+        "role": {
+          "const": "technical_planner"
+        },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "criterion",
+              "verification"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/criterion_id"
+              },
+              "criterion": {
+                "$ref": "#/$defs/text"
+              },
+              "verification": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          },
+          "maxItems": 30
+        },
+        "steps": {
+          "$ref": "#/$defs/texts"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "symbols",
+              "reason"
+            ],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "symbols": {
+                "$ref": "#/$defs/symbols"
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              },
+              "new": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "risks": {
+          "$ref": "#/$defs/list"
+        },
+        "exception": {
+          "$ref": "#/$defs/text"
+        },
+        "profile_recommendation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profile", "reason"],
+          "properties": {
+            "profile": { "enum": ["lightweight", "standard", "critical"] },
+            "reason": { "$ref": "#/$defs/text" }
+          }
+        },
+        "patterns": {
+          "$ref": "#/$defs/list"
+        },
+        "constraints": {
+          "$ref": "#/$defs/list"
+        },
+        "dependencies": {
+          "$ref": "#/$defs/list"
+        },
+        "decisions": {
+          "$ref": "#/$defs/list"
+        },
+        "test_strategy": {
+          "$ref": "#/$defs/list"
+        },
+        "edge_cases": {
+          "$ref": "#/$defs/list"
+        },
+        "invariants": {
+          "$ref": "#/$defs/list"
+        },
+        "out_of_scope": {
+          "$ref": "#/$defs/list"
+        }
+      }
+    },
+    "tester": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "task",
+        "role",
+        "red",
+        "tests",
+        "fixtures",
+        "limitations"
+      ],
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "task": {
+          "$ref": "#/$defs/task"
+        },
+        "role": {
+          "const": "tester"
+        },
+        "red": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gate",
+            "test",
+            "cause"
+          ],
+          "properties": {
+            "gate": {
+              "$ref": "#/$defs/text"
+            },
+            "test": {
+              "$ref": "#/$defs/text"
+            },
+            "cause": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "test_changes": {
+          "$ref": "#/$defs/test_changes"
+        },
+        "tests": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "symbols",
+              "criteria"
+            ],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "symbols": {
+                "$ref": "#/$defs/symbols"
+              },
+              "criteria": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 30,
+                "items": {
+                  "$ref": "#/$defs/criterion_id"
+                }
+              }
+            }
+          }
+        },
+        "fixtures": {
+          "$ref": "#/$defs/located"
+        },
+        "limitations": {
+          "$ref": "#/$defs/list"
+        }
+      }
+    },
+    "developer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "task",
+        "role",
+        "summary",
+        "evidence",
+        "decisions",
+        "deviations",
+        "components",
+        "tests_added"
+      ],
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "task": {
+          "$ref": "#/$defs/task"
+        },
+        "role": {
+          "const": "developer"
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "evidence": {
+          "$ref": "#/$defs/texts"
+        },
+        "test_changes": {
+          "$ref": "#/$defs/test_changes"
+        },
+        "resolutions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "finding",
+              "action"
+            ],
+            "properties": {
+              "finding": {
+                "$ref": "#/$defs/text"
+              },
+              "action": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          },
+          "maxItems": 30
+        },
+        "decisions": {
+          "$ref": "#/$defs/list"
+        },
+        "deviations": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reason",
+              "paths"
+            ],
+            "properties": {
+              "reason": {
+                "$ref": "#/$defs/text"
+              },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 30,
+                "items": {
+                  "$ref": "#/$defs/path"
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "$ref": "#/$defs/located"
+        },
+        "tests_added": {
+          "$ref": "#/$defs/located"
+        }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "task",
+        "role",
+        "verdict",
+        "summary",
+        "criteria"
+      ],
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "task": {
+          "$ref": "#/$defs/task"
+        },
+        "role": {
+          "const": "reviewer"
+        },
+        "verdict": {
+          "enum": [
+            "approved",
+            "changes_requested"
+          ]
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterion",
+              "status",
+              "evidence"
+            ],
+            "properties": {
+              "criterion": {
+                "$ref": "#/$defs/criterion_id"
+              },
+              "status": {
+                "enum": [
+                  "proven",
+                  "not_proven",
+                  "manual_acceptance"
+                ]
+              },
+              "evidence": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "severity",
+              "category",
+              "origin",
+              "criterion",
+              "file",
+              "problem",
+              "correction",
+              "cause"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/text"
+              },
+              "severity": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  "note"
+                ]
+              },
+              "category": {
+                "enum": [
+                  "missing_coverage",
+                  "defective_test",
+                  "regression",
+                  "implementation_defect",
+                  "unproven_acceptance",
+                  "security",
+                  "scope",
+                  "unnecessary_code",
+                  "incorrect_documentation"
+                ]
+              },
+              "origin": {
+                "enum": [
+                  "planning",
+                  "testing",
+                  "implementation",
+                  "documentation",
+                  "context",
+                  "infrastructure",
+                  "configuration"
+                ]
+              },
+              "criterion": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/criterion_id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "file": {
+                "$ref": "#/$defs/text"
+              },
+              "problem": {
+                "$ref": "#/$defs/text"
+              },
+              "correction": {
+                "$ref": "#/$defs/text"
+              },
+              "consequence": {
+                "$ref": "#/$defs/text"
+              },
+              "cause": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "description",
+                  "basis"
+                ],
+                "properties": {
+                  "description": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "basis": {
+                    "enum": [
+                      "confirmed",
+                      "assessed"
+                    ]
+                  }
+                }
+              }
+            },
+            "if": {
+              "required": ["severity"],
+              "properties": { "severity": { "const": "high" } }
+            },
+            "then": { "required": ["consequence"] }
+          }
+        },
+        "previous_findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "finding",
+              "status",
+              "reason"
+            ],
+            "properties": {
+              "finding": {
+                "$ref": "#/$defs/text"
+              },
+              "status": {
+                "enum": [
+                  "resolved",
+                  "persists",
+                  "withdrawn"
+                ]
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "test_changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "approved",
+              "reason"
+            ],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/text"
+              },
+              "approved": {
+                "type": "boolean"
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "exception": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "approved",
+            "reason"
+          ],
+          "properties": {
+            "approved": {
+              "type": "boolean"
+            },
+            "reason": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "approved"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "proven",
+                    "manual_acceptance"
+                  ]
+                }
+              }
+            }
+          },
+          "findings": {
+            "items": {
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "medium",
+                    "low",
+                    "note"
+                  ]
+                }
+              }
+            }
+          },
+          "test_changes": {
+            "items": {
+              "properties": {
+                "approved": {
+                  "const": true
+                }
+              }
+            }
+          },
+          "exception": {
+            "properties": {
+              "approved": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "findings": {
+            "minItems": 1,
+            "contains": {
+              "required": ["severity"],
+              "properties": {
+                "severity": {
+                  "const": "high"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "criterion_id": {
+      "type": "string",
+      "pattern": "^C[1-9][0-9]*(?![\\s\\S])"
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^\\S[^\\u0000-\\u001f]*(?![\\s\\S])"
+    },
+    "symbol": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^\\S[^\\u0000-\\u001f]*(?![\\s\\S])"
+    },
+    "list": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "symbols": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "$ref": "#/$defs/symbol"
+      }
+    },
+    "paths": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "located": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "symbols"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/path"
+          },
+          "symbols": {
+            "$ref": "#/$defs/symbols"
+          }
+        }
+      }
+    }
+  }
+}

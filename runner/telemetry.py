@@ -31,7 +31,7 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.9.0"
+EVENT_VERSION = "0.10.0"
 # Events of the lifecycle of a cycle, from 0.7.0.
 LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
 # Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
@@ -411,8 +411,8 @@ class Telemetry:
     def correction(self, round: int, findings: int, review: str) -> None:
         self._event("correction", round=round, findings=findings, review=review)
 
-    def review(self, round: int, verdict: str, counts: dict[str, dict[str, int]]) -> None:
-        self._event("review", round=round, verdict=verdict, **counts)
+    def review(self, round: int, verdict: str, counts: dict[str, dict[str, int]], handoff_version: str) -> None:
+        self._event("review", round=round, verdict=verdict, handoff_version=handoff_version, **counts)
 
     def task_end(self, result: str, commit: str, acceptance_pending: bool = False) -> None:
         self._event("task_end", result=result, commit=commit, acceptance_pending=acceptance_pending)

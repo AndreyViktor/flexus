@@ -18,7 +18,9 @@ class RoleScopeTests(DeliveryCase):
         plan = "docs/handoffs/T001/1-technical_planner.json"
         for role, action, path in ((PLANNER, self.plan, "product.py"), (TESTER, self.red, "product.py"), (TESTER, self.red, "docs/history/progress/T001.md"),
                                    (DEVELOPER, self.implement, plan), (REVIEWER, self.review, "product.py"),
-                                   (REVIEWER, self.review, RED_TEST)):
+                                   (REVIEWER, self.review, RED_TEST),
+                                   (PLANNER, self.plan, "docs/FINDINGS.md"), (TESTER, self.red, "docs/FINDINGS.md"),
+                                   (DEVELOPER, self.implement, "docs/FINDINGS.md")):
             with self.subTest(role=role, path=path):
                 self.assertStops(f"{role}.*{re.escape(path)}", FULL[:FULL.index(role) + 1], **{role: [also(action, path)]})
 

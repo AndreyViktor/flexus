@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 
+from runner.handoffs import HANDOFF_VERSION
 from runner.runtime_files import runtime_files
 from runner.state import process_identity
 
@@ -110,7 +111,7 @@ if (fixture / "hold").exists():
         time.sleep(0.05)
     else:
         raise SystemExit("timeout da fixture")
-handoff = {"version": "0.3.0", "task": task, "role": role}
+handoff = {"version": "@HANDOFF_VERSION@", "task": task, "role": role}
 backlog = Path("docs/TASKS.md")
 content = backlog.read_text()
 
@@ -210,7 +211,7 @@ class WorktreeCase(unittest.TestCase):
             command.write_text(f"#!/bin/sh\nexec {shlex_quote(sys.executable)} -B "
                                f"{shlex_quote(str(self.root / 'agent.py'))} {name} \"$@\"\n")
             command.chmod(0o700)
-        (self.root / "agent.py").write_text(AGENT)
+        (self.root / "agent.py").write_text(AGENT.replace("@HANDOFF_VERSION@", HANDOFF_VERSION))
         # No test may ask the schedulers of the machine. By default it has none of the Flexus jobs.
         self.scheduler("launchctl", "exit 113")
         self.scheduler("crontab", "echo 'crontab: no crontab for test' >&2; exit 1")

@@ -5,6 +5,7 @@ belongs to the roles.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 import difflib
 import itertools
@@ -16,12 +17,13 @@ from typing import Callable, Sequence
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import PROVIDER, Metrics, Waiting, cause_of
-from runner import telemetry
+from runner import findings as backlogged, telemetry
 from fnmatch import fnmatchcase
 
 from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles
 from runner.gates import GateFailure, fingerprint, versionable
-from runner.handoffs import HANDOFF_VERSION, plan_criteria, read_handoff, review_counts
+from runner.handoffs import (HANDOFF_VERSION, PLAN_WITH_FILES, blocking, plan_criteria, read_handoff,
+                             review_counts)
 from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, PermissionDenied,
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
@@ -31,13 +33,14 @@ from flexus_config import workflows as profiles
 from flexus_config.workflows import MAX_RECOVERIES
 from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
                                check_record, concludes, open_commits, project_config, repeated_evidence, transition)
-from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, ROLES, SECOND_REVIEWER, TESTER,
+from runner.roles import (BACKLOG, DEVELOPER, FINDINGS, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, ROLES, SECOND_REVIEWER, TESTER,
                           TEST_FILE, TRACKING,
-                          altered_tests, changes, existing_tests, handoff_path, in_scope)
+                          altered_tests, changes, existing_tests, handoff_number, handoff_path, in_scope)
 from runner.session import open_session
 from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Execution, later, now
 
 git = BASELINE["git"]
+SEVERITY_ORDER = ("note", "low", "medium", "high")
 # Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
 
@@ -284,8 +287,8 @@ class Flow:
         findings: list[str] = []
         correction: list[str] = []
         reviewed = ""
-        # The findings of each review in the previous round and its handoff, judged only by that review.
-        previous: dict[str, tuple[list[str], str]] = {}
+        # The severity of each finding of each review in the previous round and its handoff, judged only by that review.
+        previous: dict[str, tuple[dict[str, str | None], str]] = {}
         planned = (f"Critérios do plano: {', '.join(self.criteria)}" if self.criteria is not None
                    else "Critérios do plano: sem plano; numere os critérios do aceite do backlog a partir de C1")
         deviations: set[str] = set()
@@ -304,7 +307,7 @@ class Flow:
             reviews = []
             self.round_first = None
             for role in reviewers:
-                own_findings, own_review = previous.get(role, ([], ""))
+                own_findings, own_review = previous.get(role, ({}, ""))
                 details = [planned]
                 if second:
                     # The same line whatever the first review decided, so the second one never learns its verdict.
@@ -320,13 +323,14 @@ class Flow:
                     self.round_first = review
             if concludes(self.workflow["roles"], *reviews[-1][:2], self.round_first):
                 return
+            previous = {role: ({item["id"]: item.get("severity") for item in review["findings"]}, path)
+                        for role, review, path in reviews if review.get("findings")}
+            # The developer learns only of what blocks; the rest returns to the review that found it.
             requested = [(role, review, path) for role, review, path in reviews
-                         if review["verdict"] != "approved" or review.get("findings")]
-            previous = {role: ([item["id"] for item in review.get("findings", ())], path)
-                        for role, review, path in requested}
+                         if review["verdict"] != "approved" or blocking(review)]
             # Both reviews may repeat an ID, so with a second review each finding names its handoff.
             findings = [f"{path}#{item['id']}" if second else item["id"]
-                        for _, review, path in requested for item in review.get("findings", ())]
+                        for _, review, path in requested for item in blocking(review)]
             reviewed = ", ".join(path for _, _, path in requested)
             if self.corrections_left:
                 self.delivery.records.correction(corrections - self.corrections_left + 1, len(findings),
@@ -345,7 +349,7 @@ class Flow:
             return True
         plan = self._stage(PLANNER, accept=self._check_plan)
         self.criteria = plan_criteria(plan)
-        if plan["version"] == "0.3.0":
+        if plan["version"] in PLAN_WITH_FILES:
             self.planned = {item["path"] for item in plan["files"]}
         if "exception" in plan:
             self.red = "RED: dispensado pelo plano, motivo nas alegações"
@@ -502,7 +506,7 @@ class Flow:
         self.delivery.execution.accept(own, head, following, **fields)
         if role in REVIEWERS:
             self.delivery.records.review(self.workflow["corrections"] - self.corrections_left + 1, handoff["verdict"],
-                                         review_counts(handoff))
+                                         review_counts(handoff), handoff["version"])
 
     def agent(self, role: str) -> tuple[Agent, dict | None]:
         """The agent of the next session of a role: the configured one, or the active step of its escalation policy."""
@@ -621,9 +625,25 @@ class Flow:
             raise RecoverableError(f"{own}: uma sessão nova grava o handoff na versão {HANDOFF_VERSION}.")
         if role in REVIEWERS:
             self._check_state(role, state, self._approval_state(role, handoff))
+            self._check_findings(role, handoff, own, start)
         else:
             self._check_declaration(role, handoff, own, start, justified)
         return handoff
+
+    def _check_findings(self, role: str, review: dict, own: str, start: str) -> None:
+        """The lines of docs/FINDINGS.md that the review committed since the initial commit of the role."""
+        def read(commit: str) -> str | None:
+            if not git(self.root, "ls-tree", "--name-only", commit, "--", FINDINGS):
+                return None
+            try:
+                return git(self.root, "show", f"{commit}:{FINDINGS}")
+            except UnicodeDecodeError:
+                raise DeliveryError(f"{own}: {FINDINGS} precisa estar em UTF-8.") from None
+
+        written = sum((backlogged.added(read(stage["base"]), read(stage["commit"]))
+                       for stage in self.stages if stage["role"] == role), Counter())
+        new = backlogged.expected(review, self.task.id, handoff_number(self.task.id, role, own))
+        backlogged.check(read(start), read("HEAD"), review, new, written, own)
 
     def _check_declaration(self, role: str, handoff: dict, own: str, start: str, justified: set[str]) -> None:
         """Git says which tests changed. The handoff only justifies them."""
@@ -695,7 +715,7 @@ class Flow:
         if recommended and profiles.level(recommended["profile"]) <= profiles.level(self.workflow["name"]):
             raise RecoverableError(f"{own}: profile_recommendation precisa ser maior que o perfil "
                                    f"{self.workflow['name']} da tarefa.")
-        if plan["version"] != "0.3.0":
+        if plan["version"] not in PLAN_WITH_FILES:
             return
         missing = [item["path"] for item in plan["files"]
                    if not item.get("new") and not versionable(self.root, item["path"])]
@@ -808,7 +828,8 @@ class Flow:
         if "feature" in self.workflow["gates"]:
             self.delivery.check_feature(self.root)
 
-    def _check_review(self, review: dict, own: str, exempt: bool, altered: set[str], previous: list[str]) -> None:
+    def _check_review(self, review: dict, own: str, exempt: bool, altered: set[str],
+                      previous: dict[str, str | None]) -> None:
         if {item["path"] for item in review.get("test_changes", ())} != altered:
             raise DeliveryError(f"{own}: test_changes precisa avaliar exatamente os testes existentes alterados "
                                 f"({listed(altered)}).")
@@ -824,6 +845,16 @@ class Flow:
         if persisting - current or (set(answered) - persisting) & current:
             raise DeliveryError(f"{own}: repita em findings somente os achados anteriores marcados persists "
                                 f"({listed(persisting)}).")
+        self._check_severity(review, own, previous)
+
+    def _check_severity(self, review: dict, own: str, previous: dict[str, str | None]) -> None:
+        """A persisting finding keeps or raises its severity, so none leaves the correction by being lowered."""
+        lowered = [item["id"] for item in review.get("findings", ())
+                   if previous.get(item["id"]) and SEVERITY_ORDER.index(item["severity"])
+                   < SEVERITY_ORDER.index(previous[item["id"]])]
+        if lowered:
+            raise DeliveryError(f"{own}: achados que persistem não podem ter a severidade reduzida: "
+                                f"{', '.join(lowered)}. Marque resolved e abra outro achado para o que resta.")
 
     def _check_criteria(self, review: dict, own: str) -> None:
         """The review judges each criterion of the plan once, and a finding names one of them or none."""

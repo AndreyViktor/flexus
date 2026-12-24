@@ -8,7 +8,7 @@ Tell the developer where the tests are. `tests` gives each test file with its sy
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "task": "T001",
   "role": "tester",
   "red": {
@@ -26,7 +26,7 @@ The Runner repeats the gate on your commit and requires `test` and `cause` in th
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "task": "T001",
   "role": "tester",
   "red": {"gate": "unit", "test": "test_total", "cause": "AssertionError: 0 != 3"},

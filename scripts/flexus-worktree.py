@@ -659,7 +659,7 @@ def additional_review(worktrees: Worktrees, revision: str, root: Path, task: str
     header = (f"Tarefa: {task}", "Papel: reviewer", f"Desenvolvimento: {root}", f"Runtime: {revision}",
               f"Gates obrigatórios do runtime: {required}", f"Handoff a gravar: {path}",
               "Revisão adicional: dê um parecer independente sobre a entrega concluída, sem alterar backlog nem "
-              "handoffs anteriores.",
+              "handoffs anteriores nem docs/FINDINGS.md.",
               f"Commit inicial da tarefa: {base}", f"Commit final: {final}")
     prompt = "\n\n".join(("\n".join(header), *(instructions[name] for name in selected if name in instructions)))
     worktrees.require_active(revision)

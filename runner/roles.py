@@ -17,6 +17,8 @@ BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")
 # The reviewer that approves moves the section of its task here, one file per task.
 PROGRESS_HISTORY = "docs/history/progress"
+# Backlog of the findings that do not block. Only the reviews write it.
+FINDINGS = "docs/FINDINGS.md"
 TEST_FILE = re.compile(r"(^|/)((?i:tests?|__tests__|__snapshots__|e2e)|[^/]*Tests)/|(^|/)(test_|conftest\.)[^/]*$"
                        r"|[._-](test|spec)\.[^/.]+$|Tests?\.swift$")
 
@@ -52,6 +54,8 @@ def in_scope(role: str, path: str, own: str, task_id: str) -> bool:
         return True
     if role in REVIEWERS and path == f"{PROGRESS_HISTORY}/{task_id}.md":
         return True
+    if path == FINDINGS:
+        return role in REVIEWERS
     if path.startswith(f"{HANDOFFS}/"):
         return False
     return role == DEVELOPER or (role == TESTER and bool(TEST_FILE.search(path)))

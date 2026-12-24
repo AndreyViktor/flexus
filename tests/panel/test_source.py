@@ -40,7 +40,7 @@ class Case(unittest.TestCase):
         common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "cycle": name}
         start = event("task_start", 0, purpose=purpose, task_attempt=1, previous_attempt=None, previous_state=None,
                       reason=None, quality_failure=None, comparable=True, workflow=None)
-        review = event("review", 29, round=1, verdict="approved", **dict.fromkeys(
+        review = event("review", 29, round=1, verdict="approved", handoff_version="0.4.0", **dict.fromkeys(
             ("criteria", "severity", "category", "origin", "basis", "previous"), {})) if purpose == "experiment" else None
         end = event("cycle_end", 30, result="finished", code=0, cause=None)
         opened = [event("session", number, role=REVIEWER, session=number) for number in range(1, sessions + 1)]

@@ -499,7 +499,7 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
 def tracking_files(task: str) -> tuple[frozenset[str], tuple[str, ...]]:
     """Files and directories that record the progress of the task, never the code that its gates check."""
     return (frozenset({"docs/TASKS.md", "docs/PROGRESS.md", f"docs/history/progress/{task}.md",
-                       f"docs/evidence/{task}.md"}), (f"docs/handoffs/{task}/",))
+                       f"docs/evidence/{task}.md", "docs/FINDINGS.md"}), (f"docs/handoffs/{task}/",))
 
 
 def definition(gate: Gate, runtime: str) -> str:

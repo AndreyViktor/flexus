@@ -100,19 +100,20 @@ class EventTests(DeliveryCase):
         self.assertEqual((first["round"], first["verdict"], second["round"], second["verdict"]),
                          (1, "changes_requested", 2, "approved"))
         self.assertEqual(first["criteria"], {"proven": 0, "not_proven": 1, "manual_acceptance": 0})
-        self.assertEqual(first["severity"], {"high": 0, "medium": 1, "low": 0, "note": 0})
+        self.assertEqual(first["severity"], {"high": 1, "medium": 0, "low": 0, "note": 0})
         self.assertEqual((first["category"]["implementation_defect"], sum(first["category"].values())), (1, 1))
         self.assertEqual((first["origin"]["implementation"], first["basis"]), (1, {"confirmed": 0, "assessed": 1}))
         self.assertEqual(first["previous"], {"resolved": 0, "persists": 0, "withdrawn": 0})
         self.assertEqual(second["previous"]["resolved"], 1)
         self.assertEqual(sum(second["severity"].values()), 0)
+        self.assertEqual({event["handoff_version"] for event in reviews}, {"0.4.0"})
         for written in Path(temporary.name).iterdir():
             if written.suffix in (".ndjson", ".jsonl"):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
     def test_task_start_is_a_0_3_0_event(self):
         # Since 0.8.0 task_start carries the workflow; 0.7.0 and the earlier events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.9.0")
+        self.assertEqual(telemetry.EVENT_VERSION, "0.10.0")
         self.assertIn("workflow", telemetry.EVENT_KEYS["task_start"])
         # 0.6.0 and earlier lack only the events of the lifecycle, added in 0.7.0, and escalation, added in 0.9.0.
         self.assertEqual({version: telemetry.EVENT_EARLIER[version] for version in ("0.6.0", "0.5.0", "0.4.0", "0.3.0")},

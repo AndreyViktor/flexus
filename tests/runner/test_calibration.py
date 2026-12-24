@@ -223,6 +223,25 @@ class CalibrationProposalTests(unittest.TestCase):
         self.assertEqual(less[("standard", "developer")]["decision"], "manter")
         self.assertEqual(less[("standard", "developer")]["reason"], "sem alternativa melhor")
 
+    def test_each_review_rule_has_its_row_and_the_proposal_uses_the_latest(self):
+        # C8
+        agent = workflows.defaults()["standard"]["agents"]["developer"]
+        current, effort = agent["model"], agent.get("effort")
+
+        def new(combo):
+            records, events = combo
+            return records, [{**item, "handoff_version": "0.4.0"} if item["event"] == "review" else item
+                             for item in events]
+
+        cheaper = self.combo(200, "efficient", effort, 5, 0.5, 5)
+        document = self.document(self.combo(100, current, effort, 5, 1.0, 5), cheaper,
+                                 new(self.combo(300, current, effort, 1, 1.0, 1)))
+        rules = sorted(str(row["review_rule"]) for row in document["calibration"]["comparison"]
+                       if row["alias"] == current)
+        self.assertEqual(rules, ["0.4.0", "None"])
+        row = self.proposal(document)[("standard", "developer")]
+        self.assertEqual((row["decision"], row["current"]["tasks"], row["alternative"]), ("manter", 1, None))
+
     def test_critical_without_records_keeps_every_role_of_the_profile(self):
         proposal = self.proposal(report.build(inputs([], [])))
         roles = set(workflows.defaults()["critical"]["roles"])

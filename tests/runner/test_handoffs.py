@@ -12,6 +12,11 @@ from delivery_case import (ROOT, RED_TEST, PLANNER, TESTER, DEVELOPER, REVIEWER,
                            DeliveryCase)
 
 
+def earlier(name, severity="medium", **fields):
+    """A finding as the versions before 0.4.0 wrote it, without consequence."""
+    return finding(name, severity, **fields)
+
+
 class HandoffTests(DeliveryCase):
     """Validation of the handoffs of each role and version."""
 
@@ -162,31 +167,31 @@ class HandoffTests(DeliveryCase):
         handoff = {"version": "0.2.0", "task": "T001", "role": REVIEWER, "verdict": verdict, "summary": "parecer",
                    "criteria": [{"criterion": "C1", "status": "not_proven" if verdict != "approved" else "proven",
                                  "evidence": "docs/evidence/T001.md"}],
-                   **({"findings": [finding("R1")]} if verdict != "approved" else {}), **fields}
+                   **({"findings": [earlier("R1")]} if verdict != "approved" else {}), **fields}
         return read_handoff(json.dumps(handoff), REVIEWER, "T001", "parecer")
 
     def test_each_finding_field_is_required_and_listed(self):
         for field in ("severity", "category", "origin", "criterion", "correction", "cause"):
-            item = finding("R1")
+            item = earlier("R1")
             del item[field]
             with self.subTest(missing=field), self.assertRaisesRegex(ConfigError, f"ausente: {field}"):
                 self.reviewed(findings=[item])
         with self.assertRaisesRegex(ConfigError, "ausente: basis"):
-            self.reviewed(findings=[finding("R1", cause={"description": "sem base"})])
+            self.reviewed(findings=[earlier("R1", cause={"description": "sem base"})])
         for field, value in (("severity", "critical"), ("category", "style"), ("origin", "review"),
                              ("cause", {"description": "x", "basis": "guess"}), ("criterion", "R1")):
             with self.subTest(field=field), self.assertRaisesRegex(ConfigError, f"findings.0.{field}"):
-                self.reviewed(findings=[finding("R1", **{field: value})])
+                self.reviewed(findings=[earlier("R1", **{field: value})])
         with self.assertRaisesRegex(ConfigError, "findings repete"):
-            self.reviewed(findings=[finding("R1"), finding("R1")])
+            self.reviewed(findings=[earlier("R1"), earlier("R1")])
 
-    def test_categories_distinguish_the_kinds_of_finding(self):
+    def test_categories_distinguish_the_kinds_of_earlier(self):
         categories = ("missing_coverage", "defective_test", "regression", "implementation_defect", "unproven_acceptance")
         schema = json.loads((ROOT / "schemas/handoff-0.2.0.schema.json").read_text(encoding="utf-8"))
         self.assertLessEqual(set(categories), set(
             schema["$defs"][REVIEWER]["properties"]["findings"]["items"]["properties"]["category"]["enum"]))
         for category in categories:
-            self.assertEqual(self.reviewed(findings=[finding("R1", category=category)])["findings"][0]["category"],
+            self.assertEqual(self.reviewed(findings=[earlier("R1", category=category)])["findings"][0]["category"],
                              category)
 
     def test_plan_criteria_are_numbered_in_sequence(self):
@@ -208,14 +213,14 @@ class HandoffTests(DeliveryCase):
     def test_approval_requires_every_criterion_proven_and_only_notes(self):
         manual = [{"criterion": "C1", "status": "manual_acceptance", "evidence": "aguarda a pessoa"}]
         self.assertEqual(self.reviewed("approved", criteria=manual)["verdict"], "approved")
-        self.assertEqual(self.reviewed("approved", findings=[finding("R1", "note")])["verdict"], "approved")
+        self.assertEqual(self.reviewed("approved", findings=[earlier("R1", "note")])["verdict"], "approved")
         previous = [{"finding": "R1", "status": "persists", "reason": "segue"}]
-        for fields in ({"criteria": [{**manual[0], "status": "not_proven"}]}, {"findings": [finding("R1")]},
+        for fields in ({"criteria": [{**manual[0], "status": "not_proven"}]}, {"findings": [earlier("R1")]},
                        {"previous_findings": previous}):
             with self.subTest(fields=fields), self.assertRaises(ConfigError):
                 self.reviewed("approved", **fields)
         with self.assertRaisesRegex(ConfigError, "findings"):
-            self.reviewed(findings=[finding("R1", "note")])
+            self.reviewed(findings=[earlier("R1", "note")])
 
     def test_review_judges_exactly_the_criteria_of_the_plan(self):
         two = [{"id": f"C{number}", "criterion": "c", "verification": "v"} for number in (1, 2)]
@@ -244,13 +249,15 @@ class HandoffTests(DeliveryCase):
         earlier = dict.fromkeys(PLAN_LISTS)
         for version, criterion in (("0.1.0", {}), ("0.2.0", {"id": "C1"})):
             with self.subTest(version=version):
-                self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.3.0", [PLANNER],
+                self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.4.0", [PLANNER],
                                  **{PLANNER: [lambda: self.plan(version=version, files=["product.py"], **earlier, criteria=[
                                      {**criterion, "criterion": "total soma a lista", "verification": RED_TEST}])]})
+        self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.4.0", [PLANNER],
+                         **{PLANNER: [lambda: self.plan(version="0.3.0")]})
         self.assertStops("4-reviewer.json: uma sessão nova", FULL, reviewer=[lambda: self.review(
             version="0.1.0", criteria=None)])
-        with self.assertRaisesRegex(ConfigError, r"parecer.version: versão de handoff desconhecida; use 0.3.0"):
-            self.reviewed(version="0.4.0")
+        with self.assertRaisesRegex(ConfigError, r"parecer.version: versão de handoff desconhecida; use 0.4.0"):
+            self.reviewed(version="0.5.0")
 
     def test_trivial_review_numbers_the_acceptance_from_c1(self):
         self.backlog("T001 | TODO | — | corrigir texto | [TRIVIAL] só texto. total soma a lista")
@@ -292,6 +299,48 @@ class HandoffTests(DeliveryCase):
         self.assertStops("previous_findings precisa avaliar.*nenhum", FULL, reviewer=[
             lambda: self.review(previous_findings=[{"finding": "R1", "status": "resolved", "reason": "x"}])])
 
+    def judged(self, verdict, *found, status=None, version="0.4.0"):
+        """A review of the given version with one criterion, as read_handoff receives it."""
+        status = status or ("proven" if verdict == "approved" else "not_proven")
+        return self.reviewed(verdict, version=version, findings=list(found),
+                             criteria=[{"criterion": "C1", "status": status, "evidence": "e"}])
+
+    def test_0_4_0_verdict_follows_the_high_findings(self):
+        # C1: an approval takes medium, low and note; a request for changes needs a high finding.
+        light = [finding(name, severity) for name, severity in (("R1", "medium"), ("R2", "low"), ("R3", "note"))]
+        for item in light:
+            with self.subTest(severity=item["severity"]):
+                self.assertEqual(self.judged("approved", item)["verdict"], "approved")
+                with self.assertRaisesRegex(ConfigError, "findings"):
+                    self.judged("changes_requested", item)
+        self.judged("approved", *light)
+        self.judged("changes_requested", finding("R4"), *light)
+        for found in ([finding("R4")], [*light, finding("R4")]):
+            with self.assertRaises(ConfigError):
+                self.judged("approved", *found)
+        with self.assertRaises(ConfigError):
+            self.judged("approved", light[0], status="not_proven")
+
+    def test_0_4_0_high_needs_consequence_and_missing_coverage_an_unproven_criterion(self):
+        # C2
+        bare = finding("R1")
+        del bare["consequence"]
+        with self.assertRaisesRegex(ConfigError, "ausente: consequence"):
+            self.judged("changes_requested", bare)
+        self.judged("approved", finding("R1", "medium", category="missing_coverage"))
+        coverage = finding("R1", category="missing_coverage")
+        self.judged("changes_requested", coverage, status="not_proven")
+        for status, criterion in (("proven", "C1"), ("manual_acceptance", "C1"), ("not_proven", None)):
+            with self.subTest(status=status, criterion=criterion), \
+                    self.assertRaisesRegex(ConfigError, "missing_coverage high"):
+                self.judged("changes_requested", {**coverage, "criterion": criterion}, status=status)
+
+    def test_0_3_0_keeps_its_own_rule(self):
+        # C9
+        with self.assertRaises(ConfigError):
+            self.judged("approved", earlier("R1"), version="0.3.0")
+        self.judged("changes_requested", earlier("R1"), version="0.3.0")
+
     def test_role_instructions_show_valid_handoffs(self):
         fields = {}
         for role in ROLES:
@@ -302,7 +351,7 @@ class HandoffTests(DeliveryCase):
                 handoff = read_handoff(example, role, "T001", role)
                 self.assertEqual((handoff["role"], handoff["version"]), (role, HANDOFF_VERSION))
                 fields.setdefault(role, set()).update(handoff)
-        self.assertEqual(HANDOFF_VERSION, "0.3.0")
+        self.assertEqual(HANDOFF_VERSION, "0.4.0")
         self.assertLessEqual({"findings", "criteria", "previous_findings"}, fields[REVIEWER])
         self.assertLessEqual({"files", *PLAN_LISTS}, fields[PLANNER])
         self.assertLessEqual({"tests", "fixtures", "limitations"}, fields[TESTER])
