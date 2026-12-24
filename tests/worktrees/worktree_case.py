@@ -2,7 +2,7 @@
 import json
 import os
 import runpy
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from shlex import quote as shlex_quote
 import shutil
@@ -343,3 +343,48 @@ class WorktreeCase(unittest.TestCase):
     def run_consumer(self, root, *extra, code=1):
         return self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001",
                         *extra, code=code)
+
+    def promote_next(self, title="segunda versão"):
+        """Commit on top of the development and make it the active version."""
+        self.write("docs/note.md", f"{title}\n")
+        revision = self.commit(f"docs(T001): {title}")
+        self.cli(self.runtime, "promote")
+        return revision
+
+    def version_runtime(self, revision):
+        return self.root / f"{self.runtime.name}-{revision[:12]}"
+
+    def hold_in(self, *roots):
+        """Hold the sessions of these projects only, until release_held."""
+        self.change_agent('if (fixture / "hold").exists():', 'if (fixture / "hold").exists() and str(Path.cwd()) '
+                          'in (fixture / "hold").read_text().splitlines():')
+        self.change_agent("range(300)", "range(1200)")
+        (self.root / "hold").write_text("\n".join(map(str, roots)))
+
+    @contextmanager
+    def held_consumer(self, root):
+        """Run the cycle of a consumer up to its held session and never leave it behind."""
+        command = self.command(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001")
+        log = self.root / f"{root.name}.log"
+        with log.open("w") as output, subprocess.Popen(command, cwd=self.root, env=self.env, stdout=output,
+                                                      stderr=subprocess.STDOUT, start_new_session=True) as controller:
+            state_path = root / ".git/flexus-state/current.json"
+            try:
+                deadline = time.monotonic() + 30
+                while not ((self.root / "prompts.jsonl").exists()
+                           and any(record["cwd"] == str(root) for record in self.prompts())
+                           and self.execution(root)["task"].get("process")):
+                    self.assertIsNone(controller.poll(), log.read_text())
+                    self.assertLess(time.monotonic(), deadline, "a sessão não foi aberta")
+                    time.sleep(0.02)
+                yield controller
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, state_path)
+
+    def release_held(self, *controllers):
+        (self.root / "hold").unlink()
+        (self.root / "resume").touch()
+        for controller in controllers:
+            self.assertEqual(controller.wait(timeout=30), 0)
+        (self.root / "resume").unlink()

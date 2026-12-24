@@ -199,3 +199,20 @@ prompt = sys.stdin.read()""")
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_each_project_has_its_own_lock_which_stays_with_an_orphan_harness(self):
+        self.init()
+        root = self.consumer()
+        self.hold_in(root)
+        with self.held_consumer(root) as controller:
+            self.assertIn(f"projeto {root}.", self.run_consumer(root))
+            self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001"))
+            process = self.execution(root)["task"]["process"]
+            os.killpg(controller.pid, signal.SIGKILL)
+            controller.wait(timeout=10)
+            try:
+                self.assertEqual(process_identity(process["pid"]), process["identity"])
+                self.assertIn(f"projeto {root}.", self.run_consumer(root))
+                self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002")
+            finally:
+                os.killpg(process["pid"], signal.SIGKILL)

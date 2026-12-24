@@ -288,25 +288,19 @@ class ControlTests(WorktreeCase):
         self.assertIn("recusado", self.cli(self.runtime, "status", *project, code=1))
         self.assertEqual(path.read_text(), "{")
 
-    def test_request_to_another_project_stays_pending_while_the_lock_is_busy(self):
+    def test_request_to_another_project_is_applied_while_flexus_runs(self):
         self.init()
         root = self.interrupted_consumer()
         project = ("--project-dir", str(root))
         (self.root / "prompts.jsonl").unlink()
         self.hold_at("technical_planner")
         with self.held_at("technical_planner") as (controller, process):
-            self.assertIn("ainda não atendido", self.cli(self.runtime, "cancel", "--reason", "experiment", *project,
-                                                         code=1))
-            self.assertIn("Pedido pendente: cancel", self.cli(self.runtime, "status", *project))
-            self.assertEqual(self.execution(root)["state"], "stopped")
+            self.assertIn("cancelled", self.cli(self.runtime, "cancel", "--reason", "experiment", *project))
+            self.assertEqual((self.execution(root)["state"], self.execution(root)["reason"]),
+                             ("cancelled", "experiment"))
+            self.assertFalse(self.request_file(root).exists())
             self.assertEqual(process_identity(process["pid"]), process["identity"])
             self.assertEqual(self.release(controller), 0)
-        # A dry run still writes nothing. The next command with the lock applies the request.
-        self.assertIn("Pedido pendente: cancel", self.cli(self.runtime, "run", *project, "--resume", "--dry-run"))
-        self.assertTrue(self.request_file(root).exists())
-        self.assertIn("cancelled", self.resume_consumer(root, code=1))
-        self.assertEqual((self.execution(root)["state"], self.execution(root)["reason"]), ("cancelled", "experiment"))
-        self.assertFalse(self.request_file(root).exists())
 
     def test_live_group_of_a_dead_launcher_blocks_resumption_and_cancellation(self):
         launcher = self.root / "codex"

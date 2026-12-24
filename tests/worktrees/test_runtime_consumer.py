@@ -4,7 +4,7 @@ import json
 import re
 import unittest
 
-from worktree_case import BACKLOG, GATE, ROLES, WorktreeCase
+from worktree_case import BACKLOG, GATE, ROLES, RULES, WorktreeCase
 
 
 class ConsumerTests(WorktreeCase):
@@ -233,6 +233,43 @@ class ConsumerTests(WorktreeCase):
         self.cli(self.runtime, "rollback", self.first)
         self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T002", code=0)
         self.assertIn("| T002 | DONE |", (root / BACKLOG).read_text())
+
+    def test_two_consumers_run_their_own_versions_at_the_same_time(self):
+        self.init()
+        old = self.consumer()
+        self.write(RULES, "METODOLOGIA NOVA\n")
+        second = self.promote_next()
+        new = self.consumer(runtime=second)
+        self.hold_in(old, new)
+        with self.held_consumer(old) as first_cycle, self.held_consumer(new) as second_cycle:
+            for root, revision, rules in ((old, self.first, "METODOLOGIA ESTÁVEL"), (new, second, "METODOLOGIA NOVA")):
+                prompt = next(record["prompt"] for record in self.prompts() if record["cwd"] == str(root))
+                self.assertIn(f"Runtime: {revision}", prompt)
+                self.assertIn(rules, prompt)
+                self.assertEqual(self.git(self.version_runtime(revision), "rev-parse", "HEAD"), revision)
+            self.release_held(first_cycle, second_cycle)
+        for root, revision in ((old, self.first), (new, second)):
+            self.assertIn("| T001 | DONE |", (root / BACKLOG).read_text())
+            path = self.version_runtime(revision)
+            self.assertEqual(self.git(path, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD")
+            self.assertEqual(self.git(path, "rev-parse", "HEAD"), revision)
+            self.assertEqual(self.git(path, "status", "--porcelain", "--ignored"), "")
+        (self.version_runtime(self.first) / "loose.txt").write_text("x\n")
+        sessions = len(self.prompts())
+        output = self.cli(self.runtime, "run", "--project-dir", str(old), "--harness", "codex", "--tasks", "T002", code=1)
+        self.assertIn(str(self.version_runtime(self.first)), output)
+        self.assertEqual(len(self.prompts()), sessions)
+
+    def test_a_commit_that_was_never_validated_is_refused_without_a_worktree(self):
+        self.init()
+        self.write("docs/note.md", "next\n")
+        unvalidated = self.commit("sem promoção")
+        root = self.consumer(runtime=unvalidated)
+        output = self.run_consumer(root)
+        self.assertIn(unvalidated, output)
+        self.assertIn(self.first, output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertFalse(self.version_runtime(unvalidated).exists())
 
     def test_experiment_without_cost_authorization_only_shows_the_plan(self):
         self.write("experiments/contexto.json", json.dumps({

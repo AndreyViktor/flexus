@@ -629,6 +629,21 @@ class ResumptionTests(WorktreeCase):
         self.assertIn("\nRetomada do ciclo: interrupted\n", self.prompts()[1]["prompt"])
         self.assertTrue((self.dev / "docs/handoffs/T001/2-technical_planner.json").exists())
 
+    def test_resume_after_a_promotion_keeps_the_version_of_the_cycle(self):
+        self.init()
+        root = self.consumer()
+        (self.root / "crash").write_text("T001 technical_planner")
+        self.run_consumer(root)
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        (self.root / "crash").unlink()
+        self.promote_next()
+        for project in (("--project-dir", str(root)), ()):
+            sessions = len(self.prompts())
+            self.assertIn("T001: DONE", self.cli(self.runtime, "run", *project, "--resume"))
+            for record in self.prompts()[sessions:]:
+                self.assertIn(f"Runtime: {self.first}", record["prompt"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

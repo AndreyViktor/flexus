@@ -320,6 +320,11 @@ class OwnerTest(Case):
             (self.project / "flexus.yaml").write_text(f"runtime: {wanted}\n" if wanted else "project: p\n")
             self.assertEqual(self.open(runtime).configuration()["pin"],
                              {"wanted": wanted, "active": active, "accepted": accepted})
+        # A validated version that is not the active one is accepted too.
+        subprocess.run(["git", "-C", str(runtime), "commit", "-q", "--allow-empty", "-m", "next"], check=True)
+        subprocess.run(["git", "-C", str(runtime), "update-ref", f"refs/flexus/validated/{active}", active], check=True)
+        (self.project / "flexus.yaml").write_text(f"runtime: {active}\n")
+        self.assertTrue(self.open(runtime).configuration()["pin"]["accepted"])
         self.assertEqual((self.open().flexus()["runtime"], self.open().configuration()["pin"]), (None, None))
 
 

@@ -398,6 +398,23 @@ class TickTests(WorktreeCase):
         self.assertTrue(refs)
         self.assertEqual({self.git(self.dev, "show", f"{ref}:partial.txt") for ref in refs}, {"trabalho parcial"})
 
+    def test_tick_after_a_promotion_keeps_the_version_of_the_cycle(self):
+        self.simulate_clock()
+        root = self.consumer()
+        self.wait_for_quota()
+        (self.root / "quota").write_text("T001 technical_planner")
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "claude-code", "--tasks", "T001",
+                 "--auto-resume", "1", code=3)
+        (self.root / "quota").unlink()
+        self.promote_next()
+        self.advance(minutes=62)
+        for project in (("--project-dir", str(root)), ()):
+            sessions = len(self.prompts())
+            self.assertIn("T001: DONE", self.cli(self.runtime, "tick", *project))
+            for record in self.prompts()[sessions:]:
+                self.assertIn(f"Runtime: {self.first}", record["prompt"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

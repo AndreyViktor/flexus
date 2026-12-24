@@ -7,7 +7,8 @@ import subprocess
 import sys
 import unittest
 
-from worktree_case import BACKLOG, CATALOG, ENTRY, ON_DEMAND_DOCS, ROLES, ROOT, RULES, WorktreeCase
+from runner.runtime_files import runtime_files
+from worktree_case import BACKLOG, CATALOG, ENTRY, LEGACY, ON_DEMAND_DOCS, ROLES, ROOT, RULES, WorktreeCase
 
 
 class PromotionTests(WorktreeCase):
@@ -224,6 +225,59 @@ class PromotionTests(WorktreeCase):
         self.git(self.runtime, "switch", "--detach", second)
         output = self.cli(self.runtime, "run", "--dry-run", code=1)
         self.assertIn("commit validado", output)
+
+    def test_promotion_and_rollback_do_not_wait_for_a_consumer_on_the_active_version(self):
+        self.init()
+        root = self.consumer()
+        self.hold_in(root)
+        version = self.version_runtime(self.first)
+        with self.held_consumer(root) as controller:
+            second = self.promote_next()
+            self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
+            self.assertEqual(self.git(version, "rev-parse", "HEAD"), self.first)
+            self.cli(self.runtime, "rollback", self.first)
+            self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+            self.release_held(controller)
+        self.assertIn("| T001 | DONE |", (root / BACKLOG).read_text())
+        self.assertIn(f"Runtime: {self.first}", self.prompts()[-1]["prompt"])
+
+    def test_version_from_before_the_project_locks_runs_and_resumes_with_its_own_code(self):
+        earlier = "2d5c1be97d742edf7993d3bc441860b1ab3f1134"
+
+        def show(path):
+            return subprocess.run(["git", "show", f"{earlier}:{path}"], cwd=ROOT, check=True, capture_output=True,
+                                  text=True, encoding="utf-8").stdout
+
+        current = runtime_files(ROOT, "HEAD")
+        instructions = runpy.run_path(str(ROOT / ENTRY))
+        files = (str(ENTRY), str(LEGACY), *instructions["INSTRUCTIONS"],
+                 *instructions["ROLE_INSTRUCTIONS"].values(), *runtime_files(ROOT, earlier))
+        for path in set(current) - set(files):
+            (self.dev / path).unlink()
+        for path in set(files) - {str(RULES)}:
+            self.write(path, show(path))
+        self.first = self.commit("versão anterior aos locks por projeto")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        root = self.consumer()
+        (self.root / "crash").write_text("T001 technical_planner")
+        self.run_consumer(root)
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        (self.root / "crash").unlink()
+        for path in set(files) | set(current):
+            if path != str(RULES) and (ROOT / path).is_file():
+                self.write(path, (ROOT / path).read_text(encoding="utf-8"))
+        second = self.commit("docs(T001): versão atual")
+        self.cli(self.runtime, "promote")
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
+
+        for project in (("--project-dir", str(root)), ()):
+            sessions = len(self.prompts())
+            self.assertIn("T001: DONE", self.cli(self.runtime, "run", *project, "--resume"))
+            for record in self.prompts()[sessions:]:
+                self.assertIn(f"Runtime: {self.first}", record["prompt"])
+        self.cli(self.runtime, "run", "--project-dir", str(self.consumer()), "--harness", "codex", "--tasks", "T001")
+
 
 
 if __name__ == "__main__":
