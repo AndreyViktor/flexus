@@ -1,0 +1,121 @@
+{
+  "version": "0.3.0",
+  "task": "T084",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "O aceite está comprovado. Além de ler o diff, rodei três cenários próprios com harness simulado. Um tick passou por registro do próprio Flexus, estado ilegível, projeto sem .git, caminho que virou arquivo e outro repositório no mesmo caminho: retomou os dois projetos válidos seguintes e saiu com 1. SIGTERM durante o primeiro projeto saiu com 130 e deixou o segundo em espera. Um consumidor pausado não foi retomado, e run --resume o concluiu e retirou o registro. O launchctl real respondeu 113 a um label inexistente, como o plano presume; o código 0 e o crontab reais não foram verificados, porque a sandbox da sessão os nega. O RED falha pela ausência do limite. Dois achados note não bloqueiam.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_tick.py: test_run_without_the_option_records_five_automatic_resumptions e test_option_prevails_over_the_setting_of_the_project, com ausente, 0 e 3 e o cycle gravado conferido; a recusa de -1 e 21 continua"
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/config/test_configuration.py: 0 e 20 aceitos e seis valores recusados; test_option_prevails_over_the_setting_of_the_project cobre campo 0, campo 7 e opção 0 sobre 7"
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_tick.py: test_run_registers_only_an_authorized_execution_and_writes_nothing_else_in_the_consumer compara config, hooks, status, flexus.yaml e as entradas de .git do consumidor"
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_tick.py: test_installed_job_resumes_flexus_and_the_registered_consumer executa a definição de launchd sem --project-dir, e test_tick_of_one_project_leaves_the_others_waiting; label, script e cron não mudaram no diff"
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_tick.py: test_a_broken_project_does_not_keep_the_others_waiting e test_busy_project_is_skipped_and_the_others_continue; nesta revisão, um tick com cinco registros defeituosos de tipos diferentes concluiu os dois projetos válidos seguintes e mostrou cada erro com o caminho"
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_scheduler.py: InstalledTests, executado nesta revisão, com launchd e cron presentes e ausentes; test_run_warns_without_a_job_and_only_queries_the_schedulers registra só print e -l, com e sem --dry-run"
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/runner/test_scheduler.py: test_a_query_without_answer_is_not_taken_as_absence, com código inesperado, erro do crontab, falha ao iniciar e prazo; na CLI, o ciclo termina em DONE com o aviso próprio"
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_experiment_ignores_the_automatic_resumption_of_the_project, com auto_resume 7; run_experiment passa --auto-resume 0"
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_tick.py: test_an_execution_recorded_without_authorization_stays_without_it e test_spent_authorization_leaves_the_execution_to_a_person; resumption_limit usa só o estado quando há ciclo registrado"
+    },
+    {
+      "criterion": "C10",
+      "status": "proven",
+      "evidence": "ADR 0018, DECISIONS.md, CONFIGURATION.md, DOGFOODING.md e ARCHITECTURE.md lidos contra o código; a busca do plano por texto superado só encontra o padrão 0 de --recoveries, que é correto"
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "note",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C4",
+      "file": "tests/worktrees/test_runtime_tick.py",
+      "problem": "Nenhum teste automatizado interrompe tick com vários projetos. Uma regressão que abrisse o projeto seguinte depois de SIGTERM passaria nos gates. Reproduzi o caso nesta revisão e o comportamento está correto.",
+      "correction": "Quando o módulo for alterado, acrescentar o caso com hold_in no primeiro consumidor: código 130 e o segundo ainda em waiting_quota.",
+      "cause": {
+        "description": "o developer registrou o caso como limite na evidência, sem teste",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "Na retomada, run mostra só o limite total. Com a autorização esgotada, run --resume ainda imprime até N no ciclo e, sem agendador, sugere instalá-lo, embora tick não possa mais continuar esse ciclo.",
+      "correction": "Mostrar também o consumo gravado e omitir o aviso do agendador quando não restar retomada.",
+      "cause": {
+        "description": "resumption_limit devolve limit e não considera used",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_configuration.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de C2"
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "approved": true,
+      "reason": "Só acrescenta InstalledTests; os casos das definições ficam iguais"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de C8, que falharia com o limite 7 do projeto"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "A comparação integral de cycle ganha auto_resume com o novo padrão, exigido por C1, sem perder campo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "O tester só acrescenta o RED, preservado pelo developer. A asserção retirada exigia que tick sem opção ignorasse o consumidor, o contrário de C4; o restante do caso fica"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "Simula launchctl e crontab ausentes, para que nenhum teste consulte a máquina; nenhum helper existente muda"
+    }
+  ]
+}
