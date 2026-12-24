@@ -6,3 +6,9 @@ agents:
   tester: { model: efficient, effort: medium }
   developer: { model: coding, effort: low }
   reviewer: { model: reasoning, effort: high }
+# Só para tarefas que uma pessoa marcar com [FLUXO:critical]. As duas revisões exigem modelos diferentes.
+workflows:
+  critical:
+    agents:
+      reviewer: { model: claude-opus-5-5, effort: high }
+      second_reviewer: { model: claude-opus-5-6, effort: max }

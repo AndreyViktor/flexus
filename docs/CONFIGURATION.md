@@ -71,7 +71,7 @@ workflows:
 ```
 
 - **Recusas na leitura.** Um papel que o perfil não tem, já com o `roles` do projeto, é recusado com erro em `workflows.<perfil>.agents.<papel>`. A independência da segunda revisão e o escalonamento partem dos agentes do perfil.
-- **Conferência antes do ciclo.** Antes da primeira sessão, o Runner resolve e confere os agentes, os harnesses e o escalonamento dos perfis das tarefas de `--tasks` ou, sem a opção, de todas as `TODO` do backlog, mesmo as que esperam dependência. Um perfil que nenhuma delas usa não bloqueia o ciclo. `agents` é resolvido por inteiro em todo ciclo.
+- **Conferência antes do ciclo.** Antes da primeira sessão, o Runner resolve e confere os agentes, os harnesses e o escalonamento dos perfis das tarefas de `--tasks` ou, sem a opção, de todas as `TODO` do backlog, mesmo as que esperam dependência. Um perfil que nenhuma delas usa não bloqueia o ciclo. `agents` é resolvido por inteiro em todo ciclo. O dry-run não faz essa conferência: uma combinação inválida só é recusada ao iniciar o ciclo.
 - **Dry-run.** Com `--harness`, as linhas `Papel` mostram os agentes de `agents`. A tarefa cujo perfil difere deles mostra também `Txxx: agente resolvido de <papel>`.
 - **Limite.** `effort` é herdado como os outros campos e não pode ser removido no perfil. Um perfil que troca para uma versão sem esforço é recusado quando `agents` declara `effort` para o papel.
 
