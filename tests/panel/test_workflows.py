@@ -138,13 +138,13 @@ class ProposalTest(Case):
                 for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
                     subprocess.run(["git", "-C", str(self.project), "config", key, value], check=True)
                 found = self.propose(text, {TESTER: {"model": "claude-opus-5-6", "effort": "low"},
-                                            REVIEWER: {"model": "claude-fable-5-2", "effort": "max"}})
+                                            REVIEWER: {"model": "claude-fable-5-1", "effort": "max"}})
                 self.assertEqual(self.run_script(found), 0)
                 self.assertEqual(self.git("status", "--porcelain"), "")
                 self.assertTrue(config_commit(self.project, "T001", "HEAD"))
                 self.assertEqual({role: (agent["model"], agent["effort"]) for role, agent in
                                   workflows.agents(self.project)["agents"].items() if role in (TESTER, REVIEWER)},
-                                 {TESTER: ("claude-opus-5-6", "low"), REVIEWER: ("claude-fable-5-2", "max")})
+                                 {TESTER: ("claude-opus-5-6", "low"), REVIEWER: ("claude-fable-5-1", "max")})
 
     def test_script_commits_only_what_the_page_shows(self):
         change = {DEVELOPER: {"model": "claude-opus-5-6", "effort": "low"}}
@@ -300,8 +300,8 @@ class OwnAgentTest(Case):
     LINE = "developer: { model: claude-fable-5-2, effort: high }"
     OWN = "workflows:\n  lightweight:\n    corrections: 1\n    agents:\n      developer: { model: efficient }  # barato\n"
 
-    STEPS = ("workflows:\n  critical:\n    escalation:\n      tester:\n        - failures: 1\n          effort: high\n"
-             "project: >\n  p\n")
+    STEPS = ("workflows:\n  critical:\n    escalation:\n      tester:\n        - failures: 1\n          model: reasoning\n"
+             "project: >-\n  p\n")
 
     def applied(self, text, changes):
         """The file after the person runs the script, which the Runner accepts in a resumption."""

@@ -12,6 +12,8 @@ import subprocess
 
 from jsonschema import Draft202012Validator
 
+from flexus_config.configuration import ConfigError, validate
+from panel.editing import NAME
 from runner.backlog import parse_tasks
 from runner.gates import METHODOLOGY_CATALOG
 from runner.state import MOMENT
@@ -113,6 +115,15 @@ def accepts(runtime: dict, model: str, role: str = "developer") -> bool:
     """Whether the schema of the runtime allows this value as the model of a role, and the role itself."""
     found = {"agents": {role: {"model": model}}}
     return next(Draft202012Validator(runtime["schema"]).iter_errors(found), None) is None
+
+
+def refusal(runtime: dict, data: dict) -> str | None:
+    """Why the runtime would refuse this configuration, as it would say it."""
+    try:
+        validate(data, Draft202012Validator(runtime["schema"]), NAME)
+    except ConfigError as exc:
+        return str(exc)
+    return None
 
 
 def alias_of(runtime: dict, harness: str, model: str, current: str) -> str | None:

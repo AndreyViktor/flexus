@@ -211,7 +211,7 @@ class Source:
     def task(self, name: str) -> dict:
         found = self._board()
         task = next((task for task in found["tasks"] if task["id"] == name), None)
-        history = [{**cycle, "state": cycle["result"] or live.standing(cycle["cycle"])}
+        history = [{**cycle, "state": cycle["result"] or (live.standing(cycle["cycle"]) if cycle["recorded"] else None)}
                    for cycle in timeline.history(self.events, self.rows, name)]
         ready = (task and task["state"] == "TODO" and not (task["missing"] or task["human_wait"] or found["blocking"]))
         return {"task": task, "run": self._commands(name).get("run") if ready else None,
@@ -279,9 +279,8 @@ class Source:
                              running["task"] if running and running["cycle"] in self.trials else None)
 
     def workflows(self) -> dict:
-        found = workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
-                                    self.prices, self._runtime())
-        return {**found, "deliveries": workflows.deliveries(self.delivered, self._board()["done"])}
+        return workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
+                                   self.prices, self._runtime())
 
     def _gates(self) -> list[dict]:
         for name in CATALOGS:
@@ -322,11 +321,16 @@ class Source:
     def propose(self, changes: object) -> dict:
         cycles = self._cycles()
         running, found = self._open(cycles), self._experiment(cycles)
-        return proposal.propose(self.project, changes, self._runtime(),
-                                harness=workflows.harness_in_use(self.delivered),
+        promoted, harness = self._runtime(), workflows.harness_in_use(self.delivered)
+        made = proposal.propose(self.project, changes, promoted, harness=harness,
                                 running=running["task"] if running and running["cycle"] not in self.trials else None,
                                 execution=live.open_execution(live.recorded(self.common)),
                                 trial=bool(found and found["done"] < found["of"]))
+        before = workflows.agents(self.project, promoted, harness)
+        priced = workflows.repriced(self._delivered(self.records), workflows.models(self.prices, promoted),
+                                    workflows.by_role(before, made["after"]), self.prices)
+        parts = workflows.deliveries(self.delivered, self._board()["done"])
+        return {**made, "effects": workflows.effects(before, made["after"], parts, priced)}
 
     def summary(self) -> dict:
         """Short view of the project for the list of projects."""

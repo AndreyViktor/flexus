@@ -51,8 +51,12 @@ def written(project: Path, text: str | None = None) -> dict:
     return read_project_config(project.resolve(), validator(), text)
 
 
-def _agent(settings: dict, role: str, runtime: dict | None, harness: str, origin: str) -> dict:
-    """One step as the cycle would open it. Settings has the agents of the project or the ones of a workflow."""
+def _agent(settings: dict, role: str, runtime: dict | None, harness: str, origin: str,
+           own: dict | None = None) -> dict:
+    """One step as the cycle would open it. Settings has the agents of the project or the ones of a workflow.
+
+    Own has what the workflow says about the step. The rest comes from the agent of all.
+    """
     agent = settings["agents"][role]
     name = harness if agent["provider"] == "default" else agent["provider"]
     try:
@@ -61,7 +65,8 @@ def _agent(settings: dict, role: str, runtime: dict | None, harness: str, origin
         model, error = None, str(exc)
     return {"configured": agent["model"], "harness": name, "effort": agent.get("effort"), "error": error,
             "model": (runtime or {}).get("models", {}).get(name, {}).get(agent["model"], model),
-            "alias": agent["model"] in HARNESSES[name].models if name in HARNESSES else False, "origin": origin}
+            "alias": agent["model"] in HARNESSES[name].models if name in HARNESSES else False, "origin": origin,
+            "inherits": [] if own is None else [key for key in ("model", "effort") if key not in own]}
 
 
 def agents(project: Path, runtime: dict | None = None, harness: str = DEFAULT, text: str | None = None) -> dict:
@@ -72,15 +77,16 @@ def agents(project: Path, runtime: dict | None = None, harness: str = DEFAULT, t
     try:
         effective = resolve_config(project, committed_config=text)
         standard = resolve_config(project, committed_config="{}")["agents"]
-        own = written(project, text).get("workflows", {})
+        own = {name: flow.get("agents", {}) for name, flow in written(project, text).get("workflows", {}).items()}
     except ConfigError as exc:
         return {"agents": {}, "flows": [], "error": str(exc)}
     origins = {role: STANDARD if effective["agents"][role] == standard[role] else PROJECT for role in STEPS}
     return {"agents": {role: _agent(effective, role, runtime, harness, origins[role]) for role in STEPS},
             "flows": [{**flow, "agents": {
                 role: _agent(effective["workflows"][flow["id"]], role, runtime, harness,
-                             WORKFLOW if role in own.get(flow["id"], {}).get("agents", {}) else origins[role])
-                for role in flow["roles"]}} for flow in flows(effective["workflows"])], "error": None}
+                             WORKFLOW if role in own.get(flow["id"], {}) else origins[role],
+                             own.get(flow["id"], {}).get(role, {})) for role in flow["roles"]}}
+                for flow in flows(effective["workflows"])], "error": None}
 
 
 def _price(table: dict, model: str) -> dict | None:
@@ -170,6 +176,34 @@ def deliveries(rows: list[dict], done: list[dict]) -> dict:
             for name, item in costs.by_workflow(done).items()}
 
 
+def by_role(*found: dict) -> dict[str, list[dict]]:
+    """Agents of each role, the one of all and the ones of the workflows."""
+    return {role: [item["agents"][role] for own in found for item in (own, *own["flows"]) if role in item["agents"]]
+            for role in STEPS if any(role in own["agents"] for own in found)}
+
+
+def effects(before: dict, after: dict, parts: dict, priced: dict) -> list[dict]:
+    """What other versions do to the cost of a delivery with the same tokens, in each workflow where they change.
+
+    Parts comes from deliveries and priced from repriced. Unknown has the steps without data for the estimate.
+    """
+    found = []
+    for old, new in zip(before["flows"], after["flows"]):
+        versions = {role: (old["agents"][role]["model"], new["agents"][role]["model"]) for role in new["roles"]}
+        moved = {role: pair for role, pair in versions.items() if pair[0] != pair[1]}
+        if not moved:
+            continue
+        delivery, known = parts.get(new["id"]) or {"cost": None, "shares": {}}, {}
+        for role, (was, now) in moved.items():
+            costs, share = priced.get(role, {}), delivery["shares"].get(role)
+            if share and costs.get(was) and now in costs:
+                known[role] = share * (costs[now] / costs[was] - 1)
+        found.append({"workflow": new["id"], "cost": delivery["cost"],
+                      "change": round(sum(known.values()), 4) if known else None,
+                      "unknown": [role for role in moved if role not in known]})
+    return found
+
+
 def calibrated(document: dict) -> dict:
     """Changes of agent that the report proposes from finished tasks. A person decides each one."""
     rows = document["calibration"]["proposal"]
@@ -185,10 +219,8 @@ def workflows(project: Path, document: dict, rows: list[dict], records: list[dic
     current = agents(project, runtime, harness)
     offered = models(table, runtime)
     exact = any(promoted.accepts(runtime, item["id"]) for item in offered) if runtime else None
-    used = {role: [agent, *(flow["agents"][role] for flow in current["flows"] if role in flow["agents"])]
-            for role, agent in current["agents"].items()}
     return {**current, "calibration": calibrated(document), "harness": harness, "models": offered,
-            "history": history(document, rows), "repriced": repriced(records, offered, used, table),
+            "history": history(document, rows), "repriced": repriced(records, offered, by_role(current), table),
             "runtime": runtime and {"versions": exact,
                                     **{key: runtime[key] for key in ("commit", "models", "workflows", "own_agents")}}}
 

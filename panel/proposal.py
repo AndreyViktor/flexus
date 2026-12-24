@@ -6,6 +6,7 @@ import difflib
 from pathlib import Path
 import shlex
 import subprocess
+from typing import Callable
 
 import yaml
 
@@ -28,14 +29,19 @@ def _uncommitted(project: Path) -> bool:
                                capture_output=True, check=True).stdout)
 
 
-def _script(project: Path, diff: str, title: str) -> str:
+def _script(project: Path, before: str | None, diff: str, title: str) -> str:
     """Each step only runs after the one before it, and the commit has this file and nothing else.
 
-    With --index, Git refuses a file that is no longer the one of the diff, in the directory or in the index.
+    Git looks for the lines of a diff elsewhere when they moved, and the agents of two workflows may have the same
+    lines. So the diff is applied only to the very file that the page read. A new file is refused when it exists.
     """
-    steps = (f"cd {shlex.quote(str(project))}", "git apply --index <<'FIM'",
-             f"git commit -m {shlex.quote(title)} -- {NAME}")
-    return f"{' && '.join(steps)}\n{diff}FIM\n"
+    apply = f"git apply --index <<'FIM' && git commit -m {shlex.quote(title)} -- {NAME}"
+    if before is not None:
+        blob = subprocess.run(["git", "-C", str(project), "hash-object", "--stdin"], input=before.encode(),
+                              capture_output=True, check=True).stdout.decode().strip()
+        apply = (f'if [ "$(git hash-object {NAME})" != {blob} ]; then echo "{NAME} mudou depois da leitura. Prepare a '
+                 f'mudança de novo."; false; else {apply}; fi')
+    return f"cd {shlex.quote(str(project))} && {apply}\n{diff}FIM\n"
 
 
 def _diff(before: str | None, after: str) -> str:
@@ -83,8 +89,16 @@ def _set(data: dict, path: tuple[str, ...], values: dict) -> None:
     for key in path:
         data = data.setdefault(key, {})
     data.update(values)
-    if values["effort"] is None:
+    if data.get("effort", "") is None:
         del data["effort"]
+
+
+def _edited(edit: Callable, text: str, *arguments: object) -> str:
+    """The text after one edit. The file was valid, so an error of YAML now means a form that the edit does not know."""
+    try:
+        return edit(text, *arguments)
+    except yaml.YAMLError:
+        raise ValueError(BY_HAND) from None
 
 
 def _choice(current: dict, role: str, values: dict, runtime: dict | None, harness: str) -> dict:
@@ -106,7 +120,8 @@ def _choice(current: dict, role: str, values: dict, runtime: dict | None, harnes
 
 
 def _notes(chosen: list[dict], runtime: dict | None, running: str | None, execution: dict | None, trial: bool,
-           repeated: list[tuple[str, str]], uncommitted: bool, foreign: bool) -> list[dict]:
+           repeated: list[tuple[str, str]], uncommitted: bool, foreign: bool, refusal: str | None,
+           resume: bool) -> list[dict]:
     """What the person needs to know before applying, the state of the runtime first."""
     notes = []
     if not chosen:
@@ -123,6 +138,9 @@ def _notes(chosen: list[dict], runtime: dict | None, running: str | None, execut
     if absent := list(dict.fromkeys(item["role"] for item in agents if item["absent"])):
         notes.append(("critical", f"O runtime promovido ({runtime['commit']}) não conhece a etapa {', '.join(absent)} "
                                   "e recusaria o arquivo inteiro. Promova um runtime com os workflows antes."))
+    if refusal:
+        notes.append(("critical", f"O runtime promovido ({runtime['commit']}) recusaria o arquivo inteiro. {refusal} "
+                                  "Promova um runtime mais novo antes."))
     for workflow, model in repeated:
         notes.append(("critical", f"As duas revisões usariam {model}. A segunda precisa de outro modelo, e o Runner "
                                   f"recusa uma tarefa do workflow {TITLES[workflow]} enquanto forem iguais."))
@@ -146,8 +164,8 @@ def _notes(chosen: list[dict], runtime: dict | None, running: str | None, execut
         notes.append(("critical", f"{running} está em execução. Espere o ciclo terminar: um commit agora muda o "
                                   "checkout que ele usa."))
     elif execution:
-        notes.append(("warning", f"A execução de {execution['task']} está aberta e guarda os agentes antigos. Para "
-                                 "usar os novos nela, retome com o comando abaixo depois do commit."))
+        notes.append(("warning", f"A execução de {execution['task']} está aberta e guarda os agentes antigos."
+                                 + " Para usar os novos nela, retome com o comando abaixo depois do commit." * resume))
     if trial:
         notes.append(("warning", "O experimento ainda tem execuções a fazer. Trocar os agentes agora impede comparar "
                                  "as próximas com as anteriores."))
@@ -172,10 +190,10 @@ def _pairs(before: dict, after: dict) -> list[tuple[str, str, dict, dict]]:
 
 def _verify(text: str, data: dict, chosen: list[dict], before: dict, after: dict) -> None:
     """The new file is valid, differs from the old one only in what was asked, and gives the agents that were asked."""
-    if after["error"]:
-        raise ConfigError(after["error"])
     if yaml.load(text, Loader=StrictLoader) != data:
         raise ValueError(BY_HAND)
+    if after["error"]:
+        raise ConfigError(after["error"])
     flows = {flow["id"]: flow["agents"] for flow in after["flows"]}
     for item in (item for item in chosen if not item["removed"]):
         scope, role = item["scope"], item["role"]
@@ -237,46 +255,56 @@ def propose(project: Path, changes: object, runtime: dict | None, *, harness: st
     effective, data = resolve_config(project), copy.deepcopy(workflows.written(project))
     # The schema refuses a value out of the contract before it reaches the text of the file.
     validate(_document(wanted), workflows.validator(), NAME)
-    text, chosen = before or "", []
+    text, chosen, idle = before or "", [], []
     for scope, role, values in wanted:
         agents = (effective if scope == BASE else effective["workflows"][scope])["agents"]
         if role not in agents:
             raise ValueError(f"O workflow {TITLES[scope]} não tem a etapa {role}.")
         place, current = _path(scope, role), agents[role]
-        own = scope == BASE or role in data.get("workflows", {}).get(scope, {}).get("agents", {})
+        own = {} if scope == BASE else data.get("workflows", {}).get(scope, {}).get("agents", {}).get(role)
         item = {"scope": scope, "role": role, "removed": values is None, "kept": False}
         if values is None:
-            if own:
-                chosen.append(item)
-                text = editing.drop(text, place)
-                editing.without(data, place)
+            if own is None:
+                idle.append([scope, role])
+                continue
+            chosen.append(item)
+            text = _edited(editing.drop, text, place)
+            editing.without(data, place)
             continue
-        now = (current["model"], current.get("effort"))
-        if own and now == (values["model"], values["effort"]):
+        # What the step would use without this choice. A field that the workflow does not have comes from the agent of
+        # all, already with the choice made there.
+        general = {} if scope == BASE else changes.get(BASE, {}).get(role, {})
+        now = {key: value for key, value in {**current, **general, **(own or {})}.items() if key in FIELDS}
+        if own is not None and all(now.get(key) == values[key] for key in FIELDS):
+            idle.append([scope, role])
             continue
         item.update(_choice(current, role, values, runtime, harness))
         chosen.append(item)
+        new = {"model": item["written"], "effort": item["effort"]}
+        if scope != BASE and own is not None:
+            # A field that the workflow inherits, and that nobody changed, stays inherited.
+            new = {key: value for key, value in new.items() if key in own or value != now.get(key)}
         # The alias in use already names this version in the runtime, so there is nothing to write yet.
-        item["kept"] = own and now == (item["written"], item["effort"])
+        item["kept"] = own is not None and all(now.get(key) == value for key, value in new.items())
         if not item["kept"]:
-            new = {"model": item["written"], "effort": item["effort"]}
-            text = editing.write(text, place, new)
+            text = _edited(editing.write, text, place, new)
             _set(data, place, new)
     every, chosen = chosen, [item for item in chosen if not item["kept"]]
     old = workflows.agents(project, runtime, harness)
     new = workflows.agents(project, runtime, harness, text) if chosen else old
     if chosen:
         _verify(text, data, chosen, old, new)
-    uncommitted = _uncommitted(project)
+    uncommitted, repeated = _uncommitted(project), _repeated(new, every)
     foreign = bool(runtime) and not runtime["own_agents"] and any(
         "agents" in flow for flow in data.get("workflows", {}).values())
-    notes = _notes(every, runtime, running, execution, trial, _repeated(new, every), uncommitted, foreign)
+    unknown = foreign or any(item["refused"] or item["absent"] for item in chosen if not item["removed"])
+    refusal = promoted.refusal(runtime, data) if chosen and runtime and not unknown else None
     diff = _diff(before, text) if chosen else ""
-    applicable = bool(diff) and not uncommitted and not foreign and not any(
-        item["refused"] or item["absent"] for item in chosen if not item["removed"])
-    script = _script(project, diff, _title(chosen)) if applicable else None
+    applicable = bool(diff) and not (uncommitted or unknown or refusal or repeated)
     resume = None
     if applicable and execution and not running and runtime:
         resume = promoted.text(runtime["path"], project, "run", "--resume", "--accept-config")
-    return {"changes": _effects(old, new, chosen), "diff": diff, "script": script, "applicable": applicable,
-            "resume": resume, "notes": notes}
+    notes = _notes(every, runtime, running, execution, trial, repeated, uncommitted, foreign, refusal, bool(resume))
+    return {"changes": _effects(old, new, chosen), "after": {key: new[key] for key in ("agents", "flows")},
+            "idle": idle, "diff": diff, "applicable": applicable, "resume": resume, "notes": notes,
+            "script": _script(project, before, diff, _title(chosen)) if applicable else None}

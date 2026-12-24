@@ -15,14 +15,16 @@ def _find(node, key: str):
 
 
 def _end(node) -> int:
-    """End of the last value inside a node. The mark of a block mapping already includes what follows it."""
-    while isinstance(node, yaml.MappingNode) and not node.flow_style and node.value:
-        node = node.value[-1][1]
+    """End of the last value inside a node. The mark of a block mapping or list already includes what follows it."""
+    while isinstance(node, yaml.CollectionNode) and not node.flow_style and node.value:
+        node = node.value[-1][1] if isinstance(node, yaml.MappingNode) else node.value[-1]
     return node.end_mark.index
 
 
 def _line(text: str, index: int) -> int:
-    """Start of the line after this position."""
+    """Start of the line after this position. A text in block ends where the next line already starts."""
+    if index and text[index - 1] == "\n":
+        return index
     found = text.find("\n", index)
     return len(text) if found < 0 else found + 1
 
@@ -68,11 +70,14 @@ def _remove(text: str, node: yaml.MappingNode, key: str) -> str:
     if place + 1 < len(node.value):
         return text[:name.start_mark.index] + text[node.value[place + 1][0].start_mark.index:]
     start = node.value[place - 1][1].end_mark.index if place else name.start_mark.index
+    if "#" in text[start:name.start_mark.index]:
+        # The comment belongs to the value before this one. A comma may stay at the end of the mapping.
+        start = name.start_mark.index
     return text[:start] + text[value.end_mark.index:]
 
 
 def write(text: str, path: tuple[str, ...], values: dict) -> str:
-    """Give the agent in this path a model and an effort. Without an effort, the field leaves the file."""
+    """Give the agent in this path a model, an effort or both. Without a value, the field leaves the file."""
     literal = "{ " + ", ".join(f"{key}: {value}" for key, value in values.items() if value) + " }"
     if yaml.compose(text, Loader=StrictLoader) is None:
         return _complete(text) + _block(path, literal, 0)
@@ -84,7 +89,7 @@ def write(text: str, path: tuple[str, ...], values: dict) -> str:
         return _complete(text) + _block(path, literal, 0)
     if len(nodes) <= len(path):
         return _add(text, nodes[-1], path[len(nodes) - 1:], literal)
-    for key in FIELDS:
+    for key in values:
         agent = _walk(text, path)[-1]
         if (present := _find(agent, key)) is None:
             text = _add(text, agent, (key,), values[key]) if values[key] else text

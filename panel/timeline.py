@@ -93,6 +93,7 @@ def history(events: list[dict], rows: list[dict], task: str) -> list[dict]:
         found.append({"cycle": cycle, "purpose": start.get("purpose"), "attempt": start.get("task_attempt"),
                       "workflow": (start.get("workflow") or {}).get("name"),
                       "result": end.get("result"), "cause": end.get("cause"), "cost": total(sessions, "cost"),
-                      "sessions": len(sessions), "at": steps[0]["at"] if steps else None,
+                      # Records of before the events do not say how the cycle ended.
+                      "recorded": bool(own), "sessions": len(sessions), "at": steps[0]["at"] if steps else None,
                       "seconds": seconds(own[-1]["at"]) - seconds(own[0]["at"]) if end else None, "steps": steps})
     return found

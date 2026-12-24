@@ -131,8 +131,7 @@ function fail(error) {
 /** The person is choosing or typing, so a new reading waits. */
 function busy() {
   const active = document.activeElement;
-  return Boolean(state.section.busy && state.section.busy())
-    || (view.contains(active) && active.matches("select, textarea, input"));
+  return view.contains(active) && active.matches("select, textarea, input");
 }
 
 /** One notification of the browser when something new needs the person, or when the cycle ends. */

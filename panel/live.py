@@ -62,6 +62,13 @@ def _before(moment: str, seconds: float) -> str:
     return (parse_moment(moment) - datetime.timedelta(seconds=seconds)).strftime(state.MOMENT)
 
 
+def _finish(row: dict) -> str | None:
+    """End of a session. A partial record has none, and its duration says until when it worked."""
+    if row["ended_at"] or not row["started_at"] or row["duration_seconds"] is None:
+        return row["ended_at"]
+    return _before(row["started_at"], -row["duration_seconds"])
+
+
 def _ended(row: dict | None) -> bool:
     return bool(row and row["ended_at"] and not row["partial"])
 
@@ -147,10 +154,10 @@ def _delivery(by_cycle: dict[str, list[dict]], name: str, start: dict) -> dict[s
     return {**found, name: members[members.index(start):]}
 
 
-def _worked(stretches: list[list[dict]], written: list[str]) -> float:
-    """Seconds of work in the earlier cycles. Without the end of one, its last consumption says until when it worked."""
-    return sum(_seconds(stretch[0]["at"], stretch[-1]["at"] if stretch[-1]["event"] == "cycle_end"
-                        else max(stretch[-1]["at"], last)) for stretch, last in zip(stretches, written))
+def _worked(stretches: dict[str, list[dict]], rows: list[dict]) -> float:
+    """Seconds of work in the earlier cycles, until the last event or the end of the last session, as in the report."""
+    return sum(_seconds(stretch[0]["at"], max([stretch[-1]["at"], *filter(None, (
+        _finish(row) for row in rows if row["cycle"] == cycle))])) for cycle, stretch in stretches.items())
 
 
 def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | None] = runner_active,
@@ -181,7 +188,7 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
         own = [row for row in whole if row["task"] == task]
         past = [cycle for cycle in delivery if cycle != name]
         earlier = [row for cycle in past for row in rows if (row["cycle"], row["task"]) == (cycle, task)]
-        worked = _worked([delivery[cycle] for cycle in past], [written.get(cycle, "") for cycle in past])
+        worked = _worked({cycle: delivery[cycle] for cycle in past}, earlier)
         asked = next((ASKED[event["event"]] for event in reversed(since) if event["event"] in ASKED), None)
         gates = {event["gate"]: event["status"] for event in history if event["event"] == "gate"}
         found.append({
