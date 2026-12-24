@@ -122,7 +122,7 @@
 | Valor fora do schema, ou que o harness trocaria em silêncio, é recusado. | Um caso por recusa. |
 
 - **Decisão.** O painel só prepara a mudança. A pessoa faz o commit, e a troca vale na próxima sessão, conforme T017.
-- **Limite.** Os dois fluxos usam os mesmos agentes até [T070](fase-j-perfis.md#t070).
+- **Fora do escopo.** Agente diferente em cada workflow, que é de [T075](#t075).
 
 ## T068
 
@@ -153,7 +153,7 @@
 | Com um runtime anterior aos perfis, o painel avisa que ele ignora a marca da tarefa. | Projeto com tarefa `[FLUXO:critical]` e runtime anterior. |
 | Experimento mostra a decisão de `runner.experiment_report`, com redução, variação, qualidade e motivos. | Valores iguais aos do módulo. |
 
-- **Fora do escopo.** Editar perfis pelo painel e agentes diferentes por perfil, que são de T070.
+- **Fora do escopo.** Agentes diferentes por perfil, que são de [T075](#t075), e editar os outros campos do perfil.
 
 ## T071
 
@@ -200,6 +200,22 @@
 
 - **Restrições.** Nenhuma seção nova sem pergunta própria. Os números continuam iguais aos do relatório.
 
+## T075
+
+**Agente por workflow no painel.** Escolher modelo, versão e esforço de cada etapa em cada workflow, sobre os agentes por perfil de [T070](fase-j-perfis.md#t070).
+
+| Aceite | Verificação |
+| --- | --- |
+| Workflows mostra o agente efetivo de cada etapa nos três workflows, lado a lado, e diz se ele é próprio do workflow, do projeto ou padrão do Flexus. | Leitura igual à do Runner, em projeto com e sem `workflows.<perfil>.agents`, inclusive com o agente próprio incompleto. |
+| A pessoa escolhe o agente de todos os workflows ou de um só, e pode voltar ao de todos. Escolhas em mais de um workflow viram uma mudança só. | Diferença gerada nas formas de YAML aceitas, com os comentários preservados, e commit aceito por `config_commit`. |
+| A mudança preparada diz quais workflows mudam de fato, inclusive os que só herdam. | Mudança no agente de todos com um workflow que tem o próprio. |
+| Com um runtime sem T070, o painel avisa antes da escolha e não oferece o comando, porque ele recusaria o arquivo inteiro. | Runtime de teste com o schema anterior. |
+| São recusados, com o motivo, papel que o workflow não tem, esforço removido só no workflow e as duas revisões com o mesmo modelo. | Um caso por recusa ou aviso. |
+| O efeito no custo aparece por workflow e só onde há entregas concluídas. | Parte de cada papel nas entregas daquele workflow. |
+
+- **Restrições.** O painel continua sem gravar. A regra de herança é a do Flexus, sem cópia no painel.
+- **Fora do escopo.** Mudar papéis, gates, limites e escalonamento pelo painel, e escolher `provider`.
+
 ## Conclusão da fase
 
-T058 e T059 entregam acompanhamento e comparação, T062 a T067, as seções, e T071, a revisão delas. T061 acompanha os perfis da fase J. T060, T068 e T072 podem ser adiadas sem prejudicar as demais.
+T058 e T059 entregam acompanhamento e comparação, T062 a T067, as seções, e T071, a revisão delas. T061 e T075 acompanham os perfis da fase J. T060, T068 e T072 podem ser adiadas sem prejudicar as demais.

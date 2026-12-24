@@ -157,11 +157,12 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((found["actions"], found["chat"]["enabled"]), (False, False))
 
     def test_preparations_of_an_unknown_project_or_role_are_refused(self):
-        change = {"tester": {"model": "claude-opus-5-5", "effort": "low"}}
+        tester = {"model": "claude-opus-5-5", "effort": "low"}
+        change = {"base": {"tester": tester}, "critical": {"tester": tester}}
         self.assertEqual(self.post("/api/propose", {"project": "projeto", "changes": change})[0], 200)
         self.assertFalse((self.project / "flexus.yaml").exists())
         for body in ({"project": "ausente", "changes": change}, {"project": ["projeto"], "changes": change},
-                     {"project": "projeto", "changes": {"outro": change["tester"]}}, {"project": "projeto"}):
+                     {"project": "projeto", "changes": {"base": {"outro": tester}}}, {"project": "projeto"}):
             self.assertEqual(self.post("/api/propose", body)[0], 400, body)
         self.assertEqual(self.post("/api/context", {"project": "projeto", "skill": "explain", "text": "oi"}),
                          (200, {"data": ""}))

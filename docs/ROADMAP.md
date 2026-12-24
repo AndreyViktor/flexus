@@ -24,7 +24,7 @@ O [backlog](TASKS.md) contém dependências e aceites verificáveis.
 | H2 | 4 · [Observabilidade avançada](specs/fase-h-telemetria.md#h2--observabilidade-avançada) | T028, T029 e T044 a T046 | Acompanhamento pela CLI, notificações, eventos detalhados, supervisão e relatório ampliado. |
 | J | 5 · [Perfis de workflow](specs/fase-j-perfis.md) | T038 a T042, T069, T070 e T074 | Versão exata do modelo, agentes por workflow, perfis declarativos, seleção auditável, verificação adicional e escalonamento. |
 | K | [Eficiência do ciclo](specs/fase-k-eficiencia.md) | T049 a T057 | PROGRESS só com o que está em andamento, gates sem repetição e em paralelo, arquivos divididos por responsabilidade, correções de medição, compatibilidade de versões dos registros e arquivos do runtime derivados dos pacotes. |
-| L | [Painel local](specs/fase-l-painel.md) | T058 a T068 e T071 a T073 | Acompanhamento, comparação e escolha do modelo de cada etapa em uma página local, depois controles, assistente, perfis e gate em andamento. |
+| L | [Painel local](specs/fase-l-painel.md) | T058 a T068, T071 a T073 e T075 | Acompanhamento, comparação e escolha do modelo de cada etapa em uma página local, depois controles, assistente, perfis e gate em andamento. |
 
 Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base de consumo, contexto e execução dos agentes, depois implementar as melhorias de contexto e usar os dados para comprovar se houve ganho. A observabilidade avançada vem depois. Por decisão de 2026-12-12, as fases G a J não esperam a conclusão de T008. Elas partem do código de T008 já presente em `main`. A conclusão do piloto no Meeting Copilot (T012) e T009 dependem dela e de suas próprias autorizações. Cada especificação define quando a fase está concluída.
 
@@ -38,7 +38,7 @@ Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base
 6. **Avaliação:** T056, por decisão de uma pessoa em 2026-12-21, porque o relatório do desenvolvimento precisa ler os registros reais, e T037. Com amostra insuficiente, o pacote continua desligado.
 7. **Depois:** T057, T055, T053, T054, T017, T022 e H2.
 8. **J:** T038 a T042, depois T069, T074 e T070, por pedido de uma pessoa em 2026-12-23.
-9. **L:** T058 e T059 após T057. T062 a T067, T060, T068, T071 e T073 na ordem do backlog, T061 após T042 e T072 depois delas.
+9. **L:** T058 e T059 após T057. T062 a T067, T060, T068, T071 e T073 na ordem do backlog, T061 após T042, T075 após T070 e T072 depois delas.
 
 A linha de base são as execuções feitas entre a promoção após T030 e a promoção após T048. A promoção após T052 corta esse período: antes dela os papéis leem o PROGRESS completo e os gates se repetem, depois não. Uma comparação entre tarefas dos dois lados deve considerar isso. Ela valida a telemetria e descreve o comportamento atual, mas não entra na amostra que comprova ganho. Essa amostra vem só do experimento, com as mesmas tarefas nas duas condições e configurações equivalentes. Enquanto T037 espera o experimento, o Runner pode avançar as tarefas seguintes, mas o runtime não é promovido até o fim do experimento.
 
@@ -93,6 +93,7 @@ flowchart LR
   T062 --> T068
   T060 & T063 & T064 & T065 & T066 & T067 & T068 & T069 --> T071 --> T073 --> T061
   T042 --> T061
+  T061 & T070 --> T075
   T057 & T071 --> T072
 ```
 
