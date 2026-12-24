@@ -1,0 +1,37 @@
+{
+  "version": "0.3.0",
+  "task": "T084",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-tick",
+    "test": "test_run_without_the_option_records_five_automatic_resumptions (test_runtime_tick.TickTests)",
+    "cause": "AssertionError: None != {'limit': 5, 'used': 0}"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": ["TickTests.test_run_without_the_option_records_five_automatic_resumptions"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.setUp", "WorktreeCase.init"]
+    }
+  ],
+  "limitations": [
+    "O RED prova só o caso sem --auto-resume. O limite 0 e o limite N de C1 ficam para o GREEN e a revisão.",
+    "A recusa de -1 e 21 já tem caso existente em test_auto_resume_outside_the_limits_is_refused_before_any_session e não foi repetida.",
+    "Não prova o campo auto_resume no flexus.yaml nem a precedência da opção sobre ele (C2). Esses casos entram em test_configuration.py e test_runtime_tick.py no GREEN.",
+    "Não prova o registro de projetos, o tick sobre todos os projetos, o aviso do agendador nem o experimento (C3 a C8). Não prova estados gravados antes da tarefa (C9).",
+    "A execução usa o harness codex simulado do WorktreeCase. A evidência é simulada e não mede um agente real.",
+    "O RED não prova a mudança de test_state_describes_the_cycle_and_archives_each_attempt, que compara o cycle inteiro e precisará do campo com o padrão 5, como prevê o plano."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "acrescenta o caso RED de C1 ao final de TickTests; nenhum caso existente foi alterado ou removido"
+    }
+  ]
+}

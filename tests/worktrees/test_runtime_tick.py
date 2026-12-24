@@ -207,6 +207,11 @@ class TickTests(WorktreeCase):
         self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--auto-resume", "0")
         self.assertNotIn("auto_resume", self.execution()["cycle"])
 
+    def test_run_without_the_option_records_five_automatic_resumptions(self):
+        self.init()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.assertEqual(self.execution()["cycle"].get("auto_resume"), {"limit": 5, "used": 0})
+
     def test_simultaneous_ticks_open_one_session_and_a_killed_runner_spends_the_unit(self):
         self.simulate_clock()
         self.wait_for_quota()
