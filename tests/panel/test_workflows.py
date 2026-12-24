@@ -168,6 +168,25 @@ class ProposalTest(Case):
                 self.assertNotEqual(self.run_script(found), 0)
                 self.assertEqual((self.git("rev-parse", "HEAD"), self.file.read_text()), (head, other))
 
+    def test_script_never_reaches_another_place_of_the_file(self):
+        """Git looks for the lines of a diff elsewhere when they are no longer where they were."""
+        flow = "  {}:\n    agents:\n      developer:\n        model: coding\n        effort: medium\n"
+        text = "workflows:\n" + flow.format("standard") + flow.format("critical")
+        change = {"standard": {DEVELOPER: {"model": "coding", "effort": "high"}}}
+        for other in (text.replace("medium", "low", 1), text + "project: p\n", "# nota\n" + text):
+            with self.subTest(other):
+                found = self.propose_in(text, change)
+                self.commit(other)
+                head = self.git("rev-parse", "HEAD")
+                self.assertNotEqual(self.run_script(found), 0)
+                self.assertEqual((self.git("rev-parse", "HEAD"), self.file.read_text()), (head, other))
+        found = self.propose_in(text, change)
+        self.assertEqual(self.run_script(found), 0)
+        head = self.git("rev-parse", "HEAD")
+        self.assertNotEqual(self.run_script(found), 0, "a segunda vez mudou outro workflow")
+        self.assertEqual((self.git("rev-parse", "HEAD"), self.file.read_text()),
+                         (head, text.replace("medium", "high", 1)))
+
     def test_change_without_a_commit_would_go_along_so_there_is_no_script(self):
         change = {DEVELOPER: {"model": "claude-opus-5-6", "effort": "low"}}
         self.commit(INLINE)
@@ -232,6 +251,8 @@ class ProposalTest(Case):
         fable = {"model": "claude-fable-5-2", "effort": "high"}
         found = self.propose(INLINE, {REVIEWER: fable})
         self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-fable-5-2")
+        # The Runner would refuse every task of that workflow, so there is nothing to apply.
+        self.assertEqual((found["applicable"], found["script"]), (False, None))
         self.assertEqual(self.propose(INLINE, {REVIEWER: fable, SECOND: {"model": "coding", "effort": None}})["notes"], [])
         self.assertEqual(self.propose(INLINE, {TESTER: fable})["notes"], [])
         # Two equal aliases are refused by the configuration itself, with its own words.
@@ -279,6 +300,9 @@ class OwnAgentTest(Case):
     LINE = "developer: { model: claude-fable-5-2, effort: high }"
     OWN = "workflows:\n  lightweight:\n    corrections: 1\n    agents:\n      developer: { model: efficient }  # barato\n"
 
+    STEPS = ("workflows:\n  critical:\n    escalation:\n      tester:\n        - failures: 1\n          effort: high\n"
+             "project: >\n  p\n")
+
     def applied(self, text, changes):
         """The file after the person runs the script, which the Runner accepts in a resumption."""
         found = self.propose_in(text, changes)
@@ -296,7 +320,12 @@ class OwnAgentTest(Case):
                  f"workflows:\n  critical:\n    corrections: 1  # uma\n    agents:\n      {self.LINE}\nproject: p\n"),
                 ("workflows: { critical: { corrections: 1 } }\n", "critical",
                  f"workflows: {{ critical: {{ corrections: 1, agents: {{ {self.LINE} }} }} }}\n"),
-                ("workflows: {}\n", "critical", f"workflows: {{ critical: {{ agents: {{ {self.LINE} }} }} }}\n")):
+                ("workflows: {}\n", "critical", f"workflows: {{ critical: {{ agents: {{ {self.LINE} }} }} }}\n"),
+                # A list ends, for the reader of YAML, only where the next key starts.
+                ("workflows:\n  critical:\n    gates:\n      - task\n      - feature  # as duas\nproject: p\n", "critical",
+                 "workflows:\n  critical:\n    gates:\n      - task\n      - feature  # as duas\n    agents:\n"
+                 f"      {self.LINE}\nproject: p\n"),
+                (self.STEPS, "critical", self.STEPS.replace("project", f"    agents:\n      {self.LINE}\nproject"))):
             with self.subTest(text=text, scope=scope):
                 self.assertEqual(self.applied(text, {scope: {DEVELOPER: self.FABLE}}), expected)
 
@@ -315,6 +344,47 @@ class OwnAgentTest(Case):
                 self.assertEqual(self.applied(text, back), expected)
         found = self.propose_in(INLINE, back)
         self.assertEqual((found["diff"], found["changes"], found["script"]), ("", [], None))
+
+    def test_comment_of_what_stays_is_kept(self):
+        text = "agents:\n  reviewer: { model: reasoning,  # nosso revisor\n              effort: high }\n"
+        found = self.propose(text, {REVIEWER: {"model": "reasoning", "effort": None}})
+        self.assertEqual(self.run_script(found), 0)
+        self.assertIn("# nosso revisor", self.file.read_text())
+        self.assertNotIn("effort", resolve_config(self.project)["agents"][REVIEWER])
+
+    def test_field_that_the_workflow_inherits_stays_inherited(self):
+        text = INLINE + "workflows: { critical: { agents: { reviewer: { effort: xhigh } } } }\n"
+        reviewer = lambda: workflows.written(self.project)["workflows"]["critical"]["agents"][REVIEWER]
+        self.applied(text, {"critical": {REVIEWER: {"model": "reasoning", "effort": "max"}}})
+        self.assertEqual(reviewer(), {"effort": "max"})
+        # The page shows the agent after the choice made for all, and that is what the workflow would inherit.
+        other = {"base": {REVIEWER: {"model": "claude-opus-5-5", "effort": "high"}}}
+        self.applied(text, {**other, "critical": {REVIEWER: {"model": "claude-opus-5-5", "effort": "max"}}})
+        self.assertEqual(reviewer(), {"effort": "max"})
+        self.applied(text, {**other, "critical": {REVIEWER: {"model": "reasoning", "effort": "xhigh"}}})
+        self.assertEqual(reviewer(), {"model": "reasoning", "effort": "xhigh"})
+
+    def test_choice_that_changes_nothing_is_named(self):
+        text = INLINE + "workflows: { critical: { agents: { reviewer: { effort: xhigh } } } }\n"
+        used = {"model": "reasoning", "effort": "xhigh"}
+        found = self.propose_in(text, {"base": {TESTER: {"model": "efficient", "effort": "medium"}},
+                                       "standard": {TESTER: {"model": "efficient", "effort": "medium"}, REVIEWER: None},
+                                       "critical": {REVIEWER: used}})
+        # Fixing in one workflow the agent that it inherits is a change: the agent of all no longer reaches it.
+        self.assertEqual(found["idle"], [["base", TESTER], ["critical", REVIEWER], ["standard", REVIEWER]])
+        found = self.propose_in(text, {"base": {REVIEWER: {"model": "coding", "effort": "low"}},
+                                       "critical": {REVIEWER: used}})
+        self.assertEqual(found["idle"], [])
+
+    def test_agents_after_the_choices_are_the_ones_that_the_runner_would_resolve(self):
+        text = INLINE + "workflows: { critical: { agents: { reviewer: { effort: xhigh } } } }\n"
+        found = self.propose_in(text, {"base": {REVIEWER: {"model": "claude-sonnet-5-6", "effort": "high"}}})
+        after = {flow["id"]: flow["agents"][REVIEWER] for flow in found["after"]["flows"]}
+        self.assertEqual(found["after"]["agents"][REVIEWER]["model"], "claude-sonnet-5-6")
+        self.assertEqual({name: (agent["model"], agent["effort"], agent["inherits"]) for name, agent in after.items()},
+                         {"lightweight": ("claude-sonnet-5-6", "high", ["model", "effort"]),
+                          "standard": ("claude-sonnet-5-6", "high", ["model", "effort"]),
+                          "critical": ("claude-sonnet-5-6", "xhigh", ["model"])})
 
     def test_choices_of_several_workflows_are_one_commit(self):
         low = {"model": "claude-opus-5-6", "effort": "low"}
@@ -360,6 +430,15 @@ class OwnAgentTest(Case):
         self.assertTrue(self.propose_in(self.OWN, {"lightweight": {DEVELOPER: None}})["applicable"])
         self.assertTrue(self.propose(INLINE, {TESTER: self.FABLE})["applicable"])
         self.assertEqual(runtime.read(self.directory / "runtime")["own_agents"], False)
+        execution = {"task": "T001"}
+        old = self.propose_in(INLINE, {"critical": {DEVELOPER: self.FABLE}}, execution=execution)
+        self.assertNotIn("comando abaixo", old["notes"][-1]["text"])
+
+    def test_runtime_checks_the_whole_file_and_not_only_the_agents(self):
+        rules = INLINE + "workflows: { critical: { corrections: 1 } }\n"
+        old = self.propose_in(rules, {"base": {TESTER: self.FABLE}}, workflows=False)
+        self.assertEqual((old["applicable"], old["script"]), (False, None))
+        self.assertRegex(old["notes"][0]["text"], r"recusaria o arquivo inteiro.*workflows: campo desconhecido")
 
     def test_choice_that_a_workflow_cannot_have_is_refused(self):
         for changes, reason in (({"lightweight": {PLANNER: self.FABLE}}, "não tem a etapa"),
@@ -376,6 +455,7 @@ class OwnAgentTest(Case):
     def test_reviews_with_the_same_model_only_matter_where_both_exist(self):
         found = self.propose_in(INLINE, {"critical": {REVIEWER: self.FABLE}})
         self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-fable-5-2")
+        self.assertFalse(found["applicable"])
         self.assertEqual(self.propose_in(INLINE, {"standard": {REVIEWER: self.FABLE}})["notes"], [])
         both = {"base": {REVIEWER: self.FABLE}, "critical": {REVIEWER: {"model": "coding", "effort": "low"}}}
         self.assertEqual(self.propose_in(INLINE, both)["notes"], [])
@@ -504,6 +584,22 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(workflows.deliveries(rows, done), {
             "lightweight": {"cost": 2.0, "of": 1, "shares": {DEVELOPER: 1.0}},
             "standard": {"cost": 4.0, "of": 1, "shares": {DEVELOPER: 0.75, REVIEWER: 0.25}}})
+
+
+class EffectTest(Case):
+    def test_effect_reaches_the_workflow_that_inherits_a_part_of_its_agent(self):
+        own = "workflows: { critical: { agents: { reviewer: { effort: xhigh }, tester: { model: coding } } } }\n"
+        chosen = ("agents: { reviewer: { model: claude-sonnet-5-6 }, "
+                  "tester: { model: claude-novo-9, effort: medium } }\n")
+        before, after = (workflows.agents(self.project, text=text + own) for text in (INLINE, chosen))
+        parts = {"standard": {"cost": 8.0, "of": 3, "shares": {REVIEWER: 0.5, TESTER: 0.1}},
+                 "critical": {"cost": 10.0, "of": 1, "shares": {REVIEWER: 0.4}}}
+        priced = {REVIEWER: {"claude-opus-5-6": 2.0, "claude-sonnet-5-6": 1.0}, TESTER: {"claude-haiku-5-5": 1.0}}
+        self.assertEqual(workflows.effects(before, after, parts, priced), [
+            {"workflow": "lightweight", "cost": None, "change": None, "unknown": [REVIEWER]},
+            {"workflow": "standard", "cost": 8.0, "change": -0.25, "unknown": [TESTER]},
+            {"workflow": "critical", "cost": 10.0, "change": -0.2, "unknown": []}])
+        self.assertEqual(workflows.effects(before, before, parts, priced), [])
 
 
 if __name__ == "__main__":

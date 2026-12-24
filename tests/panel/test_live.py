@@ -82,10 +82,10 @@ class CyclesTest(unittest.TestCase):
 class DeliveryTest(unittest.TestCase):
     """A task belongs to a delivery, which may cross cycles, and a cycle may hold more than one task."""
 
-    def resumed(self, events=STOPPED, written=None, **start):
+    def resumed(self, events=STOPPED, written=None, rows=ROWS, **start):
         opened = [{**item, "cycle": NEXT} for item in (
             {**START, "at": at(140), **start}, event("resume", 140), event("session", 140, role=DEVELOPER, session=3))]
-        return live.cycles([*events, *opened], ROWS, lambda _: True, written)
+        return live.cycles([*events, *opened], rows, lambda _: True, written)
 
     def test_resumed_task_keeps_what_the_cycles_before_it_did(self):
         now, before = self.resumed()
@@ -100,11 +100,12 @@ class DeliveryTest(unittest.TestCase):
         now, before = self.resumed()
         self.assertEqual((now["counted_from"], now["waited"]), (at(120), 7200.0))
         self.assertEqual((before["counted_from"], before["waited"]), (at(0), 0.0))
-        # A copy of the records changes the date of the files, and not when the cycle ended.
-        self.assertEqual(self.resumed(written={FIRST: at(130)})[0]["counted_from"], at(120))
-        # A Runner that died wrote no end. The last consumption says until when it worked.
-        now, _ = self.resumed(STOPPED[:-1], {FIRST: at(30)})
-        self.assertEqual((now["counted_from"], now["waited"]), (at(110), 6600.0))
+        # A Runner that died wrote no end. The records say until when it worked, as in the report, and a copy of them
+        # changes the date of the files.
+        for session, worked in ((ROWS[1], 15), ({**ROWS[1], "ended_at": at(30)}, 30),
+                                ({**ROWS[1], "ended_at": None, "partial": True, "duration_seconds": 1500.0}, 35)):
+            now, _ = self.resumed(STOPPED[:-1], {FIRST: at(900)}, rows=[ROWS[0], session, ROWS[2]])
+            self.assertEqual((now["counted_from"], now["waited"]), (at(140 - worked), (140 - worked) * 60.0))
 
     def test_only_the_same_attempt_of_the_same_task_is_one_delivery(self):
         for change in ({"task_attempt": 2}, {"task_attempt": None}, {"task": "T002"}):

@@ -181,6 +181,24 @@ class SourceTest(Case):
                  "first_review_approved": True} for name in ("T001", "T002")]
         self.assertEqual(found._typical(done), {"standard": {"cost": 2.0, "of": 2, "seconds": 14400.0}})
 
+    def test_cycle_of_before_the_events_did_not_fail(self):
+        self.cycle(CYCLE, "implementation")
+        (self.runs / f"{CYCLE}.events.ndjson").unlink()
+        found = Source(self.project)
+        found.refresh()
+        self.assertEqual([cycle["state"] for cycle in found.task("T001")["history"]], [None])
+
+    def test_change_says_what_it_does_to_the_cost(self):
+        self.cycle(CYCLE, "implementation", sessions=6)
+        (self.project / "flexus.yaml").write_text("agents: { reviewer: { model: claude-opus-5-5, effort: high } }\n")
+        self.backlog.write_text("| T001 | DONE | — | A | Faz. |\n")
+        found = Source(self.project)
+        found.refresh()
+        # The same tokens cost half in Sonnet, and the reviewer is all the cost of this delivery.
+        made = found.propose({"base": {REVIEWER: {"model": "claude-sonnet-5-5", "effort": "high"}}})
+        self.assertEqual([(item["workflow"], item["cost"], item["change"]) for item in made["effects"]],
+                         [("lightweight", None, None), ("standard", 9.0, -0.5), ("critical", None, None)])
+
     def test_running_cycle_of_the_experiment_is_recognized(self):
         # This process gives its number to the cycle that still runs.
         alive = f"20990101T000000-{os.getpid()}"
