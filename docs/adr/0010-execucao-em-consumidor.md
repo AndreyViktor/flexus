@@ -2,6 +2,8 @@
 
 **Data** 2026-12-12. **Estado** aceito.
 
+**Substituído em parte** pelo [ADR 0035](0035-runtime-por-versao.md): o lock único e a exigência de o consumidor declarar a versão ativa.
+
 ## Contexto
 
 O ciclo por papéis só atendia ao próprio Flexus. O piloto no Meeting Copilot usava a entrada da fase A, sem papéis, gates nem métricas. Executar em outro repositório muda a fronteira entre runtime e projeto: o código do Runner e o catálogo da metodologia vêm do Flexus, enquanto o backlog, os gates do produto e as regras locais vêm do consumidor. Uma entrega do consumidor também não pode enfraquecer os gates das tarefas seguintes, e uma autorização dada ao Flexus não vale para outro repositório.

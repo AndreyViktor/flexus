@@ -632,10 +632,12 @@ class ResumptionTests(WorktreeCase):
     def test_resume_after_a_promotion_keeps_the_version_of_the_cycle(self):
         self.init()
         root = self.consumer()
-        (self.root / "crash").write_text("T001 technical_planner")
+        (self.root / "crash").write_text("T001 developer")
         self.run_consumer(root)
         self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
         (self.root / "crash").unlink()
+        # The developer stopped after the test of the tester: the gate of the promotion needs its counterpart.
+        self.write("done/T001", "simulated\n")
         self.promote_next()
         for project in (("--project-dir", str(root)), ()):
             sessions = len(self.prompts())

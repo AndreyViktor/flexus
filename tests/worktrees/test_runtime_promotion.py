@@ -260,13 +260,15 @@ class PromotionTests(WorktreeCase):
         self.git(self.dev, "tag", "-f", "stable-1")
         self.init()
         root = self.consumer()
-        (self.root / "crash").write_text("T001 technical_planner")
+        (self.root / "crash").write_text("T001 developer")
         self.run_consumer(root)
         self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
         (self.root / "crash").unlink()
         for path in set(files) | set(current):
             if path != str(RULES) and (ROOT / path).is_file():
                 self.write(path, (ROOT / path).read_text(encoding="utf-8"))
+        # The developer stopped after the test of the tester: the gate of the promotion needs its counterpart.
+        self.write("done/T001", "simulated\n")
         second = self.commit("docs(T001): versão atual")
         self.cli(self.runtime, "promote")
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)

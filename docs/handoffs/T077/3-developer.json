@@ -1,0 +1,36 @@
+{
+  "version": "0.3.0",
+  "task": "T077",
+  "role": "developer",
+  "summary": "Cada projeto executa na versão validada que declarou, num worktree por versão e com lock próprio; promoção não interrompe consumidores; retomada e tick mantêm a versão do ciclo; versões anteriores executam pelo próprio código.",
+  "evidence": ["docs/evidence/T077.md"],
+  "decisions": [
+    "Worktree de versão inválido é recusado com o caminho e nunca consertado",
+    "O controlador recusa versão ausente ou não validada antes de instalar qualquer worktree",
+    "O painel continua aceitando a versão ativa mesmo sem ref, como antes"
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/runtimes.py", "symbols": ["select", "install", "worker_command", "exclusive"]},
+    {"path": "runner/runtime_compat.py", "symbols": ["main"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["Worktrees.locate", "run_cycle", "control", "main"]},
+    {"path": "panel/runtime.py", "symbols": ["pin"]}
+  ],
+  "tests_added": [
+    {"path": "tests/worktrees/test_runtime_consumer.py", "symbols": ["test_two_consumers_run_their_own_versions_at_the_same_time", "test_a_commit_that_was_never_validated_is_refused_without_a_worktree"]},
+    {"path": "tests/worktrees/test_runtime_signals.py", "symbols": ["test_each_project_has_its_own_lock_which_stays_with_an_orphan_harness"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["test_promotion_and_rollback_do_not_wait_for_a_consumer_on_the_active_version", "test_version_from_before_the_project_locks_runs_and_resumes_with_its_own_code"]},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "symbols": ["test_resume_after_a_promotion_keeps_the_version_of_the_cycle"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["test_tick_after_a_promotion_keeps_the_version_of_the_cycle"]}
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/worktree_case.py", "reason": "acrescenta helpers para promover outra versão e segurar ciclos de consumidores; nada existente muda"},
+    {"path": "tests/worktrees/test_runtime_consumer.py", "reason": "acrescenta os casos de C1 e de commit não validado"},
+    {"path": "tests/worktrees/test_runtime_control.py", "reason": "o caso de pedido a outro projeto esperava o pedido pendente sob o lock único; com o lock por projeto, C3 exige que seja aplicado na hora"},
+    {"path": "tests/worktrees/test_runtime_signals.py", "reason": "acrescenta o caso de lock por projeto e harness órfão"},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "reason": "acrescenta os casos de C4 e C6"},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "reason": "acrescenta o caso de C5 com run --resume"},
+    {"path": "tests/worktrees/test_runtime_tick.py", "reason": "acrescenta o caso de C5 com tick"},
+    {"path": "tests/panel/test_source.py", "reason": "acrescenta ao caso de pin a versão validada que não é a ativa"}
+  ]
+}

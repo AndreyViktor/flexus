@@ -321,7 +321,8 @@ class OwnerTest(Case):
             self.assertEqual(self.open(runtime).configuration()["pin"],
                              {"wanted": wanted, "active": active, "accepted": accepted})
         # A validated version that is not the active one is accepted too.
-        subprocess.run(["git", "-C", str(runtime), "commit", "-q", "--allow-empty", "-m", "next"], check=True)
+        subprocess.run(["git", "-C", str(runtime), "-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "next"], check=True)
         subprocess.run(["git", "-C", str(runtime), "update-ref", f"refs/flexus/validated/{active}", active], check=True)
         (self.project / "flexus.yaml").write_text(f"runtime: {active}\n")
         self.assertTrue(self.open(runtime).configuration()["pin"]["accepted"])

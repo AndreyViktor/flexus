@@ -401,11 +401,13 @@ class TickTests(WorktreeCase):
     def test_tick_after_a_promotion_keeps_the_version_of_the_cycle(self):
         self.simulate_clock()
         root = self.consumer()
-        self.wait_for_quota()
-        (self.root / "quota").write_text("T001 technical_planner")
+        self.wait_for_quota(at="T001 developer")
+        (self.root / "quota").write_text("T001 developer")
         self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "claude-code", "--tasks", "T001",
                  "--auto-resume", "1", code=3)
         (self.root / "quota").unlink()
+        # The developer stopped after the test of the tester: the gate of the promotion needs its counterpart.
+        self.write("done/T001", "simulated\n")
         self.promote_next()
         self.advance(minutes=62)
         for project in (("--project-dir", str(root)), ()):

@@ -104,7 +104,7 @@ python3 -m venv .venv
 
 A CLI imprime JSON resolvido no sucesso. Configuração ou manifesto inválido retorna código 1, com o arquivo ou campo pertinente em stderr. Erros de sintaxe da CLI retornam 2. A inspeção lê os arquivos declarados e seus metadados locais, sem carregar `.env`, executar comandos do consumidor ou consultar provedores. A CLI legada `scripts/run-codex-tasks.py` continua usando seu contrato da fase A.
 
-O campo opcional `runtime` guarda o hash completo, com 40 caracteres hexadecimais, do commit do Flexus que executa o ciclo do consumidor com `run --project-dir`. Não use abreviação, tag ou branch. Sem o campo, o projeto continua válido, mas o ciclo o recusa. O `flexus.yaml` do próprio Flexus não recebe o campo.
+O campo opcional `runtime` guarda o hash completo, com 40 caracteres hexadecimais, de um commit validado do Flexus, ativo ou não, que executa o ciclo do consumidor com `run --project-dir`. Não use abreviação, tag ou branch. Sem o campo, ou com um commit não validado, o projeto continua válido, mas o ciclo o recusa. O `flexus.yaml` do próprio Flexus não recebe o campo.
 
 ## Context Builder
 

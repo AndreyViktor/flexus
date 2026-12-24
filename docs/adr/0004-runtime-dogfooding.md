@@ -2,6 +2,8 @@
 
 **Data** 2026-12-11. **Estado** aceito.
 
+**Substituído em parte** pelo [ADR 0035](0035-runtime-por-versao.md): o lock passou a ser um por projeto, e há um worktree por versão em uso.
+
 O Flexus precisa executar tarefas que podem alterar seu próprio código e suas regras. Um único checkout permitiria que uma entrega alterasse as instruções ou os verificadores das sessões seguintes no mesmo ciclo. Um clone adicional exigiria outra cópia do histórico e sincronização entre remotos ou branches.
 
 Adotamos dois worktrees do mesmo Git. O controlador usa refs locais de validação e o HEAD destacado do runtime como fonte da versão ativa. O lock fica no diretório Git comum e acompanha o processo do ciclo. A execução reutiliza os pontos de entrada do Runner e carrega os contratos de processo do commit fixado. O catálogo fixado define os comandos dos gates. Os testes e o código exercitados vêm do desenvolvimento.
