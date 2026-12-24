@@ -74,6 +74,7 @@ class DeliveryCase(unittest.TestCase):
         self.overage = {}
         self.allow_overage = False
         self.feature_check = False
+        self.agents_of = None
         self.extra_gates = []
         self.before_action = lambda: None
         self.after_commit = lambda: None
@@ -161,7 +162,8 @@ class DeliveryCase(unittest.TestCase):
 
     def run_task(self, *, resume=None, selected=None, limit=1, agents=None, **overrides):
         """Run the cycle, or continue the recorded one. Each override lists the actions of the sessions of a role.
-        agents replaces the agent of a role. The feature check is given to the Delivery only when self.feature_check is set."""
+        agents replaces the agent of a role. The feature check is given to the Delivery only when self.feature_check is set,
+        and self.agents_of, when set, gives the agents of each profile."""
         defaults = {PLANNER: self.plan, TESTER: self.red, DEVELOPER: self.implement, REVIEWER: self.review,
                     SECOND: self.review}
         pending = {role: list(actions) for role, actions in overrides.items()}
@@ -214,6 +216,8 @@ class DeliveryCase(unittest.TestCase):
         resolved = {role: Agent(harness, f"model-{role}") for role in (*ROLES, SECOND)}
         resolved.update(agents or {})
         options = {"check_feature": check_feature} if self.feature_check else {}
+        if self.agents_of:
+            options["agents_of"] = self.agents_of
         with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
                 contextlib.redirect_stdout(io.StringIO()) as output, self.records, self.execution:
             result = cycle.run(self.root, limit, False, selected, check_clean_git=check_gates, execution=self.execution,

@@ -1,0 +1,148 @@
+{
+  "version": "0.3.0",
+  "task": "T070",
+  "role": "developer",
+  "summary": "workflows.<perfil>.agents.<papel> escolhe provider, modelo e esforço por perfil, com precedência campo a campo. Sessões, estado, conferência antes do ciclo, dry-run, retomada, agendamento e experimento usam os agentes do perfil da tarefa.",
+  "evidence": [
+    "docs/evidence/T070.md"
+  ],
+  "decisions": [
+    "Flow guarda os agentes da tarefa; um registro sem perfil, anterior ao T038, continua com os de agents.",
+    "O dry-run acrescenta as linhas de agente resolvido só quando o perfil difere de agents, como no plano; sem diferença valem as linhas Papel.",
+    "Delivery.check_profiles confere a CLI só dos papéis que o perfil tem.",
+    "schedule resolve todos os perfis e recusa um agente inválido em qualquer um, porque o agendamento pode encontrar tarefa de qualquer perfil.",
+    "A mensagem da sessão que muda agentes continua a mesma e vale também para workflows.<perfil>.agents."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "$defs.agents",
+        "$defs.workflow"
+      ]
+    },
+    {
+      "path": "flexus_config/workflows.py",
+      "symbols": [
+        "effective"
+      ]
+    },
+    {
+      "path": "providers/__init__.py",
+      "symbols": [
+        "Agent.described",
+        "resolve_agents"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.check_profile",
+        "Delivery.check_profiles",
+        "Flow.agent"
+      ]
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run"
+      ]
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.begin"
+      ]
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "agents_changed",
+        "config_commit"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle",
+        "check_experiment_task",
+        "run_experiment",
+        "schedule"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/config/test_profile_agents.py",
+      "symbols": [
+        "test_every_profile_accepts_an_exact_version_and_leaves_the_others_alone",
+        "test_agent_that_the_profile_cannot_use_is_refused_by_name",
+        "test_independence_of_the_second_review_uses_the_agents_of_the_profile",
+        "test_escalation_starts_from_the_agent_of_the_profile"
+      ]
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "symbols": [
+        "test_profile_resolves_its_own_agents_and_names_the_one_that_fails"
+      ]
+    },
+    {
+      "path": "tests/runner/test_profile_agents_flow.py",
+      "symbols": [
+        "ProfileAgentsFlowTests"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "test_each_task_of_a_cycle_uses_the_agents_of_its_profile",
+        "test_task_after_a_resumed_one_uses_the_agents_of_its_own_profile",
+        "test_invalid_agent_of_a_profile_blocks_only_the_cycles_that_use_it",
+        "test_critical_task_that_codex_cannot_review_twice_is_refused_before_the_first_session",
+        "test_experiment_uses_the_agents_of_the_profile_of_the_task"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "test_resume_compares_the_record_with_the_agents_of_its_profile",
+        "test_record_without_a_profile_keeps_the_agents_of_the_project",
+        "test_resume_accepts_a_commit_that_changes_only_agents_of_a_profile"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "test_schedule_covers_the_harness_that_only_a_profile_uses"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_profile_agents.py",
+      "reason": "acrescenta os casos de C1 e C4 ao arquivo do RED; o teste do tester não muda"
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "acrescenta o caso de resolve_agents com e sem perfil; nenhum teste existente muda"
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "reason": "a fixture passa agents_of à Delivery quando o teste o define; sem ele, nada muda"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "acrescenta os casos de C2, C3 e C7; nenhum teste existente muda"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "reason": "acrescenta os casos de C5; nenhum teste existente muda"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "acrescenta o caso do harness usado só por um perfil; nenhum teste existente muda"
+    }
+  ]
+}

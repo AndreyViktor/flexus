@@ -58,22 +58,34 @@
 
 ## T070
 
-**Agentes por workflow e etapa.** Escolher modelo, versão e esforço de cada etapa em cada workflow. Hoje o Runner resolve os quatro papéis uma vez por ciclo, e a tarefa comum e a `[TRIVIAL]` usam os mesmos agentes.
+**Agentes por perfil e papel.** Escolher provider, modelo e esforço de cada papel em cada perfil. Hoje o Runner resolve os papéis uma vez por ciclo, só com `agents`, e todos os perfis usam os mesmos agentes. Os perfis (T038), a seleção por tarefa (T039), a segunda revisão (T040) e o escalonamento (T041) já existem e continuam como estão.
 
 | Aceite | Verificação |
 | --- | --- |
-| `flexus.yaml` aceita `workflows.<id>.agents.<papel>`, com `standard` para o fluxo atual e `lightweight` para `[TRIVIAL]`. Cada campo que faltar vem de `agents` do projeto e, depois, dos defaults. Papel que o workflow não tem é recusado. | Precedência campo a campo nos dois workflows. |
-| Cada tarefa usa os agentes do próprio workflow, inclusive num ciclo com tarefas dos dois. | Ciclo simulado com uma tarefa comum e uma `[TRIVIAL]`, com versões diferentes no developer. |
-| Todas as combinações são conferidas antes da primeira sessão, e o dry-run mostra o agente de cada etapa por workflow. | Versão inválida só em `lightweight`, com a primeira tarefa em `standard`. |
-| Estado, evento `task_start` e relatório trazem o workflow da tarefa. Registros anteriores continuam lidos, com o valor ausente. | Fixtures das versões anteriores. |
-| A retomada compara com os agentes do workflow da tarefa registrada. `--accept-config` aceita um commit que mude só `agents` ou `workflows`, e uma sessão que mude qualquer um dos dois é recusada. | Interrupção, troca e retomada nos dois workflows. |
-| Sem `workflows`, sessões, estado e mensagens continuam iguais. | Suítes existentes sem mudança de asserção. |
-| O painel edita cada etapa de cada workflow no mesmo formulário e compara custo e tempo por workflow. | Diferença gerada aceita pelo validador, nos dois workflows. |
+| `flexus.yaml` aceita `workflows.<perfil>.agents.<papel>` nos três perfis, com `provider`, `model` (alias ou versão exata) e `effort`. Cada campo que faltar vem de `agents` do projeto e, depois, dos defaults. Papel que o perfil efetivo não tem é recusado com erro em `workflows.<perfil>.agents.<papel>`. | Precedência campo a campo e recusa. |
+| Cada tarefa usa os agentes do próprio perfil, inclusive num ciclo com tarefas de perfis diferentes. | Ciclo simulado com uma tarefa `standard` e uma `lightweight`, com modelos diferentes no developer. |
+| Os perfis das tarefas que o ciclo pode executar, as de `--tasks` ou, sem a opção, as `TODO` do backlog, são conferidos antes da primeira sessão do ciclo, com seus agentes e escalonamento. O dry-run mostra o agente resolvido de cada papel por tarefa. Um perfil que nenhuma dessas tarefas usa não bloqueia o ciclo. | Versão inválida só em `lightweight`, com a primeira tarefa em `standard`; e Codex com os defaults, em que `critical` é recusado, aceito com uma tarefa `standard`. |
+| A independência da segunda revisão e a política de escalonamento são conferidas com os agentes efetivos do perfil. | `critical` com `second_reviewer` igual ao reviewer só no perfil, e escalonamento abaixo do agente do perfil. |
+| A retomada compara com os agentes do perfil da tarefa registrada. `--accept-config` aceita um commit que mude só `agents` ou só `agents` de `workflows.<perfil>`, e uma sessão que mude qualquer um dos dois é recusada. Mudança em outro campo de `workflows` continua fora de `--accept-config`. | Interrupção, troca e retomada num perfil com agentes próprios, e as recusas. |
+| Sem `workflows.<perfil>.agents`, sessões, estado e mensagens continuam iguais. | Suítes existentes sem mudança de asserção. |
 
-- **Onde muda.** Resolução única em `scripts/flexus-worktree.py`, `Delivery.agents`, `accept_configuration`, `agents_changed` e `config_commit` de `runner/resumption.py`, agentes do estado e valores efetivos do experimento.
-- **Restrições.** Os identificadores são os da fase, para que T038 troque só a origem dos dados. Não criar outra forma de configurar agentes.
-- **Documentação.** ADR, configuração e dogfooding.
-- **Fora do escopo.** Perfil `critical` (T040), escolha do workflow por tarefa (T039) e escalonamento (T041).
+- **Onde muda.** Schema, `effective` em `flexus_config/workflows.py`, resolução dos agentes em `scripts/flexus-worktree.py`, `Delivery`, `check_profile` por tarefa em `runner/cycle.py`, `Execution.agents` em `runner/state.py`, hoje fixo por ciclo, e `agents_changed` e `config_commit` em `runner/resumption.py`.
+- **Experimento.** `experiment` usa os agentes do perfil da tarefa na execução, na configuração registrada e na revisão adicional.
+- **Restrições.** Não criar outra forma de configurar agentes. Os defaults do Flexus não ganham agentes por perfil. Estado e eventos só mudam se um critério exigir.
+- **Documentação.** ADR 0033 (o 0032 está reservado para o painel), configuração e dogfooding.
+- **Fora do escopo.** Modelo por tarefa fora do perfil, edição pelo painel (fase L) e escalonar um papel com versão exata para outro modelo.
+
+## T074
+
+**Aliases do Claude Code na linha 5.6.** Pedido de uma pessoa em 2026-12-23.
+
+| Aceite | Verificação |
+| --- | --- |
+| `reasoning` e `coding` resolvem para `claude-opus-5-6`. `frontier` e `efficient` continuam em `claude-fable-5-2` e `claude-haiku-5-5`. | Teste dos aliases do adaptador. |
+| Todo modelo de alias está no catálogo de versões e tem preço. | Teste do catálogo e da tabela. |
+
+- **Restrições.** Registros e fixtures com `claude-opus-5-5` não mudam. A troca vale depois da promoção, fora de uma tarefa em andamento.
+- **Atenção.** A calibração agrupa por alias e esforço, então sessões de 5.5 e 5.6 caem na mesma linha, com os dois modelos listados.
 
 ## T038
 

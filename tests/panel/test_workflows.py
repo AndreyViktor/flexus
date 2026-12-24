@@ -45,7 +45,7 @@ def promoted(directory, versions=True, workflows=True, **models):
     if not versions:
         schema["$defs"]["agent"]["properties"]["model"] = {"enum": ["frontier", "reasoning", "coding", "efficient"]}
     if not workflows:
-        del schema["properties"]["workflows"], schema["properties"]["agents"]["properties"][SECOND]
+        del schema["properties"]["workflows"], schema["$defs"]["agents"]["properties"][SECOND]
     (root / "schemas/flexus-0.1.0.schema.json").write_text(json.dumps(schema))
     found = {**ClaudeCode.models, **models}
     (root / "providers/claude_code.py").write_text(f"import ausente\nclass ClaudeCode(Harness):\n    models = {found!r}\n")
@@ -189,18 +189,18 @@ class ProposalTest(Case):
         self.assertTrue(self.propose(INLINE, {TESTER: {"model": "reasoning", "effort": "high"}})["applicable"])
 
     def test_runtime_without_versions_receives_the_alias_of_the_same_version(self):
-        found = self.propose(INLINE, {TESTER: {"model": "claude-opus-5-5", "effort": "low"}}, versions=False)
+        found = self.propose(INLINE, {TESTER: {"model": "claude-opus-5-6", "effort": "low"}}, versions=False)
         self.assertIn("+  tester: { model: coding, effort: low }", found["diff"].replace("reasoning", "coding"))
         self.assertTrue(found["applicable"])
         self.assertRegex(found["notes"][0]["text"], "só aceita alias")
         # The alias of the role already names that version there, so only the note about the promotion is left.
-        kept = self.propose(INLINE, {DEVELOPER: {"model": "claude-opus-5-5", "effort": None}})
+        kept = self.propose(INLINE, {DEVELOPER: {"model": "claude-opus-5-6", "effort": None}})
         self.assertEqual((kept["diff"], kept["changes"], kept["script"]), ("", [], None))
-        self.assertRegex(kept["notes"][0]["text"], "coding é claude-opus-5-5")
-        refused = self.propose(INLINE, {TESTER: {"model": "claude-opus-5-6", "effort": "low"}})
+        self.assertRegex(kept["notes"][0]["text"], "coding é claude-opus-5-6")
+        refused = self.propose(INLINE, {TESTER: {"model": "claude-opus-5-5", "effort": "low"}})
         self.assertFalse(refused["applicable"])
         self.assertIsNone(refused["script"])
-        self.assertIn("claude-opus-5-6", refused["diff"])
+        self.assertIn("claude-opus-5-5", refused["diff"])
 
     def test_version_of_an_alias_is_the_one_of_the_runtime(self):
         promoted(self.directory, reasoning="claude-opus-5", frontier="claude-opus-4-8")
@@ -332,9 +332,9 @@ class ViewTest(Case):
         self.assertNotIn("claude-haiku-4-5", models)
         self.assertEqual(models["claude-opus-5-6"]["efforts"], list(EFFORTS))
         self.assertNotIn("xhigh", models["claude-sonnet-4-6"]["efforts"])
-        self.assertEqual((models["claude-opus-5-5"]["aliases"], models["claude-opus-5-5"]["promoted"]),
+        self.assertEqual((models["claude-opus-5-6"]["aliases"], models["claude-opus-5-6"]["promoted"]),
                          (["reasoning", "coding"], True))
-        self.assertEqual((models["claude-opus-5-6"]["aliases"], models["claude-opus-5-6"]["promoted"]), ([], False))
+        self.assertEqual((models["claude-opus-5-5"]["aliases"], models["claude-opus-5-5"]["promoted"]), ([], False))
         self.assertEqual(models["claude-opus-5-6"]["price"]["output"], 20)
 
     def test_history_equals_the_report(self):

@@ -44,17 +44,7 @@
         "architecture": { "$ref": "#/$defs/documentPath" }
       }
     },
-    "agents": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "technical_planner": { "$ref": "#/$defs/agent" },
-        "tester": { "$ref": "#/$defs/agent" },
-        "developer": { "$ref": "#/$defs/agent" },
-        "reviewer": { "$ref": "#/$defs/agent" },
-        "second_reviewer": { "$ref": "#/$defs/agent" }
-      }
-    }
+    "agents": { "$ref": "#/$defs/agents" }
   },
   "$defs": {
     "workflow": {
@@ -70,6 +60,7 @@
         "corrections": { "type": "integer", "minimum": 0 },
         "recoveries": { "type": "integer", "minimum": 0 },
         "human_acceptance": { "type": "boolean" },
+        "agents": { "$ref": "#/$defs/agents" },
         "escalation": {
           "type": "object",
           "additionalProperties": false,
@@ -101,6 +92,17 @@
       "type": "string",
       "maxLength": 240,
       "pattern": "^[^\\\\:<>\"|?*\\u0000-\\u001f\\u007f]+\\.md(?![\\s\\S])"
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "technical_planner": { "$ref": "#/$defs/agent" },
+        "tester": { "$ref": "#/$defs/agent" },
+        "developer": { "$ref": "#/$defs/agent" },
+        "reviewer": { "$ref": "#/$defs/agent" },
+        "second_reviewer": { "$ref": "#/$defs/agent" }
+      }
     },
     "agent": {
       "type": "object",

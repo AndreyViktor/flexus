@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from flexus_config.configuration import resolve_config
-from providers import HARNESSES, HarnessError, resolve_agent
+from providers import HARNESSES, HarnessError, resolve_agent, resolve_agents
 from providers.contract import CONFIGURATION
 from runner.prices import load_table
 
@@ -685,6 +685,21 @@ class AdapterTests(unittest.TestCase):
         with patch.dict(HARNESSES["codex"].models, clear=True), self.assertRaisesRegex(HarnessError, "coding"):
             resolve_agent(settings, "developer", "codex")
 
+    def test_profile_resolves_its_own_agents_and_names_the_one_that_fails(self):
+        (self.project / "flexus.yaml").write_text(
+            "agents:\n  developer: {model: coding}\nworkflows:\n"
+            "  standard: {agents: {developer: {provider: codex, model: efficient}}}\n"
+            "  lightweight: {agents: {developer: {model: claude-haiku-4-5}}}\n")
+        settings = resolve_config(self.project)
+        base = {role: resolve_agent(settings, role, "claude-code") for role in settings["agents"]}
+        self.assertEqual(resolve_agents(settings, "claude-code"), base)
+        own = resolve_agents(settings, "claude-code", "standard")
+        self.assertEqual((own["developer"].harness.name, own["developer"].alias), ("codex", "efficient"))
+        self.assertEqual({**own, "developer": None}, {**base, "developer": None})
+        with self.assertRaisesRegex(HarnessError, r"^workflows\.lightweight\.agents\.developer: .*modo auto") as refused:
+            resolve_agents(settings, "claude-code", "lightweight")
+        self.assertEqual(refused.exception.cause, CONFIGURATION)
+
     def developer(self, model, effort=None, harness="claude-code"):
         fields = f"model: {model}" + (f", effort: {effort}" if effort else "")
         (self.project / "flexus.yaml").write_text(f"agents:\n  developer: {{{fields}}}\n")
@@ -716,6 +731,11 @@ class AdapterTests(unittest.TestCase):
                 self.developer(model, effort, harness)
             self.assertEqual(refused.exception.cause, CONFIGURATION)
         self.assertEqual(self.developer("claude-opus-4-6", "max").effort, "max")
+
+    def test_claude_code_aliases_use_the_current_versions(self):
+        self.assertEqual(HARNESSES["claude-code"].models, {
+            "frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-6", "coding": "claude-opus-5-6",
+            "efficient": "claude-haiku-5-5"})
 
     def test_every_version_of_the_catalog_has_a_price_and_covers_the_aliases(self):
         priced = {entry["model"] for entry in load_table()["entries"]}

@@ -1,0 +1,276 @@
+{
+  "version": "0.3.0",
+  "task": "T070",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "flexus.yaml aceita workflows.<perfil>.agents.<papel> em lightweight, standard e critical, com provider, model (alias ou versão exata) e effort. Cada campo que faltar vem de agents do projeto e, depois, dos defaults. Papel que o perfil efetivo não tem é recusado com ConfigError que nomeia workflows.<perfil>.agents.<papel>.",
+      "verification": "tests/config/test_profile_agents.py com resolve_config: um campo de cada origem no mesmo papel (perfil, agents do projeto, defaults), os três perfis, versão exata, os outros perfis e settings['agents'] sem mudança; recusa de tester em lightweight, de second_reviewer em standard e de tester quando o projeto reduz roles de standard; campo desconhecido no agente recusado pelo schema."
+    },
+    {
+      "id": "C2",
+      "criterion": "Cada tarefa usa os agentes do próprio perfil nas sessões e em task.agents do estado, inclusive num ciclo com tarefas de perfis diferentes e na tarefa que segue uma tarefa retomada.",
+      "verification": "Em tests/worktrees/test_runtime_consumer.py, ciclo simulado pela CLI com T001 standard e T002 lightweight e modelos diferentes no developer: conferir (role, harness, model) em prompts() e task.agents de T001 (arquivo arquivado T001-1.json) e de T002 (current.json)."
+    },
+    {
+      "id": "C3",
+      "criterion": "Antes da primeira sessão do ciclo são conferidos os perfis das tarefas de --tasks ou, sem a opção, de todas as TODO do backlog, com seus agentes, harness e escalonamento. Um perfil que nenhuma delas usa não bloqueia. O dry-run com harness mostra o agente resolvido de cada papel por tarefa.",
+      "verification": "CLI: versão que o harness não roda só em workflows.lightweight.agents, T001 standard e T002 lightweight: --tasks T001,T002 e a execução sem --tasks param com código 1 e sem prompts.jsonl; --tasks T001 conclui. Codex com os defaults: tarefa critical na segunda posição é recusada sem sessão, e uma tarefa standard é aceita com a critical fora de --tasks. Dry-run com --harness: conferir a linha com harness e modelo resolvidos de cada papel nas duas tarefas."
+    },
+    {
+      "id": "C4",
+      "criterion": "A independência da segunda revisão e a política de escalonamento são conferidas com os agentes efetivos do perfil, na configuração e de novo com os agentes resolvidos.",
+      "verification": "tests/config/test_profile_agents.py: critical com second_reviewer igual ao reviewer só em workflows.critical.agents é recusado em workflows.critical, e second_reviewer igual em agents mas diferente no perfil é aceito; escalonamento para alias abaixo do agente do perfil, mas acima do de agents, é recusado em workflows.<perfil>.escalation.<papel>, e o caso inverso é aceito. tests/runner/test_profile_agents_flow.py: Delivery cujos agentes resolvidos do perfil critical coincidem para com ConfigError sem sessão."
+    },
+    {
+      "id": "C5",
+      "criterion": "A retomada compara o registro com os agentes do perfil da tarefa registrada. --accept-config aceita commit que mude só agents ou só agents de workflows.<perfil>. Uma sessão que mude qualquer um dos dois é recusada. Mudança em outro campo de workflows continua fora de --accept-config.",
+      "verification": "tests/worktrees/test_runtime_resumption.py: tarefa interrompida com developer próprio em workflows.standard.agents retoma sem opção e com o mesmo modelo; troca por commit chore(config) é recusada sem --accept-config e aceita com ele, usando o modelo novo e gravando task.configurations; workflows.standard.corrections, sozinho ou junto com agents, e commit com (T001) no título são recusados com footprint() igual. tests/runner/test_profile_agents_flow.py: sessão que muda workflows.<perfil>.agents para com ScopeViolation."
+    },
+    {
+      "id": "C6",
+      "criterion": "Sem workflows.<perfil>.agents, sessões, estado, eventos e mensagens continuam iguais, salvo a conferência antecipada dos perfis exigida por C3.",
+      "verification": "Suítes config, providers, runner e worktrees-* aprovadas sem mudança de asserção. A única entrada alterada é a do caso 'agentes próprios no perfil' de tests/config/test_workflow_profiles.py, que testava a recusa que C1 substitui; a expressão esperada fica igual."
+    },
+    {
+      "id": "C7",
+      "criterion": "experiment usa os agentes do perfil da tarefa, lido do backlog do commit inicial do protocolo, na execução, em effective.agents do registro e na revisão adicional.",
+      "verification": "tests/worktrees/test_runtime_consumer.py, com accepted_task e experiment('A'): workflows.standard.agents com developer e reviewer próprios no flexus.yaml do desenvolvimento; conferir os modelos em prompts(), inclusive na última sessão (revisão adicional), e effective.agents em experiment_records()."
+    },
+    {
+      "id": "C8",
+      "criterion": "ADR 0033, índice de decisões, guia de configuração e guia de dogfooding descrevem o campo, a precedência, a conferência antes do ciclo, a retomada e o experimento.",
+      "verification": "Leitura na revisão e busca que falha se restar texto superado: 'Os agentes de cada perfil são os de `agents`' e 'conferida antes da primeira sessão de cada tarefa, não do ciclo' não aparecem em docs/CONFIGURATION.md, e docs/DECISIONS.md tem a linha 0033."
+    }
+  ],
+  "steps": [
+    "Schema: em $defs.workflow, acrescentar agents com $ref para o mesmo objeto de properties.agents (mover esse objeto para $defs.agents e usá-lo nos dois lugares). A versão continua 0.1.0, como no ADR 0031.",
+    "effective, em flexus_config/workflows.py: depois de check_floor, recusar papel fora de profile['roles'], juntar {**agents[papel], **próprio} por papel e usar esse mapa em same_agent, check_escalation e no agents do resultado. describe, record e a calibração do relatório já leem profile['agents'] e não mudam.",
+    "providers/__init__.py: criar resolve_agents(settings, harness, profile=None), que resolve todos os papéis de settings['agents'] com resolve_agent e, com perfil, troca os papéis de settings['workflows'][profile]['roles'] pelos do perfil. O dicionário do perfil já tem a chave agents, então resolve_agent(perfil, papel, harness) serve sem mudança. Uma falha no agente do perfil ganha o prefixo workflows.<perfil>.agents.<papel>, com a causa configuration. Juntar aqui a descrição {harness, model, effort}, hoje repetida em run_cycle, run_experiment e Flow.agent.",
+    "Delivery: parâmetro opcional agents_of(nome do perfil) → agentes; sem ele vale agents, como nas suítes atuais. check_profile, Flow.agent e preview passam a usar os agentes do perfil da tarefa. Criar check_profiles(nomes), que chama check_profile uma vez por perfil e harness.check() nos harnesses que Delivery.check ainda não conferiu.",
+    "Execution.begin: parâmetro opcional agents; sem ele vale self.agents. cycle.run passa os agentes do perfil só quando a Delivery tem agents_of. Papéis fora do perfil ficam com o agente de agents, porque o schema do estado exige os quatro.",
+    "cycle.run: num ciclo novo, chamar check_profiles depois de validate_selection e antes de check_base, com todas as tarefas de --tasks ou todas as TODO. Na retomada, chamar antes de prepare_resume, com a fila restante ou as TODO do HEAD, só se ainda couber tarefa no limite; Flow.run já confere a tarefa retomada. Manter check_profile por tarefa no laço, porque uma sessão pode acrescentar tarefas. Seguir o hasattr existente para executores de teste.",
+    "Dry-run de ciclo novo com harness: manter as linhas de describe e, quando algum agente do perfil difere do de agents, acrescentar uma linha por papel com o agente resolvido (Txxx: agente resolvido de <papel>: <Agent>).",
+    "resumption.py: uma função devolve os campos de agentes (agents e agents de cada workflows.<perfil>) e o restante da configuração sem eles, descartando perfil e workflows que ficarem vazios. agents_changed compara a primeira parte; config_commit exige que a primeira mude e o restante fique igual. Reutilizar project_config e _touched.",
+    "run_cycle: resolver uma vez os agentes do perfil gravado em task.workflow.name (ou os de agents num ciclo novo e num registro anterior ao T038) e usá-los em Papel, described, accept_configuration, Execution e Delivery; passar agents_of. prepare_resume compara resolve_agents do mesmo perfil. schedule passa a incluir os harnesses dos agentes de todos os perfis, para o PATH do tick.",
+    "run_experiment: check_experiment_task devolve a tarefa do commit inicial; profiles.selected dá o perfil; resolver com resolve_agents. effective registra os quatro papéis atuais e second_reviewer só se o perfil o tiver, para não mudar a comparação com registros antigos.",
+    "Documentar: ADR 0033, linha em DECISIONS.md, CONFIGURATION.md (perfis, segunda revisão, calibração, versão exata e troca de agentes), DOGFOODING.md (retomada, troca de modelo e experimento), ajuda de --accept-config e docs/evidence/T070.md."
+  ],
+  "files": [
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "$defs.workflow",
+        "properties.agents"
+      ],
+      "reason": "aceitar agents no perfil com o mesmo contrato de agents"
+    },
+    {
+      "path": "flexus_config/workflows.py",
+      "symbols": [
+        "effective"
+      ],
+      "reason": "precedência, papel fora do perfil e conferências com os agentes efetivos"
+    },
+    {
+      "path": "providers/__init__.py",
+      "symbols": [
+        "Agent",
+        "resolve_agent",
+        "resolve_agents"
+      ],
+      "reason": "resolver todos os papéis de um perfil num só lugar"
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__",
+        "Delivery.check_profile",
+        "Delivery.check",
+        "Delivery.preview",
+        "Flow.__init__",
+        "Flow.run",
+        "Flow.agent",
+        "Flow._read_result"
+      ],
+      "reason": "agentes por perfil nas sessões e nas conferências; mensagem da sessão que muda agentes"
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "Executor",
+        "run"
+      ],
+      "reason": "conferência antecipada, linhas do dry-run e agentes passados a begin"
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.begin"
+      ],
+      "reason": "task.agents por tarefa, hoje fixo por ciclo"
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "agents_changed",
+        "config_commit",
+        "configuration_commits"
+      ],
+      "reason": "agents de workflows.<perfil> na troca autorizada e na recusa de sessões"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle",
+        "accept_configuration",
+        "check_experiment_task",
+        "run_experiment",
+        "schedule",
+        "add_cycle_options"
+      ],
+      "reason": "resolver por perfil no ciclo, na retomada, no agendamento e no experimento"
+    },
+    {
+      "path": "tests/config/test_profile_agents.py",
+      "symbols": [],
+      "reason": "RED de C1 e testes de C4",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_profile_agents_flow.py",
+      "symbols": [],
+      "reason": "C3, C4 e C5 no fluxo com Git real e sessões simuladas",
+      "new": true
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": [
+        "DeliveryCase.setUp",
+        "DeliveryCase.run_task"
+      ],
+      "reason": "passar agents_of à Delivery quando o teste o definir, como já faz com check_feature"
+    },
+    {
+      "path": "tests/config/test_workflow_profiles.py",
+      "symbols": [
+        "WorkflowProfileTests.test_configuration_below_the_floor_names_the_profile_and_field"
+      ],
+      "reason": "o caso 'agentes próprios no perfil' passa a declarar um papel fora do perfil; a recusa de agents vazio deixa de valer"
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "symbols": [],
+      "reason": "resolve_agents com e sem perfil e o prefixo do erro"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [],
+      "reason": "C2, C3 e C7 pela CLI com harness simulado"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "ResumptionTests"
+      ],
+      "reason": "C5 pela CLI, ao lado dos testes de --accept-config"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [],
+      "reason": "schedule inclui o harness usado só por um perfil"
+    },
+    {
+      "path": "docs/adr/0033-agentes-por-perfil.md",
+      "symbols": [],
+      "reason": "decisão, com a extensão dos ADRs 0024, 0028 e 0031",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0033"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "campo novo, precedência e textos superados"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "retomada, troca de modelo e experimento"
+    },
+    {
+      "path": "docs/evidence/T070.md",
+      "symbols": [],
+      "reason": "evidência por critério, com limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "flexus_config/workflows.py: check_floor e check_escalation nomeiam o campo com ConfigError workflows.<perfil>.<campo>",
+    "tests/runner/test_escalation.py: with_policy e patch de profiles.defaults trocam os perfis que a Delivery lê",
+    "tests/runner/test_second_review.py: run_task(agents={papel: Agent}) e recusa sem sessão aberta",
+    "tests/worktrees/test_runtime_resumption.py: configure_developer, stop_at_gate e footprint para troca e recusas",
+    "tests/worktrees/test_runtime_consumer.py: consumer(files={'flexus.yaml': ...}), accepted_task, experiment e experiment_records",
+    "docs/adr/0031-versao-explicita-do-modelo.md: formato curto de ADR com Estado, Contexto, Decisão e Consequências"
+  ],
+  "constraints": [
+    "Não criar outra forma de configurar agentes, nem agentes por perfil em defaults/flexus-0.1.0.json.",
+    "Não usar o campo novo no flexus.yaml do Flexus: o runtime ativo valida o arquivo com o próprio schema e o recusaria antes da promoção.",
+    "Estado e eventos mantêm formato e versão: muda só o valor de task.agents.",
+    "scripts/run-codex-tasks.py continua congelado.",
+    "Testes de worktree entram em arquivos existentes: um arquivo novo exigiria um gate novo, que o runtime desta execução não roda.",
+    "As fixtures de worktree copiam os arquivos do runtime listados no HEAD, então um módulo novo de produto só chega a elas depois do commit. O plano não cria módulo."
+  ],
+  "dependencies": [
+    "T038, T041 e T069 concluídas: perfis, escalonamento e versão exata",
+    "Schema do estado em schemas/execution-0.1.0.schema.json: task.agents exige quatro papéis e aceita second_reviewer"
+  ],
+  "decisions": [
+    "agents continua resolvido por inteiro em todo ciclo, como hoje, e um valor inválido ali para qualquer ciclo. Só o que vem de workflows.<perfil>.agents espera um perfil em uso.",
+    "Erros de contrato (schema, piso, papel fora do perfil, independência e escalonamento por alias) continuam recusados na leitura em qualquer perfil, como os testes atuais exigem. O que depende do harness (versão, esforço, modelo coincidente no Codex) é conferido só nos perfis em uso.",
+    "Um commit que muda agents e workflows.<perfil>.agents juntos é aceito por --accept-config: todos os campos alterados são de agentes, e a proteção contra outros campos continua.",
+    "Um commit que muda só os agentes de outro perfil também exige --accept-config, com a mensagem atual de que nenhum papel muda, como já ocorre com agents sem efeito.",
+    "Registro sem task.workflow, anterior ao T038, usa e compara os agentes de agents, que era a única fonte quando foi gravado.",
+    "TODO significa o estado da linha, sem descontar dependências ou espera humana: é a definição do aceite e evita uma recusa no meio do ciclo.",
+    "O dry-run só mostra os agentes. Ele falha se o agente de uma tarefa mostrada não resolve, mas não executa check_profiles, que o aceite pede antes da primeira sessão.",
+    "effort é herdado como os outros campos. Um perfil que troca para uma versão sem esforço, com effort em agents, é recusado; o guia registra o limite."
+  ],
+  "test_strategy": [
+    "RED: em tests/config/test_profile_agents.py, precedência campo a campo no gate config. Falha hoje com ConfigError de campo desconhecido em workflows.standard.agents. O tester também ajusta o caso superado de test_workflow_profiles.py e o declara em test_changes.",
+    "Contrato em tests/config, fluxo com agentes resolvidos em tests/runner e integração do script pela CLI em tests/worktrees, sem repetir o mesmo caso em dois níveis.",
+    "O ciclo com dois perfis fica na CLI, porque DeliveryCase grava handoffs só de T001. O AGENT de worktree_case.py não atende lightweight: com change_agent no próprio teste, o developer precisa marcar IN_PROGRESS e o reviewer gravar exception aprovada.",
+    "Rodar na sessão só os módulos afetados; o Runner roda os gates completos."
+  ],
+  "edge_cases": [
+    "provider só no perfil com versão exata de outro harness em agents: recusado no perfil, com o campo nomeado",
+    "commit que cria a chave workflows só com agents, ou remove a última: o restante da configuração conta como igual",
+    "workflows.<perfil>.agents com papel de um roles reduzido pelo projeto",
+    "retomada de tarefa concluída seguida de tarefa de outro perfil na fila, e retomada com o limite já atingido",
+    "critical entre as TODO do backlog no Codex com os defaults: recusa a execução sem --tasks e aceita --tasks com tarefas standard",
+    "perfil em uso com harness diferente do informado: a CLI dele é conferida antes da primeira sessão",
+    "experimento com tarefas de perfis diferentes: effective difere da referência e exige --accept-difference",
+    "escalonamento parte do agente do perfil, também na sessão retomada"
+  ],
+  "invariants": [
+    "Os agentes são resolvidos da configuração lida no início do ciclo; nenhuma sessão muda os das seguintes.",
+    "Uma sessão nunca altera agentes, e tick nunca aceita troca de configuração.",
+    "Uma retomada recusada não grava estado nem abre sessão.",
+    "A segunda revisão nunca usa o mesmo harness e modelo do reviewer efetivo.",
+    "Assinaturas atuais de Delivery, Execution e resolve_agent continuam válidas; os parâmetros novos são opcionais."
+  ],
+  "out_of_scope": [
+    "Modelo por tarefa fora do perfil",
+    "Edição pelo painel (fase L)",
+    "Escalonar papel com versão exata para outro modelo",
+    "Escolher agentes por perfil para o próprio Flexus ou mudar os defaults",
+    "Mudança no cálculo da calibração, que já lê os agentes efetivos de cada perfil"
+  ],
+  "risks": [
+    "scripts/flexus-worktree.py usa a mesma variável agents na retomada, na conferência do checkout e na Delivery; trocar só um dos usos deixaria a comparação com o perfil errado. O teste de retomada com agentes próprios cobre os três.",
+    "A conferência antecipada muda um caso sem agents no perfil: critical no Codex com os defaults, que hoje para ao chegar na tarefa, passa a parar antes da primeira sessão. É o que o aceite pede."
+  ]
+}

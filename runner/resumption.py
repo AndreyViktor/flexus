@@ -48,12 +48,27 @@ def project_config(root: Path, commit: str) -> dict | None:
         return None
 
 
+def _split_agents(config: dict) -> tuple[dict, dict]:
+    """Separate the agents, of the project and of each profile, from the rest of a configuration.
+
+    A profile or a workflows field that holds only agents leaves nothing in the rest.
+    """
+    workflows = config.get("workflows", {})
+    agents = {"agents": config.get("agents"),
+              "workflows": {name: profile["agents"] for name, profile in workflows.items() if "agents" in profile}}
+    rest = {name: {key: value for key, value in profile.items() if key != "agents"}
+            for name, profile in workflows.items()}
+    rest = {name: profile for name, profile in rest.items() if profile}
+    others = {key: value for key, value in config.items() if key not in ("agents", "workflows")}
+    return agents, {**others, **({"workflows": rest} if rest else {})}
+
+
 def agents_changed(root: Path, before: str, after: str) -> bool:
     """Say whether the agents of the configuration differ. An invalid configuration on either side counts as changed."""
     if not git(root, "diff", "--name-only", before, after, "--", CONFIG):
         return False
     old, new = project_config(root, before), project_config(root, after)
-    return old is None or new is None or old.get("agents") != new.get("agents")
+    return old is None or new is None or _split_agents(old)[0] != _split_agents(new)[0]
 
 
 def _touched(root: Path, commit: str) -> list[str]:
@@ -67,9 +82,10 @@ def config_commit(root: Path, task_id: str, commit: str) -> bool:
     if len(parents.split()) != 1 or f"({task_id})" in title or _touched(root, commit) != [CONFIG]:
         return False
     old, new = project_config(root, parents), project_config(root, commit)
-    if old is None or new is None or old.get("agents") == new.get("agents"):
+    if old is None or new is None:
         return False
-    return {**old, "agents": None} == {**new, "agents": None}
+    (old_agents, old_rest), (new_agents, new_rest) = _split_agents(old), _split_agents(new)
+    return old_agents != new_agents and old_rest == new_rest
 
 
 def recorded_configurations(document: dict) -> set[str]:

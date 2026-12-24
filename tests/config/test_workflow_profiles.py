@@ -74,7 +74,8 @@ class WorkflowProfileTests(unittest.TestCase):
             "human_acceptance falso": ({"human_acceptance": False}, r"workflows\.standard\.human_acceptance"),
             "corrections acima do teto": ({"corrections": 3}, r"workflows\.standard\.corrections"),
             "recoveries acima do teto": ({"recoveries": 4}, r"workflows\.standard\.recoveries"),
-            "agents próprios no perfil": ({"agents": {}}, r"workflows\.standard\.agents"),
+            "agente de papel fora do perfil": ({"agents": {SECOND: {"model": "frontier"}}},
+                                               r"workflows\.standard\.agents"),
             "campo desconhecido": ({"extra": 1}, r"workflows\.standard\.extra"),
         }
         for name, (fields, message) in cases.items():
