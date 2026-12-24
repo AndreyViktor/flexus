@@ -116,6 +116,8 @@ a.step:hover, a.entry:hover { background: var(--hover); }
 .detail .plain { font-weight: 400; }
 .detail ul { list-style: disc; }
 .close { text-decoration: none; }
+.crew { margin: 0; padding: 0; list-style: none; }
+.crew li + li { margin-top: 6px; }
 .timeline { margin: 8px 0 0; padding: 0; list-style: none; }
 .timeline li + li { border-top: 1px solid var(--line); }
 .entry {
@@ -247,6 +249,7 @@ textarea { display: block; width: 100%; max-height: 35vh; resize: none; }
   body { display: block; }
   aside { position: static; height: auto; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .brand { display: none; }
+  .chooser select { max-width: 55vw; }
   .block { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
   .block h2, #alone { margin: 0; padding: 0; }
   .block h2 { width: 52px; padding-left: 8px; }

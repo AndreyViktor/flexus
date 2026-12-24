@@ -281,7 +281,7 @@ class Source:
     def workflows(self) -> dict:
         found = workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
                                     self.prices, self._runtime())
-        return {**found, "delivery": workflows.delivery(self.delivered, self._board()["done"])}
+        return {**found, "deliveries": workflows.deliveries(self.delivered, self._board()["done"])}
 
     def _gates(self) -> list[dict]:
         for name in CATALOGS:

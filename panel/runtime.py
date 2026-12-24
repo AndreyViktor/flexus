@@ -54,7 +54,8 @@ def read(path: Path | None) -> dict | None:
     except (OSError, ValueError, SyntaxError):
         return None
     return {"path": path, "commit": _git(path, "rev-parse", "--short", "HEAD") or None, "models": models,
-            "schema": schema, "workflows": "workflows" in schema.get("properties", {})}
+            "schema": schema, "workflows": "workflows" in schema.get("properties", {}),
+            "own_agents": "agents" in schema.get("$defs", {}).get("workflow", {}).get("properties", {})}
 
 
 def reads_marks(path: Path | None) -> bool:

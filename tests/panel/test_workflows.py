@@ -377,7 +377,7 @@ class OwnAgentTest(Case):
         found = self.propose_in(INLINE, {"critical": {REVIEWER: self.FABLE}})
         self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-fable-5-2")
         self.assertEqual(self.propose_in(INLINE, {"standard": {REVIEWER: self.FABLE}})["notes"], [])
-        both = {"base": {REVIEWER: self.FABLE}, "critical": {REVIEWER: {"model": "coding", "effort": None}}}
+        both = {"base": {REVIEWER: self.FABLE}, "critical": {REVIEWER: {"model": "coding", "effort": "low"}}}
         self.assertEqual(self.propose_in(INLINE, both)["notes"], [])
 
 

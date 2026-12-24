@@ -306,7 +306,7 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 | Assistente | Conversa com a skill mais adequada ao pedido. |
 | Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, a entrega típica de cada workflow e o que as revisões mais reprovam. |
 | Experimento | Execuções por condição e a decisão do relatório, em projeto com experimento. |
-| Workflows | Leve, Padrão e Crítico lado a lado, modelo, versão e esforço de cada etapa, e a preparação da troca. |
+| Workflows | Leve, Padrão e Crítico lado a lado, com modelo, versão e esforço de cada etapa em cada um, e a preparação da troca. |
 | Configuração | Valores e gates do projeto, quem definiu cada valor e o que falta para o Runner aceitar um ciclo. |
 
 | Seção do Flexus | Uso |
@@ -321,7 +321,7 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 | `--runtime CAMINHO` | Runtime que recebe as ações e diz qual versão cada alias roda. O padrão é `flexus-runtime`, ao lado do repositório. |
 
 - **Avisos.** Vermelho é falha, `Runner ausente` (ciclo sem fim registrado cujo processo não existe mais) ou backlog que o Runner recusa. Espera de cota, pausa e etapa lenta são amarelas. Uma etapa é lenta acima de 10 min e de uma vez e meia o maior tempo que ela já levou, e uma sessão fica sem resposta depois de 10 min sem consumo.
-- **Trocar o modelo de uma etapa.** Em Workflows, escolha a versão e o esforço e use **Preparar mudança**. O painel mostra a diferença de `flexus.yaml` e o comando do commit, sem aplicar. O commit leva só esse arquivo, e nada é gravado se ele mudou depois. Com mudanças sem commit no arquivo, o painel não oferece o comando. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069.
+- **Trocar o modelo de uma etapa.** Em Workflows, escolha a versão e o esforço e use **Preparar mudança**. A aba **Todos** muda o agente dos workflows que não têm um próprio na etapa. As abas **Leve**, **Padrão** e **Crítico** definem o agente só daquele workflow, ou o devolvem a **Igual ao de todos**. As escolhas das abas viram uma mudança só. O painel mostra a diferença de `flexus.yaml` e o comando do commit, sem aplicar. O commit leva só esse arquivo, e nada é gravado se ele mudou depois. Com mudanças sem commit no arquivo, o painel não oferece o comando. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069, e um agente só de um workflow, um com T070. Sem ele, o painel compara e não oferece o comando.
 - **Workflow da tarefa.** Leve, Padrão e Crítico são os perfis `lightweight`, `standard` e `critical`. A [marca no backlog](WORKFLOW.md#escolha-do-perfil) continua sendo escrita por uma pessoa. O painel avisa quando o runtime promovido é anterior aos perfis, porque ele ignora `[FLUXO:critical]` e roda a tarefa como Padrão.
 - **Quem acessa.** O painel só atende este computador e recusa outros sites. Ele não separa os usuários da máquina: qualquer processo local lê os dados e, com `--allow-actions` ou `--enable-chat`, usa essas funções. Não ligue as opções em uma máquina compartilhada.
 - **Skills do assistente.** Ficam em `panel/skills/`, uma por arquivo, com título, descrição, palavras que a selecionam, modelo e esforço recomendados.

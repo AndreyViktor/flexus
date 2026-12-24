@@ -1,7 +1,7 @@
 // The agent of each step in each workflow: exact version, effort, price and what it already did.
 import { call, el } from "../dom.js";
 import * as say from "../format.js";
-import { card, command, empty, fold, notice, number, role, table, wide } from "../parts.js";
+import { agent, card, command, empty, fold, notice, number, role, table, wide } from "../parts.js";
 
 // Mark of the backlog that chooses each workflow, and its use as docs/WORKFLOW.md gives it.
 const CHOICES = {
@@ -16,19 +16,41 @@ const DUTIES = {
   developer: "Implementa e corrige.", reviewer: "Aprova ou pede correção.",
   second_reviewer: "Revisa de novo, sem ver o primeiro parecer.",
 };
-const ORIGINS = { project: "Escolha do projeto", default: "Padrão do Flexus" };
+const ORIGINS = { workflow: "Hoje com agente próprio", project: "Escolha do projeto", default: "Padrão do Flexus" };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const OTHER = "outra";
-// Choices not applied yet: role → {model, effort}. They survive a visit to another section.
+// The agent of every workflow that has none of its own in the step.
+const BASE = "base";
+const SHARED = "todos";
+// Address of each view, with the agents that it edits.
+const VIEWS = { todos: BASE, leve: "lightweight", padrao: "standard", critico: "critical" };
+// Choices not applied yet: view → step → {model, effort}, or null to use the agent of all. They survive a visit to
+// another view and to another section.
 let chosen = {};
 let project = null;
 
+const title = scope => (scope === BASE ? "Todos" : say.WORKFLOWS[scope]);
 const configured = agent => ({ model: agent.configured, effort: agent.effort || null });
-const same = (a, b) => a.model === b.model && a.effort === b.effort;
+const same = (a, b) => a === b || Boolean(a && b && a.model === b.model && a.effort === b.effort);
+const pending = () => Object.values(chosen).flatMap(roles => Object.entries(roles));
 
-/** What the page knows about one role: the agent in use, the versions of its harness and what each one costs. */
-function options(found, name) {
-  const agent = found.agents[name];
+const agentsOf = (found, scope) => (scope === BASE ? found.agents : found.flows.find(({ id }) => id === scope).agents);
+
+/** The agent in use, or null when the workflow uses the one of all. */
+function current(found, scope, name) {
+  const agent = agentsOf(found, scope)[name];
+  return scope === BASE || agent.origin === "workflow" ? configured(agent) : null;
+}
+
+/** The same after the choices. */
+function wanted(found, scope, name) {
+  const choice = (chosen[scope] || {})[name];
+  return choice === undefined ? current(found, scope, name) : choice;
+}
+
+/** What the page knows about one step: the agent in use, the versions of its harness and what each one costs. */
+function options(found, scope, name) {
+  const agent = agentsOf(found, scope)[name];
   const versions = found.models.filter(item => item.harness === agent.harness);
   return { name, agent, versions, costs: found.repriced[name] || {}, runtime: found.runtime };
 }
@@ -46,18 +68,26 @@ function effortsOf(own, model) {
   return item ? item.efforts : EFFORTS;
 }
 
+/** The version that a step runs after the choices, through the agent of all when the workflow has none. */
+function versionAfter(found, scope, name) {
+  const from = wanted(found, scope, name) ? scope : BASE;
+  return versionOf(options(found, from, name), wanted(found, from, name).model);
+}
+
+const change = ({ costs }, before, after) => (costs[before] && costs[after] ? costs[after] / costs[before] - 1 : null);
+
 /** How a choice compares with the agent in use, and what it already did in this step. */
 function facts(own, history, choice) {
   const version = versionOf(own, choice.model);
   const item = own.versions.find(({ id }) => id === version);
-  const again = own.costs[version];
   const past = history.find(row => row.role === own.name && row.model === version && row.effort === choice.effort);
   const first = past && past.first_review;
   const lines = [item && item.price
     ? `US$ ${say.rate(item.price.input)} de entrada e ${say.rate(item.price.output)} de saída por milhão de tokens`
     : "Sem preço na tabela"];
-  if (again && version !== own.agent.model) {
-    lines.push(`Com os mesmos tokens de hoje, ${say.usd(again.cost)} por sessão (${say.change(again.change)})`);
+  const moved = change(own, own.agent.model, version);
+  if (moved != null && version !== own.agent.model) {
+    lines.push(`Com os mesmos tokens de hoje, ${say.usd(own.costs[version])} por sessão (${say.change(moved)})`);
   }
   if (past) {
     lines.push(`${say.sessionsOf(past.sessions)} nesta etapa: ${say.usd(past.cost)} e ${say.duration(past.seconds)} em `
@@ -73,11 +103,15 @@ function facts(own, history, choice) {
   return lines.map(text => el("div", {}, `${text}.`));
 }
 
-function modelField(own) {
-  const { name, agent, versions, costs } = own;
-  const compared = ({ id }) => (costs[id] && id !== agent.model ? `${id} · ${say.change(costs[id].change)}` : id);
+function modelField(own, shared) {
+  const { name, agent, versions } = own;
+  const compared = ({ id }) => {
+    const moved = change(own, agent.model, id);
+    return moved != null && id !== agent.model ? `${id} · ${say.change(moved)}` : id;
+  };
   const aliases = versions.flatMap(({ id, aliases: names }) => names.map(alias => [alias, id]));
   return el("select", { "aria-label": `Modelo de ${say.ROLE_NAMES[name]}` },
+    shared && el("option", { value: SHARED }, `Igual ao de todos (${shared})`),
     el("optgroup", { label: "Versão exata" }, versions.map(item => el("option", { value: item.id }, compared(item)))),
     el("optgroup", { label: "Alias, que muda com o runtime" },
       aliases.map(([alias, id]) => el("option", { value: alias }, `${alias} (hoje ${id})`))),
@@ -85,10 +119,13 @@ function modelField(own) {
 }
 
 /** Fields of one step. The choice is kept until the person prepares the change or undoes it. */
-function chooser(found, name, changed) {
-  const own = options(found, name);
-  const current = configured(own.agent);
-  const model = modelField(own);
+function chooser(found, scope, name, changed) {
+  const own = options(found, scope, name);
+  const now = current(found, scope, name);
+  // What the workflow uses without an agent of its own, with the choice that the person already made there.
+  const shared = scope === BASE ? null : wanted(found, BASE, name);
+  const model = modelField(own, shared && `${versionOf(options(found, BASE, name), shared.model)} · `
+    + say.effortName(shared.effort));
   const typed = el("input", {
     type: "text", placeholder: "claude-…", "aria-label": `Outra versão para ${say.ROLE_NAMES[name]}`,
   });
@@ -97,89 +134,137 @@ function chooser(found, name, changed) {
   const box = el("div", { class: "chooser" }, el("div", { class: "row" }, model, typed, effort), about);
 
   const show = choice => {
-    const listed = [...model.options].some(option => option.value === choice.model);
-    model.value = listed ? choice.model : OTHER;
-    typed.hidden = listed;
-    typed.value = listed ? "" : choice.model;
-    effort.replaceChildren(el("option", { value: "" }, say.effortName(null)),
-      ...effortsOf(own, choice.model).map(item => el("option", { value: item }, item)));
-    effort.value = choice.effort || "";
-    about.replaceChildren(...facts(own, found.history, choice));
-    box.classList.toggle("changed", !same(choice, current));
+    const agent = choice || shared;
+    const listed = [...model.options].some(option => option.value === agent.model);
+    model.value = !choice ? SHARED : listed ? agent.model : OTHER;
+    typed.hidden = !choice || listed;
+    typed.value = typed.hidden ? "" : agent.model;
+    effort.hidden = !choice;
+    // A workflow inherits the effort of all, so only the agent of all can leave it to the harness.
+    const free = !shared || !shared.effort || !agent.effort;
+    effort.replaceChildren(...[free && el("option", { value: "" }, say.effortName(null)),
+      ...effortsOf(own, agent.model).map(item => el("option", { value: item }, item))].filter(Boolean));
+    effort.value = agent.effort || "";
+    about.replaceChildren(...facts(own, found.history, agent));
+    box.classList.toggle("changed", !same(choice, now));
   };
   const choose = () => {
-    const wanted = model.value === OTHER ? typed.value.trim() : model.value;
-    typed.hidden = model.value !== OTHER;
-    if (!wanted) {
+    const picked = model.value === OTHER ? typed.value.trim() : model.value;
+    if (!picked) {
+      typed.hidden = false;
       typed.focus();
       return;
     }
     const kept = effort.value || null;
-    const choice = { model: wanted, effort: kept && !effortsOf(own, wanted).includes(kept) ? "high" : kept };
-    if (same(choice, current)) delete chosen[name];
-    else chosen[name] = choice;
+    const choice = picked === SHARED && shared ? null
+      : { model: picked, effort: kept && !effortsOf(own, picked).includes(kept) ? "high" : kept };
+    chosen[scope] = { ...chosen[scope], [name]: choice };
+    if (same(choice, now)) delete chosen[scope][name];
+    if (!Object.keys(chosen[scope]).length) delete chosen[scope];
     show(choice);
     changed();
   };
   for (const field of [model, typed, effort]) field.addEventListener("change", choose);
-  show(chosen[name] || current);
+  show(wanted(found, scope, name));
   return box;
 }
 
-/** What the choices together do to the cost of a whole delivery. Nobody knows yet the tokens of another effort. */
-function effect(found) {
-  const { cost, shares } = found.delivery;
-  const entries = Object.entries(chosen).map(([name, choice]) => ({ name, choice, own: options(found, name) }));
-  const priced = entries.filter(({ choice, own }) => versionOf(own, choice.model) !== own.agent.model)
-    .map(({ name, choice, own }) => ({ name, share: shares[name], again: own.costs[versionOf(own, choice.model)] }));
-  const known = priced.filter(({ share, again }) => share && again && again.change != null);
+/** What the choices do to the cost of a delivery of one workflow, or nothing when its versions stay the same. */
+function effectOn(found, { id, roles, agents }) {
+  const moved = roles.map(name => ({ name, before: agents[name].model, after: versionAfter(found, id, name) }))
+    .filter(({ before, after }) => before !== after);
+  if (!moved.length) return null;
+  const { cost, shares } = found.deliveries[id] || {};
+  if (!cost) return `${title(id)}: nenhuma entrega concluída para estimar o custo.`;
+  const priced = moved.map(({ name, before, after }) =>
+    ({ name, share: shares[name], moved: change(options(found, id, name), before, after) }));
+  const known = priced.filter(({ share, moved: value }) => share && value != null);
   const unknown = priced.filter(item => !known.includes(item)).map(({ name }) => say.ROLE_NAMES[name]);
-  const all = known.reduce((sum, { share, again }) => sum + share * again.change, 0);
-  return [
-    cost && known.length > 0 && `Com os mesmos tokens, uma entrega típica iria de ${say.usd(cost)} para cerca de `
-      + `${say.usd(cost * (1 + all))} (${say.change(all)}).`,
-    unknown.length > 0 && `Não há dados para estimar o custo de ${unknown.join(" e ")}.`,
-    entries.some(({ choice, own }) => choice.effort !== configured(own.agent).effort)
-      && "Outro esforço muda a quantidade de tokens, e isso só aparece depois de rodar.",
-  ].filter(Boolean).join(" ");
+  const all = known.reduce((sum, { share, moved: value }) => sum + share * value, 0);
+  const result = Math.abs(all) < 0.005 ? `continuaria em cerca de ${say.usd(cost)}`
+    : `iria de ${say.usd(cost)} para cerca de ${say.usd(cost * (1 + all))} (${say.change(all)})`;
+  return [known.length > 0 && `${title(id)}: com os mesmos tokens, uma entrega típica ${result}.`,
+  unknown.length > 0 && `${title(id)}: não há dados para estimar o custo de ${unknown.join(" e ")}.`]
+    .filter(Boolean).join(" ");
 }
 
-function proposal({ changes, notes, script, resume, diff }) {
-  const name = ({ model, effort }) => `${model} · ${say.effortName(effort)}`;
+/** Nobody knows yet the tokens of another effort. */
+function effect(found) {
+  const effortOf = (id, name) => (wanted(found, id, name) || wanted(found, BASE, name)).effort;
+  const other = found.flows.some(({ id, roles, agents }) =>
+    roles.some(name => effortOf(id, name) !== configured(agents[name]).effort));
+  return [...found.flows.map(flow => effectOn(found, flow)),
+    other && "Outro esforço muda a quantidade de tokens, e isso só aparece depois de rodar."]
+    .filter(Boolean).map(text => el("p", {}, text));
+}
+
+function proposal({ changes, notes, script, resume, diff }, flows) {
+  // Where each agent comes from matters when the workflow starts or stops having its own.
+  const side = ({ model, effort, own }, other) => el("div", {}, `${model} · ${say.effortName(effort)}`,
+    (own || other.own) && el("div", { class: "soft" }, own ? "próprio do workflow" : "de todos"));
+  const where = names => (names.length === flows.length ? "Todos" : names.map(title).join(" e ") || "Nenhum hoje");
   return card("Mudança preparada", "O painel não grava nada. Confira a mudança e rode o comando no terminal.",
-    changes.length ? table(["Etapa", "De", "Para", "Versão que vai rodar"],
-      changes.map(item => [role(item.role), name(item.from), name(item.to), item.version]))
+    changes.length ? table(["Etapa", "Workflows", "De", "Para", "Versão que vai rodar"],
+      changes.map(item => [role(item.role), where(item.where), side(item.from, item.to), side(item.to, item.from),
+        item.version]))
       : empty("Nada a mudar no arquivo."),
+    changes.some(item => !item.where.length)
+      && empty("Nenhum hoje: todo workflow com essa etapa já tem um agente próprio nela."),
     notes.map(note => notice(note.level, note.text)),
     script && [el("p", {}, "Aplica a diferença em flexus.yaml e faz o commit:"), command(script)],
     resume && [el("p", {}, "Depois do commit, faz a execução aberta usar os novos agentes:"), command(resume)],
     diff && fold("diferenca", "Ver a diferença", el("pre", {}, diff)));
 }
 
-function matrix(found, page) {
-  const names = say.ROLES.filter(name => found.agents[name]);
+/** One view for the agents of all and one for each workflow, with how many choices each one has. */
+function views(scope) {
+  const links = Object.entries(VIEWS).map(([id, own]) => [own, el("a", {
+    href: `#workflows/${id}`, "aria-current": own === scope && "page" })]);
+  const show = () => links.forEach(([own, link]) => {
+    const of = Object.keys(chosen[own] || {}).length;
+    link.textContent = title(own) + (of ? ` (${of})` : "");
+  });
+  return { nav: el("nav", { class: "tabs", "aria-label": "Workflow do agente" }, links.map(([, link]) => link)), show };
+}
+
+/** Workflows that use the agent of all in a step, and the ones that have their own. */
+function reach(found, name) {
+  const flows = found.flows.filter(({ roles }) => roles.includes(name));
+  const own = flows.filter(({ id }) => wanted(found, id, name)).map(({ id }) => title(id));
+  const rest = flows.filter(({ id }) => !wanted(found, id, name)).map(({ id }) => title(id));
+  return el("div", {}, rest.length === found.flows.length ? "Todos" : rest.join(" e ") || "Nenhum",
+    own.length > 0 && el("div", { class: "soft duty" },
+      `${own.join(" e ")} ${own.length > 1 ? "têm os próprios" : "tem o próprio"}.`));
+}
+
+function matrix(found, page, scope) {
+  const names = scope === BASE ? say.ROLES.filter(name => found.agents[name])
+    : found.flows.find(({ id }) => id === scope).roles;
   const answer = el("div", { role: "status" });
   const count = el("span", { class: "soft" });
-  const sum = el("p", { "aria-live": "polite" });
+  const sum = el("div", { "aria-live": "polite" });
   const prepare = el("button", { class: "button primary", type: "button" }, "Preparar mudança");
   const undo = el("button", { class: "button", type: "button" }, "Desfazer escolhas");
   const fields = Object.fromEntries(names.map(name => [name, el("div", {})]));
+  const tabs = views(scope);
 
   const refresh = () => {
-    const of = Object.keys(chosen).length;
-    count.textContent = of ? `${say.plural(of, "etapa mudou", "etapas mudaram")} só aqui, até você aplicar.` : "";
-    sum.textContent = of ? effect(found) : "";
+    const of = pending().length;
+    count.textContent = of ? `${say.plural(of, "escolha existe", "escolhas existem")} só aqui, até você aplicar.` : "";
+    sum.replaceChildren(...(of ? effect(found) : []));
     prepare.disabled = undo.disabled = !of;
+    tabs.show();
     answer.replaceChildren();
   };
   const draw = () => {
-    for (const name of names) fields[name].replaceChildren(chooser(found, name, refresh));
+    for (const name of names) fields[name].replaceChildren(chooser(found, scope, name, refresh));
     refresh();
   };
   prepare.addEventListener("click", async () => {
     prepare.disabled = true;
     try {
-      answer.replaceChildren(proposal(await call("/api/propose", { project: page.project, changes: chosen })));
+      const made = await call("/api/propose", { project: page.project, changes: chosen });
+      answer.replaceChildren(proposal(made, found.flows));
     } catch (error) {
       answer.replaceChildren(card(null, null, notice("critical", error.message)));
     }
@@ -190,18 +275,24 @@ function matrix(found, page) {
     chosen = {};
     draw();
   });
-  const where = name => {
-    const own = found.flows.filter(({ roles }) => roles.includes(name)).map(({ id }) => say.WORKFLOWS[id]);
-    return own.length === found.flows.length ? "Todos" : own.join(" e ") || "Nenhum";
+  const origin = name => {
+    const agent = agentsOf(found, scope)[name];
+    return scope !== BASE && agent.origin !== "workflow" ? "Hoje igual ao de todos" : ORIGINS[agent.origin];
   };
   draw();
-  return [card("Agente de cada etapa",
-    "As etapas são do Flexus, e o agente de cada uma é escolha do projeto, em flexus.yaml. Um alias muda sozinho "
-      + "quando o runtime é promovido.",
-    table(["Etapa", wide("Agente"), "Workflows"], names.map(name => [
-      el("div", {}, role(name), el("div", { class: "soft duty" }, DUTIES[name]),
-        el("div", { class: "soft duty" }, `${ORIGINS[found.agents[name].origin]}.`)), fields[name], where(name)])),
-    empty("Uma etapa usa o mesmo agente em todos os workflows. Um agente por workflow muda o Runner e está em T070."),
+  const about = name => el("div", {}, role(name), el("div", { class: "soft duty" }, DUTIES[name]),
+    el("div", { class: "soft duty" }, `${origin(name)}.`));
+  const { runtime } = found;
+  return [card("Escolher os agentes",
+    "O agente de cada etapa é escolha do projeto, em flexus.yaml. Em Todos, vale para os workflows sem agente próprio "
+      + "na etapa. Um alias muda sozinho quando o runtime é promovido.",
+    tabs.nav,
+    scope !== BASE && runtime && !runtime.own_agents && notice("warning", `O runtime atual (${runtime.commit}) `
+      + "ainda não aceita um agente só de um workflow. Você pode comparar aqui, e o comando aparece depois da próxima "
+      + "promoção."),
+    scope === BASE
+      ? table(["Etapa", wide("Agente"), "Vale em"], names.map(name => [about(name), fields[name], reach(found, name)]))
+      : table(["Etapa", wide("Agente")], names.map(name => [about(name), fields[name]])),
     sum, el("div", { class: "row" }, prepare, undo, count)), answer];
 }
 
@@ -238,16 +329,18 @@ function flows({ flows: list, runtime }) {
   table(["", ...list.map(({ id }) => wide(say.WORKFLOWS[id]))], [
     line("Para quê", ({ id }) => CHOICES[id][1]),
     line("Marca no backlog", ({ id }) => CHOICES[id][0]),
-    line("Etapas", ({ roles }) => el("div", {}, roles.map((name, index) =>
-      [index > 0 && el("span", { class: "soft" }, " → "), role(name)]))),
+    line("Etapas e agentes", ({ roles, agents }) => el("ol", { class: "crew" }, roles.map(name => el("li", {},
+      role(name), el("div", { class: "soft" }, agent(agents[name]), agents[name].origin === "workflow"
+        && el("div", {}, "próprio deste workflow")))))),
     line("Teste que falha antes do código", ({ red }) => (red ? "exigido" : "não exige")),
     line("Gates exigidos", ({ gates }) => gates.map(name => STAGES[name] || name).join(" e ")),
     line("Correções, no máximo", ({ corrections }) => String(corrections)),
     line("Recuperações, no máximo", ({ recoveries }) => String(recoveries)),
     line("Troca para um agente mais forte", ({ escalation }) => (escalation ? steps(escalation) : "nunca")),
   ]),
-  empty(adjusted.length ? `O projeto ajustou ${adjusted.join(" e ")} em flexus.yaml. O resto é padrão do Flexus.`
-    : "São os padrões do Flexus. O projeto pode ajustar cada um em flexus.yaml, sem passar do limite do runtime."));
+  empty(adjusted.length ? `O projeto ajustou as regras de ${adjusted.join(" e ")} em flexus.yaml. O resto é padrão do `
+    + "Flexus." : "As regras são os padrões do Flexus. O projeto pode ajustar cada uma em flexus.yaml, sem passar do "
+    + "limite do runtime."));
 }
 
 /** Changes of agent that the report proposes, or why it proposes none. */
@@ -270,13 +363,13 @@ export default {
   title: "Workflows",
   path: () => "workflows",
   // The periodic reading never discards what the person is choosing.
-  busy: () => Object.keys(chosen).length > 0,
+  busy: () => pending().length > 0,
   draw(found, page) {
     if (project !== page.project) {
       project = page.project;
       chosen = {};
     }
     if (found.error) return [card("Configuração ilegível", null, notice("critical", found.error)), history(found)];
-    return [flows(found), ...matrix(found, page), history(found)];
+    return [flows(found), ...matrix(found, page, VIEWS[page.argument[0]] || BASE), history(found)];
   },
 };

@@ -181,8 +181,15 @@ async function read(entering) {
 async function enter() {
   const { path, chosen } = state;
   route();
+  if (state.found && state.path === path && state.chosen === chosen) {
+    // Another view of the same data does not wait for the reading.
+    frame();
+    draw();
+    await read(false);
+    return;
+  }
   if (state.found && state.path === path) {
-    // The same page with another detail, or another view of the same data, does not start again.
+    // The same page with another detail does not start again.
     await read(true);
     settle(state.chosen || chosen);
     return;
