@@ -7,7 +7,8 @@ import { agent, card, command, empty, fold, notice, number, role, table, wide } 
 const CHOICES = {
   lightweight: ["[TRIVIAL] motivo", "Mudança pequena e localizada, sem contrato, estado ou formato novo."],
   standard: ["nenhuma", "Comportamento novo ou alterado, com teste. Na dúvida, é este."],
-  critical: ["[FLUXO:critical] motivo", "Dados gravados ou contratos, em que um defeito pode escapar de uma revisão."],
+  critical: ["[FLUXO:critical] motivo",
+    "Só quando um defeito causaria dano difícil de reparar: perda de dados, segurança ou ação irreversível."],
 };
 const STAGES = { task: "da tarefa", feature: "da feature" };
 const WHEN = { failures: ["falha de entrega", "falhas de entrega"], corrections: ["correção", "correções"] };
