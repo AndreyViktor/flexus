@@ -57,6 +57,8 @@ EVENT_HISTORY = {
     "cycle_end": {"0.1.0": ("result", "code", "cause")},
     # A session opened with the agent of an escalation step: the configured agent, the one used, why and how many.
     "escalation": {"0.9.0": ("original", "used", "reason", "count")},
+    # A round of gates waited for the turn of the machine. Only a round that waited records it.
+    "gate_wait": {"0.11.0": ("gate_stage", "commit", "started_at", "duration_seconds")},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c

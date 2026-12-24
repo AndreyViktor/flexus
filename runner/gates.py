@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 import datetime
 import hashlib
@@ -15,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import IO, Callable, Iterable, Sequence
+from typing import IO, Callable, ContextManager, Iterable, Sequence
 
 from jsonschema import Draft202012Validator
 
@@ -37,6 +38,8 @@ EVIDENCE = re.compile(r"\[Evidências?\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 
 # Receives the title and the raw output of one execution, instead of the terminal.
 Capture = Callable[[str, str], None]
+# Takes the turn of a round of gates and holds it while the context is open.
+Turn = Callable[[], ContextManager]
 # What varies between two runs of the same failure. Only the first directory below a temporary root is random.
 TEMPORARY = "|".join([*(re.escape(root) for root in sorted({tempfile.gettempdir(), os.path.realpath(tempfile.gettempdir())},
                                                            key=len, reverse=True)),
@@ -382,12 +385,12 @@ class Run:
 
 def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
             report: Callable[[Result], None] | None = None,
-            reuse: Callable[[Gate], str | None] | None = None) -> list[Result]:
+            reuse: Callable[[Gate], str | None] | None = None, turn: Turn | None = None) -> list[Result]:
     """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
 
     Command gates run at the same time, up to catalog.parallel. Outputs, report and terminal follow the catalog order,
     after the tree is found unchanged by the whole round. Reuse returns, for a gate with a command, the commit of a
-    PASS still valid for HEAD, or None to run it.
+    PASS still valid for HEAD, or None to run it. Turn is held while commands run, before their time counts.
     """
     decided: list[Result | None] = []
     first: dict[tuple, int] = {}
@@ -414,51 +417,53 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
         run.status, run.reason = status, reason
         run.duration, run.finished = time.monotonic() - run.started, time.time()
 
-    before = snapshot(context.root)
-    try:
-        for run in runs.values():
-            if run.gate.verifier:
-                begin(run)
-                problem = VERIFIERS[run.gate.verifier](context, run.output)
-                end(run, *((FAIL, problem) if problem else (PASS, "")))
-        waiting = [run for run in runs.values() if not run.gate.verifier]
-        running: list[Run] = []
-        limit = catalog.parallel or os.cpu_count() or 1
-        while waiting or running:
-            while waiting and len(running) < limit:
-                run = waiting.pop(0)
-                run.before = evidence_signature(run.gate, context.root)
-                begin(run)
-                process = launch(run.gate, context.root, run.output)
-                if isinstance(process, str):
-                    end(run, BLOCKED, process)
-                else:
-                    run.process = process
-                    running.append(run)
-            time.sleep(0.02)
-            for run in list(running):
-                code = run.process.poll()
-                if code is None and run.gate.timeout is not None and \
-                        time.monotonic() - run.started > run.gate.timeout:
+    commands = turn is not None and any(run.gate.command for run in runs.values())
+    with turn() if commands else nullcontext():
+        before = snapshot(context.root)
+        try:
+            for run in runs.values():
+                if run.gate.verifier:
+                    begin(run)
+                    problem = VERIFIERS[run.gate.verifier](context, run.output)
+                    end(run, *((FAIL, problem) if problem else (PASS, "")))
+            waiting = [run for run in runs.values() if not run.gate.verifier]
+            running: list[Run] = []
+            limit = catalog.parallel or os.cpu_count() or 1
+            while waiting or running:
+                while waiting and len(running) < limit:
+                    run = waiting.pop(0)
+                    run.before = evidence_signature(run.gate, context.root)
+                    begin(run)
+                    process = launch(run.gate, context.root, run.output)
+                    if isinstance(process, str):
+                        end(run, BLOCKED, process)
+                    else:
+                        run.process = process
+                        running.append(run)
+                time.sleep(0.02)
+                for run in list(running):
+                    code = run.process.poll()
+                    if code is None and run.gate.timeout is not None and \
+                            time.monotonic() - run.started > run.gate.timeout:
+                        stop(run.process)
+                        end(run, FAIL, f"excedeu o limite de {run.gate.timeout}s")
+                    elif code is not None:
+                        end(run, *verdict(run.gate, context.root, code, run.before))
+                    else:
+                        continue
+                    running.remove(run)
+        except BaseException:
+            for run in runs.values():
+                if run.process is not None and run.process.returncode is None:
                     stop(run.process)
-                    end(run, FAIL, f"excedeu o limite de {run.gate.timeout}s")
-                elif code is not None:
-                    end(run, *verdict(run.gate, context.root, code, run.before))
-                else:
-                    continue
-                running.remove(run)
-    except BaseException:
-        for run in runs.values():
-            if run.process is not None and run.process.returncode is None:
-                stop(run.process)
-        for run in runs.values():
-            run.output.close()
-        raise
-    if snapshot(context.root) != before:
-        for run in runs.values():
-            run.output.close()
-        names = ", ".join(run.gate.id for run in runs.values())
-        raise GateTampering(f"A rodada dos gates {names} alterou o projeto. Resultados descartados; confira git status.")
+            for run in runs.values():
+                run.output.close()
+            raise
+        if snapshot(context.root) != before:
+            for run in runs.values():
+                run.output.close()
+            names = ", ".join(run.gate.id for run in runs.values())
+            raise GateTampering(f"A rodada dos gates {names} alterou o projeto. Resultados descartados; confira git status.")
 
     results: list[Result] = []
     finished: dict[tuple, Result] = {}
@@ -547,7 +552,8 @@ def reusable(root: Path, gate: Gate, signature: str, events: Sequence[dict], tas
 
 
 def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],
-                    capture: Capture | None = None, report: Callable[[Result, bool], None] | None = None) -> None:
+                    capture: Capture | None = None, report: Callable[[Result, bool], None] | None = None,
+                    turn: Turn | None = None) -> None:
     """Prove that a mandatory project gate fails with every expected text in its output.
 
     Report receives the result and whether it confirmed RED, after the project is found unchanged.
@@ -559,13 +565,15 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
         raise GateFailure(f"RED exige um gate obrigatório do projeto, sem exceção, na etapa {stage}. "
                           f"{gate_id} não atende.")
     print(f"RED · gate {gate.id}", flush=True)
-    before = snapshot(context.root)
-    started = time.monotonic()
-    status, reason, text = captured(lambda output: run_command(gate, context.root, output))
-    duration = time.monotonic() - started
+    with turn() if turn else nullcontext():
+        before = snapshot(context.root)
+        started = time.monotonic()
+        status, reason, text = captured(lambda output: run_command(gate, context.root, output))
+        duration = time.monotonic() - started
+        changed = snapshot(context.root) != before
     if capture:
         capture(f"RED · gate {gate.id}", text)
-    if snapshot(context.root) != before:
+    if changed:
         raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
     missing = [item for item in expected if item not in text]
     if report:

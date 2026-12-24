@@ -1,0 +1,192 @@
+"""The controller of the workers: their locks and slots, the signals it forwards and the queue of tick."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from typing import Callable
+
+from runner import limits, projects
+from runner.runtimes import Busy, exclusive, select, worker_command
+
+# Seconds after which a tick with resumed cycles still open looks again for waits that are over. It stays below the
+# interval of the scheduler, which starts no other tick while this one runs.
+RESCAN_SECONDS = 300
+# Exit codes of a worker that are not failures: done, pending for a person and waiting for the provider.
+EXPECTED_CODES = (0, 2, 3)
+
+
+class Signals:
+    """Forward an interruption to every open worker and remember that it arrived."""
+
+    def __init__(self) -> None:
+        self.workers: list[subprocess.Popen] = []
+        self.pending: int | None = None
+
+    @property
+    def received(self) -> bool:
+        return self.pending is not None
+
+    def __call__(self, signum, _) -> None:
+        self.pending = signum
+        for worker in list(self.workers):
+            worker.send_signal(signum)
+
+    def follow(self, worker: subprocess.Popen) -> None:
+        """A worker created while the signal arrived receives it too."""
+        self.workers.append(worker)
+        if self.pending is not None:
+            worker.send_signal(self.pending)
+
+
+@dataclass
+class Worker:
+    target: object
+    process: subprocess.Popen
+    # The lock of the project and the slot of the execution.
+    resources: contextlib.ExitStack
+
+
+def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait: bool,
+          announce: Callable[[], None] = lambda: None) -> Worker:
+    """Open the worker of one project, with its lock, a slot of the machine and on its version.
+
+    Without wait, a full machine raises Full. A dry run uses no slot.
+    """
+    resources = contextlib.ExitStack()
+    try:
+        lease = resources.enter_context(exclusive(target.common, target.root))
+        passed = (lease,)
+        if not getattr(args, "dry_run", False):
+            slot, _ = limits.occupy(worktrees.common, limits.EXECUTIONS, wait=wait,
+                                    stopped=lambda: signals.received)
+            resources.callback(os.close, slot)
+            # The worker keeps the slot if the controller dies. It does not need to know it, so any version counts.
+            passed = (lease, slot)
+        revision = (worktrees.active() if args.command == "experiment"
+                    else select(worktrees, target, args.command == "tick" or args.resume))
+        # The child starts in the runtime, so a relative path is resolved here and repeated last.
+        project = ["--project-dir", str(target.root)] if target.consumer else []
+        scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
+        command, directory = worker_command(
+            worktrees, target, revision,
+            ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
+             *sys.argv[2:], *project, *scheduled])
+        announce()
+        process = subprocess.Popen(command, cwd=directory, pass_fds=passed)
+    except BaseException:
+        resources.close()
+        raise
+    signals.follow(process)
+    return Worker(target, process, resources)
+
+
+def finish(worktrees, args: argparse.Namespace, worker: Worker, signals: Signals) -> int:
+    """Wait for the worker and release what it held."""
+    with worker.resources:
+        code = worker.process.wait()
+        signals.workers.remove(worker.process)
+        target = worker.target
+        if target.consumer and (args.command == "tick" or args.command == "run" and not args.dry_run):
+            register(worktrees, target)
+    return code
+
+
+def launch(worktrees, args: argparse.Namespace, target, signals: Signals) -> int:
+    """Run the worker of one project to its end. Tick never waits for a slot."""
+    return finish(worktrees, args, start(worktrees, args, target, signals, wait=args.command != "tick"), signals)
+
+
+def register(worktrees, target) -> None:
+    """Keep the list of tick up to date. A failure does not change the result of the cycle."""
+    try:
+        projects.settle(worktrees.common, target.root, target.common)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"AVISO: o registro de {target.root} para o tick não foi atualizado: {exc}", file=sys.stderr)
+
+
+def tick_every_project(worktrees, args: argparse.Namespace, signals: Signals,
+                       locate: Callable[[Path | None], object]) -> int:
+    """Tick Flexus and the registered projects, without one waiting for the cycle of another.
+
+    Each project is a record, a root and a problem of the record. Flexus has no record and no root. A problem of one
+    does not keep the others waiting.
+    """
+    def listed() -> list[tuple]:
+        return [(None, None, None), *projects.registered(worktrees.common)]
+
+    def key(item: tuple):
+        record, root, problem = item
+        return record if problem else root
+
+    queue = listed()
+    several = len(queue) > 1
+    running: dict[Path | None, Worker] = {}
+    codes: list[int] = []
+    # What failed in this tick is left to the next one.
+    failed: set = set()
+    scanned = time.monotonic()
+    while True:
+        full = []
+        for item in queue:
+            if signals.received:
+                break
+            record, root, problem = item
+            if problem:
+                print(f"ERRO: registro de projeto ilegível em {record}: {problem}", file=sys.stderr, flush=True)
+                codes.append(1)
+                failed.add(key(item))
+                continue
+            name = root or worktrees.development
+
+            def announce(name=name) -> None:
+                if several:
+                    print(f"Projeto: {name}", flush=True)
+
+            try:
+                running[root] = start(worktrees, args, locate(root), signals, wait=False, announce=announce)
+            except limits.Full:
+                full.append(item)
+            except Busy as exc:
+                announce()
+                print(exc, flush=True)
+                codes.append(0)
+            except (RuntimeError, OSError, ValueError, ImportError) as exc:
+                announce()
+                origin = f" Registro: {record}" if record else ""
+                print(f"ERRO: {name}: {exc}{origin}", file=sys.stderr, flush=True)
+                codes.append(1)
+                failed.add(key(item))
+        queue = full
+        if not running:
+            break
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline and all(worker.process.poll() is None for worker in running.values()):
+            time.sleep(0.05)
+        for root, worker in list(running.items()):
+            if worker.process.poll() is None:
+                continue
+            del running[root]
+            codes.append(finish(worktrees, args, worker, signals))
+            if codes[-1] not in EXPECTED_CODES:
+                failed.add(root)
+            if several:
+                print(f"Projeto encerrado: {root or worktrees.development} · código {codes[-1]}", flush=True)
+        if running and time.monotonic() - scanned >= RESCAN_SECONDS:
+            scanned = time.monotonic()
+            known = {*running, *failed, *map(key, queue)}
+            found = [item for item in listed() if key(item) not in known]
+            several = several or any(root is not None for _, root, _ in found)
+            queue += found
+    if signals.received:
+        return 130
+    for _, root, _ in queue:
+        print(f"Sem vaga para {root or worktrees.development}: fica para o próximo tick.", flush=True)
+    if any(code not in EXPECTED_CODES for code in codes):
+        return 1
+    return next((code for code in (3, 2) if code in codes), 0)

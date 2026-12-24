@@ -225,13 +225,13 @@ def gate_context(root: Path, trusted: str | None, previous: str | None) -> gates
 def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
               *, trusted: str | None = None, previous: str | None = None,
               capture: gates.Capture | None = None, report: Callable | None = None,
-              reuse: Callable | None = None) -> None:
+              reuse: Callable | None = None, turn: gates.Turn | None = None) -> None:
     from runner import gates
 
     require_commit(root, revision)
     context = gate_context(root, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
-    gates.conclude(gates.execute(context, stage, selected, capture, report, reuse), stage)
+    gates.conclude(gates.execute(context, stage, selected, capture, report, reuse, turn), stage)
     require_commit(root, revision)
 
 
@@ -273,6 +273,16 @@ def run_scheduled(worktrees: Worktrees, revision: str, args: argparse.Namespace)
     except Exception as exc:
         schedule.refuse(exc)
         raise
+
+
+def quota_end(quota: limits.Quota, document: dict | None) -> str | None:
+    """Until when another project keeps the account of the pending role without quota."""
+    from providers import HARNESSES
+
+    task = (document or {}).get("task") or {}
+    agent = task.get("agents", {}).get(task.get("stage"))
+    record = agent and quota.block(HARNESSES[agent["harness"]])
+    return record["until"] if record else None
 
 
 def describe_schedule(event: dict | None) -> str:
@@ -376,7 +386,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
 
-    from runner import attempts, cycle, gates, state, telemetry
+    from runner import attempts, cycle, gates, limits, state, telemetry
 
     # One per process, created before the pending request so that its application is recorded too.
     records = (telemetry.Telemetry((worktrees.common if experiment else target.common) / telemetry.DIRECTORY)
@@ -386,9 +396,12 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         recorded_state.apply_request()
     elif request := recorded_state.requested():
         print(f"Pedido pendente: {request['action']}. A execução sem --dry-run o aplica primeiro.", flush=True)
+    quota = limits.Quota(worktrees.common, target.root)
     if schedule:
         # Only after the pending request. A later one is attended before the session.
-        event = schedule.decide(recorded_state.load(), telemetry.Events(target.common / telemetry.DIRECTORY))
+        recorded = recorded_state.load()
+        event = schedule.decide(recorded, telemetry.Events(target.common / telemetry.DIRECTORY),
+                                quota_end(quota, recorded))
         print(describe_schedule(event), flush=True)
         if not event or event["event"] != cycle.RESUME:
             return 0
@@ -453,12 +466,20 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                                 previous_attempts=bool(recorded["cycle"].get("previous_attempts")))
         return "\n\n".join(("\n".join(header), *texts, package))
 
+    def gate_turn(stage: str, commit: str) -> gates.Turn | None:
+        """The turn of a round of gates among the executions of the machine. A dry run takes none."""
+        if args.dry_run:
+            return None
+        return lambda: limits.gate_turn(worktrees.common,
+                                        lambda since, seconds: records.gate_wait(stage, commit, since, seconds))
+
     def confirm_red(red: dict) -> None:
         worktrees.require_active(revision)
         head = git(target.root, "rev-parse", "HEAD")
         gates.confirm_failure(gate_context(target.root, target.base, verified_head), "task", pinned,
                               red["gate"], (red["test"], red["cause"]), records.log,
-                              lambda result, confirmed: records.red("task", head, result, confirmed))
+                              lambda result, confirmed: records.red("task", head, result, confirmed),
+                              gate_turn("task", head))
         worktrees.require_active(revision)
 
     def report_gate(commit: str, stage: str = "task"):
@@ -494,7 +515,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         require_commit(root, head)
         if head != verified_head:
             run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
-                      capture=records.log, report=report_gate(head), reuse=reuse_pass(root))
+                      capture=records.log, report=report_gate(head), reuse=reuse_pass(root),
+                      turn=gate_turn("task", head))
             worktrees.require_active(revision)
             verified_head = head
 
@@ -509,7 +531,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         require_commit(root, head)
         if head != verified_feature:
             run_gates(root, head, "feature", pinned, trusted=target.base, previous=target.base,
-                      capture=records.log, report=report_gate(head, "feature"))
+                      capture=records.log, report=report_gate(head, "feature"), turn=gate_turn("feature", head))
             worktrees.require_active(revision)
             verified_feature = head
 
@@ -588,7 +610,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
-                            workflows=workflows, check_feature=check_feature,
+                            workflows=workflows, check_feature=check_feature, quota=quota,
+                            scheduled=schedule is not None, ignore_quota=args.now,
                             agents_of=cache(lambda name: resolve_agents(settings, harness, name)))
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
@@ -607,7 +630,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
         run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
-                  capture=records.log, report=report_gate(target.base))
+                  capture=records.log, report=report_gate(target.base), turn=gate_turn("task", target.base))
 
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
@@ -905,6 +928,17 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
         print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
 
 
+def show_limits(worktrees: Worktrees, args: argparse.Namespace) -> int:
+    from runner import limits
+
+    changes = {name: value for name, value in (("executions", args.executions), ("gates", args.gates),
+                                               ("excess", args.excess)) if value is not None}
+    values = (limits.configure(worktrees.common, **changes) if changes else limits.settings(worktrees.common))
+    print(f"Execuções simultâneas: {values['executions']} · rodadas de gates simultâneas: {values['gates']} · "
+          f"excedente: {values['excess']}")
+    return 0
+
+
 def interval(text: str) -> float:
     seconds = float(text)
     if not seconds >= 1:
@@ -968,99 +1002,13 @@ def add_experiment_options(parser: argparse.ArgumentParser) -> None:
     add_harness_option(parser)
 
 
-class Signals:
-    """Forward an interruption to the worker of the moment and remember that it arrived."""
-
-    def __init__(self) -> None:
-        self.worker: subprocess.Popen | None = None
-        self.pending: int | None = None
-        self.received = False
-
-    def __call__(self, signum, _) -> None:
-        self.received = True
-        if self.worker is None:
-            self.pending = signum
-        else:
-            self.worker.send_signal(signum)
-
-
-def launch(worktrees: Worktrees, args: argparse.Namespace, target: Target, signals: Signals) -> int:
-    """Run the worker of one project, with its lock and on its version."""
-    from runner.runtimes import exclusive, select, worker_command
-
-    with exclusive(target.common, target.root) as lease:
-        revision = (worktrees.active() if args.command == "experiment"
-                    else select(worktrees, target, args.command == "tick" or args.resume))
-        # The child starts in the runtime, so a relative path is resolved here and repeated last.
-        project = ["--project-dir", str(target.root)] if target.consumer else []
-        scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
-        command, directory = worker_command(
-            worktrees, target, revision,
-            ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
-             *sys.argv[2:], *project, *scheduled])
-        signals.worker = subprocess.Popen(command, cwd=directory, pass_fds=(lease,))
-        if signals.pending is not None:
-            signals.worker.send_signal(signals.pending)
-        try:
-            code = signals.worker.wait()
-        finally:
-            signals.worker = None
-        if target.consumer and (args.command == "tick" or args.command == "run" and not args.dry_run):
-            register(worktrees, target)
-    return code
-
-
-def register(worktrees: Worktrees, target: Target) -> None:
-    """Keep the list of tick up to date. A failure does not change the result of the cycle."""
-    try:
-        from runner import projects
-
-        projects.settle(worktrees.common, target.root, target.common)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        print(f"AVISO: o registro de {target.root} para o tick não foi atualizado: {exc}", file=sys.stderr)
-
-
-def tick_every_project(worktrees: Worktrees, args: argparse.Namespace, signals: Signals) -> int:
-    """Tick Flexus and then each registered project. A problem of one does not keep the others waiting."""
-    from runner import projects
-    from runner.runtimes import Busy
-
-    found = projects.registered(worktrees.common)
-    codes = []
-    for record, root, problem in ((None, None, None), *found):
-        if signals.received and codes:
-            break
-        if problem:
-            print(f"ERRO: registro de projeto ilegível em {record}: {problem}", file=sys.stderr, flush=True)
-            codes.append(1)
-            continue
-        name = root or worktrees.development
-        if found:
-            print(f"Projeto: {name}", flush=True)
-        try:
-            codes.append(launch(worktrees, args, locate_target(worktrees, root), signals))
-        except Busy as exc:
-            print(exc, flush=True)
-            codes.append(0)
-        except (RuntimeError, OSError, ValueError, ImportError) as exc:
-            origin = f" Registro: {record}" if record else ""
-            print(f"ERRO: {name}: {exc}{origin}", file=sys.stderr, flush=True)
-            codes.append(1)
-    if not found:
-        return codes[0]
-    if signals.received:
-        return 130
-    if any(code not in (0, 2, WAITING_EXIT) for code in codes):
-        return 1
-    return next((code for code in (WAITING_EXIT, 2) if code in codes), 0)
-
-
 def main() -> int:
     source = Path(__file__).resolve().parents[1]
     # Modules come from the checkout of this file, which must stay free of bytecode when it is the runtime.
     # The cycle starts in isolated mode, so no other checkout is importable there.
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(source))
+    from runner import controller, limits
     from runner.runtimes import Busy, exclusive, is_version_worktree
     from runner.telemetry import PURPOSES, REASONS
 
@@ -1098,6 +1046,12 @@ def main() -> int:
         "experiment", help="executa uma tarefa do protocolo do experimento num repositório descartável. "
                            "Sem --authorize-cost, só mostra o plano")
     add_experiment_options(trial)
+    machine = commands.add_parser(
+        "limits", help="mostra ou altera os limites da máquina, comuns a todos os projetos e versões")
+    machine.add_argument("--executions", type=int, metavar="N", help="execuções simultâneas. Padrão: 2")
+    machine.add_argument("--gates", type=int, metavar="N", help="rodadas de gates simultâneas. Padrão: 1")
+    machine.add_argument("--excess", choices=(limits.WAIT, limits.REFUSE),
+                         help="o que a execução além do máximo faz. Padrão: wait")
     # Private entry for the child process launched with the controller's lease.
     if sys.argv[1:2] == ["_cycle"]:
         worker = argparse.ArgumentParser()
@@ -1153,7 +1107,7 @@ def main() -> int:
             # Only the plan: no lock, no session and nothing written.
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
             return experiment_plan(worktrees)
-        if args.command in ("status", "pause", "cancel", "schedule"):
+        if args.command in ("status", "pause", "cancel", "schedule", "limits"):
             # A query must not refresh the index of a checkout that a session may be using.
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
             if args.command == "status":
@@ -1163,20 +1117,23 @@ def main() -> int:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
             if args.command == "schedule":
                 return schedule(worktrees, args)
+            if args.command == "limits":
+                return show_limits(worktrees, args)
             control(worktrees, locate_target(worktrees, args.project_dir), args.command,
                     args.command == "cancel" or args.now, getattr(args, "reason", None))
             return 0
         if args.command in ("run", "tick", "experiment"):
             if source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            signals = Signals()
+            signals = controller.Signals()
             for kind in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(kind, signals)
             if args.command == "tick" and not args.project_dir:
-                return tick_every_project(worktrees, args, signals)
+                return controller.tick_every_project(worktrees, args, signals,
+                                                     lambda root: locate_target(worktrees, root))
             target = (locate_target(worktrees, args.project_dir) if getattr(args, "project_dir", None)
                       else Target(worktrees.development, worktrees.common, ""))
-            return launch(worktrees, args, target, signals)
+            return controller.launch(worktrees, args, target, signals)
         with exclusive(worktrees.common, worktrees.development):
             if args.command == "init":
                 if source != worktrees.development:

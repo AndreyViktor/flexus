@@ -16,8 +16,8 @@ from typing import Callable, Sequence
 
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
-from providers.contract import PROVIDER, Metrics, Waiting, cause_of
-from runner import findings as backlogged, telemetry
+from providers.contract import PROVIDER, QUOTA, Harness, Metrics, Waiting, cause_of
+from runner import findings as backlogged, limits, telemetry
 from fnmatch import fnmatchcase
 
 from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles
@@ -71,8 +71,13 @@ class Delivery:
                  recoveries: int = 0, allow_overage: bool = False,
                  records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None,
                  workflows: dict | None = None, check_feature: Callable[[Path], None] | None = None,
-                 agents_of: Callable[[str], dict[str, Agent]] | None = None):
+                 agents_of: Callable[[str], dict[str, Agent]] | None = None,
+                 quota: limits.Quota | None = None, scheduled: bool = False, ignore_quota: bool = False):
         self.root = root
+        # The exhausted accounts of the machine. A person may order the first session to ignore them.
+        self.quota = quota
+        self.scheduled = scheduled
+        self.ignore_quota = ignore_quota
         # Validates HEAD in the feature stage, for a profile whose gates include it.
         self.check_feature = check_feature
         self.workflows = workflows if workflows is not None else profiles.defaults()
@@ -137,6 +142,14 @@ class Delivery:
         if self.overage and not self.allow_overage:
             raise OverageNotAuthorized(f"{task_id}: o harness informou uso excedente pago. A sessão de {role} não foi "
                                        "aberta. Use --allow-overage para autorizar esse custo. Parado.")
+
+    def check_quota(self, task_id: str, role: str, harness: Harness) -> None:
+        """Stop before a session while another project waits for the renewal of the same account."""
+        record = self.quota and self.quota.block(harness)
+        if record:
+            raise Waiting(f"{task_id}: {role} em espera · causa {QUOTA} · provedor {harness.name} · cota esgotada "
+                          f"por outra execução, retomada a partir de {record['until']}.",
+                          QUOTA, harness.name, record["until"], max(1, self.execution.waits(QUOTA)))
 
     def charge(self) -> None:
         """Remember paid extra usage, in this run and in the record that a later one resumes."""
@@ -389,6 +402,11 @@ class Flow:
                 f"{path} ({', '.join(stage['handoff'] for stage in stages)})" for path, stages in justified.items()))
         for attempt in itertools.count(1):
             self.delivery.execution.attend()
+            harness = self.agent(role)[0].harness
+            if self.delivery.ignore_quota:
+                self.delivery.ignore_quota = False
+            else:
+                self.delivery.check_quota(self.task.id, role, harness)
             self.sessions += 1
             own = handoff_path(self.task.id, self.sessions, role)
             self.delivery.execution.open(role, start, self.sessions, attempt)
@@ -398,7 +416,11 @@ class Flow:
             except HarnessError as exc:
                 if cause_of(exc) not in WAITING:
                     raise
-                raise self._suspension(role, exc) from exc
+                suspension = self._suspension(role, exc)
+                if self.delivery.quota and isinstance(suspension, Waiting) and suspension.cause == QUOTA:
+                    silent = limits.SILENT_WAITS[min(suspension.count, len(limits.SILENT_WAITS)) - 1]
+                    self.delivery.quota.exhaust(harness, suspension.resumes_at or later(silent))
+                raise suspension from exc
             except (RecoverableError, GateFailure) as exc:
                 limit = self.recovery_limit
                 if role in REVIEWERS or not limit:
@@ -477,6 +499,9 @@ class Flow:
             self.delivery.check_gates(self.root)
             if role in REVIEWERS:
                 self._check_feature()
+        # The repeated evidence may take long, and a resumption of tick must not spend a unit on an empty account.
+        if self.delivery.scheduled and not self.delivery.ignore_quota:
+            self.delivery.check_quota(self.task.id, role, self.agent(role)[0].harness)
         self.delivery.execution.adopt(resumption.document)
         self.delivery.records.begin(self.task.id, self.delivery.execution.document, resumption.document)
         # Configuration commits on top of the last accepted stage belong to no role, so the next stage chains to it.
@@ -561,6 +586,8 @@ class Flow:
             # The last known consumption stays on disk if the harness or the Runner stops without a result.
             self.delivery.records.progress(record(known, None))
 
+        # Read before the session, so only a record that it outlived is removed.
+        exhausted = self.delivery.quota and self.delivery.quota.current(agent.harness)
         try:
             try:
                 started_at = now()
@@ -568,6 +595,8 @@ class Flow:
                                        identify, charge, lease=self.delivery.lease,
                                        identify_process=self.delivery.execution.identify_process, progress=progress)
                 metrics, overage, observed = session.metrics, overage or session.overage, session.observed_model
+                if exhausted:
+                    self.delivery.quota.recover(agent.harness, exhausted)
             except HarnessError as exc:
                 # A refused permission replaces the cause, not what the harness reported.
                 metrics, overage, observed = exc.metrics, overage or exc.overage, exc.observed_model
