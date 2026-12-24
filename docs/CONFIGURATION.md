@@ -22,6 +22,7 @@ agents:
     effort: medium
 ```
 
+- **Retomada automática.** `auto_resume`, de 0 a 20, é o limite de [retomadas automáticas](DOGFOODING.md#retomada-agendada) dos ciclos do projeto. O padrão é 5, e 0 desliga. `run --auto-resume N` prevalece. Um `runtime` anterior à T084 recusa o campo.
 - **Perfis.** Use `auto` ou uma lista de `typescript`, `react`, `electron` e `swift`. Uma lista explícita substitui a detecção e mantém a ordem fornecida. `[]` declara um projeto sem perfis na saída.
 - **Documentos.** `tasks`, `progress` e `architecture` são caminhos Markdown relativos, distintos e contidos na raiz. Um override troca somente o documento indicado. [Modelo de backlog](../templates/TASKS.md) · [Modelo de handoff](../templates/PROGRESS.md) · [Modelo de ADR](../templates/ADR.md).
 - **Papéis.** `technical_planner`, `tester`, `developer`, `reviewer` e `second_reviewer` aceitam `provider` (`default`, `codex` ou `claude-code`), `model` (um alias, `frontier`, `reasoning`, `coding` ou `efficient`, ou uma [versão exata](#versão-exata)) e `effort` (`low`, `medium`, `high`, `xhigh` ou `max`). `provider` e `model` omitidos herdam o default do papel. Sem `effort`, vale o padrão da CLI do harness. `default` herda o harness informado em `--harness` na [execução](DOGFOODING.md). Um provider explícito vale somente para o papel indicado.

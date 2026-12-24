@@ -19,7 +19,7 @@
 | [0015](adr/0015-preservacao-da-tentativa.md) | Proposto | A tentativa preserva o trabalho parcial em ref Git e o harness mantém o lock enquanto estiver vivo. |
 | [0016](adr/0016-espera-de-cota-e-provedor.md) | Proposto | Cota e provedor encerram o ciclo em espera com código 3, e a retomada respeita o horário sem trocar de modelo. |
 | [0017](adr/0017-pausa-cancelamento-e-consulta.md) | Proposto | Pausa e cancelamento por pedido em arquivo próprio, aplicado por quem tem o lock, e consulta sem lock nem gravação. |
-| [0018](adr/0018-retomada-agendada.md) | Proposto | `tick` continua só esperas vencidas, dentro do limite autorizado em `run --auto-resume`, com as conferências da retomada. |
+| [0018](adr/0018-retomada-agendada.md) | Proposto | `tick` continua só esperas vencidas, dentro do limite de `run --auto-resume` ou de `auto_resume` (padrão 5), com as conferências da retomada, no Flexus e nos projetos registrados. |
 | [0019](adr/0019-versao-do-handoff.md) | Proposto | Handoff 0.2.0 ao lado do 0.1.0, escolhido pelo campo `version`, com achados classificados e gravidade `note` que não impede aprovação. |
 | [0020](adr/0020-protocolo-do-experimento-de-contexto.md) | Aceito | O experimento compara A e B em cinco tarefas aceitas, A, B, B, A, com redução mínima de 15 % do custo por tarefa aceita acima da variação e qualidade mínima. |
 | [0021](adr/0021-conhecimento-reutilizavel-no-handoff.md) | Proposto | Handoff 0.3.0 com arquivos, símbolos, decisões, cobertura e desvios em campos limitados; arquivos fora do plano sem desvio vão ao reviewer como fato. |

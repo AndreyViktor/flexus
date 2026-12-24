@@ -110,7 +110,9 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 python ../flexus-runtime/scripts/flexus-worktree.py tick
 ```
 
-`--auto-resume N` autoriza até N retomadas automáticas no ciclo inteiro, de 0 a 20. O padrão é 0. Cada uma abre ao menos uma sessão comum, com o custo dela. `tick` lê o estado e o relógio, sem LLM, e continua a execução se a espera venceu e ainda há autorização. Pode ser chamado a qualquer intervalo, por uma pessoa ou por um agendador. Aceita só `--project-dir`, um projeto por comando.
+`--auto-resume N` autoriza até N retomadas automáticas no ciclo inteiro, de 0 a 20. Sem a opção, vale [`auto_resume`](CONFIGURATION.md#configuração-mínima) de `flexus.yaml`, com padrão 5, e 0 desliga. `run` mostra o limite em vigor, inclusive com `--dry-run`. `experiment` nunca retoma. O padrão vem da versão que executa o ciclo: um consumidor fixado numa versão anterior continua com 0 até atualizar o campo `runtime`. Cada uma abre ao menos uma sessão comum, com o custo dela. `tick` lê o estado e o relógio, sem LLM, e continua a execução se a espera venceu e ainda há autorização. Pode ser chamado a qualquer intervalo, por uma pessoa ou por um agendador. Aceita só `--project-dir`, que limita a verificação a um projeto.
+
+**Vários projetos.** `tick` sem `--project-dir` atende o Flexus e depois, um por vez e por ordem de caminho, cada projeto registrado. `run` e `tick` registram o consumidor em `.git/flexus-projects` do Flexus quando a execução dele tem retomada autorizada e não terminou, e removem o registro quando ela termina, é cancelada ou não tem autorização. Nada é escrito no consumidor. Uma execução anterior à T084 não está registrada: `tick --project-dir` ou `run --resume` a atende e registra. Um projeto ausente ou movido continua registrado, porque pode ser um volume desmontado, e cada `tick` mostra o erro com o caminho e o arquivo do registro, que uma pessoa pode apagar. Um ciclo retomado longo atrasa os projetos seguintes.
 
 | Espera | Vence |
 | --- | --- |
@@ -123,6 +125,8 @@ python ../flexus-runtime/scripts/flexus-worktree.py tick
 | 0 | Nada a continuar, espera não vencida, limite atingido ou lock do projeto ocupado. Também quando o ciclo retomado termina sem pendências. |
 | 1 | Retomada recusada pelas mesmas conferências de `run --resume`, ou erro do ciclo retomado. |
 | 2, 3, 130 | Os do ciclo retomado, como em [`run`](#códigos-de-saída). |
+
+Com projetos registrados, o código resume todos: 130 se um sinal interrompeu `tick`, que então não abre o próximo; senão 1 se algum falhou, 3 se algum voltou a esperar, 2 se algum terminou com pendências e 0 nos demais casos.
 
 Só `waiting_quota` e `waiting_provider` são continuados. Pausa, cancelamento, interrupção, parada por erro, queda do Runner e uso excedente pago sempre exigem uma pessoa. `tick` aplica antes um pedido pendente de pausa ou cancelamento e nunca usa `--now`, `--confirm-partial`, `--allow-overage` ou `--logs`.
 
@@ -142,7 +146,9 @@ python ../flexus-runtime/scripts/flexus-worktree.py schedule launchd --harness c
 python ../flexus-runtime/scripts/flexus-worktree.py schedule cron --harness claude-code
 ```
 
-`--project-dir` escolhe o consumidor, com uma definição por projeto. `--harness` é exigido quando algum papel usa `provider: default`. Ele só define o que verificar, porque `tick` usa o harness registrado no ciclo.
+Uma definição sem `--project-dir` atende todos os projetos registrados, e basta uma por máquina. `--project-dir` gera uma que atende só o consumidor. O `PATH` da definição cobre os harnesses do Flexus: se um consumidor usa outro, em outro diretório, gere a definição de novo com ele no `PATH`.
+
+Com retomada autorizada, `run` procura o agendador do Flexus por `launchctl print` e `crontab -l`, sem alterar nada. Sem ele, avisa e imprime o comando de instalação. Se a consulta falha, avisa que não pôde verificar. Só conta a definição que chama `tick` sem `--project-dir`. `--harness` é exigido quando algum papel usa `provider: default`. Ele só define o que verificar, porque `tick` usa o harness registrado no ciclo.
 
 **Verificação.** `check` usa somente o `PATH` e o `HOME` da definição e não abre sessão.
 
@@ -181,7 +187,7 @@ rm ~/Library/LaunchAgents/NOME.plist
 
 **Instalar e remover no cron.** Abra `crontab -e` e acrescente ou apague a linha impressa. `crontab -l` mostra as linhas ativas. Não use `crontab -r`, que apaga todas.
 
-**Log.** A saída de cada `tick` vai para `.git/flexus-runs/tick.log`, no projeto alvo, legível só pelo usuário. Cada chamada acrescenta ao menos uma linha, e o arquivo não é removido nem dividido automaticamente. Apague-o quando quiser. Se `flexus-runs` ou o log for um link simbólico, ou se o log não for um arquivo regular, `tick` não roda, e o agendador registra o código 1. As decisões ficam em `events.jsonl`, conforme a [retomada agendada](#retomada-agendada).
+**Log.** A saída de cada `tick` vai para `.git/flexus-runs/tick.log` do projeto da definição, que na definição de todos é o Flexus, legível só pelo usuário. Cada chamada acrescenta ao menos uma linha, e o arquivo não é removido nem dividido automaticamente. Apague-o quando quiser. Se `flexus-runs` ou o log for um link simbólico, ou se o log não for um arquivo regular, `tick` não roda, e o agendador registra o código 1. As decisões ficam em `events.jsonl`, conforme a [retomada agendada](#retomada-agendada).
 
 ## Métricas e logs
 

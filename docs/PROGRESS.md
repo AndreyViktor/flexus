@@ -12,4 +12,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `config`, `runner`, `worktrees-tick`, `worktrees-interruption` e `worktrees-consumer`, além dos demais obrigatórios do runtime.
 
+**Situação.** Implementação entregue pelo developer, com [evidências](evidence/T084.md). A tarefa aguarda a revisão.
+
 **Limites.** O padrão vem da versão que executa o ciclo: um consumidor fixado numa versão anterior continua com 0 até atualizar o campo `runtime`. `tick` atende um projeto por vez. Os testes usam harness e agendador simulados, sem custo.
