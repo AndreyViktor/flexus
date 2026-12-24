@@ -6,6 +6,7 @@ import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 import fcntl
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -419,12 +420,12 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                               dry_run=args.dry_run)
             if not args.dry_run:
                 restored = resolve_config(target.root)
-                if any(resolve_agent(restored, role, harness) != agent for role, agent in agents.items()):
+                if resolve_agents(restored, harness, recorded_profile) != agents:
                     raise RuntimeError("Retomada recusada: os agentes mudaram durante a preparação do checkout.")
     pinned = catalog(worktrees, revision, target if target.consumer else None)
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = read_instructions(worktrees, revision, target)
-    from providers import resolve_agent
+    from providers import resolve_agents
     from runner.delivery import MAX_RECOVERIES, Delivery
 
     verified_head = target.base
@@ -554,11 +555,12 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         if document and target.consumer:
             check_consumer(revision, settings)
         workflows = settings["workflows"]
-        agents = {role: resolve_agent(settings, role, harness) for role in ROLE_INSTRUCTIONS}
+        # The record is compared with the agents of its own profile. A record from before T038 names none.
+        recorded_profile = document["task"].get("workflow", {}).get("name") if document else None
+        agents = resolve_agents(settings, harness, recorded_profile)
         for role, agent in agents.items():
             print(f"Papel {role}: {agent}", flush=True)
-        described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
-                     for role, agent in agents.items()}
+        described = {role: agent.described() for role, agent in agents.items()}
         if document:
             accepted = accept_configuration(target.root, document, described, args.accept_config)
             if accepted:
@@ -588,7 +590,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
-                            workflows=workflows, check_feature=check_feature)
+                            workflows=workflows, check_feature=check_feature,
+                            agents_of=cache(lambda name: resolve_agents(settings, harness, name)))
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
         workflows = resolve_config(worktrees.development if experiment else target.root)["workflows"]
@@ -620,8 +623,8 @@ def experiment_plan(worktrees: Worktrees) -> int:
     return 0
 
 
-def check_experiment_task(worktrees: Worktrees, task: str, base: str) -> None:
-    """The task is accepted in the current backlog and was still to do at its initial commit."""
+def check_experiment_task(worktrees: Worktrees, task: str, base: str) -> Task:
+    """The task is accepted in the current backlog and was still to do at its initial commit, which is returned."""
     from runner.backlog import parse_tasks
     from runner.experiment import ExperimentError
 
@@ -631,6 +634,7 @@ def check_experiment_task(worktrees: Worktrees, task: str, base: str) -> None:
         raise ExperimentError(f"{task} precisa estar DONE sem aceite pendente no backlog de desenvolvimento.")
     if task not in initial or initial[task].state != "TODO":
         raise ExperimentError(f"{task} precisa estar TODO no commit inicial {base}.")
+    return initial[task]
 
 
 def additional_review(worktrees: Worktrees, revision: str, root: Path, task: str, base: str, agent,
@@ -662,7 +666,8 @@ def additional_review(worktrees: Worktrees, revision: str, root: Path, task: str
 def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
     """Run one task of the protocol in a disposable repository and record the execution."""
     from flexus_config.configuration import resolve_config
-    from providers import resolve_agent
+    from flexus_config.workflows import selected
+    from providers import resolve_agents
     from runner import experiment
     from runner.backlog import parse_tasks
 
@@ -670,14 +675,15 @@ def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace
     if args.task not in protocol.tasks:
         raise experiment.ExperimentError(f"{args.task} não está no protocolo {experiment.PROTOCOL}.")
     base = protocol.tasks[args.task]
-    check_experiment_task(worktrees, args.task, base)
+    profile, _, _ = selected(check_experiment_task(worktrees, args.task, base))
     history = experiment.executions(worktrees.common)
     started = experiment.now()
     experiment.check_interval(history, args.task, protocol.interval_hours, started)
-    agents = {role: resolve_agent(resolve_config(worktrees.development), role, args.harness)
-              for role in ROLE_INSTRUCTIONS if role != "second_reviewer"}
-    described = {role: {"harness": agent.harness.name, "model": agent.model, "effort": agent.effort}
-                 for role, agent in agents.items()}
+    settings = resolve_config(worktrees.development)
+    agents = resolve_agents(settings, args.harness, profile)
+    # The second reviewer enters only when the profile has it, so that earlier records stay comparable.
+    described = {role: agent.described() for role, agent in agents.items()
+                 if role != "second_reviewer" or role in settings["workflows"][profile]["roles"]}
     required = [gate.id for gate in catalog(worktrees, revision).gates if gate.required and "task" in gate.stages]
     values = experiment.effective(revision, args.harness, described, required, base)
     expected = experiment.reference(history, base)
@@ -743,11 +749,13 @@ def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
             print(" · ".join(findings[0]))
             return 1
     from flexus_config.configuration import resolve_config
-    from providers import resolve_agent
+    from providers import resolve_agents
 
     target = locate_target(worktrees, args.project_dir)
     settings = resolve_config(target.root)
-    harnesses = list(dict.fromkeys(resolve_agent(settings, role, args.harness).harness for role in ROLE_INSTRUCTIONS))
+    # The job may run a task of any profile, so its PATH covers the harnesses of all of them.
+    harnesses = list(dict.fromkeys(agent.harness for profile in (None, *settings["workflows"])
+                                   for agent in resolve_agents(settings, args.harness, profile).values()))
     executables = [harness.executable for harness in harnesses]
     declared = scheduler.environment(executables)
     if checking:
@@ -923,8 +931,8 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
     parser.add_argument("--now", action="store_true",
                         help="com --resume, tenta antes do fim da espera registrada")
     parser.add_argument("--accept-config", action="store_true",
-                        help="com --resume, aceita commits posteriores à parada que mudam só o campo agents de "
-                             "flexus.yaml e continua o papel pendente com a nova configuração")
+                        help="com --resume, aceita commits posteriores à parada que mudam só agents, do projeto ou "
+                             "de workflows.<perfil>, em flexus.yaml e continua o papel pendente com a nova configuração")
     parser.add_argument("--tasks", nargs="+", metavar="TNNN")
     parser.add_argument("--max-tasks", type=int)
     add_harness_option(parser)

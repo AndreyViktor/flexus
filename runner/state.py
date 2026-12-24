@@ -157,8 +157,12 @@ class Execution:
                                   if schema else None)
 
     def begin(self, task_id: str, base: str, stage: str, *, selection: list[str] | None, queue: list[str] | None,
-              limit: int, started: int, corrections: int, workflow: dict | None = None) -> None:
-        """Archive the previous state and record a new attempt. The caller has just validated the base commit."""
+              limit: int, started: int, corrections: int, workflow: dict | None = None,
+              agents: dict | None = None) -> None:
+        """Archive the previous state and record a new attempt. The caller has just validated the base commit.
+
+        `agents` describes the roles of this task, when its profile has agents of its own.
+        """
         if not self.directory:
             return
         # Until the new state is on disk, the closing of the context must not touch the one just archived.
@@ -175,7 +179,7 @@ class Execution:
             "task": {"id": task_id, "attempt": attempt, "started_at": moment, "base": base, "stage": stage,
                      "roles": [], "sessions": 0, "session": None, "red": None, "correction": None,
                      "approved_commit": base, "recoveries_left": self.cycle["authorizations"]["recoveries"],
-                     "corrections_left": corrections, "agents": self.agents}}
+                     "corrections_left": corrections, "agents": agents or self.agents}}
         if workflow is not None:
             task = document["task"]
             task["workflow"] = workflow

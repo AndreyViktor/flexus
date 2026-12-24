@@ -1,4 +1,4 @@
-# Especificações das fases G a J
+# Especificações das fases G a L
 
 Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exemplo `#t013`.
 
@@ -8,6 +8,8 @@ Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exe
 | H | 2 · Linha de base de telemetria (H1) e 4 · Observabilidade avançada (H2) | [fase-h-telemetria.md](fase-h-telemetria.md) |
 | I | 3 · Engenharia de contexto | [fase-i-contexto.md](fase-i-contexto.md) |
 | J | 5 · Perfis de workflow | [fase-j-perfis.md](fase-j-perfis.md) |
+| K | Eficiência do ciclo | [fase-k-eficiencia.md](fase-k-eficiencia.md) |
+| L | Painel local | [fase-l-painel.md](fase-l-painel.md) |
 
 ## Onde fica cada informação
 

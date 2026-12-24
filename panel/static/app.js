@@ -1,0 +1,254 @@
+// Navigation, periodic reading and alerts. Each section says which data it reads and draws it.
+import { byId, call, el } from "./dom.js";
+import { ROLE_NAMES } from "./format.js";
+import assistant from "./sections/assistant.js";
+import configuration from "./sections/configuration.js";
+import costs from "./sections/costs.js";
+import experiment from "./sections/experiment.js";
+import performance from "./sections/performance.js";
+import projects from "./sections/projects.js";
+import quality from "./sections/quality.js";
+import runtime from "./sections/runtime.js";
+import status from "./sections/status.js";
+import tasks from "./sections/tasks.js";
+import workflows from "./sections/workflows.js";
+
+// What belongs to the project that is open, and what Flexus decides for all of them.
+const MENUS = {
+  "of-project": [[status, tasks, assistant], [costs, performance, quality, experiment], [workflows, configuration]],
+  "of-flexus": [[runtime, projects]],
+};
+const SECTIONS = Object.values(MENUS).flat(2);
+const SHARED = MENUS["of-flexus"].flat();
+const VISIBLE = 10000;
+const HIDDEN = 60000;
+const PROJECT = "flexus-projeto";
+const ALERTS = "flexus-avisos";
+const STANDING = ["human", "acceptance"];
+
+const view = byId("view");
+const state = {
+  overview: null, project: null, status: null, section: status, argument: [], path: null, found: null, seen: null,
+  chosen: null, detail: null, menu: null, turn: 0,
+};
+
+const stored = {
+  get(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // The choice lasts until the page is closed.
+    }
+  },
+};
+
+const urgent = found => found.attention.filter(item => !STANDING.includes(item.kind));
+const running = found => found.cycles.find(cycle => cycle.state === "running");
+
+/** The address says the section, what it shows and the session whose detail is open in it. */
+function route() {
+  const [id, ...argument] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const section = SECTIONS.find(item => item.id === id) || status;
+  const path = section.path(argument);
+  Object.assign(state, {
+    section, argument, chosen: (section.chosen && section.chosen(argument)) || null,
+    path: path && !path.startsWith("/") ? `/api/projects/${state.project}/${path}` : path,
+  });
+}
+
+/** Sections that have something to show in this project. */
+function available(item) {
+  if (item === experiment) return Boolean(state.status && state.status.experiment);
+  return item !== projects || state.overview.projects.length > 1;
+}
+
+/** Menu, title and what the tab of the browser says without being opened. */
+function frame() {
+  const { section, status: known, found, argument } = state;
+  const heading = (found && section.heading && section.heading(found, argument)) || section.title;
+  const open = known && running(known);
+  const pending = known ? urgent(known) : [];
+  const alerts = pending.length;
+  const critical = pending.some(item => item.level === "critical");
+  const project = state.overview.projects.find(item => item.id === state.project);
+  byId("owner").textContent = SHARED.includes(section) ? "Flexus · vale para todos os projetos"
+    : `Projeto ${project.name}`;
+  byId("title").textContent = heading;
+  document.title = `${alerts ? "! " : ""}${open ? `● ${open.task} · ` : ""}${heading} · Flexus`;
+  document.body.classList.toggle("fill", Boolean(section.fill));
+  // The menu is only rebuilt when it changes, so that the keyboard does not lose its place at each reading.
+  const menu = JSON.stringify([section.id, SECTIONS.filter(available).map(item => item.id), alerts, critical]);
+  if (menu === state.menu) return;
+  state.menu = menu;
+  for (const [id, groups] of Object.entries(MENUS)) {
+    const menuOf = byId(id);
+    menuOf.replaceChildren(...groups.map(own => el("div", { class: "group" }, own.filter(available).map(item =>
+      el("a", { href: `#${item.id}`, "aria-current": item === section && "page" }, item.title,
+        item === status && alerts > 0
+          && el("span", { class: `count${critical ? "" : " calm"}`, "aria-label": `${alerts} para ver agora` },
+            String(alerts)))))));
+    // In a narrow window the menu scrolls sideways, and the open section stays in sight.
+    const here = menuOf.querySelector("[aria-current]");
+    if (here) menuOf.scrollLeft = here.offsetLeft - menuOf.offsetLeft - (menuOf.clientWidth - here.offsetWidth) / 2;
+  }
+}
+
+const nameOf = link => link.dataset.key || link.getAttribute("href");
+const linkOf = name => name && [...view.querySelectorAll("a")].find(link => nameOf(link) === name);
+
+function draw() {
+  const { project, overview, argument, chosen, detail } = state;
+  const page = { project, overview, argument, chosen, detail, redraw: draw, choose };
+  const held = view.contains(document.activeElement) && nameOf(document.activeElement);
+  view.replaceChildren(...state.section.draw(state.found, page).flat().filter(Boolean));
+  byId("tip").hidden = true;
+  // The keyboard stays on the same link after a new reading, and the page stays where the person is reading.
+  const again = linkOf(held);
+  if (again) again.focus({ preventScroll: true });
+}
+
+/** After a detail opens or closes, its step and the start of what it opened stay in sight. */
+function settle(key) {
+  const step = linkOf(key);
+  if (!step) return;
+  step.focus({ preventScroll: true });
+  for (const node of [step, view.querySelector(".detail .head")]) if (node) node.scrollIntoView({ block: "nearest" });
+}
+
+function fail(error) {
+  byId("error").textContent = `${error.message}${state.found ? " Os valores abaixo são da última leitura." : ""}`;
+  byId("error").hidden = false;
+  if (!state.found) view.replaceChildren();
+}
+
+/** The person is choosing or typing, so a new reading waits. */
+function busy() {
+  const active = document.activeElement;
+  return view.contains(active) && active.matches("select, textarea, input");
+}
+
+/** One notification of the browser when something new needs the person, or when the cycle ends. */
+function notify(before, now) {
+  if (stored.get(ALERTS) !== "sim" || !("Notification" in window) || Notification.permission !== "granted") return;
+  const name = item => [item.kind, item.task, item.cycle, item.phase, item.role].filter(Boolean).join("-");
+  const known = new Set(urgent(before).map(name));
+  const [fresh] = urgent(now).filter(item => !known.has(name(item)));
+  const ended = !running(now) && running(before);
+  const body = "Veja a seção Status do painel.";
+  if (fresh) {
+    const who = ROLE_NAMES[fresh.role] ? ` (${ROLE_NAMES[fresh.role]})` : "";
+    new Notification(`${fresh.task}${who} precisa de atenção`, { body, tag: name(fresh) });
+  } else if (ended) {
+    new Notification(`O ciclo de ${ended.task} terminou`, { body, tag: ended.cycle });
+  }
+}
+
+/** Read the status, which feeds the menu, and the data of the section. Entering a section always draws it. */
+async function read(entering) {
+  state.turn += 1;
+  const { turn, path, chosen, project } = state;
+  const place = `/api/projects/${project}/status`;
+  // A detail that cannot be read says why in its own place, and the page goes on.
+  const inside = chosen
+    && call(`/api/projects/${project}/sessions/${chosen}`).catch(({ message }) => ({ error: message }));
+  try {
+    const reading = call(place);
+    const [known, found, detail] = await Promise.all([reading, path === place ? reading : path && call(path), inside]);
+    if (turn !== state.turn) return;
+    if (state.status) notify(state.status, known);
+    state.status = known;
+    // The time of the reading alone is not a change. The clocks of the page already count by themselves.
+    const seen = JSON.stringify([path === place ? { ...found, at: null } : found, detail]);
+    const changed = entering || (seen !== state.seen && !busy());
+    if (changed) Object.assign(state, { found, detail, seen });
+    frame();
+    if (changed) draw();
+    byId("error").hidden = true;
+    byId("read").textContent = `Lido às ${new Date(known.at).toLocaleTimeString("pt-BR")}`;
+  } catch (error) {
+    if (turn === state.turn) fail(error);
+  }
+}
+
+async function enter() {
+  const { path, chosen } = state;
+  route();
+  if (state.found && state.path === path && state.chosen === chosen) {
+    // Another view of the same data does not wait for the reading.
+    frame();
+    draw();
+    await read(false);
+    return;
+  }
+  if (state.found && state.path === path) {
+    // The same page with another detail does not start again.
+    await read(true);
+    settle(state.chosen || chosen);
+    return;
+  }
+  Object.assign(state, { found: null, detail: null, seen: null });
+  frame();
+  view.replaceChildren(el("p", { class: "soft" }, "Lendo os registros…"));
+  scrollTo(0, 0);
+  await read(true);
+}
+
+function choose(id) {
+  Object.assign(state, { project: id, status: null });
+  byId("project").value = id;
+  stored.set(PROJECT, id);
+  // A session or a task of another project does not exist in this one.
+  const inside = [status, tasks].includes(state.section) && state.argument.length > 0;
+  if (inside || state.section === projects) location.hash = "#status";
+  else enter();
+}
+
+function alerts() {
+  const box = byId("alerts");
+  if (!("Notification" in window)) return;
+  box.parentElement.hidden = false;
+  box.checked = stored.get(ALERTS) === "sim" && Notification.permission === "granted";
+  box.addEventListener("change", async () => {
+    if (box.checked && await Notification.requestPermission() !== "granted") box.checked = false;
+    stored.set(ALERTS, box.checked ? "sim" : "não");
+  });
+}
+
+async function start() {
+  try {
+    state.overview = await call("/api/overview");
+  } catch (error) {
+    fail(error);
+    setTimeout(start, VISIBLE);
+    return;
+  }
+  const known = state.overview.projects;
+  const field = byId("project");
+  state.project = (known.find(item => item.id === stored.get(PROJECT)) || known[0]).id;
+  field.replaceChildren(...known.map(item => el("option", { value: item.id }, item.name)));
+  field.value = state.project;
+  field.addEventListener("change", () => choose(field.value));
+  field.hidden = known.length < 2;
+  byId("alone").textContent = known[0].name;
+  byId("alone").hidden = known.length > 1;
+  alerts();
+  addEventListener("hashchange", enter);
+  addEventListener("keydown", event => {
+    const close = event.key === "Escape" && !event.target.matches("input, select, textarea")
+      && view.querySelector("a.close");
+    if (close) close.click();
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) read(false); });
+  await enter();
+  const again = () => setTimeout(() => read(false).then(again), document.hidden ? HIDDEN : VISIBLE);
+  again();
+}
+
+start();

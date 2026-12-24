@@ -1,0 +1,116 @@
+{
+  "version": "0.3.0",
+  "task": "T070",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Fiz oito mutações num clone descartável: sete fazem falhar os testes novos (conferência no início do ciclo, task.agents por tarefa, comparação e preparação da retomada com o perfil registrado, registro sem perfil, restante da configuração em config_commit e CLI usada só por um perfil posterior). A oitava, retirar a conferência antecipada na retomada, passa sem falha em test_profile_agents_flow, test_runtime_resumption e nos casos de perfil de test_runtime_consumer. Conferi esse caminho com um teste próprio: um commit que torna inválido só o lightweight da T002 na fila é recusado com --accept-config, sem sessão e com current.json igual; corrigido o modelo, a retomada conclui T001 e T002 com os agentes de cada perfil. Também conferi modelo de outro harness herdado de agents, second_reviewer com roles reduzido e agents vazio no perfil. O RED falha pela ausência do campo. Sem mudança fora do escopo. Duas notas não bloqueiam.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/config/test_profile_agents.py: uma origem por campo no mesmo papel, versão exata nos três perfis com os outros iguais, e recusa de papel fora do perfil, também com roles reduzido, e de campo desconhecido. tests/config passou no clone desta revisão."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_each_task_of_a_cycle_uses_the_agents_of_its_profile e test_task_after_a_resumed_one_uses_the_agents_of_its_own_profile conferem sessões e task.agents; os dois falham quando begin deixa de receber os agentes do perfil."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_invalid_agent_of_a_profile_blocks_only_the_cycles_that_use_it, test_critical_task_that_codex_cannot_review_twice_is_refused_before_the_first_session e test_profile_agents_flow.py cobrem versão, segunda revisão, escalonamento e CLI, com e sem --tasks. O dry-run mostra os agentes resolvidos por tarefa quando o perfil difere; sem diferença, valem as linhas Papel, como no plano."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/config/test_profile_agents.py cobre independência e escalonamento nos dois sentidos com os agentes do perfil; tests/runner/test_profile_agents_flow.py test_resolved_agents_of_the_second_review_must_differ cobre os agentes resolvidos, sem sessão."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_resumption.py: retomada com agentes próprios, troca aceita com --accept-config e quatro recusas com footprint igual; falham ao comparar com agents do projeto ou ao ignorar o restante da configuração. test_session_that_changes_the_agents_of_a_profile_stops_the_cycle cobre a sessão."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "Gates runner, providers, config e worktrees-* aprovados pelo Runner em 4fbbb56. O diff dos testes existentes não remove nem muda asserção; só a entrada do caso superado em test_workflow_profiles.py mudou, com a mesma expressão esperada."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "test_experiment_uses_the_agents_of_the_profile_of_the_task confere os modelos de developer, reviewer e revisão adicional e effective.agents com os quatro papéis; run_experiment lê o perfil da tarefa no commit inicial do protocolo."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "Li o ADR 0033, a linha em docs/DECISIONS.md, docs/CONFIGURATION.md e docs/DOGFOODING.md contra o código; a busca de docs/evidence/T070.md por texto superado passou nesta revisão."
+    }
+  ],
+  "findings": [
+    {
+      "id": "N1",
+      "severity": "note",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "runner/cycle.py",
+      "problem": "Nenhum teste cobre a conferência antecipada na retomada: trocar a condição de check_profiles por False não faz falhar nenhum dos testes ligados à mudança. O comportamento está correto na verificação manual desta revisão, e check_profile no laço ainda recusa o perfil antes da sessão da tarefa.",
+      "correction": "Quando a retomada for alterada de novo, acrescentar o caso: T001 parada, commit que torna inválido só o perfil da T002 na fila e recusa sem sessão nem mudança de estado.",
+      "cause": {
+        "description": "O teste da tarefa posterior à retomada usa só agentes válidos.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "N2",
+      "severity": "note",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C3",
+      "file": "docs/CONFIGURATION.md",
+      "problem": "O dry-run não executa check_profiles, por decisão do plano, e o guia não diz isso. Com Codex e os defaults, --tasks com uma tarefa critical passa no dry-run com harness e é recusado na execução.",
+      "correction": "Dizer no item Dry-run que ele falha se um agente não resolve, mas não confere independência resolvida, escalonamento nem CLI do perfil.",
+      "cause": {
+        "description": "A decisão ficou só no handoff do planner.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_profile_agents.py",
+      "approved": true,
+      "reason": "O developer só acrescentou casos de C1 e C4 e um import; o teste do RED não mudou."
+    },
+    {
+      "path": "tests/config/test_workflow_profiles.py",
+      "approved": true,
+      "reason": "agents vazio no perfil passou a ser válido por C1; o caso agora declara um papel fora do perfil, e a expressão esperada é a mesma."
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "Acrescenta o caso de resolve_agents e o import; nenhum teste existente muda."
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "approved": true,
+      "reason": "A fixture passa agents_of só quando o teste o define; sem ele a Delivery recebe as mesmas opções."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "Só acréscimos: cinco testes e a fixture two_profiles."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "Só acréscimos: três testes e duas fixtures de C5."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Só acrescenta o teste do harness usado apenas por um perfil."
+    }
+  ]
+}

@@ -262,6 +262,12 @@ class TickTests(WorktreeCase):
         output = self.cli(self.runtime, "schedule", "launchd", "--harness", "claude-code")
         self.assertIn("<plist", output)
 
+    def test_schedule_covers_the_harness_that_only_a_profile_uses(self):
+        self.init()
+        self.write("flexus.yaml", "workflows: {lightweight: {agents: {developer: {provider: codex}}}}\n")
+        output = self.cli(self.runtime, "schedule", "check", "--harness", "claude-code")
+        self.assertIn("Codex", output)
+
     def test_schedule_writes_and_installs_nothing_while_a_cycle_holds_the_lock(self):
         self.init()
         home = self.root / "home"

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="flexus-token" content="{{token}}">
+<title>Flexus</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<aside>
+  <div class="brand">Painel do Flexus</div>
+  <section class="block">
+    <h2>Projeto</h2>
+    <select id="project" aria-label="Projeto" hidden></select>
+    <div id="alone" hidden></div>
+    <nav id="of-project" aria-label="Seções do projeto"></nav>
+  </section>
+  <section class="block">
+    <h2>Flexus</h2>
+    <nav id="of-flexus" aria-label="Seções do Flexus"></nav>
+  </section>
+  <div class="foot small soft">
+    <label title="Notificação do navegador quando o ciclo termina, para ou fica sem resposta" hidden>
+      <input id="alerts" type="checkbox"> Avisar se parar
+    </label>
+    <div id="read"></div>
+  </div>
+</aside>
+<main>
+  <div id="error" class="card alert" role="alert" hidden></div>
+  <p id="owner" class="soft small"></p>
+  <h1 id="title"></h1>
+  <div id="view"></div>
+</main>
+<div id="tip" aria-hidden="true" hidden></div>
+</body>
+</html>
