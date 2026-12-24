@@ -1,4 +1,4 @@
-"""Describe the launchd and cron jobs that call tick, and check whether they can work without a person."""
+"""Describe the launchd and cron jobs that call tick, and check them without installing anything."""
 from __future__ import annotations
 
 import hashlib
@@ -24,6 +24,9 @@ SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 CRON_COMMAND = 999
 # A signing program that needs a person may wait forever.
 SIGN_TIMEOUT = 20
+# A query of the installed jobs only informs, so it does not hold the cycle for long.
+QUERY_TIMEOUT = 10
+PRESENT, ABSENT, UNKNOWN = "present", "absent", "unknown"
 OK, WARNING, FAILURE = "OK", "AVISO", "FALHA"
 # Status, item and detail.
 Finding = tuple[str, str, str]
@@ -81,6 +84,65 @@ def cron(root: Path, declared: dict[str, str], command: str) -> str:
     if len(os.fsencode(line)) > CRON_COMMAND:
         raise RuntimeError(f"O comando passa de {CRON_COMMAND} bytes, o limite do cron. Use launchd.")
     return f"*/{MINUTES} * * * * {line}"
+
+
+def ask(name: str, *args: str) -> subprocess.CompletedProcess | None:
+    """Run a query of a scheduler. None means that the tool does not exist here."""
+    path = shutil.which(name)
+    if not path:
+        return None
+    return subprocess.run([path, *args], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL,
+                          env={**os.environ, "LC_ALL": "C"}, timeout=QUERY_TIMEOUT)
+
+
+def launchd_job(development: Path, entry: Path) -> str:
+    result = ask("launchctl", "print", f"gui/{os.getuid()}/{label(development)}")
+    if result is None:
+        return ABSENT
+    # 113 is the answer for a service that is not loaded.
+    return {0: PRESENT, 113: ABSENT}.get(result.returncode, UNKNOWN)
+
+
+def cron_job(development: Path, entry: Path) -> str:
+    result = ask("crontab", "-l")
+    if result is None:
+        return ABSENT
+    if result.returncode:
+        return ABSENT if result.returncode == 1 and "no crontab for" in result.stderr else UNKNOWN
+    # A job of one consumer does not visit the others, so only the tick of every project counts.
+    call = f"{shlex.quote(str(entry))} tick"
+    found = any(call in line and "--project-dir" not in line and not line.lstrip().startswith("#")
+                for line in result.stdout.replace("\\%", "%").splitlines())
+    return PRESENT if found else ABSENT
+
+
+def installed(development: Path, entry: Path) -> str:
+    """Tell whether a job of this machine calls the tick of every project. It reads and changes nothing."""
+    answers = []
+    for query in (launchd_job, cron_job):
+        try:
+            answers.append(query(development, entry))
+        except (OSError, subprocess.TimeoutExpired):
+            answers.append(UNKNOWN)
+    return next(answer for answer in (PRESENT, UNKNOWN, ABSENT) if answer in answers)
+
+
+def advice(development: Path, entry: Path, harness: str | None) -> list[str]:
+    """Lines to show when the authorized resumptions may have nobody to make them."""
+    found = installed(development, entry)
+    if found == PRESENT:
+        return []
+    if found == UNKNOWN:
+        return ["AVISO: não foi possível verificar o agendador do Flexus. Confira com launchctl print ou crontab -l."]
+    generate = (f"{shlex.join([sys.executable, str(entry)])} schedule {{}} "
+                f"--harness {shlex.quote(harness) if harness else 'NOME'}")
+    if shutil.which("launchctl"):
+        plist = f"~/Library/LaunchAgents/{label(development)}.plist"
+        commands = [f"{generate.format('launchd')} > {plist}", f"launchctl bootstrap gui/$(id -u) {plist}"]
+    else:
+        commands = [generate.format("cron"), "crontab -e  # acrescente a linha impressa"]
+    return ["AVISO: nenhum agendador do Flexus reconhecido nesta máquina. Sem ele, as retomadas automáticas só "
+            "acontecem quando alguém chama tick. Para instalar:", *(f"  {command}" for command in commands)]
 
 
 def check_python() -> Finding:

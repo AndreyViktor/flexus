@@ -13,6 +13,7 @@
       ]
     },
     "workflow": { "const": "feature-delivery" },
+    "auto_resume": { "type": "integer", "minimum": 0, "maximum": 20 },
     "workflows": {
       "type": "object",
       "additionalProperties": false,

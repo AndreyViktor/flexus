@@ -2,6 +2,7 @@
   "flexus_version": "0.1.0",
   "profiles": "auto",
   "workflow": "feature-delivery",
+  "auto_resume": 5,
   "paths": {
     "tasks": "docs/TASKS.md",
     "progress": "docs/PROGRESS.md",

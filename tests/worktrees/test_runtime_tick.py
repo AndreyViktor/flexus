@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 import plistlib
+import shutil
 from datetime import timedelta
 from shlex import quote as shlex_quote
 import stat
@@ -12,7 +13,7 @@ import unittest
 
 from runner.state import process_identity
 
-from worktree_case import BACKLOG, ROLES, WorktreeCase
+from worktree_case import BACKLOG, ENTRY, ROLES, WorktreeCase
 
 
 class TickTests(WorktreeCase):
@@ -212,6 +213,133 @@ class TickTests(WorktreeCase):
         self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
         self.assertEqual(self.execution()["cycle"].get("auto_resume"), {"limit": 5, "used": 0})
 
+    def test_option_prevails_over_the_setting_of_the_project(self):
+        self.init()
+        for setting, options, expected in ((None, ("--auto-resume", "0"), None), (None, ("--auto-resume", "3"), 3),
+                                           (7, (), 7), (0, (), None), (7, ("--auto-resume", "2"), 2),
+                                           (7, ("--auto-resume", "0"), None)):
+            with self.subTest(setting=setting, options=options):
+                text = f'runtime: "{self.first}"\n' + ("" if setting is None else f"auto_resume: {setting}\n")
+                root = self.consumer(files={"flexus.yaml": text})
+                output = self.run_consumer(root, *options, "--dry-run", code=0)
+                self.assertIn(f"Retomadas automáticas: {f'até {expected} no ciclo' if expected else 'desligadas'}.",
+                              output)
+                self.run_consumer(root, *options, code=0)
+                self.assertEqual(self.execution(root)["cycle"].get("auto_resume"),
+                                 {"limit": expected, "used": 0} if expected else None)
+
+    def records(self):
+        return sorted((self.dev / ".git/flexus-projects").glob("*.json"))
+
+    def registered(self):
+        return [json.loads(path.read_text())["project"] for path in self.records()]
+
+    def waiting_consumer(self, *options, runtime=None):
+        root = self.consumer(runtime=runtime)
+        self.wait_for_quota("--project-dir", str(root), "--tasks", "T001", *options, at="T001 reviewer")
+        return root
+
+    def test_run_registers_only_an_authorized_execution_and_writes_nothing_else_in_the_consumer(self):
+        self.simulate_clock()
+        root = self.consumer()
+
+        def kept():
+            return (self.git(root, "config", "--local", "--list"), sorted((root / ".git/hooks").glob("*")),
+                    self.git(root, "status", "--porcelain"), (root / "flexus.yaml").read_text())
+
+        before, entries = kept(), {path.name for path in (root / ".git").iterdir()}
+        self.run_consumer(root, "--dry-run", code=0)
+        self.assertEqual(self.registered(), [])
+        self.wait_for_quota("--project-dir", str(root), "--tasks", "T001", at="T001 reviewer")
+        self.assertEqual(self.registered(), [str(root)])
+        self.assertEqual(kept(), before)
+        added = {path.name for path in (root / ".git").iterdir()} - entries
+        self.assertLessEqual(added, {"flexus-runtime.lock", "flexus-state", "flexus-runs", "COMMIT_EDITMSG"})
+        self.advance(hours=2)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "tick"))
+        self.assertEqual(self.registered(), [])
+        self.waiting_consumer("--auto-resume", "0")
+        self.assertEqual(self.registered(), [])
+
+    def test_installed_job_resumes_flexus_and_the_registered_consumer(self):
+        self.simulate_clock()
+        path = self.root / "claude"
+        path.write_text(path.read_text().replace(
+            "exec ", f"export FLEXUS_WORKTREE_FIXTURE={shlex_quote(str(self.root))}\nexec ", 1))
+        job = self.scheduled_jobs()["launchd"]
+        root = self.waiting_consumer()
+        self.wait_for_quota("--tasks", "T001", at="T001 reviewer")
+        self.advance(hours=2)
+        result = subprocess.run(**job, capture_output=True, text=True, timeout=25)
+        log = (self.dev / ".git/flexus-runs/tick.log").read_text()
+        self.assertEqual(result.returncode, 0, log)
+        self.assertEqual([self.execution(project)["state"] for project in (self.dev, root)], ["finished"] * 2, log)
+
+    def test_tick_of_one_project_leaves_the_others_waiting(self):
+        self.simulate_clock()
+        root = self.waiting_consumer()
+        self.wait_for_quota("--tasks", "T001", at="T001 reviewer")
+        self.advance(hours=2)
+        self.cli(self.runtime, "tick", "--project-dir", str(root))
+        self.assertEqual([self.execution(project)["state"] for project in (self.dev, root)],
+                         ["waiting_quota", "finished"])
+
+    def test_a_broken_project_does_not_keep_the_others_waiting(self):
+        self.simulate_clock()
+        first, second, third = (self.waiting_consumer() for _ in range(3))
+        shutil.rmtree(second)
+        broken = self.dev / ".git/flexus-projects/broken.json"
+        broken.write_text("{")
+        self.advance(hours=2)
+        output = self.cli(self.runtime, "tick", code=1)
+        self.assertEqual([self.execution(project)["state"] for project in (first, third)], ["finished"] * 2, output)
+        self.assertIn(f"ERRO: {second}: --project-dir não é um diretório", output)
+        self.assertIn(f"registro de projeto ilegível em {broken}", output)
+        self.assertIn(broken, self.records())
+
+    def test_busy_project_is_skipped_and_the_others_continue(self):
+        self.simulate_clock()
+        first, second = (self.waiting_consumer() for _ in range(2))
+        self.advance(hours=2)
+        with (first / ".git/flexus-runtime.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            output = self.cli(self.runtime, "tick")
+        self.assertIn(f"do projeto {first}", output)
+        self.assertEqual([self.execution(project)["state"] for project in (first, second)],
+                         ["waiting_quota", "finished"])
+
+    def test_run_warns_without_a_job_and_only_queries_the_schedulers(self):
+        self.init()
+        missing, unknown = "nenhum agendador do Flexus reconhecido", "não foi possível verificar o agendador"
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--dry-run")
+        self.assertIn(missing, output)
+        self.assertIn(f"{self.runtime / ENTRY}", output.replace("'", ""))
+        self.assertIn("schedule launchd --harness codex", output)
+        self.assertNotIn(missing, self.cli(self.runtime, "run", "--dry-run", "--auto-resume", "0"))
+        self.scheduler("launchctl", "exit 0")
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--dry-run")
+        self.assertFalse([text for text in (missing, unknown) if text in output], output)
+        self.scheduler("launchctl", "exit 5")
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.assertIn(unknown, output)
+        self.assertNotIn(missing, output)
+        self.assertNotIn("schedule launchd", output)
+        self.assertIn("T001: DONE", output)
+        asked = {" ".join(line.split()[:2]) for line in (self.root / "queries").read_text().splitlines()}
+        self.assertEqual(asked, {"launchctl print", "crontab -l"})
+
+    def test_an_execution_recorded_without_authorization_stays_without_it(self):
+        self.simulate_clock()
+        self.wait_for_quota()
+        document = self.execution()
+        del document["cycle"]["auto_resume"]
+        self.keep(document)
+        self.advance(hours=2)
+        self.cli(self.runtime, "tick")
+        self.assertEqual(len(self.prompts()), 1)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume"))
+        self.assertNotIn("auto_resume", self.execution()["cycle"])
+
     def test_simultaneous_ticks_open_one_session_and_a_killed_runner_spends_the_unit(self):
         self.simulate_clock()
         self.wait_for_quota()
@@ -252,8 +380,6 @@ class TickTests(WorktreeCase):
         root = self.consumer()
         self.wait_for_quota("--project-dir", str(root), "--tasks", "T001", "--auto-resume", "1")
         self.advance(hours=2)
-        self.cli(self.runtime, "tick")
-        self.assertEqual(len(self.prompts()), 1)
         # A relative path, as run accepts.
         self.assertIn("T001: DONE", self.cli(self.runtime, "tick", "--project-dir", root.name))
         self.assertEqual([event["event"] for event in self.events(root)], ["resume"])

@@ -45,6 +45,17 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(settings["profiles"], [])
         self.assertEqual(settings["agents"]["developer"], {"provider": "default", "model": "coding"})
 
+    def test_auto_resume_is_five_by_default_and_accepts_zero_to_twenty(self):
+        self.assertEqual(resolve_config(self.root)["auto_resume"], 5)
+        for value in (0, 20):
+            self.write("flexus.yaml", f"auto_resume: {value}\n")
+            self.assertEqual(resolve_config(self.root)["auto_resume"], value)
+        for value in ("-1", "21", '"5"', "true", "1.5", "null"):
+            with self.subTest(value):
+                self.write("flexus.yaml", f"auto_resume: {value}\n")
+                with self.assertRaisesRegex(ConfigError, "auto_resume"):
+                    resolve_config(self.root)
+
     def test_profiles_use_known_markers_in_fixed_order(self):
         self.manifest({"electron": "1", "react": "1"})
         self.write("tsconfig.renderer.json", "{}")

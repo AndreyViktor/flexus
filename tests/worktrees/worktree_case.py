@@ -211,10 +211,19 @@ class WorktreeCase(unittest.TestCase):
                                f"{shlex_quote(str(self.root / 'agent.py'))} {name} \"$@\"\n")
             command.chmod(0o700)
         (self.root / "agent.py").write_text(AGENT)
+        # No test may ask the schedulers of the machine. By default it has none of the Flexus jobs.
+        self.scheduler("launchctl", "exit 113")
+        self.scheduler("crontab", "echo 'crontab: no crontab for test' >&2; exit 1")
         self.env = dict(os.environ, PATH=f"{self.root}{os.pathsep}{os.environ['PATH']}",
                         FLEXUS_WORKTREE_FIXTURE=str(self.root))
         self.first = self.commit("runtime inicial")
         self.git(self.dev, "tag", "stable-1")
+
+    def scheduler(self, name, body):
+        """Replace a scheduler tool by a script that records how it was called."""
+        command = self.root / name
+        command.write_text(f"#!/bin/sh\necho {name} \"$@\" >> {shlex_quote(str(self.root / 'queries'))}\n{body}\n")
+        command.chmod(0o700)
 
     def git(self, path, *args):
         return subprocess.run(["git", *args], cwd=path, capture_output=True, text=True, check=True).stdout.strip()

@@ -56,6 +56,88 @@ class DefinitionTests(unittest.TestCase):
                 scheduler.cron(Path(root), DECLARED, "x" * size)
 
 
+class InstalledTests(unittest.TestCase):
+    """The queries of the schedulers, answered by simulated tools."""
+    development = Path("/tmp/meu projeto/100% flexus")
+    entry = Path("/tmp/meu projeto/100% flexus-runtime/scripts/flexus-worktree.py")
+    NONE = "echo 'crontab: no crontab for x' >&2; exit 1"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-jobs-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        patcher = patch.dict(os.environ, {"PATH": str(self.root)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tools(self, launchctl=None, crontab=None):
+        for name, body in (("launchctl", launchctl), ("crontab", crontab)):
+            path = self.root / name
+            path.unlink(missing_ok=True)
+            if body is not None:
+                path.write_text(f"#!/bin/sh\n{body}\n")
+                path.chmod(0o700)
+
+    def found(self):
+        return scheduler.installed(self.development, self.entry)
+
+    def listing(self, line):
+        (self.root / "lines").write_text(line + "\n")
+        return f"exec /bin/cat '{self.root / 'lines'}'"
+
+    def job(self, *options):
+        command = scheduler.script(["/venv/python", str(self.entry), "tick", *options], self.development / ".git")
+        return scheduler.cron(self.development, DECLARED, command)
+
+    def test_launchd_job_is_found_by_the_label_of_the_development(self):
+        label = scheduler.label(self.development)
+        self.tools(launchctl=f'[ "$1 $2" = "print gui/{os.getuid()}/{label}" ] || exit 113', crontab=self.NONE)
+        self.assertEqual(self.found(), scheduler.PRESENT)
+        self.tools(launchctl="exit 113", crontab=self.NONE)
+        self.assertEqual(self.found(), scheduler.ABSENT)
+        self.tools()
+        self.assertEqual(self.found(), scheduler.ABSENT)
+
+    def test_only_an_active_cron_line_of_every_project_counts(self):
+        for name, line, expected in (("tick de todos", self.job(), scheduler.PRESENT),
+                                     ("comentada", "# " + self.job(), scheduler.ABSENT),
+                                     ("de um consumidor", self.job("--project-dir", "/outro"), scheduler.ABSENT),
+                                     ("outra", "* * * * * true", scheduler.ABSENT)):
+            with self.subTest(name):
+                self.tools(launchctl="exit 113", crontab=self.listing(line))
+                self.assertEqual(self.found(), expected)
+
+    def test_a_query_without_answer_is_not_taken_as_absence(self):
+        for name, tools in (("launchctl", ("exit 5", self.NONE)),
+                            ("crontab", ("exit 113", "echo 'not allowed' >&2; exit 1")),
+                            ("não inicia", ("exit 113", None))):
+            with self.subTest(name):
+                self.tools(*tools)
+                if name == "não inicia":
+                    (self.root / "crontab").write_text("#!/ausente\n")
+                    (self.root / "crontab").chmod(0o700)
+                self.assertEqual(self.found(), scheduler.UNKNOWN)
+                lines = scheduler.advice(self.development, self.entry, "codex")
+                self.assertEqual(len(lines), 1)
+                self.assertIn("não foi possível verificar", lines[0])
+        self.tools("exec /bin/sleep 30", self.NONE)
+        with patch.object(scheduler, "QUERY_TIMEOUT", 1):
+            self.assertEqual(self.found(), scheduler.UNKNOWN)
+        # One recognized job prevails over the failure of the other query.
+        self.tools("exit 5", self.listing(self.job()))
+        self.assertEqual(self.found(), scheduler.PRESENT)
+
+    def test_advice_prints_the_installation_of_the_scheduler_of_the_machine(self):
+        self.tools("exit 113", self.NONE)
+        text = "\n".join(scheduler.advice(self.development, self.entry, "codex"))
+        self.assertIn("schedule launchd --harness codex > ~/Library/LaunchAgents/", text)
+        self.assertIn("launchctl bootstrap", text)
+        self.tools(crontab=self.NONE)
+        text = "\n".join(scheduler.advice(self.development, self.entry, None))
+        self.assertIn("schedule cron --harness NOME", text)
+        self.assertNotIn("launchctl", text)
+
+
 class EnvironmentTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="flexus-scheduler-")

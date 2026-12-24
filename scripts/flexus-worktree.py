@@ -326,6 +326,13 @@ def accept_configuration(root: Path, document: dict, described: dict,
     return list(commits), changed
 
 
+def resumption_limit(args: argparse.Namespace, document: dict | None, settings: dict) -> int:
+    """A recorded cycle keeps what it has. A new one takes the option, 0 included, or else the project setting."""
+    if document:
+        return document["cycle"].get("auto_resume", {}).get("limit", 0)
+    return settings["auto_resume"] if args.auto_resume is None else args.auto_resume
+
+
 def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
               experiment: Target | None = None, observe: Callable[[str], None] | None = None) -> int:
     """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it.
@@ -570,8 +577,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 facts["context_builder"] = True
             if args.previous_attempts:
                 facts["previous_attempts"] = True
-            if args.auto_resume:
-                facts["auto_resume"] = {"limit": args.auto_resume, "used": 0}
+            if automatic := resumption_limit(args, document, settings):
+                facts["auto_resume"] = {"limit": automatic, "used": 0}
         execution = state.Execution(target.common / state.DIRECTORY, facts, described,
                                     schedule.adopt if schedule else None, settled=records.request)
         if not args.dry_run:
@@ -585,7 +592,17 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                             agents_of=cache(lambda name: resolve_agents(settings, harness, name)))
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
-        workflows = resolve_config(worktrees.development if experiment else target.root)["workflows"]
+        settings = resolve_config(worktrees.development if experiment else target.root)
+        workflows = settings["workflows"]
+    automatic = resumption_limit(args, document, settings)
+    print(f"Retomadas automáticas: {f'até {automatic} no ciclo' if automatic else 'desligadas'}.", flush=True)
+    if automatic and not schedule:
+        from runner import scheduler
+
+        # The job belongs to the stable runtime. The worker of a consumer runs from the worktree of its version.
+        stable = worktrees.development.with_name(f"{worktrees.development.name}-runtime")
+        for line in scheduler.advice(worktrees.development, stable / ENTRY, harness):
+            print(line, flush=True)
 
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
@@ -685,7 +702,7 @@ def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace
                                          "Use --accept-difference para registrar a diferença.")
     cycle_parser = argparse.ArgumentParser()
     add_cycle_options(cycle_parser, ("experiment",))
-    cycle_args = cycle_parser.parse_args(["--tasks", args.task, "--purpose", "experiment",
+    cycle_args = cycle_parser.parse_args(["--tasks", args.task, "--purpose", "experiment", "--auto-resume", "0",
                                           *(["--harness", args.harness] if args.harness else []),
                                           *(["--context-builder"] if args.condition == "B" else [])])
     cycle_args.lease = args.lease
@@ -932,7 +949,8 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
     parser.add_argument("--recoveries", type=int, metavar="N",
                         help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. Padrão: 0")
     parser.add_argument("--auto-resume", type=int, metavar="N",
-                        help="retomadas que tick pode fazer sozinho no ciclo, de 0 a 20. Padrão: 0")
+                        help="retomadas que tick pode fazer sozinho no ciclo, de 0 a 20. "
+                             "Padrão: auto_resume de flexus.yaml, ou 5")
     parser.add_argument("--allow-overage", action="store_true",
                         help="autoriza novas sessões depois que o harness informar uso excedente pago. Padrão: parar")
     parser.add_argument("--logs", action="store_true",
@@ -950,13 +968,100 @@ def add_experiment_options(parser: argparse.ArgumentParser) -> None:
     add_harness_option(parser)
 
 
+class Signals:
+    """Forward an interruption to the worker of the moment and remember that it arrived."""
+
+    def __init__(self) -> None:
+        self.worker: subprocess.Popen | None = None
+        self.pending: int | None = None
+        self.received = False
+
+    def __call__(self, signum, _) -> None:
+        self.received = True
+        if self.worker is None:
+            self.pending = signum
+        else:
+            self.worker.send_signal(signum)
+
+
+def launch(worktrees: Worktrees, args: argparse.Namespace, target: Target, signals: Signals) -> int:
+    """Run the worker of one project, with its lock and on its version."""
+    from runner.runtimes import exclusive, select, worker_command
+
+    with exclusive(target.common, target.root) as lease:
+        revision = (worktrees.active() if args.command == "experiment"
+                    else select(worktrees, target, args.command == "tick" or args.resume))
+        # The child starts in the runtime, so a relative path is resolved here and repeated last.
+        project = ["--project-dir", str(target.root)] if target.consumer else []
+        scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
+        command, directory = worker_command(
+            worktrees, target, revision,
+            ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
+             *sys.argv[2:], *project, *scheduled])
+        signals.worker = subprocess.Popen(command, cwd=directory, pass_fds=(lease,))
+        if signals.pending is not None:
+            signals.worker.send_signal(signals.pending)
+        try:
+            code = signals.worker.wait()
+        finally:
+            signals.worker = None
+        if target.consumer and (args.command == "tick" or args.command == "run" and not args.dry_run):
+            register(worktrees, target)
+    return code
+
+
+def register(worktrees: Worktrees, target: Target) -> None:
+    """Keep the list of tick up to date. A failure does not change the result of the cycle."""
+    try:
+        from runner import projects
+
+        projects.settle(worktrees.common, target.root, target.common)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"AVISO: o registro de {target.root} para o tick não foi atualizado: {exc}", file=sys.stderr)
+
+
+def tick_every_project(worktrees: Worktrees, args: argparse.Namespace, signals: Signals) -> int:
+    """Tick Flexus and then each registered project. A problem of one does not keep the others waiting."""
+    from runner import projects
+    from runner.runtimes import Busy
+
+    found = projects.registered(worktrees.common)
+    codes = []
+    for record, root, problem in ((None, None, None), *found):
+        if signals.received and codes:
+            break
+        if problem:
+            print(f"ERRO: registro de projeto ilegível em {record}: {problem}", file=sys.stderr, flush=True)
+            codes.append(1)
+            continue
+        name = root or worktrees.development
+        if found:
+            print(f"Projeto: {name}", flush=True)
+        try:
+            codes.append(launch(worktrees, args, locate_target(worktrees, root), signals))
+        except Busy as exc:
+            print(exc, flush=True)
+            codes.append(0)
+        except (RuntimeError, OSError, ValueError, ImportError) as exc:
+            origin = f" Registro: {record}" if record else ""
+            print(f"ERRO: {name}: {exc}{origin}", file=sys.stderr, flush=True)
+            codes.append(1)
+    if not found:
+        return codes[0]
+    if signals.received:
+        return 130
+    if any(code not in (0, 2, WAITING_EXIT) for code in codes):
+        return 1
+    return next((code for code in (WAITING_EXIT, 2) if code in codes), 0)
+
+
 def main() -> int:
     source = Path(__file__).resolve().parents[1]
     # Modules come from the checkout of this file, which must stay free of bytecode when it is the runtime.
     # The cycle starts in isolated mode, so no other checkout is importable there.
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(source))
-    from runner.runtimes import Busy, exclusive, is_version_worktree, select, worker_command
+    from runner.runtimes import Busy, exclusive, is_version_worktree
     from runner.telemetry import PURPOSES, REASONS
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -982,7 +1087,8 @@ def main() -> int:
     commands.add_parser("rollback", help="reativa um commit validado").add_argument("ref")
     add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"), PURPOSES)
     add_project_option(commands.add_parser(
-        "tick", help="continua a execução registrada se a espera venceu e run --auto-resume autorizou. Para agendadores"))
+        "tick", help="continua as execuções com espera vencida e retomada automática autorizada, do Flexus e dos "
+                     "projetos registrados. Para agendadores"))
     planned = commands.add_parser(
         "schedule", help="imprime a definição de launchd ou cron que chama tick, ou verifica o ambiente dela. Não instala")
     planned.add_argument("action", choices=("launchd", "cron", "check"))
@@ -1063,34 +1169,14 @@ def main() -> int:
         if args.command in ("run", "tick", "experiment"):
             if source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+            signals = Signals()
+            for kind in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(kind, signals)
+            if args.command == "tick" and not args.project_dir:
+                return tick_every_project(worktrees, args, signals)
             target = (locate_target(worktrees, args.project_dir) if getattr(args, "project_dir", None)
                       else Target(worktrees.development, worktrees.common, ""))
-            with exclusive(target.common, target.root) as lease:
-                revision = (worktrees.active() if args.command == "experiment"
-                            else select(worktrees, target, args.command == "tick" or args.resume))
-                # The child starts in the runtime, so a relative path is resolved here and repeated last.
-                project = ["--project-dir", str(target.root)] if target.consumer else []
-                scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
-                worker = None
-                pending = None
-
-                def forward(signum, _):
-                    nonlocal pending
-                    if worker is None:
-                        pending = signum
-                    else:
-                        worker.send_signal(signum)
-
-                for kind in (signal.SIGINT, signal.SIGTERM):
-                    signal.signal(kind, forward)
-                command, directory = worker_command(
-                    worktrees, target, revision,
-                    ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
-                     *sys.argv[2:], *project, *scheduled])
-                worker = subprocess.Popen(command, cwd=directory, pass_fds=(lease,))
-                if pending is not None:
-                    worker.send_signal(pending)
-                return worker.wait()
+            return launch(worktrees, args, target, signals)
         with exclusive(worktrees.common, worktrees.development):
             if args.command == "init":
                 if source != worktrees.development:

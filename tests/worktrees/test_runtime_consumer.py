@@ -350,6 +350,14 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual(roles, [*ROLES, "reviewer"])
         self.assertIn("T001: DONE", self.git(self.dev, "show", "HEAD:docs/TASKS.md").replace("| T001 | DONE |", "T001: DONE"))
 
+    def test_experiment_ignores_the_automatic_resumption_of_the_project(self):
+        self.write("flexus.yaml", "auto_resume: 7\n")
+        self.accepted_task()
+        output = self.experiment("A")
+        self.assertIn("Retomadas automáticas: desligadas.", output)
+        self.assertNotIn("agendador", output)
+        self.assertFalse((self.dev / ".git/flexus-projects").exists())
+
     def test_second_execution_respects_interval_and_sees_nothing_of_the_first(self):
         self.accepted_task()
         self.experiment("A")
