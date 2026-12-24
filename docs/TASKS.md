@@ -103,3 +103,17 @@ Painel local. As tarefas entram depois do experimento e de T057, na [ordem de ex
 | T061 | DONE | T042,T073 | L · perfis no painel | Mostra os fluxos `lightweight`, `standard` e `critical` com papéis, agentes e limites, o perfil usado em cada tarefa e o custo típico de cada um. Avisa quando o runtime atual ignora a marca da tarefa. [Especificação](specs/fase-l-painel.md#t061). [Evidências](evidence/T061.md). |
 | T075 | DONE | T061,T070 | L · agente por workflow no painel | Permite escolher modelo, versão e esforço de cada etapa em cada workflow, ou voltar ao agente de todos, e mostra o que muda em cada um. Sem isso, um modelo mais barato só na tarefa simples exige editar `flexus.yaml` à mão. [Especificação](specs/fase-l-painel.md#t075). [Evidências](evidence/T075.md). |
 | T072 | TODO | T057,T071 | L · gate em andamento | Mostra qual gate está rodando e qual já reprovou. Hoje uma rodada de 9 min só aparece no fim, porque o Runner grava os resultados juntos. [Especificação](specs/fase-l-painel.md#t072). |
+
+## Fase M
+
+Execução simultânea de projetos e de tarefas do mesmo projeto. Pedido de uma pessoa em 2026-12-24.
+
+| ID | Estado | Depende de | Entrega | Descrição |
+| --- | --- | --- | --- | --- |
+| T077 | TODO | T070 | M · runtime por versão e lock por projeto | Projetos diferentes executam ao mesmo tempo, cada um na versão do runtime que declarou, e uma promoção não interrompe nenhum. Hoje um ciclo de qualquer projeto bloqueia todos os outros. [Especificação](specs/fase-m-simultaneidade.md#t077). |
+| T083 | TODO | T077 | M · gestão das versões do runtime | Lista as versões instaladas e quem as usa, e remove só por comando as que não têm uso. [Especificação](specs/fase-m-simultaneidade.md#t083). |
+| T078 | TODO | T077 | M · limites da máquina | Limita gates e execuções simultâneas e faz as execuções esperarem juntas quando a cota acaba. Sem isso, mais execuções deixam os gates instáveis e gastam retomadas à toa. [Especificação](specs/fase-m-simultaneidade.md#t078). |
+| T079 | TODO | T077 | M · várias execuções por projeto | Cada tarefa simultânea ganha estado, worktree e branch próprios. Hoje o repositório guarda uma só execução e usa o checkout principal. [Especificação](specs/fase-m-simultaneidade.md#t079). |
+| T080 | TODO | T079 | M · integração em série | Cada tarefa aprovada entra na branch principal uma por vez, com os gates aprovados sobre o resultado integrado. [Especificação](specs/fase-m-simultaneidade.md#t080). |
+| T081 | TODO | T078,T080 | M · seleção de tarefas sem correlação | `run --parallel N` executa juntas só as tarefas sem dependência nem arquivos em comum nos planos. As demais continuam em série. [Especificação](specs/fase-m-simultaneidade.md#t081). |
+| T082 | TODO | T081 | M · execuções simultâneas no painel | Mostra e controla cada execução separadamente. [Especificação](specs/fase-m-simultaneidade.md#t082). |

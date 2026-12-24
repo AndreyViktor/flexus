@@ -10,6 +10,7 @@ Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exe
 | J | 5 · Perfis de workflow | [fase-j-perfis.md](fase-j-perfis.md) |
 | K | Eficiência do ciclo | [fase-k-eficiencia.md](fase-k-eficiencia.md) |
 | L | Painel local | [fase-l-painel.md](fase-l-painel.md) |
+| M | Execução simultânea | [fase-m-simultaneidade.md](fase-m-simultaneidade.md) |
 
 ## Onde fica cada informação
 
