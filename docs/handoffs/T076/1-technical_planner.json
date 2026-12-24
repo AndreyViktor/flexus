@@ -1,0 +1,340 @@
+{
+  "version": "0.3.0",
+  "task": "T076",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Handoff 0.4.0: uma revisão approved aceita só achados medium, low e note, e changes_requested exige ao menos um high. Approved continua exigindo nenhum critério not_proven e approved true em test_changes e exception.",
+      "verification": "tests/runner/test_handoffs.py: read_handoff com um caso por severidade e por veredito, isolada e misturada: approved com medium, low e note aceito, approved com high recusado, changes_requested sem high recusado, com high aceito. Approved com not_proven continua recusado."
+    },
+    {
+      "id": "C2",
+      "criterion": "Todo high traz a consequência concreta no campo consequence. Um high de categoria missing_coverage só vale quando o critério dele está not_proven; se o reviewer comprovou o critério por conta própria, ele fica proven com essa prova e o achado é medium. As instruções do reviewer trazem a tabela de severidade e essas regras.",
+      "verification": "test_handoffs.py: high sem consequence recusado com o nome do campo; missing_coverage high com critério proven, manual_acceptance ou null recusado, com not_proven aceito; medium sem consequence aceito. test_role_instructions_show_valid_handoffs valida os exemplos de agents/reviewer.md na 0.4.0."
+    },
+    {
+      "id": "C3",
+      "criterion": "Ao aprovar, o reviewer acrescenta a docs/FINDINGS.md uma linha por achado medium ou low, com ID, tarefa, severidade, categoria, arquivo, problema, correção sugerida e estado aberto. O Runner recusa linha faltando, sobrando ou diferente do handoff, e recusa qualquer linha acrescentada por um parecer changes_requested.",
+      "verification": "tests/runner/test_findings.py, ciclo simulado: zero, um e vários achados, note sem linha, arquivo inexistente e existente, texto com barra vertical; recusas de linha faltando, sobrando e com cada célula diferente. Uma revisão recusada e retomada pode corrigir as linhas que a sessão recusada gravou. test_reuse.py: o PASS é reaproveitado quando só docs/FINDINGS.md mudou."
+    },
+    {
+      "id": "C4",
+      "criterion": "Numa correção dirigida, o developer recebe e responde só aos achados high. Os demais da mesma revisão voltam à revisão seguinte em previous_findings e vão para o backlog na aprovação quando persistem; resolved ou withdrawn não geram linha. Um achado que persiste não pode ter a severidade reduzida.",
+      "verification": "test_findings.py: high R1 e medium R2 na primeira rodada; o prompt do developer cita só R1, o do reviewer cita R1 e R2; aprovação com R2 persists grava a linha e com R2 resolved não grava; R2 omitido em previous_findings é recusado; R1 persists como medium é recusado. O evento correction conta só os high."
+    },
+    {
+      "id": "C5",
+      "criterion": "Só uma pessoa muda o estado de uma linha, para virou Txxx ou descartado, com motivo. O Runner recusa a sessão de qualquer papel que altere, remova ou reordene linhas existentes, e a de planner, tester ou developer que mude docs/FINDINGS.md.",
+      "verification": "test_role_scope.py: planner, tester e developer com docs/FINDINGS.md alterado param o ciclo. test_findings.py: reviewer que muda o estado, remove ou reordena uma linha existente é recusado, e uma linha com estado virou T010 ou descartado escrita por uma pessoa é preservada e aceita."
+    },
+    {
+      "id": "C6",
+      "criterion": "Com duas revisões, um high de qualquer uma bloqueia e só os high voltam ao developer, e os achados medium e low das duas entram no backlog, sem que uma revisão receba os achados da outra.",
+      "verification": "test_second_review.py: as quatro combinações de aprovação e high, com medium na outra; as duas aprovadas com medium de mesmo ID gravam duas linhas distintas; a primeira aprovada com medium e a segunda com high, seguida de nova rodada, deixa uma só linha do achado persistente e nenhuma do resolvido."
+    },
+    {
+      "id": "C7",
+      "criterion": "O relatório conta por tarefa e por modelo os achados enviados ao backlog, separados das correções e do retrabalho, no JSON e no Markdown.",
+      "verification": "test_report.py: fixture com uma tarefa que teve correção e retrabalho sem backlog e outra que aprovou com medium e low; os dois números aparecem em campos e colunas separados por tarefa e por modelo. Uma tarefa com as duas revisões soma a última aprovação de cada papel, uma vez."
+    },
+    {
+      "id": "C8",
+      "criterion": "O relatório marca o corte da regra de severidade, e a calibração não compara tarefas dos dois lados dele.",
+      "verification": "test_report.py: grupos e tarefas trazem review_rule, e o aviso do corte aparece no Markdown. test_calibration.py: mesma combinação de perfil, papel, modelo e esforço vira uma linha por regra, e a alternativa mais barata medida só na regra anterior não é proposta quando já existe tarefa na regra nova."
+    },
+    {
+      "id": "C9",
+      "criterion": "Handoffs 0.1.0 a 0.3.0 e eventos até 0.9.0 continuam lidos com a regra da versão deles, inclusive numa entrega retomada. Uma sessão nova só grava 0.4.0.",
+      "verification": "test_handoffs.py: na 0.3.0, approved com medium recusado e changes_requested só com medium aceito; handoffs reais do histórico lidos; sessão nova com 0.3.0 recusada. test_findings.py ou test_resume.py: retomada com um parecer 0.3.0 aceito devolve todos os achados ao developer. test_versions.py: fixtures 0.1.0 a 0.10.0 lidas."
+    },
+    {
+      "id": "C10",
+      "criterion": "ADR 0034, instruções dos papéis, workflow e dogfooding descrevem a regra nova, o formato de docs/FINDINGS.md, a decisão por uma pessoa e o corte de medição.",
+      "verification": "Exemplos de agents/*.md validados na 0.4.0 por test_role_instructions_show_valid_handoffs. A revisão confere ADR, índice e guias contra o código."
+    }
+  ],
+  "steps": [
+    "Tester: escrever tests/runner/test_findings.py com um RED de comportamento, por exemplo a aprovação com achado medium e a linha correspondente em docs/FINDINGS.md, que hoje para em 4-reviewer.json. Ajustar as fixtures compartilhadas conforme test_strategy.",
+    "Criar schemas/handoff-0.4.0.schema.json a partir da 0.3.0: consequence em findings, obrigatório quando severity é high; em then, findings com medium, low ou note e previous_findings sem restrição de status; em else, contains high. Planner, tester e developer mudam só a versão.",
+    "runner/handoffs.py: incluir a 0.4.0 em SCHEMAS e HANDOFF_VERSION, a regra de missing_coverage na leitura do parecer 0.4.0 e uma função blocking(review) que devolve todos os achados até a 0.3.0 e só os high depois.",
+    "runner/roles.py: constante do caminho docs/FINDINGS.md e in_scope que só o libera para REVIEWERS. outside_role e a retomada herdam a regra.",
+    "runner/findings.py: montar as células esperadas de um handoff, ler as linhas acrescentadas e conferir o arquivo contra o commit inicial do papel, conforme as decisões abaixo. Função pura sobre textos, sem Git.",
+    "runner/delivery.py: chamar a conferência em _read_result, no ramo de REVIEWERS, com start e os handoffs aceitos do mesmo papel em self.stages. Em run, usar blocking para findings, para a lista de pareceres citada ao developer e para o evento correction, e manter em previous todos os achados de cada revisão com a severidade. Em _check_review, recusar severidade reduzida. Trocar as comparações com 0.3.0 em _prepare e _check_plan por uma que inclua a 0.4.0.",
+    "runner/gates.py: incluir docs/FINDINGS.md em tracking_files, para que a linha gravada na aprovação não repita os gates.",
+    "runner/versions.py e runner/telemetry.py: evento review 0.10.0 com handoff_version, passado por Flow._record, e a fixture 0.10.0.ndjson.",
+    "runner/report.py e runner/calibration.py: review_rule e backlog_findings por tarefa em _quality, review_rule como dimensão comparada, coluna do backlog ao lado de correções e retrabalho, aviso do corte, regra na chave e na tabela da calibração, e proposta só com a regra mais recente presente.",
+    "Atualizar agents/, WORKFLOW.md, DOGFOODING.md, ADR 0034 e o índice, criar docs/FINDINGS.md só com o cabeçalho e registrar docs/evidence/T076.md."
+  ],
+  "files": [
+    {
+      "path": "schemas/handoff-0.4.0.schema.json",
+      "symbols": [
+        "reviewer"
+      ],
+      "reason": "contrato novo da severidade; a 0.3.0 não muda",
+      "new": true
+    },
+    {
+      "path": "runner/handoffs.py",
+      "symbols": [
+        "SCHEMAS",
+        "HANDOFF_VERSION",
+        "read_handoff",
+        "check_ids",
+        "review_counts"
+      ],
+      "reason": "versão nova, regra de missing_coverage e achados que bloqueiam por versão"
+    },
+    {
+      "path": "runner/findings.py",
+      "symbols": [],
+      "reason": "linhas de docs/FINDINGS.md: formato, leitura e conferência",
+      "new": true
+    },
+    {
+      "path": "runner/roles.py",
+      "symbols": [
+        "in_scope"
+      ],
+      "reason": "docs/FINDINGS.md só para as revisões"
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow.run",
+        "Flow._prepare",
+        "Flow._read_result",
+        "Flow._record",
+        "Flow._check_plan",
+        "Flow._check_review"
+      ],
+      "reason": "correção só com high, conferência das linhas e severidade não reduzida"
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "tracking_files"
+      ],
+      "reason": "a linha do backlog de achados não repete os gates"
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "chave handoff_version do evento review na 0.10.0"
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.review"
+      ],
+      "reason": "gravar a versão do handoff no evento review"
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "NOTICES",
+        "DIMENSIONS",
+        "COMPARED",
+        "_quality",
+        "build",
+        "markdown"
+      ],
+      "reason": "achados no backlog por tarefa e modelo e marca do corte"
+    },
+    {
+      "path": "runner/calibration.py",
+      "symbols": [
+        "build",
+        "propose",
+        "markdown"
+      ],
+      "reason": "linhas e proposta separadas pela regra de revisão"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "additional_review"
+      ],
+      "reason": "a revisão adicional do experimento não grava docs/FINDINGS.md"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "tabela de severidade, consequence, linhas do backlog e exemplos 0.4.0"
+    },
+    {
+      "path": "agents/developer.md",
+      "symbols": [],
+      "reason": "versão 0.4.0 e correção só dos achados high"
+    },
+    {
+      "path": "agents/tester.md",
+      "symbols": [],
+      "reason": "versão 0.4.0 nos exemplos"
+    },
+    {
+      "path": "agents/technical_planner.md",
+      "symbols": [],
+      "reason": "versão 0.4.0 no exemplo"
+    },
+    {
+      "path": "docs/FINDINGS.md",
+      "symbols": [],
+      "reason": "backlog de achados, só com cabeçalho e os estados possíveis",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0034-achados-em-backlog.md",
+      "symbols": [],
+      "reason": "decisão da regra, do formato, das duas revisões e do corte",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "índice do ADR 0034"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "handoff 0.4.0, correção dirigida, segunda revisão e decisão da pessoa sobre cada linha"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "evento review 0.10.0, relatório, calibração e falhas que param o ciclo"
+    },
+    {
+      "path": "docs/evidence/T076.md",
+      "symbols": [],
+      "reason": "evidências e limites",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_findings.py",
+      "symbols": [],
+      "reason": "RED e casos de C3 a C5 e retomada",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "symbols": [],
+      "reason": "C1, C2 e C9"
+    },
+    {
+      "path": "tests/runner/test_second_review.py",
+      "symbols": [],
+      "reason": "C6"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [],
+      "reason": "C7 e C8"
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": [],
+      "reason": "C8"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED"
+      ],
+      "reason": "evento 0.10.0; test_events.py muda pelo mesmo motivo"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.10.0.ndjson",
+      "symbols": [],
+      "reason": "fixture exigida para cada versão de evento",
+      "new": true
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": [
+        "finding",
+        "DeliveryCase.hand"
+      ],
+      "reason": "achado padrão high e versão atual do handoff"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [],
+      "reason": "o harness simulado grava a versão atual do handoff"
+    }
+  ],
+  "patterns": [
+    "runner/handoffs.py SCHEMAS: versão nova ao lado das anteriores, sem alterá-las, como no ADR 0021.",
+    "runner/versions.py EVENT_HISTORY: chave nova declarada pela versão que a acrescentou, com EVENT_VERSION e fixture; a leitura já compara versões por ordem numérica, então 0.10.0 vem depois de 0.9.0.",
+    "runner/delivery.py: achado de duas revisões citado como <handoff>#<id>; a linha do backlog segue a mesma ideia.",
+    "runner/report.py: corrections em _quality e na soma por grupo de build é o modelo para backlog_findings; uma dimensão em DIMENSIONS e COMPARED já gera a seção no JSON e no Markdown.",
+    "tests/runner/test_role_scope.py: also(action, path) para as recusas por papel; tests/runner/test_resume.py: interrupted e resume para a retomada."
+  ],
+  "constraints": [
+    "Não criar outro valor de severidade nem outra opção de configuração.",
+    "Não alterar os schemas 0.1.0, 0.2.0 e 0.3.0, os handoffs existentes nem as fixtures de eventos anteriores.",
+    "Nenhum texto do parecer entra nos eventos nem no relatório, só contagens e a versão.",
+    "O prompt de cada revisão continua sem os achados, o handoff e o veredito da outra (ADR 0029).",
+    "delivery.py já tem 837 linhas: o comportamento novo fica em runner/findings.py e em handoffs.py, com chamadas curtas.",
+    "O ciclo desta tarefa roda no runtime fc7b438: os handoffs de T076 continuam na 0.3.0 e a revisão segue a regra anterior. As instruções alteradas em agents/ só valem depois da promoção.",
+    "files chegou ao limite de 30 itens. Também mudam tests/runner/test_events.py, test_reuse.py e test_role_scope.py, e talvez test_resume.py: se o developer os alterar, declara em deviations e em test_changes."
+  ],
+  "dependencies": [
+    "T070 está DONE. Nenhuma dependência nova de pacote."
+  ],
+  "decisions": [
+    "ID da linha: <tarefa>/<número da sessão>#<id do achado>, por exemplo T001/4#R1. O id do achado se repete entre tarefas e revisões; com o número da sessão, a linha aponta para o handoff e distingue as duas revisões.",
+    "Colunas, nesta ordem: ID, Tarefa, Severidade, Categoria, Arquivo, Problema, Correção sugerida, Estado. A tabela é o fim do arquivo e as linhas novas vão no fim, na ordem dos achados do handoff. O Runner compara as células sem os espaços das bordas, com a barra vertical escrita como \\|, para não parar um ciclo por espaçamento. Linhas em branco são ignoradas.",
+    "Se o arquivo não existe no commit inicial do papel, o reviewer o cria, e o texto antes da primeira linha de achado é livre. Assim um consumidor não precisa de instalação.",
+    "A comparação parte do commit inicial do papel (start), não do início da sessão, para que a revisão retomada depois de uma recusa possa corrigir as linhas da sessão recusada. Vale também para changes_requested: o arquivo volta ao conteúdo de start.",
+    "Com duas revisões, cada uma grava as próprias linhas ao aprovar. Linha existente é a que já estava no arquivo e não veio de um handoff aceito do mesmo papel nesta entrega. Quando a rodada não conclui, a próxima aprovação do mesmo papel substitui as linhas que ele gravou, o que permite retirar um achado resolvido. Um changes_requested deixa essas linhas como estão até lá.",
+    "Alterar conteúdo existente é ScopeViolation; linha faltando, sobrando ou diferente é DeliveryError. O reviewer continua fora de --recoveries, como hoje.",
+    "previous_findings continua respondendo a todos os achados da revisão anterior do mesmo papel, inclusive note. Só a lista do developer muda.",
+    "Um achado que persiste mantém ou aumenta a severidade. Se a correção resolveu a parte grave, o reviewer marca resolved e abre outro achado para o restante.",
+    "O corte é a versão do handoff no evento review (handoff_version), e não uma data. review_rule de uma tarefa vem da primeira revisão dela, que é a que a aprovação na primeira revisão mede; evento sem a chave ou tarefa sem revisão fica null, a regra anterior.",
+    "backlog_findings de uma tarefa soma medium e low da última revisão de cada papel, quando ela aprovou na regra nova. Revisão anterior à 0.4.0 conta zero. A calibração calcula a qualidade antes de agrupar, põe review_rule na chave e propõe só com a regra mais recente presente nas linhas, comparada por versions.order, com null como a mais antiga."
+  ],
+  "test_strategy": [
+    "RED: um teste de comportamento em test_findings.py pelo gate runner. Importar nomes novos dentro de cada teste, como em test_second_review.py, para que a ausência deles não derrube o módulo inteiro.",
+    "delivery_case.py e worktree_case.py devem usar HANDOFF_VERSION em vez do texto 0.3.0, para acompanhar a versão sem nova edição. finding passa a ter high como padrão, e consequence só entra quando a severidade é high.",
+    "test_handoffs.py usa finding em pareceres 0.2.0, cujo schema recusa consequence: retirar o campo em reviewed. As asserções que fixam 0.3.0 como atual e 0.4.0 como desconhecida mudam.",
+    "test_events.py fixa a severidade medium do achado padrão e EVENT_VERSION 0.9.0. test_versions.py usa 0.10.0 como versão futura em dois patches: passar para 0.11.0.",
+    "C3 e C5 na conferência pura de runner/findings.py para as variações de célula, e no ciclo simulado para um caso de cada recusa, porque cada ciclo cria um repositório Git.",
+    "Preservar test_experiment.py na 0.3.0, que prova a leitura da versão anterior. Rodar tests/runner, tests/panel e um módulo de tests/worktrees que passe pelo ciclo completo."
+  ],
+  "edge_cases": [
+    "Problema, correção ou caminho com barra vertical ou barra invertida.",
+    "Mesmo id R1 nas duas revisões da rodada.",
+    "Revisão recusada por linha errada e retomada: as linhas dela já estão em HEAD.",
+    "Segunda revisão aprova com medium numa rodada em que a primeira pediu correção: marca DONE, grava linhas e não conclui.",
+    "Rodada em que uma revisão aprova só com medium e a outra traz high: o developer não recebe a primeira nem o caminho dela.",
+    "Entrega retomada depois da promoção, com parecer 0.3.0 aceito e correção pendente.",
+    "Tarefa cancelada e reiniciada: a numeração das sessões recomeça, então o ID pode repetir o de uma linha antiga, que é preservada.",
+    "Linha editada por uma pessoa com estado virou T010 ou descartado: motivo.",
+    "Aprovação só com note ou sem achados: docs/FINDINGS.md não muda e não é criado."
+  ],
+  "invariants": [
+    "concludes continua a única regra de conclusão e depende só do veredito.",
+    "Nenhum medium ou low some: ou está na linha gravada pela aprovação, ou a revisão seguinte o respondeu com resolved ou withdrawn e o motivo.",
+    "Aprovação continua exigindo todos os critérios proven ou manual_acceptance.",
+    "Relatório sobre os mesmos registros antigos mantém os valores atuais; só ganha campos novos."
+  ],
+  "out_of_scope": [
+    "Transformar achados em tarefas e editar o backlog de achados pelo painel.",
+    "Migrar para docs/FINDINGS.md os achados note dos handoffs antigos.",
+    "Validar o texto que uma pessoa escreve no estado de uma linha.",
+    "Dar recuperação ao reviewer.",
+    "Mostrar review_rule ou backlog_findings no painel."
+  ],
+  "risks": [
+    "Uma linha escrita errada pelo reviewer para o ciclo e custa outra revisão, porque o reviewer não tem recuperação. A comparação por células e a instrução de gerar as linhas a partir do JSON do handoff reduzem o risco.",
+    "A independência da segunda revisão é de prompt: as linhas da primeira ficam visíveis em docs/FINDINGS.md, como o handoff dela já fica no Git. A instrução pede para não ler as linhas da tarefa em andamento.",
+    "Logo após a promoção a calibração mostra amostra insuficiente até haver 5 tarefas aceitas na regra nova. É o efeito pedido.",
+    "Há dez critérios, e a entrega do developer é grande. O contrato, a entrega e o relatório dependem do mesmo schema e do mesmo evento, então dividir deixaria uma promoção intermediária sem a marca do corte."
+  ]
+}
