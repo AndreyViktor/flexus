@@ -17,13 +17,13 @@ const FIELDS = {
 };
 const short = commit => commit.slice(0, 7);
 
-/** The Runner refuses a project that does not fix the active version. Flexus itself has no such field. */
+/** The Runner refuses a project that does not fix a validated version. Flexus itself has no such field. */
 function pin(found) {
   if (!found.pin || found.pin.accepted) return null;
   const { wanted, active } = found.pin;
   if (wanted) {
-    return notice("warning", `O projeto pede o runtime ${short(wanted)}, e o ativo é ${short(active)}. O Runner `
-      + "recusa o ciclo até os dois serem iguais.");
+    return notice("warning", `O projeto pede o runtime ${short(wanted)}, que não é uma versão validada. O Runner `
+      + `recusa o ciclo até o projeto declarar uma, como a ativa, ${short(active)}.`);
   }
   return notice("warning", el("p", {}, "O projeto não diz qual versão do Flexus usa, e sem isso o Runner recusa o "
     + `ciclo. ${found.file ? "Declare em flexus.yaml" : "Crie flexus.yaml com"} a versão ativa:`),

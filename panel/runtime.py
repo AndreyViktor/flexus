@@ -16,6 +16,7 @@ from flexus_config.configuration import ConfigError, validate
 from panel.editing import NAME
 from runner.backlog import parse_tasks
 from runner.gates import METHODOLOGY_CATALOG
+from runner.runtimes import COMMIT
 from runner.state import MOMENT
 
 OWN = Path(__file__).resolve().parents[1]
@@ -73,11 +74,13 @@ def gates(path: Path | None) -> list[str]:
 
 
 def pin(path: Path, project: Path, wanted: str | None) -> dict | None:
-    """The version that a project fixes against the active one. The Runner refuses the cycle when they differ."""
+    """The version that a project fixes. The Runner refuses the cycle when it is not a validated one."""
     if _common(project) == _common(path):
         return None
     active = _git(path, "rev-parse", "HEAD")
-    return {"wanted": wanted, "active": active, "accepted": wanted == active}
+    validated = (isinstance(wanted, str) and COMMIT.fullmatch(wanted) is not None
+                 and _git(path, "for-each-ref", "--format=%(objectname)", f"refs/flexus/validated/{wanted}") == wanted)
+    return {"wanted": wanted, "active": active, "accepted": wanted == active or validated}
 
 
 def details(path: Path, project: Path, backlog: str) -> dict:

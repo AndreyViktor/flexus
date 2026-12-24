@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 from dataclasses import dataclass, replace
-import fcntl
 from functools import cache
 import json
 import os
@@ -63,13 +61,21 @@ class Worktrees:
         development = Path(fields[0].removeprefix("worktree ")).resolve()
         runtime = development.with_name(f"{development.name}-runtime")
         if source not in (development, runtime):
-            raise RuntimeError("Use o checkout principal do Flexus ou seu worktree de execução.")
+            from runner.runtimes import is_version_worktree
+
+            if not is_version_worktree(runtime, source):
+                raise RuntimeError("Use o checkout principal do Flexus ou seu worktree de execução.")
+            # The worker of a version treats its own worktree as the runtime.
+            runtime = source
         common = Path(git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"))
         return cls(development, runtime, common)
 
     @property
     def lock_path(self) -> Path:
-        return self.common / "flexus-runtime.lock"
+        """Lock of Flexus itself. A consumer has its own, in its Git directory."""
+        from runner.runtimes import lock_path
+
+        return lock_path(self.common)
 
     def approved(self, revision: str) -> bool:
         return git(self.development, "for-each-ref", "--format=%(objectname)",
@@ -145,29 +151,11 @@ def check_consumer(revision: str, settings: dict) -> None:
 
     declared = settings.get("runtime")
     if declared != revision:
-        raise RuntimeError(f"O projeto declara o runtime {declared or 'ausente'} em flexus.yaml, e o ativo é {revision}. "
-                           "Atualize o campo runtime ou reative a versão declarada.")
+        raise RuntimeError(f"O projeto declara o runtime {declared or 'ausente'} em flexus.yaml, e o ciclo usa "
+                           f"{revision}. Atualize o campo runtime.")
     for document, expected in zip(("tasks", "progress"), TRACKING):
         if settings["paths"][document] != expected:
             raise RuntimeError(f"O ciclo ainda exige paths.{document} igual a {expected}.")
-
-
-class Busy(RuntimeError):
-    """Another process holds the lock."""
-
-
-def acquire(lease: int) -> None:
-    try:
-        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        raise Busy("O runtime está ocupado por outra execução ou operação.") from exc
-
-
-@contextmanager
-def exclusive(worktrees: Worktrees):
-    with worktrees.lock_path.open("a") as lock:
-        acquire(lock.fileno())
-        yield lock.fileno()
 
 
 def tracked(root: Path, revision: str, path: str) -> str | None:
@@ -345,12 +333,21 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     An experiment target is a disposable repository: its agents come from the development configuration and its
     sessions are recorded in the telemetry of the development. Observe receives the name of the telemetry cycle.
     """
+    from runner import runtimes
+
+    if args.project_dir:
+        target = locate_consumer(worktrees, args.project_dir)
+    elif experiment:
+        target = experiment
+    else:
+        target = Target(worktrees.development, worktrees.common, revision)
     # The controller passes its open file description, retaining the same lock in this process.
-    lock_stat = worktrees.lock_path.stat()
+    # An experiment holds the lock of Flexus, not one of its disposable repository.
+    lock_stat = runtimes.lock_path(worktrees.common if experiment else target.common).stat()
     inherited_stat = os.fstat(args.lease)
     if (lock_stat.st_dev, lock_stat.st_ino) != (inherited_stat.st_dev, inherited_stat.st_ino):
         raise RuntimeError("A execução requer o lock do controlador.")
-    acquire(args.lease)
+    runtimes.acquire(args.lease, target.root)
     worktrees.require_active(revision)
     fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
                                       ("--recoveries", args.recoveries), ("--harness", args.harness),
@@ -372,12 +369,6 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
 
-    if args.project_dir:
-        target = locate_consumer(worktrees, args.project_dir)
-    elif experiment:
-        target = experiment
-    else:
-        target = Target(worktrees.development, worktrees.common, revision)
     from runner import attempts, cycle, gates, state, telemetry
 
     # One per process, created before the pending request so that its application is recorded too.
@@ -836,6 +827,8 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
     """Apply a pause or a cancellation, or request it from the cycle that holds the lock."""
     from runner import state, telemetry
 
+    from runner.runtimes import Busy, exclusive
+
     records = telemetry.Telemetry(target.common / telemetry.DIRECTORY)
     execution = state.Execution(target.common / state.DIRECTORY, settled=records.request)
     label = {state.PAUSE: "Pausa", state.CANCEL: "Cancelamento"}[action]
@@ -864,7 +857,7 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
     # Closes the file of the events that this command writes.
     with records:
         try:
-            with exclusive(worktrees):
+            with exclusive(target.common, target.root):
                 return conclude(False)
         except Busy:
             pass
@@ -883,15 +876,15 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
         while True:
             try:
                 # The cycle may also have ended between the first attempt and the request.
-                with exclusive(worktrees):
+                with exclusive(target.common, target.root):
                     return conclude(True)
             except Busy:
                 if time.monotonic() >= deadline:
                     break
             time.sleep(0.1)
         if immediate:
-            raise RuntimeError(f"{label}: pedido registrado e ainda não atendido, porque o runtime continua ocupado. "
-                               "Consulte status.")
+            raise RuntimeError(f"{label}: pedido registrado e ainda não atendido, porque o projeto "
+                               f"{target.root} continua ocupado. Consulte status.")
         print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
 
 
@@ -963,6 +956,7 @@ def main() -> int:
     # The cycle starts in isolated mode, so no other checkout is importable there.
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(source))
+    from runner.runtimes import Busy, exclusive, is_version_worktree, select, worker_command
     from runner.telemetry import PURPOSES, REASONS
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1021,6 +1015,9 @@ def main() -> int:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         worktrees = Worktrees.locate(source)
+        stable = worktrees.development.with_name(f"{worktrees.development.name}-runtime")
+        if args.command != "_cycle" and is_version_worktree(stable, source):
+            raise RuntimeError(f"Use a CLI fixada em {stable / ENTRY}.")
         if args.command in ("_cycle", "_experiment"):
             if source != worktrees.runtime:
                 raise RuntimeError("A execução interna deve partir do worktree estável.")
@@ -1063,41 +1060,46 @@ def main() -> int:
             control(worktrees, locate_target(worktrees, args.project_dir), args.command,
                     args.command == "cancel" or args.now, getattr(args, "reason", None))
             return 0
-        with exclusive(worktrees) as lease:
+        if args.command in ("run", "tick", "experiment"):
+            if source != worktrees.runtime:
+                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+            target = (locate_target(worktrees, args.project_dir) if getattr(args, "project_dir", None)
+                      else Target(worktrees.development, worktrees.common, ""))
+            with exclusive(target.common, target.root) as lease:
+                revision = (worktrees.active() if args.command == "experiment"
+                            else select(worktrees, target, args.command == "tick" or args.resume))
+                # The child starts in the runtime, so a relative path is resolved here and repeated last.
+                project = ["--project-dir", str(target.root)] if target.consumer else []
+                scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
+                worker = None
+                pending = None
+
+                def forward(signum, _):
+                    nonlocal pending
+                    if worker is None:
+                        pending = signum
+                    else:
+                        worker.send_signal(signum)
+
+                for kind in (signal.SIGINT, signal.SIGTERM):
+                    signal.signal(kind, forward)
+                command, directory = worker_command(
+                    worktrees, target, revision,
+                    ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
+                     *sys.argv[2:], *project, *scheduled])
+                worker = subprocess.Popen(command, cwd=directory, pass_fds=(lease,))
+                if pending is not None:
+                    worker.send_signal(pending)
+                return worker.wait()
+        with exclusive(worktrees.common, worktrees.development):
             if args.command == "init":
                 if source != worktrees.development:
                     raise RuntimeError("Inicialize o runtime pelo checkout de desenvolvimento.")
                 validate_and_activate(worktrees, args.ref, initialize=True)
+            elif source != worktrees.runtime:
+                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
             else:
-                if source != worktrees.runtime:
-                    raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-                active = worktrees.active()
-                if args.command in ("run", "tick", "experiment"):
-                    # The child starts in the runtime, so a relative path is resolved here and repeated last.
-                    project = (["--project-dir", str(args.project_dir.resolve())]
-                               if getattr(args, "project_dir", None) else [])
-                    scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
-                    worker = None
-                    pending = None
-
-                    def forward(signum, _):
-                        nonlocal pending
-                        if worker is None:
-                            pending = signum
-                        else:
-                            worker.send_signal(signum)
-
-                    for kind in (signal.SIGINT, signal.SIGTERM):
-                        signal.signal(kind, forward)
-                    worker = subprocess.Popen(
-                        [sys.executable, "-I", "-B", str(worktrees.runtime / ENTRY),
-                         "_experiment" if args.command == "experiment" else "_cycle", active, str(lease),
-                         *sys.argv[2:], *project, *scheduled],
-                        cwd=worktrees.runtime, pass_fds=(lease,),
-                    )
-                    if pending is not None:
-                        worker.send_signal(pending)
-                    return worker.wait()
+                worktrees.active()
                 if args.command == "promote":
                     validate_and_activate(worktrees, args.ref, initialize=False)
                 else:
