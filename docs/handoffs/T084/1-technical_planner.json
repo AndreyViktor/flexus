@@ -1,0 +1,154 @@
+{
+  "version": "0.3.0",
+  "task": "T084",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Sem --auto-resume e sem o campo no projeto, run autoriza 5 retomadas e grava cycle.auto_resume {limit: 5, used: 0} no estado. --auto-resume N grava N, e 0 desliga, sem gravar o campo.",
+      "verification": "test_runtime_tick.py: três ciclos pela CLI, com a opção ausente, 0 e N, conferindo cycle do estado. O caso ausente é o RED. A recusa de -1 e 21 continua."
+    },
+    {
+      "id": "C2",
+      "criterion": "flexus.yaml aceita auto_resume, inteiro de 0 a 20, como padrão do projeto. A opção da linha de comando prevalece sobre ele, inclusive com 0.",
+      "verification": "test_configuration.py: 0 e 20 aceitos, padrão 5 sem o campo, e -1, 21, texto, booleano, 1.5 e null recusados com auto_resume na mensagem. test_runtime_tick.py: campo sozinho, campo 0, e campo com --auto-resume N e com --auto-resume 0."
+    },
+    {
+      "id": "C3",
+      "criterion": "run registra o projeto no diretório Git do Flexus quando a execução dele fica com retomada autorizada e não encerrada. O consumidor não recebe arquivo, configuração nem agendador por causa disso.",
+      "verification": "test_runtime_tick.py: consumidor em espera de cota; o registro existe no Git do Flexus com a raiz dele. No consumidor, arquivos rastreados, git config e hooks iguais aos de antes, e em .git só surgem o lock, flexus-state, flexus-runs e os objetos e refs do ciclo. Com --auto-resume 0 e com --dry-run nada é registrado. Depois de o ciclo terminar, o registro some."
+    },
+    {
+      "id": "C4",
+      "criterion": "tick sem --project-dir verifica o Flexus e todos os projetos registrados, com a definição instalada hoje, sem mudança. Com --project-dir, verifica só o indicado.",
+      "verification": "test_runtime_tick.py: a definição de launchd impressa sem --project-dir roda com espera vencida no Flexus e num consumidor, e os dois terminam em DONE. O texto do job não muda: test_scheduler.py passa como está. tick --project-dir com espera vencida nos dois só abre sessão no indicado."
+    },
+    {
+      "id": "C5",
+      "criterion": "Um projeto com erro, ausente ou movido não impede a verificação dos outros e aparece no log com o caminho. O mesmo vale para um registro ilegível e para o projeto com lock ocupado.",
+      "verification": "test_runtime_tick.py: três consumidores com espera vencida, o segundo na ordem de caminho removido do disco. Um só tick leva o primeiro e o terceiro a DONE, imprime o caminho do segundo e sai com 1. Um arquivo de registro malformado também aparece e não para os outros."
+    },
+    {
+      "id": "C6",
+      "criterion": "run mostra o limite em vigor, inclusive com --dry-run, com ou sem --harness, e na retomada. Com limite maior que 0 e nenhum agendador do Flexus na máquina, avisa e imprime o comando de instalação, sem instalar nem impedir o ciclo. Com o agendador reconhecido, ou com limite 0, não avisa.",
+      "verification": "test_scheduler.py: launchctl e crontab simulados, com job presente e ausente em cada um, linha de cron comentada, linha de cron de um consumidor com --project-dir e caminho com % e espaço. test_runtime_tick.py: a saída de run e de run --dry-run com e sem agendador, nenhum comando além de print e -l nos simulados, e o ciclo em DONE apesar do aviso."
+    },
+    {
+      "id": "C7",
+      "criterion": "Um agendador que não pode ser verificado gera um aviso próprio, que não afirma que ele falta nem imprime instalação.",
+      "verification": "test_scheduler.py: launchctl com código diferente de 0 e 113, crontab com erro que não é 'no crontab', comando que não inicia e comando que passa do prazo. Um dos dois reconhecido prevalece sobre a falha do outro."
+    },
+    {
+      "id": "C8",
+      "criterion": "experiment continua sem retomada automática, mesmo com auto_resume no flexus.yaml do desenvolvimento, sem aviso de agendador e sem registro.",
+      "verification": "Suíte do experimento em test_runtime_consumer.py, com auto_resume: 7 no flexus.yaml do desenvolvimento: a saída traz as retomadas automáticas desligadas, e o Git do Flexus fica sem registro de projeto."
+    },
+    {
+      "id": "C9",
+      "criterion": "Uma execução registrada antes desta tarefa mantém a autorização que tinha: um estado sem auto_resume continua sem ela em tick e em run --resume, e um com limite e consumo gravados os mantém.",
+      "verification": "test_runtime_tick.py: remover cycle.auto_resume do estado em espera vencida; tick não abre sessão, run --resume termina a tarefa e o estado final continua sem o campo. O caso com limite 1 e consumo 1 já existe em test_spent_authorization_leaves_the_execution_to_a_person."
+    },
+    {
+      "id": "C10",
+      "criterion": "ADR 0018, configuração e guia de dogfooding descrevem o padrão 5, o campo auto_resume, o registro de projetos, o tick de todos e os avisos.",
+      "verification": "Leitura na revisão e busca que falha se restar texto superado: 'O padrão é 0' no parágrafo de --auto-resume e 'um projeto por comando' e 'com uma definição por projeto' em docs/DOGFOODING.md, e 'com padrão 0' no ADR 0018."
+    }
+  ],
+  "steps": [
+    "RED em tests/worktrees/test_runtime_tick.py, gate worktrees-tick: ciclo sem --auto-resume grava {limit: 5, used: 0}. Os demais casos entram nos módulos já coletados pelo catálogo: um arquivo novo em tests/worktrees não seria executado por nenhum gate.",
+    "Antes dos casos novos, isolar a máquina: WorktreeCase.setUp grava launchctl e crontab simulados e ausentes em self.root, que já vem primeiro no PATH. Sem isso, todo run dos testes consultaria o agendador real.",
+    "Configuração: auto_resume no schema (integer, 0 a 20) e 5 em defaults/flexus-0.1.0.json. resolve_config já junta defaults e projeto, sem código novo.",
+    "run_cycle: resolver o limite uma vez, na ordem opção (comparar com None, porque 0 é valor), settings['auto_resume']. Gravar em facts só quando maior que 0. Na retomada o limite vem só do estado. O dry-run sem harness também resolve a configuração, então aproveitar esse settings.",
+    "run_experiment: acrescentar '--auto-resume', '0' aos argumentos que ele já monta para run_cycle. É a única mudança para manter o experimento como está.",
+    "Criar runner/projects.py com o registro em <Git comum do Flexus>/flexus-projects, um arquivo JSON por projeto (versão e raiz absoluta), nome derivado do hash da raiz, escrita por arquivo temporário e rename. Uma função acerta o registro pelo estado do projeto: grava se há cycle.auto_resume e o estado não está em state.ENDED, remove nos outros casos. Outra lista os registros por caminho, com o erro de cada um ilegível.",
+    "main: extrair o bloco de run, tick e experiment para uma função que executa um alvo e devolve o código. Depois de worker.wait() e ainda com o lock do projeto, acertar o registro quando o alvo é consumidor e o comando é run sem --dry-run ou tick. Falha ao gravar o registro é aviso em stderr e não muda o código do ciclo.",
+    "tick sem --project-dir: executar o Flexus e depois cada registrado, em sequência, com locate_target, exclusive e select por projeto. Tratar Busy e os erros já capturados em main dentro do laço, com o caminho do projeto na mensagem.",
+    "runner/scheduler.py: função que diz se o agendador do Flexus existe, não existe ou não pôde ser verificado, e a que monta o comando de instalação. launchd: launchctl print gui/<uid>/<label(desenvolvimento)>. cron: crontab -l. Usar shutil.which, prazo curto e LC_ALL=C.",
+    "run_cycle: imprimir o limite em vigor e, com limite maior que 0 e fora de tick, o aviso da consulta. O comando impresso usa o runtime estável, irmão do desenvolvimento, e não worktrees.runtime, que no worker de um consumidor é o worktree da versão.",
+    "Atualizar o texto de ajuda de --auto-resume e de tick, ADR 0018, a linha dele em DECISIONS.md, DOGFOODING.md (retomada agendada, códigos de tick, agendador do sistema), CONFIGURATION.md e a frase do scheduler em ARCHITECTURE.md. Registrar docs/evidence/T084.md com o link na linha do backlog."
+  ],
+  "files": [
+    {"path": "scripts/flexus-worktree.py", "symbols": ["run_cycle", "run_experiment", "add_cycle_options", "main"], "reason": "limite efetivo, avisos, experimento desligado, registro após o ciclo e tick de todos os projetos"},
+    {"path": "runner/projects.py", "symbols": [], "reason": "registro dos projetos com retomada autorizada no Git do Flexus", "new": true},
+    {"path": "runner/scheduler.py", "symbols": ["label", "script", "cron"], "reason": "consulta somente leitura do agendador do Flexus e comando de instalação; label e o texto das definições não mudam"},
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["auto_resume"], "reason": "campo do projeto, de 0 a 20"},
+    {"path": "defaults/flexus-0.1.0.json", "symbols": ["auto_resume"], "reason": "padrão 5, fonte única do valor"},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests", "test_tick_resumes_a_consumer_with_its_own_records", "test_auto_resume_outside_the_limits_is_refused_before_any_session"], "reason": "RED e casos de C1 a C6 e C9; o primeiro caso citado hoje exige que tick sem opção ignore o consumidor"},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "symbols": ["test_state_describes_the_cycle_and_archives_each_attempt"], "reason": "compara cycle inteiro e passa a ter auto_resume {limit: 5, used: 0}"},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase.setUp"], "reason": "launchctl e crontab simulados e ausentes por padrão"},
+    {"path": "tests/worktrees/test_runtime_consumer.py", "symbols": [], "reason": "experimento sem retomada automática, C8"},
+    {"path": "tests/runner/test_scheduler.py", "symbols": [], "reason": "consulta do agendador, C6 e C7"},
+    {"path": "tests/config/test_configuration.py", "symbols": ["ConfigurationTests"], "reason": "valores aceitos, recusados e padrão, C2"},
+    {"path": "docs/adr/0018-retomada-agendada.md", "symbols": [], "reason": "padrão 5, registro de projetos e tick de todos"},
+    {"path": "docs/DECISIONS.md", "symbols": ["0018"], "reason": "resumo da decisão atualizado"},
+    {"path": "docs/DOGFOODING.md", "symbols": ["Retomada agendada", "Agendador do sistema"], "reason": "padrão, precedência, registro, códigos, um só agendador e avisos"},
+    {"path": "docs/CONFIGURATION.md", "symbols": ["Configuração mínima"], "reason": "campo auto_resume"},
+    {"path": "docs/ARCHITECTURE.md", "symbols": ["Fronteiras"], "reason": "scheduler.py passa a consultar o agendador, e projects.py guarda o registro"},
+    {"path": "docs/evidence/T084.md", "symbols": [], "reason": "evidência por critério", "new": true}
+  ],
+  "patterns": [
+    "runner/runtimes.py: módulo pequeno com o que é de versões e locks, importado dentro das funções do script. projects.py segue o mesmo formato.",
+    "runner/scheduler.py: check_version e sign mostram como o projeto chama ferramentas externas, com captura, prazo e erro de início tratado.",
+    "runner/state.py: gravação por arquivo temporário e sync_directory.",
+    "tests/worktrees/test_runtime_tick.py: simulate_clock, advance e wait_for_quota criam a espera vencida; wait_for_quota('--project-dir', str(root), '--tasks', 'T001') faz o mesmo num consumidor.",
+    "test_schedule_writes_and_installs_nothing_while_a_cycle_holds_the_lock: launchctl e crontab simulados que denunciam qualquer instalação.",
+    "test_printed_jobs_finish_the_task_with_only_the_declared_environment: scheduled_jobs executa a definição impressa como launchd e cron fariam."
+  ],
+  "constraints": [
+    "Retomar é responsabilidade do Flexus: nada é escrito no consumidor além do que o ciclo dele já escreve.",
+    "A consulta do agendador só lê: launchctl print e crontab -l. Nunca bootstrap, load, crontab com arquivo ou escrita em ~/Library/LaunchAgents.",
+    "Pausa, cancelamento, parada por erro e uso excedente pago continuam exigindo uma pessoa: cycle.scheduled_event não muda.",
+    "A definição impressa por schedule não muda, porque a instalada hoje precisa atender todos os projetos.",
+    "O schema do estado já aceita auto_resume com limit de 1 a 20: limite 0 é a ausência do campo, sem versão nova do estado."
+  ],
+  "dependencies": [
+    "T021 (agendador) e T077 (lock e versão por projeto), concluídas.",
+    "Nenhum pacote novo."
+  ],
+  "decisions": [
+    "O registro é feito pelo controlador, depois do worker e com o lock do projeto, a partir do estado gravado. Assim também vale para run --resume e para um consumidor numa versão anterior que usou --auto-resume N, e a lista só traz execuções com retomada autorizada.",
+    "Um arquivo por projeto, em vez de uma lista única: ciclos simultâneos de projetos diferentes não disputam a mesma escrita nem precisam de outro lock.",
+    "O registro sai quando a execução termina, é cancelada ou não tem autorização. Projeto ausente ou movido fica registrado e aparece no log de cada tick, porque pode ser um volume desmontado. A mensagem traz o caminho do registro, para uma pessoa apagar.",
+    "O padrão vem da versão que executa o ciclo. O controlador não acrescenta --auto-resume a versões anteriores: elas continuam com 0 até o projeto atualizar o campo runtime.",
+    "Código de tick com vários projetos: interrupção por sinal encerra o laço com 130; senão 1 se algum projeto falhou, 3 se algum voltou a esperar, 2 se algum terminou com pendências e 0 nos demais casos. Com um só projeto verificado, o código é o de hoje.",
+    "Flexus primeiro e os registrados por ordem de caminho, para um log previsível.",
+    "Reconhecer o launchd pelo label do desenvolvimento e o cron por uma linha ativa que chama tick do runtime estável sem --project-dir. Um agendador de consumidor não atende os outros e não conta.",
+    "launchctl print: 0 é presente, 113 é ausente e qualquer outro código não permite concluir. crontab -l: 0 com ou sem a linha, e código 1 com 'no crontab for' é ausente. Ferramenta que não existe na máquina conta como ausente. Presente em um prevalece; sem presente, uma consulta sem conclusão prevalece sobre ausente.",
+    "Comando de instalação: com launchctl na máquina, schedule launchd gravado em ~/Library/LaunchAgents/<label>.plist seguido de launchctl bootstrap, como no guia. Sem ele, schedule cron e a indicação de crontab -e. Sem harness conhecido, usar --harness NOME."
+  ],
+  "test_strategy": [
+    "RED: um teste em TickTests, gate worktrees-tick, que falha por falta de auto_resume em cycle, não por erro de fixture.",
+    "Consulta do agendador em teste unitário (gate runner), com executáveis simulados. Na CLI, só um caso presente, um ausente e um sem verificação.",
+    "Fluxo de vários projetos pela CLI real, com harness simulado. Parar em 'T001 reviewer' deixa uma sessão por retomada e cabe no prazo de 25 s de cli().",
+    "Testes existentes que mudam e exigem justificativa em test_changes: test_runtime_tick.py, test_runtime_interruption.py, worktree_case.py, test_runtime_consumer.py, test_scheduler.py e test_configuration.py. Só os dois primeiros têm asserção substituída.",
+    "Rodar também os módulos worktrees-control, worktrees-resumption, worktrees-usage e worktrees-promotion antes de entregar, porque todo run passa a gravar auto_resume e a imprimir linhas novas."
+  ],
+  "edge_cases": [
+    "--auto-resume 0 com auto_resume: 7 no projeto: prevalece 0. Um teste de verdade simples trataria 0 como ausente.",
+    "Sinal que chega entre dois projetos, quando o worker anterior já terminou: não pode se perder nem abrir o próximo.",
+    "Projeto registrado que virou outro repositório ou perdeu o estado: a conferência de cycle.project no worker, ou 'nenhuma execução', já resolve; o registro é acertado em seguida.",
+    "Estado ilegível ao acertar o registro: manter o registro como está e não mudar o código do ciclo.",
+    "Registro editado à mão com caminho relativo, tipo errado ou o próprio Flexus: erro nessa entrada, e as outras seguem.",
+    "Execução em espera de um consumidor criada antes desta tarefa: não está no registro. tick --project-dir ou run --resume a atende e a registra.",
+    "Agendador antigo de um consumidor ao lado do agendador do Flexus: o lock do projeto deixa um só abrir a sessão, e o outro termina com 0.",
+    "O cron escreve % como \\% na linha: desfazer antes de procurar o comando."
+  ],
+  "invariants": [
+    "tick decide com o lock do projeto, sem LLM, e nunca autoriza custo, trabalho parcial nem antecipa a espera.",
+    "Cada projeto executa na versão registrada do seu ciclo.",
+    "--dry-run não grava nada, nem o registro.",
+    "O consumo de uma unidade é gravado com a adoção do estado, antes da sessão."
+  ],
+  "out_of_scope": [
+    "Instalar, atualizar ou remover o agendador.",
+    "Retomar dois projetos ao mesmo tempo.",
+    "Comando para listar ou editar o registro.",
+    "Painel: já mostra o limite gravado no estado.",
+    "Pôr auto_resume no flexus.yaml do Flexus: o runtime ativo recusaria o campo antes da promoção."
+  ],
+  "risks": [
+    "tick atende os projetos em sequência, e o launchd não abre outro enquanto o anterior roda: um ciclo retomado longo atrasa os demais. Registrar no guia como limite.",
+    "O PATH da definição instalada cobre os harnesses do Flexus. Um consumidor com outro harness em outro diretório seria recusado pelo tick. Registrar no guia: gerar a definição de novo nesse caso.",
+    "Todo run passa a poder abrir até 5 retomadas sem pedido explícito, com o custo de sessões comuns. É a decisão da pessoa no pedido da tarefa, e auto_resume: 0 desliga por projeto."
+  ]
+}
