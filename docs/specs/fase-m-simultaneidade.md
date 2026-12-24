@@ -63,7 +63,7 @@
 
 ## T078
 
-**Limites da máquina.** Cota e CPU compartilhadas entre execuções.
+**Limites da máquina.** Cota e CPU compartilhadas entre execuções. O `tick` geral atende um projeto por vez e só passa ao seguinte quando o ciclo retomado termina ou para, e o agendador não abre outro `tick` enquanto o anterior roda. Se a cota acaba em dois projetos, o segundo pode esperar horas depois da renovação.
 
 | Aceite | Verificação |
 | --- | --- |
@@ -71,6 +71,9 @@
 | Quando uma sessão encontra a cota esgotada, as outras execuções da mesma conta e harness não abrem sessão nova antes da renovação, e gravam a espera sem gastar retomada. | Cota esgotada em uma de duas execuções. |
 | Uma pessoa define o máximo de execuções simultâneas da máquina. O padrão é 2. A que excede espera ou é recusada, à escolha dela. | Terceira execução nos dois modos. |
 | O fim abrupto de um processo libera a vez dele. | Processo encerrado durante a espera e durante o gate. |
+| O `tick` geral retoma cada projeto com espera vencida sem aguardar o ciclo retomado de outro, dentro do máximo de execuções simultâneas. Uma espera que vence enquanto um ciclo retomado ainda roda é atendida em até um intervalo do agendador. | Dois projetos com a cota vencida, o primeiro com sessão presa, e uma espera que vence durante essa sessão. |
+| Encerrar o `tick` por sinal encerra os ciclos que ele abriu, com o estado preservado, e não abre outro. A falha de um projeto não muda a dos demais. | Sinal com dois ciclos abertos, e um projeto com erro. |
+| O agendador já instalado continua valendo, sem reinstalação. | Definições de launchd e cron sem mudança. |
 
 - **Documentação.** ADR, configuração e dogfooding.
 - **Fora do escopo.** Prever a cota restante.
