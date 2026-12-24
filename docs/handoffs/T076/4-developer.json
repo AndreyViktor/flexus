@@ -1,0 +1,208 @@
+{
+  "version": "0.3.0",
+  "task": "T076",
+  "role": "developer",
+  "summary": "C1 a C10 implementados: handoff 0.4.0 em que só achado high bloqueia, linhas de medium e low em docs/FINDINGS.md conferidas pelo Runner, correção dirigida só com high, evento review 0.10.0, corte da regra no relatório e na calibração, ADR 0034, instruções e guias. Partiu do trabalho parcial da tentativa interrompida, conferido e corrigido.",
+  "evidence": [
+    "docs/evidence/T076.md"
+  ],
+  "decisions": [
+    "A tabela de severidade das instruções do reviewer segue a especificação da fase J, inclusive evidência falsa como high e documentação imprecisa como low.",
+    "A conferência das linhas é uma função pura em runner/findings.py, e o que cada revisão aceita já gravou é o que as etapas do mesmo papel acrescentaram no Git.",
+    "O harness simulado dos worktrees lê a versão do handoff nas instruções do prompt, para servir também aos runtimes anteriores."
+  ],
+  "deviations": [
+    {
+      "reason": "A lista de arquivos que não repetem gates passou a incluir docs/FINDINGS.md.",
+      "paths": [
+        "docs/GATES.md"
+      ]
+    },
+    {
+      "reason": "Testes que o plano previu fora de files por causa do limite de itens, afetados pelo contrato novo.",
+      "paths": [
+        "tests/runner/test_events.py",
+        "tests/runner/test_reuse.py",
+        "tests/runner/test_role_scope.py",
+        "tests/runner/test_resume.py"
+      ]
+    },
+    {
+      "reason": "A fixture de evento review precisa de handoff_version na versão atual.",
+      "paths": [
+        "tests/panel/test_source.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/findings.py",
+      "symbols": [
+        "parse",
+        "expected",
+        "added",
+        "check"
+      ]
+    },
+    {
+      "path": "runner/handoffs.py",
+      "symbols": [
+        "read_handoff",
+        "check_coverage",
+        "blocking",
+        "HANDOFF_VERSION"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow.run",
+        "Flow._check_findings",
+        "Flow._check_severity"
+      ]
+    },
+    {
+      "path": "runner/roles.py",
+      "symbols": [
+        "FINDINGS",
+        "in_scope"
+      ]
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "tracking_files"
+      ]
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "_rule",
+        "_backlogged",
+        "build",
+        "markdown"
+      ]
+    },
+    {
+      "path": "runner/calibration.py",
+      "symbols": [
+        "build",
+        "propose"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "Telemetry.review",
+        "EVENT_VERSION"
+      ]
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ]
+    },
+    {
+      "path": "schemas/handoff-0.4.0.schema.json",
+      "symbols": [
+        "reviewer"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_findings.py",
+      "symbols": [
+        "CheckTests",
+        "FindingsTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "symbols": [
+        "HandoffTests.test_0_4_0_verdict_follows_the_high_findings",
+        "HandoffTests.test_0_4_0_high_needs_consequence_and_missing_coverage_an_unproven_criterion",
+        "HandoffTests.test_0_3_0_keeps_its_own_rule"
+      ]
+    },
+    {
+      "path": "tests/runner/test_second_review.py",
+      "symbols": [
+        "SecondReviewFindingsTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [
+        "BacklogTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "symbols": [
+        "CalibrationProposalTests.test_each_review_rule_has_its_row_and_the_proposal_uses_the_latest"
+      ]
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "symbols": [
+        "InterruptionTests.test_review_0_3_0_accepted_before_the_promotion_returns_every_finding"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_findings.py",
+      "reason": "O RED ganhou os casos de C3 a C5; a mesma aprovação com achado medium segue conferida, agora sobre um auxiliar comum."
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "reason": "O achado padrão passa a high com consequence, para continuar bloqueando, e o handoff usa a versão atual."
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "reason": "Pareceres 0.2.0 usam achado sem consequence, a versão atual passa a 0.4.0 e a desconhecida a 0.5.0; casos novos de C1, C2 e C9."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "A severidade do achado padrão é high, EVENT_VERSION é 0.10.0 e o evento review traz handoff_version."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "Inclui a versão 0.10.0 e a chave handoff_version; a versão futura simulada passa a 0.11.0."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "Acrescenta o caso do backlog e do corte da regra."
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "reason": "Acrescenta o caso das linhas separadas pela regra de revisão."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "Acrescenta a retomada de um parecer 0.3.0."
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "reason": "docs/FINDINGS.md entra entre os arquivos que não repetem gates."
+    },
+    {
+      "path": "tests/runner/test_role_scope.py",
+      "reason": "Acrescenta a recusa de docs/FINDINGS.md a planner, tester e developer."
+    },
+    {
+      "path": "tests/runner/test_second_review.py",
+      "reason": "Acrescenta as combinações de C6."
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "reason": "O evento review da fixture ganha handoff_version, exigido na versão atual."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "O harness simulado grava a versão que o runtime da sessão mostra nas instruções, em vez de 0.3.0 fixa."
+    }
+  ]
+}

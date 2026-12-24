@@ -8,8 +8,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Objetivo.** Só achado `high` devolve a tarefa ao developer. `medium` e `low` vão para `docs/FINDINGS.md` na aprovação, onde uma pessoa decide depois.
 
-**Etapas.** RED em `tests/runner/test_findings.py`. GREEN: schema do handoff 0.4.0, conferência das linhas em `runner/findings.py`, correção dirigida só com `high` em `runner/delivery.py`, evento `review` 0.10.0 e corte da regra no relatório e na calibração. ADR 0034, instruções dos papéis, guias e evidência.
+**Entrega.** O developer implementou C1 a C10, com [evidências e limites](evidence/T076.md): handoff 0.4.0, `runner/findings.py`, correção dirigida só com `high`, evento `review` 0.10.0, corte no relatório e na calibração, ADR 0034, instruções e guias.
 
-**Gates.** `runner`, `panel` e os `worktrees-*`, além dos demais obrigatórios do runtime.
+**Próximo passo.** Revisão independente, depois dos gates do Runner. Depois da aprovação, promover o runtime, porque a regra nova só vale nele.
 
-**Limites.** O ciclo desta tarefa roda no runtime anterior: os handoffs dela ficam na 0.3.0, e a revisão segue a regra antiga. A regra nova vale depois da promoção.
+**Limites.** O ciclo desta tarefa roda no runtime anterior: os handoffs dela ficam na 0.3.0, e a revisão segue a regra antiga.
