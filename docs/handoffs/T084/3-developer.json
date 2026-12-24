@@ -1,0 +1,126 @@
+{
+  "version": "0.3.0",
+  "task": "T084",
+  "role": "developer",
+  "summary": "run autoriza 5 retomadas sem --auto-resume, com auto_resume no flexus.yaml; o controlador registra no Git do Flexus os consumidores com retomada autorizada; tick sem --project-dir atende o Flexus e os registrados; run mostra o limite e avisa quando não reconhece o agendador; experiment segue sem retomada. ADR 0018, guias e evidência atualizados.",
+  "evidence": [
+    "docs/evidence/T084.md"
+  ],
+  "decisions": [
+    "O limite de um ciclo novo vem da opção, inclusive 0, ou de auto_resume; o de um ciclo retomado vem só do estado.",
+    "tick interrompido por sinal não abre o próximo projeto; um código 130 de um worker sem sinal recebido por tick conta como falha no resumo de vários projetos.",
+    "Com projetos registrados, tick imprime uma linha Projeto: antes de cada um; os erros trazem o caminho e, no caso de registro, o arquivo."
+  ],
+  "deviations": [
+    {
+      "reason": "backlog com o link da evidência e handoff do projeto, pedidos ao papel e fora de files do plano",
+      "paths": [
+        "docs/TASKS.md",
+        "docs/PROGRESS.md"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "resumption_limit",
+        "run_cycle",
+        "run_experiment",
+        "Signals",
+        "launch",
+        "register",
+        "tick_every_project",
+        "main"
+      ]
+    },
+    {
+      "path": "runner/projects.py",
+      "symbols": [
+        "settle",
+        "registered"
+      ]
+    },
+    {
+      "path": "runner/scheduler.py",
+      "symbols": [
+        "ask",
+        "launchd_job",
+        "cron_job",
+        "installed",
+        "advice"
+      ]
+    },
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "auto_resume"
+      ]
+    },
+    {
+      "path": "defaults/flexus-0.1.0.json",
+      "symbols": [
+        "auto_resume"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "TickTests.test_option_prevails_over_the_setting_of_the_project",
+        "TickTests.test_run_registers_only_an_authorized_execution_and_writes_nothing_else_in_the_consumer",
+        "TickTests.test_installed_job_resumes_flexus_and_the_registered_consumer",
+        "TickTests.test_tick_of_one_project_leaves_the_others_waiting",
+        "TickTests.test_a_broken_project_does_not_keep_the_others_waiting",
+        "TickTests.test_busy_project_is_skipped_and_the_others_continue",
+        "TickTests.test_run_warns_without_a_job_and_only_queries_the_schedulers",
+        "TickTests.test_an_execution_recorded_without_authorization_stays_without_it"
+      ]
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "symbols": [
+        "InstalledTests"
+      ]
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "symbols": [
+        "ConfigurationTests.test_auto_resume_is_five_by_default_and_accepts_zero_to_twenty"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "ConsumerTests.test_experiment_ignores_the_automatic_resumption_of_the_project"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "acrescenta os casos de C1 a C6 e C9. Em test_tick_resumes_a_consumer_with_its_own_records, sai a exigência de que tick sem opção não abra a sessão do consumidor, que contradiz C4: agora ele atende os registrados, e o caso segue verificando tick --project-dir com o caminho relativo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "reason": "cycle comparado por inteiro passa a ter auto_resume {limit: 5, used: 0}, o novo padrão"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "launchctl e crontab simulados e ausentes por padrão, para nenhum teste consultar o agendador da máquina"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "acrescenta o caso de C8"
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "reason": "acrescenta os casos da consulta do agendador, C6 e C7"
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "reason": "acrescenta o caso de C2"
+    }
+  ]
+}
