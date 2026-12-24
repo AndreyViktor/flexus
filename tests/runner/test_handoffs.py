@@ -185,7 +185,7 @@ class HandoffTests(DeliveryCase):
         with self.assertRaisesRegex(ConfigError, "findings repete"):
             self.reviewed(findings=[earlier("R1"), earlier("R1")])
 
-    def test_categories_distinguish_the_kinds_of_earlier(self):
+    def test_categories_distinguish_the_kinds_of_finding(self):
         categories = ("missing_coverage", "defective_test", "regression", "implementation_defect", "unproven_acceptance")
         schema = json.loads((ROOT / "schemas/handoff-0.2.0.schema.json").read_text(encoding="utf-8"))
         self.assertLessEqual(set(categories), set(
