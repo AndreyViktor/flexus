@@ -261,3 +261,20 @@
 - **Restrições.** Não retomar entre papéis, provedores ou tentativas. No Codex 0.166.0, `exec resume` não lista as opções de aprovação exigidas, então o esperado é manter sessão nova.
 - **Documentação.** ADR e guia de operação.
 - **Fora do escopo.** Modelo real sem autorização.
+
+## T084
+
+**Retomada automática por padrão.** Pedido de uma pessoa em 2026-12-24, depois do aceite de T021. Altera o padrão 0 de T020.
+
+| Aceite | Verificação |
+| --- | --- |
+| Sem `--auto-resume`, `run` autoriza 5 retomadas automáticas e grava o limite no estado. `--auto-resume N` continua valendo, e 0 desliga. | Ciclo com a opção ausente, 0 e N. |
+| `flexus.yaml` aceita `auto_resume`, de 0 a 20, como padrão do projeto. A opção da linha de comando prevalece. | Precedência e valores recusados. |
+| `run`, inclusive com `--dry-run`, mostra o limite em vigor. Se ele for maior que 0 e não houver agendador reconhecido para o projeto, avisa e imprime o comando de instalação, sem instalar nada nem impedir o ciclo. | Projeto com e sem agendador, no launchd e no cron. |
+| Um agendador que não pode ser verificado gera um aviso próprio, sem afirmar que falta. | Consulta que falha. |
+| `experiment` continua sem retomada automática. | Suíte do experimento. |
+| Uma execução registrada antes desta tarefa mantém a autorização que tinha. | Retomada de um estado sem `auto_resume`. |
+
+- **Restrições.** Continuam exigindo uma pessoa: pausa, cancelamento, parada por erro e uso excedente pago. A verificação do agendador só lê.
+- **Documentação.** ADR 0018 atualizado, configuração e dogfooding.
+- **Fora do escopo.** Instalar o agendador e um agendador único para vários projetos.

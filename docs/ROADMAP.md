@@ -18,7 +18,7 @@ O [backlog](TASKS.md) contém dependências e aceites verificáveis.
 
 | Fase | Marco | Tarefas | Saída |
 | --- | --- | --- | --- |
-| G | 1 · [Resiliência operacional](specs/fase-g-resiliencia.md) | T013 a T022 e T043 | Estado persistente, declaração de testes por etapa, retomada por etapa, espera de cota e agendador determinístico. T017 e T022 ficam para depois da fase I. |
+| G | 1 · [Resiliência operacional](specs/fase-g-resiliencia.md) | T013 a T022, T043 e T084 | Estado persistente, declaração de testes por etapa, retomada por etapa, espera de cota e agendador determinístico. T017 e T022 ficam para depois da fase I. |
 | H1 | 2 · [Linha de base de telemetria](specs/fase-h-telemetria.md#h1--linha-de-base) | T023 a T027 e T030 a T032 | Identidade da sessão, tokens por categoria, consumo incremental, contexto, uso de ferramentas, leituras repetidas, custo estimado, eventos essenciais, achados estruturados e relatório da linha de base. |
 | I | 3 · [Engenharia de contexto](specs/fase-i-contexto.md) | T033 a T037, T047 e T048 | Protocolo do experimento, handoffs reutilizáveis, fatos do Runner, pacote por papel, validade do contexto, execução controlada e decisão com dados. |
 | H2 | 4 · [Observabilidade avançada](specs/fase-h-telemetria.md#h2--observabilidade-avançada) | T028, T029 e T044 a T046 | Acompanhamento pela CLI, notificações, eventos detalhados, supervisão e relatório ampliado. |
@@ -40,7 +40,7 @@ Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base
 7. **Depois:** T057, T055, T053, T054, T017, T022 e H2.
 8. **J:** T038 a T042, depois T069, T074 e T070, por pedido de uma pessoa em 2026-12-23.
 9. **L:** T058 e T059 após T057. T062 a T067, T060, T068, T071 e T073 na ordem do backlog, T061 após T042, T075 após T070 e T072 depois delas.
-10. **M e J:** T077, T076 e depois T083 e T078 a T082, por pedido de uma pessoa em 2026-12-24. Promoção após T077 e após T081.
+10. **G, J e M:** T084 e T076, com promoção, para que a regra nova de revisão valha nas seguintes. Depois T077, com promoção, T083 e T078 a T082, por pedido de uma pessoa em 2026-12-24.
 
 A linha de base são as execuções feitas entre a promoção após T030 e a promoção após T048. A promoção após T052 corta esse período: antes dela os papéis leem o PROGRESS completo e os gates se repetem, depois não. Uma comparação entre tarefas dos dois lados deve considerar isso. Ela valida a telemetria e descreve o comportamento atual, mas não entra na amostra que comprova ganho. Essa amostra vem só do experimento, com as mesmas tarefas nas duas condições e configurações equivalentes. Enquanto T037 espera o experimento, o Runner pode avançar as tarefas seguintes, mas o runtime não é promovido até o fim do experimento.
 
