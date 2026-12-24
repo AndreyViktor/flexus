@@ -1,0 +1,164 @@
+{
+  "version": "0.3.0",
+  "task": "T076",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 a R4 estão resolvidos. Numa cópia, voltei runner/findings.py e runner/delivery.py à versão anterior, um por vez: os testes de R1 e de R2 falharam, e com a correção os 11 de test_findings.py passaram. Repeti em ciclo simulado o cenário completo de R1 com duas revisões e a espera humana da segunda revisão, os dois recusados. A correção não mudou contrato, relatório nem calibração. Fica a observação N1. Limites em docs/evidence/T076.md.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_handoffs.py, test_0_4_0_verdict_follows_the_high_findings, conferido contra as condições if/then/else de schemas/handoff-0.4.0.schema.json."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_handoffs.py, test_0_4_0_high_needs_consequence_and_missing_coverage_an_unproven_criterion; check_coverage em runner/handoffs.py e a tabela de agents/reviewer.md conferidos contra a especificação."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_findings.py, CheckTests e o ciclo simulado de linha faltando, sobrando e diferente. A linha que sobra sem mudança no arquivo agora é recusada, e test_resumed_review_corrects_the_lines_of_the_refused_session prova a retomada."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_findings.py, test_correction_takes_only_the_high_finding_and_the_rest_returns_to_the_review e test_persisting_finding_is_answered_and_keeps_its_severity."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_only_a_person_changes_an_existing_line, test_role_scope.py e test_human_wait_of_a_review_leaves_the_file_as_it_was, que falha com o delivery.py anterior. Numa sonda, o second_reviewer que apaga a linha da primeira e termina em espera humana também é recusado."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "SecondReviewFindingsTests, e uma sonda com o ciclo completo de R1: a primeira revisão que dá o medium por resolvido e deixa a linha é recusada em 7-reviewer.json; retirando a linha, o ciclo conclui com 0 e nenhuma linha."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "test_report.py, BacklogTests; _backlogged em runner/report.py soma a última revisão de cada papel, só se aprovou na regra nova."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "BacklogTests para review_rule e o aviso; test_calibration.py, test_each_review_rule_has_its_row_and_the_proposal_uses_the_latest."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "test_0_3_0_keeps_its_own_rule, test_review_0_3_0_accepted_before_the_promotion_returns_every_finding e test_versions.py. Nesta revisão, read_handoff leu os 287 handoffs de docs/handoffs."
+    },
+    {
+      "criterion": "C10",
+      "status": "proven",
+      "evidence": "ADR 0034, índice, agents/, docs/WORKFLOW.md, docs/DOGFOODING.md, docs/GATES.md e o cabeçalho de docs/FINDINGS.md conferidos contra o código; exemplos validados por test_role_instructions_show_valid_handoffs."
+    }
+  ],
+  "findings": [
+    {
+      "id": "N1",
+      "severity": "note",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C10",
+      "file": "docs/adr/0034-achados-em-backlog.md",
+      "problem": "A regra da espera humana, em que a revisão precisa deixar docs/FINDINGS.md como no commit inicial do papel, está em agents/reviewer.md e no código, mas não no ADR nem no workflow.",
+      "correction": "Citar a regra no item Comparação quando o ADR for aberto de novo.",
+      "cause": {
+        "description": "a regra entrou na correção de R2, que só atualizou a instrução do reviewer",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "check não retorna mais cedo; o ciclo simulado com a linha do achado resolvido é recusado, e o teste falha sem a correção."
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "_read_result compara docs/FINDINGS.md com o commit inicial do papel antes de aceitar a espera humana, e recusa linha trocada, acrescentada ou apagada."
+    },
+    {
+      "finding": "R3",
+      "status": "resolved",
+      "reason": "O cabeçalho diz que a revisão acrescenta a linha e que o Runner a confere."
+    },
+    {
+      "finding": "R4",
+      "status": "resolved",
+      "reason": "A instrução manda retirar as linhas da sessão recusada, e o teste da retomada prova a recusa e a conclusão após a correção."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "O evento review da fixture só ganha handoff_version, chave obrigatória na 0.10.0."
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "approved": true,
+      "reason": "O achado padrão continua bloqueando, agora como high com consequence, e a versão vem de HANDOFF_VERSION."
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso das duas regras."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "As contagens seguem exatas com a severidade nova, e a versão do handoff passa a ser conferida."
+    },
+    {
+      "path": "tests/runner/test_findings.py",
+      "approved": true,
+      "reason": "Nos dois intervalos: o RED mantém resultado, papéis e linha exigidos, só com o achado em helper; a correção não remove nenhuma linha de teste e acrescenta os casos de R1, R2 e R4."
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "approved": true,
+      "reason": "Os casos 0.2.0 mantêm as asserções com achado medium, e as versões atual e desconhecida acompanham o contrato."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Só acrescenta BacklogTests."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "Só acrescenta a retomada de um parecer 0.3.0."
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "approved": true,
+      "reason": "Só acrescenta docs/FINDINGS.md aos arquivos que não repetem gates."
+    },
+    {
+      "path": "tests/runner/test_role_scope.py",
+      "approved": true,
+      "reason": "Só acrescenta a recusa a planner, tester e developer."
+    },
+    {
+      "path": "tests/runner/test_second_review.py",
+      "approved": true,
+      "reason": "Só acrescenta SecondReviewFindingsTests; a remoção de linha que ele simula agora é exigida pelo Runner (R1)."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "As chaves das versões anteriores não mudam; entram a 0.10.0 e a versão futura 0.11.0."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "O harness simulado grava a versão mostrada no prompt, necessário para os runtimes anteriores que a suíte executa."
+    }
+  ]
+}
