@@ -14,6 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limites.** `flexus-runtime` continua com a versão ativa, e a promoção continua excluindo o ciclo do próprio Flexus. Depois de um rollback para uma versão anterior a esta tarefa, o lock por projeto deixa de valer. Os testes usam harness simulado, sem custo.
 
-**Implementação.** Entregue pelo developer, com [evidências](evidence/T077.md) por critério. Falta a revisão.
+**Implementação.** Entregue pelo developer, com [evidências](evidence/T077.md) por critério. A [revisão](handoffs/T077/4-reviewer.json) pediu correção: o teste do lock por projeto (C3) não é coletado, falta o de duas promoções (C4), e `docs/ARCHITECTURE.md` descreve o lock único (C8).
 
 **Pendência.** O planner recomenda o perfil `critical`. A decisão é de uma pessoa e não muda esta execução.

@@ -1,0 +1,135 @@
+{
+  "version": "0.3.0",
+  "task": "T077",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "O código atende ao aceite no que exercitei, mas o único teste do lock por projeto (C3) nunca é executado, e a evidência o cita como prova. Num clone, tirei o lock de todos os consumidores e os gates worktrees-signals, consumer, control, promotion, resumption e tick passaram; com o teste movido para a classe, ele passa no código entregue e falha nessa mutação. Também conferi com sondas próprias, fora do repositório: uma promoção presa num gate faz a segunda sair com 1, dois consumidores instalam a mesma versão ao mesmo tempo, e um worktree de versão apagado do disco é recusado com o caminho. tests/panel/test_source.py passou aqui, 22 testes. Faltam também o teste de duas promoções e a atualização de docs/ARCHITECTURE.md.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_two_consumers_run_their_own_versions_at_the_same_time, coletado e aprovado no gate worktrees-consumer"
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: versão anterior validada executa; ausente, 40 zeros e commit sem ref são recusados sem sessão"
+    },
+    {
+      "criterion": "C3",
+      "status": "not_proven",
+      "evidence": "test_each_project_has_its_own_lock_which_stays_with_an_orphan_harness não é coletado (R1). Só o cancel de outro projeto, em test_runtime_control.py, está coberto"
+    },
+    {
+      "criterion": "C4",
+      "status": "not_proven",
+      "evidence": "Promoção e rollback durante o ciclo de um consumidor estão cobertos em test_runtime_promotion.py. A sobreposição de duas promoções, prevista na verificação do plano, não tem teste (R2)"
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_resume_after_a_promotion_keeps_the_version_of_the_cycle e test_tick_after_a_promotion_keeps_the_version_of_the_cycle, coletados, nos dois tipos de projeto"
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_promotion.py: test_version_from_before_the_project_locks_runs_and_resumes_with_its_own_code, com os arquivos de 2d5c1be"
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/panel/test_source.py executado nesta revisão, e leitura do aviso em panel/static/sections/configuration.js"
+    },
+    {
+      "criterion": "C8",
+      "status": "not_proven",
+      "evidence": "ADR 0035, índice, DOGFOODING.md, CONFIGURATION.md e README.md conferem, mas docs/ARCHITECTURE.md ainda descreve o lock único (R3)"
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "tests/worktrees/test_runtime_signals.py",
+      "problem": "test_each_project_has_its_own_lock_which_stays_with_an_orphan_harness foi escrito depois de unittest.main(), dentro do bloco if __name__ == \"__main__\". O unittest coleta 6 testes do módulo e não inclui esse. Sem lock nenhum para consumidores, os seis gates worktrees citados no resumo continuam aprovados. A recusa do segundo ciclo do mesmo projeto, o caminho na mensagem e o lock com o harness órfão do consumidor ficam sem proteção, e docs/evidence/T077.md os dá como comprovados.",
+      "correction": "Mover o teste para dentro de SignalTests, antes do bloco final, com quebra de linha no fim do arquivo. Rodar o módulo, conferir o nome do teste na saída com -v e só então manter a linha de C3 na evidência.",
+      "cause": {
+        "description": "O teste foi acrescentado ao fim do arquivo, e a saída do módulo não foi conferida pelo nome do teste",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "docs/evidence/T077.md",
+      "problem": "O plano pede uma promoção presa num gate e a segunda recusada com 'runtime está ocupado'. O teste não foi escrito, deviations está vazio, e a evidência diz que o caso já está coberto em test_runtime_signals.py. Lá, test_run_holds_shared_lock_through_simulated_agent cobre promoção contra um ciclo do Flexus, não duas promoções. O comportamento está correto: a minha sonda viu a segunda sair com 1.",
+      "correction": "Acrescentar o caso em tests/worktrees/test_runtime_promotion.py, com o gate que espera um arquivo como em test_promote_started_with_sigint_ignored_stops_on_sigint_without_activation, e corrigir o limite na evidência.",
+      "cause": {
+        "description": "A verificação do plano foi trocada por um teste existente que cobre outro par de operações, sem declarar o desvio",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C8",
+      "file": "docs/ARCHITECTURE.md",
+      "problem": "A seção Runtime de dogfooding ainda diz que o mesmo lock serializa execução, instalação, promoção e rollback, que no ciclo do consumidor o lock continua no Flexus, e só descreve um worktree irmão. Isso contradiz o ADR 0035. O arquivo ficou fora da lista do plano. docs/PILOT.md também manda declarar o hash do runtime ativo, quando qualquer versão validada serve.",
+      "correction": "Atualizar a seção com o lock por projeto e o worktree por versão, com link para o ADR 0035, e ajustar a frase de docs/PILOT.md. Declarar os dois arquivos como desvio do plano.",
+      "cause": {
+        "description": "A busca por texto superado do plano só cobria docs/DOGFOODING.md",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "Só acrescenta a versão validada que não é a ativa; as asserções anteriores ficam"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "O tester troca a recusa que C2 substitui pela execução na versão anterior, e o developer só acrescenta dois casos"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "O pedido pendente vinha do lock único; C3 exige que seja aplicado na hora, e o caso confere estado, motivo e o ciclo do Flexus intacto"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "Só acrescenta os casos de C4 e C6, ambos coletados"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de C5 com run --resume, coletado"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": false,
+      "reason": "O teste acrescentado fica dentro do bloco if __name__ == \"__main__\" e nunca é coletado (R1)"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de C5 com tick, coletado"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "Só acrescenta helpers, com prazo nas esperas e encerramento dos processos em finally"
+    }
+  ]
+}
