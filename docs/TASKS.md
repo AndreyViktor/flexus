@@ -64,6 +64,7 @@ As tarefas abaixo dão sequência ao [roadmap](ROADMAP.md#fases-g-a-l) e estão 
 | T069 | DONE | T017 | J · versão exata por papel | Permite fixar o modelo e a versão de cada papel, como `claude-opus-5-6`, e recusa antes da primeira sessão o que a CLI trocaria em silêncio. Hoje só há aliases, que mudam com uma promoção. [Especificação](specs/fase-j-perfis.md#t069). [Evidências](evidence/T069.md). |
 | T074 | DONE | T069 | J · aliases do Claude Code na linha 5.6 | `reasoning` e `coding` passam a usar `claude-opus-5-6`. `frontier` e `efficient` não mudam, porque Fable 5.2 e Haiku 5.5 são as versões atuais. [Especificação](specs/fase-j-perfis.md#t074). [Evidências](evidence/T074.md). |
 | T070 | DONE | T038,T041,T069 | J · agentes por perfil e papel | Cada perfil (`lightweight`, `standard` e `critical`) pode ter modelo e esforço próprios por papel, em `workflows.<perfil>.agents`. Hoje todos os perfis usam os mesmos agentes, então não dá para usar um modelo mais barato só na tarefa simples ou um mais forte só na crítica. [Especificação](specs/fase-j-perfis.md#t070). [Evidências](evidence/T070.md) |
+| T076 | TODO | T070 | J · achados que não bloqueiam vão para um backlog | O reviewer decide se cada achado bloqueia a entrega. Só achado `high` devolve a tarefa ao developer. `medium` e `low` vão para `docs/FINDINGS.md`, onde uma pessoa decide depois se corrige. Das 23 reprovações com severidade registrada, 20 não tinham achado `high`. [Especificação](specs/fase-j-perfis.md#t076). |
 
 ## Fase K
 

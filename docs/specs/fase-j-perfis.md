@@ -75,6 +75,35 @@
 - **Documentação.** ADR 0033 (o 0032 está reservado para o painel), configuração e dogfooding.
 - **Fora do escopo.** Modelo por tarefa fora do perfil, edição pelo painel (fase L) e escalonar um papel com versão exata para outro modelo.
 
+## T076
+
+**Achados que não bloqueiam vão para um backlog.** Pedido de uma pessoa em 2026-12-24, para reduzir o retrabalho de revisões rígidas demais. Hoje qualquer achado acima de `note` impede a aprovação e devolve a tarefa ao developer. Em 2026-12-24, das 23 reprovações com severidade registrada, 3 tinham algum achado `high`, 14 tinham `medium` como o mais grave e 6, só `low`.
+
+A severidade passa a ser decidida pela consequência:
+
+| Severidade | Quando usar | Efeito |
+| --- | --- | --- |
+| `high` | Crítico ou bloqueante: critério de aceite não cumprido, resultado errado no uso previsto, regressão, risco de segurança, perda ou corrupção de dados, ou evidência falsa. | Volta ao developer. |
+| `medium` | Defeito real fora do uso principal, ou comportamento correto com teste ausente ou fraco. | Backlog de achados. |
+| `low` | Melhoria, documentação imprecisa ou código desnecessário. | Backlog de achados. |
+| `note` | Observação sem ação. | Fica só no handoff. |
+
+| Aceite | Verificação |
+| --- | --- |
+| Uma revisão só com achados `medium`, `low` ou `note` precisa aprovar, e `changes_requested` exige ao menos um `high`. | Um caso por combinação, no contrato do handoff. |
+| O reviewer justifica cada `high` com a consequência concreta. Falta de teste só é `high` quando o reviewer não conseguiu comprovar o critério por conta própria; se comprovou, o critério fica `proven` com essa prova. | Instrução do reviewer e handoffs válidos e inválidos. |
+| Ao aprovar, o reviewer acrescenta a `docs/FINDINGS.md` uma linha por achado `medium` ou `low`, com ID, tarefa, severidade, categoria, arquivo, problema, correção sugerida e estado `aberto`. O Runner recusa linha faltando, sobrando ou diferente do handoff. | Ciclo simulado com zero, um e vários achados, e as recusas. |
+| Numa correção dirigida, o developer recebe só os achados `high`. Os demais da mesma revisão vão para o backlog na aprovação, salvo se a revisão seguinte os der por resolvidos. | Ciclo com `high` e `medium` na primeira rodada. |
+| Só uma pessoa muda o estado de uma linha, para `virou Txxx` ou `descartado`, com motivo. O Runner recusa a sessão que altere linhas existentes. | Recusa por papel. |
+| Com duas revisões, um `high` de qualquer uma bloqueia, e os achados das duas entram no backlog. | Combinações das duas revisões. |
+| O relatório conta por tarefa e modelo os achados enviados ao backlog, separados do retrabalho. | Fixture com as duas formas. |
+| Handoffs e registros anteriores continuam lidos, com a regra da versão deles. | Fixtures das versões anteriores. |
+
+- **Restrições.** Não criar outro valor de severidade: `high` cobre crítico e bloqueante. O reviewer não rebaixa um achado para aprovar. Nenhum achado se perde.
+- **Medição.** A aprovação na primeira revisão sobe pela mudança de regra, não por entregas melhores. O relatório precisa marcar o corte, e a calibração não deve comparar tarefas dos dois lados dele.
+- **Documentação.** ADR 0034, instruções do reviewer, workflow e dogfooding.
+- **Fora do escopo.** Transformar achados em tarefas automaticamente e edição pelo painel.
+
 ## T074
 
 **Aliases do Claude Code na linha 5.6.** Pedido de uma pessoa em 2026-12-23.
