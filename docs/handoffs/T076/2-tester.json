@@ -1,0 +1,29 @@
+{
+  "version": "0.3.0",
+  "task": "T076",
+  "role": "tester",
+  "red": {
+    "gate": "runner",
+    "test": "test_approved_medium_finding_is_recorded_in_findings",
+    "cause": "ScopeViolation: T001: reviewer alterou arquivos fora do papel: docs/FINDINGS.md"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_findings.py",
+      "symbols": ["FindingsTests.test_approved_medium_finding_is_recorded_in_findings"],
+      "criteria": ["C3"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": ["DeliveryCase", "finding"]
+    }
+  ],
+  "limitations": [
+    "O RED para na recusa de escrita de docs/FINDINGS.md pelo reviewer, antes de ler o handoff 0.4.0: não prova a versão aceita, a severidade nem a linha gravada pela aprovação.",
+    "Não cobre a conferência das linhas contra o handoff, nem a recusa de linha faltando, sobrando ou diferente (C3).",
+    "Não cobre a correção dirigida só com high, a segunda revisão, a retomada, o relatório nem a calibração (C4 a C10).",
+    "A linha gravada pela simulação é uma linha de exemplo: o formato de células só é verificado quando o developer escrever a conferência em runner/findings.py."
+  ]
+}
