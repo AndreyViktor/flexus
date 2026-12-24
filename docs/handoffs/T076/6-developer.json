@@ -1,0 +1,60 @@
+{
+  "version": "0.3.0",
+  "task": "T076",
+  "role": "developer",
+  "summary": "R1 a R4 corrigidos: a aprovação que deixa linha de achado resolvido é recusada, a espera humana do reviewer não altera docs/FINDINGS.md, o cabeçalho do arquivo diz quem escreve a linha, e a instrução do reviewer cobre as linhas de sessão recusada, com teste de retomada.",
+  "evidence": [
+    "docs/evidence/T076.md"
+  ],
+  "decisions": [
+    "Na espera humana, docs/FINDINGS.md é comparado com o commit inicial do papel pelo Git, sem ler handoff; qualquer diferença é violação de escopo."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/findings.py",
+      "symbols": [
+        "check"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._read_result"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_findings.py",
+      "symbols": [
+        "FindingsTests.test_human_wait_of_a_review_leaves_the_file_as_it_was",
+        "ResumedReviewTests.test_resumed_review_corrects_the_lines_of_the_refused_session"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_findings.py",
+      "reason": "Só acrescenta casos: o de R1 em test_an_approval_replaces_the_lines_of_the_same_role, o da espera humana de R2 e a retomada de R4."
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "check não retorna mais cedo quando o arquivo não mudou; caso em CheckTests com linha própria e nenhum achado."
+    },
+    {
+      "finding": "R2",
+      "action": "_read_result recusa a espera humana de uma revisão que alterou docs/FINDINGS.md desde o commit inicial do papel; ciclo simulado cobre linha trocada, linha nova e arquivo intacto."
+    },
+    {
+      "finding": "R3",
+      "action": "O cabeçalho diz que a revisão acrescenta a linha ao aprovar e que o Runner a confere."
+    },
+    {
+      "finding": "R4",
+      "action": "A exceção da instrução inclui as linhas de sessão recusada da mesma revisão; teste de retomada com a linha errada corrigida e aceita."
+    }
+  ]
+}

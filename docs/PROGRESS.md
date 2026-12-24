@@ -10,6 +10,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Entrega.** O developer implementou C1 a C10, com [evidências e limites](evidence/T076.md): handoff 0.4.0, `runner/findings.py`, correção dirigida só com `high`, evento `review` 0.10.0, corte no relatório e na calibração, ADR 0034, instruções e guias.
 
-**Próximo passo.** Corrigir R1 a R4 da [primeira revisão](handoffs/T076/5-reviewer.json): dois caminhos que escapam da conferência de `docs/FINDINGS.md`, um texto e uma instrução com teste. Depois da aprovação, promover o runtime, porque a regra nova só vale nele.
+**Próximo passo.** R1 a R4 da [primeira revisão](handoffs/T076/5-reviewer.json) foram corrigidos pelo developer ([handoff](handoffs/T076/6-developer.json)); falta a nova revisão. Depois da aprovação, promover o runtime, porque a regra nova só vale nele.
 
 **Limites.** O ciclo desta tarefa roda no runtime anterior: os handoffs dela ficam na 0.3.0, e a revisão segue a regra antiga.

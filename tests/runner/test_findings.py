@@ -8,6 +8,7 @@ import unittest
 from delivery_case import DEVELOPER, FULL, REVIEWER, DeliveryCase, finding
 from runner.state import Execution
 from runner.telemetry import Telemetry
+from test_resume import ResumeCase
 
 FINDINGS = "docs/FINDINGS.md"
 HEADER = "| ID | Tarefa | Severidade | Categoria | Arquivo | Problema | Correção sugerida | Estado |"
@@ -91,6 +92,8 @@ class CheckTests(unittest.TestCase):
         self.check(before, table(other), own=(LINE,))
         self.check(before, before, verdict="changes_requested", own=(LINE,))
         self.refused("ScopeViolation", before, table(LINE), own=(LINE,))
+        # A finding that the new approval no longer has takes its line out, even when the session writes nothing.
+        self.refused("DeliveryError", table(LINE), table(LINE), own=(LINE,))
 
 
 class FindingsTests(DeliveryCase):
@@ -123,6 +126,26 @@ class FindingsTests(DeliveryCase):
         result, _ = self.run_task(reviewer=[self.approve(LINE, found=found)])
         self.assertEqual(result, 0)
         self.assertIn(OLD, self.read(FINDINGS))
+
+    def test_human_wait_of_a_review_leaves_the_file_as_it_was(self):
+        # C5: no handoff is read, so the file is checked before the state.
+        self.write(FINDINGS, table(OLD))
+        self.commit("docs: achados")
+
+        def waiting(text=None):
+            def action():
+                if text:
+                    self.write(FINDINGS, text)
+                self.state("BLOCKED")
+                self.replace("docs/TASKS.md", "total soma a lista", "total soma a lista [AGUARDA_HUMANO] decidir")
+            return action
+
+        for text in (table(OLD.replace("virou T010", "descartado: x")), table(OLD, LINE)):
+            with self.subTest(text=text):
+                self.assertStops("espera humana", FULL, reviewer=[waiting(text)])
+        self.sessions.clear()
+        result, _ = self.run_task(reviewer=[waiting()])
+        self.assertEqual((result, self.roles()), (2, FULL))
 
     def correction(self):
         def action():
@@ -168,6 +191,23 @@ class FindingsTests(DeliveryCase):
             with self.subTest(message=message):
                 self.assertStops(message, FULL + [DEVELOPER, REVIEWER], **self.correction(),
                                  reviewer=[self.first_round(), review])
+
+
+class ResumedReviewTests(ResumeCase):
+    def test_resumed_review_corrects_the_lines_of_the_refused_session(self):
+        # C3: the refused lines are already in HEAD, and the next session of the same review takes them out.
+        def review(text):
+            def action():
+                self.write(FINDINGS, text)
+                self.review(findings=[finding("R1", "medium")])
+            return action
+
+        with self.assertRaisesRegex(RuntimeError, "linhas acrescentadas"):
+            self.execute(reviewer=[review(table(line(4, "R9")))])
+        self.sessions.clear()
+        result, _ = self.resume(reviewer=[review(table(line(5, "R1")))])
+        self.assertEqual((result, self.roles()), (0, [REVIEWER]))
+        self.assertNotIn("#R9", self.read(FINDINGS))
 
 
 if __name__ == "__main__":

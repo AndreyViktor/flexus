@@ -609,7 +609,14 @@ class Flow:
             # Checked before the state, so that a human wait does not skip it.
             validate_profiles(parse_tasks(git(self.root, "show", f"{before}:{BACKLOG}")),
                               parse_tasks(git(self.root, "show", f"HEAD:{BACKLOG}")))
-        state = self._state()
+        try:
+            state = self._state()
+        except HumanWait:
+            # No handoff is read, so a review that waits for a person writes no line and decides none.
+            if FINDINGS in changes(self.root, start, git(self.root, "rev-parse", "HEAD")):
+                raise ScopeViolation(f"{self.task.id}: {role} alterou {FINDINGS} e terminou em espera humana. "
+                                     "Parado.") from None
+            raise
         if role not in REVIEWERS:
             # An improper state stops the cycle even when the handoff is also wrong.
             self._check_state(role, state, "IN_PROGRESS")

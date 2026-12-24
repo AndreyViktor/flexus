@@ -52,8 +52,6 @@ def check(before: str | None, after: str | None, review: dict, new: list[tuple[s
     new holds the lines of this review. own holds those that accepted reviews of the same role wrote in this delivery:
     an approval replaces them, and a request for changes leaves them.
     """
-    if before == after and not new:
-        return
     preamble, rows = parse(before or "")
     current_preamble, current = parse(after or "")
     owned = Counter(own if review["verdict"] == "approved" else ())
