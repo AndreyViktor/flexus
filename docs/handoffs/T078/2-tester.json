@@ -1,0 +1,34 @@
+{
+  "version": "0.4.0",
+  "task": "T078",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-tick",
+    "test": "test_a_resumed_project_does_not_wait_for_the_cycle_of_another_project",
+    "cause": "AssertionError: o segundo projeto devia chegar a DONE com o primeiro ainda preso"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": ["TickTests.test_a_resumed_project_does_not_wait_for_the_cycle_of_another_project"],
+      "criteria": ["C5"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase.hold_in", "WorktreeCase.kill_held_cycle"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.simulate_clock", "TickTests.wait_for_quota", "TickTests.waiting_consumer"]}
+  ],
+  "limitations": [
+    "O RED cobre só a parte de C5 em que o projeto da frente do tick segura a sessão: o Flexus vem primeiro na fila, então o teste não prova a ordem com um registrado à frente.",
+    "Não há teste ainda para C1 a C4 nem C6: a vaga de gates, a espera comum de cota, o limite de execuções, o SIGKILL e o sinal no tick. O plano os põe nos módulos citados nos critérios, e o desenvolvedor os acrescenta.",
+    "A segunda parte de C5, o intervalo de nova passagem menor que 15 minutos, não tem teste: o nome da constante ainda não existe no plano.",
+    "O teste leva cerca de 30 segundos por causa dos prazos de 20 segundos; o gate worktrees-tick já é lento e o RED acrescenta esse tempo.",
+    "Não há teste de C7 nem de C8: C7 é a comparação com o commit inicial do agendador, e C8 é leitura de documentação na revisão."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "acrescenta o caso de C5: o segundo projeto chega a DONE com o primeiro ainda com a sessão presa. Nenhum caso existente foi alterado nem removido."
+    }
+  ]
+}

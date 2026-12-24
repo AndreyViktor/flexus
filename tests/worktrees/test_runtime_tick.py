@@ -284,6 +284,29 @@ class TickTests(WorktreeCase):
         self.assertEqual([self.execution(project)["state"] for project in (self.dev, root)],
                          ["waiting_quota", "finished"])
 
+    def test_a_resumed_project_does_not_wait_for_the_cycle_of_another_project(self):
+        """C5: the tick queues the projects; the first one keeps its session and the second still finishes."""
+        self.simulate_clock()
+        self.wait_for_quota("--tasks", "T001", at="T001 reviewer")
+        ready = self.waiting_consumer()
+        self.advance(hours=2)
+        # The Flexus checkout is first in the queue of the tick, so its held session blocks the second project.
+        self.hold_in(self.dev)
+        tick = subprocess.Popen(self.command(self.runtime, "tick"), cwd=self.root, env=self.env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            deadline = time.monotonic() + 20
+            while self.execution(ready)["state"] != "finished":
+                if time.monotonic() >= deadline:
+                    self.fail("o segundo projeto devia chegar a DONE com o primeiro ainda preso")
+                time.sleep(0.05)
+            self.assertIsNone(tick.poll())
+            self.assertEqual(self.execution()["state"], "running")
+        finally:
+            self.kill_held_cycle(tick, self.dev / ".git/flexus-state/current.json")
+            tick.wait()
+            tick.stdout.close()
+
     def test_a_broken_project_does_not_keep_the_others_waiting(self):
         self.simulate_clock()
         first, second, third = (self.waiting_consumer() for _ in range(3))
