@@ -27,7 +27,7 @@ A autorização para assinar commits fora da sandbox não passa do Flexus ao con
 
 ## Configuração proposta
 
-`flexus.yaml` na raiz do consumidor. O `runtime` é o hash completo do runtime ativo, que o Flexus mostra em `status`. O valor abaixo é um marcador. Com `profiles` completo, o `verify:swift` roda em toda etapa task e exige o toolchain Apple fora da sandbox do agente.
+`flexus.yaml` na raiz do consumidor. O `runtime` é o hash completo de uma versão validada do runtime. A ativa aparece em `status`. O valor abaixo é um marcador. Com `profiles` completo, o `verify:swift` roda em toda etapa task e exige o toolchain Apple fora da sandbox do agente.
 
 ```yaml
 flexus_version: "0.1.0"
