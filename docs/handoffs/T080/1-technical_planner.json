@@ -1,0 +1,278 @@
+{
+  "version": "0.4.0",
+  "task": "T080",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Uma tarefa aprovada em `run --worktree` entra sozinha na branch de origem. Uma por vez, a branch da execução recebe a ponta da branch principal, os gates da etapa task passam sobre esse commit e só então a principal avança, em fast-forward, para o mesmo commit.",
+      "verification": "tests/worktrees/test_runtime_consumer.py (RED): T001 e T003 presas e liberadas juntas terminam DONE na main do checkout principal, com árvore limpa e worktrees removidos. tests/runner/test_integration.py: com a vez presa por outro processo, a segunda não atualiza nem roda gates; o commit que entra é o último commit aprovado pelos gates e descende da ponta anterior."
+    },
+    {
+      "id": "C2",
+      "criterion": "docs/TASKS.md e docs/PROGRESS.md são integrados pelo Runner por linha de tarefa e por seção, sem conflito textual entre tarefas diferentes. docs/FINDINGS.md segue a mesma regra por linha, porque só a revisão pode alterá-lo.",
+      "verification": "tests/runner/test_tracking.py: funções puras com linhas vizinhas alteradas dos dois lados, linha nova dos dois lados, seção criada e removida, frase acrescentada dos dois lados ao mesmo parágrafo, achados novos dos dois lados e estado de achado mudado por uma pessoa. O RED de C1 já usa linhas vizinhas pela CLI."
+    },
+    {
+      "id": "C3",
+      "criterion": "Conflito em outro arquivo ou gate reprovado depois da atualização devolve a tarefa ao developer e consome uma correção do limite da tarefa. A revisão seguinte recebe a origem e confere a mudança resultante. Sem correção disponível, o ciclo para sem alterar a principal.",
+      "verification": "tests/runner/test_integration.py com DeliveryCase: conflito de texto e duas mudanças que só falham juntas, cada um até DONE após developer e reviewer novos. Marcador de conflito restante recusado como falha corrigível. Rejeição com o limite esgotado para com NoProgress e a principal intacta."
+    },
+    {
+      "id": "C4",
+      "criterion": "A branch principal nunca aponta para um commit sem gates aprovados, inclusive quando a integração é interrompida em qualquer ponto, e a retomada conclui a integração sem nova revisão.",
+      "verification": "tests/runner/test_integration.py: interrupção injetada antes da vez, depois da ref, depois de mover a branch, durante os gates, antes e depois do avanço da principal e antes de gravar DONE. Em cada ponto, conferir a ponta da principal e retomar até DONE sem sessão nova. tests/worktrees/test_runtime_interruption.py: SIGKILL durante os gates da integração e run --resume."
+    },
+    {
+      "id": "C5",
+      "criterion": "Um commit de uma pessoa na branch principal durante a execução não a interrompe. Ele entra na atualização, e um commit feito durante os gates da integração provoca nova atualização e novos gates.",
+      "verification": "tests/worktrees/test_runtime_promotion.py: o commit da promoção feito durante a sessão continua na main junto com a tarefa. tests/runner/test_integration.py: commit externo durante os gates da integração, com os dois presentes no fim e gates sobre o commit final."
+    },
+    {
+      "id": "C6",
+      "criterion": "O avanço preserva alterações locais do checkout principal e não entra embaixo de outro ciclo dele. Quando não pode avançar, a tarefa continua retomável, com o motivo na mensagem. Sem --worktree, comandos, estado, refs e commits continuam iguais.",
+      "verification": "tests/runner/test_integration.py: alteração local em arquivo não relacionado preservada, em arquivo coincidente recusada sem perda, branch principal fora de checkout avançada, execução principal pendente recusada. Suítes runner e worktrees-* sem --worktree aprovadas sem mudança de asserção."
+    },
+    {
+      "id": "C7",
+      "criterion": "ADR 0039, workflow e dogfooding descrevem ordem, documentos integrados, devolução ao developer, retomada, recusas e limites, e deixam de dizer que a integração é manual.",
+      "verification": "Revisão dos documentos contra o código, e docs/evidence/T080.md ligando cada critério ao teste. Busca por `manual até T080` sem resultado fora do histórico e do ADR 0038."
+    }
+  ],
+  "steps": [
+    "RED no gate worktrees-consumer: trocar o fim de test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees, que hoje exige a main intacta, pela exigência de T001 e T003 DONE na main. A causa deve ser a main sem as tarefas, não erro de caminho do worktree. Reusar hold_in e release_held.",
+    "Criar runner/tracking.py com a integração por blocos, pura, sem Git: linhas por ID em TASKS e FINDINGS, seções por título em PROGRESS.",
+    "Criar runner/integration.py: vez, atualização por git merge-tree e commit-tree, gates, avanço da principal e resultado aceito ou rejeitado.",
+    "Extrair de verified_result, em runner/cycle.py, as validações do backlog para uma função do módulo e chamá-la também antes do avanço, com o backlog da ponta integrada como ponto de partida.",
+    "Ligar em cycle.run: verificação final do commit aprovado como hoje e completed_ref, depois integrar; na rejeição, reabrir a entrega pelo documento da execução, o mesmo caminho da retomada, e repetir; no aceite, conclude(DONE) com o commit que entrou.",
+    "Estender Flow.run, _reopen, check_record e repeated_evidence para uma aprovação seguida de rejeição registrada.",
+    "Escrever ADR 0039, linha em docs/DECISIONS.md, workflow, dogfooding e evidência."
+  ],
+  "files": [
+    {
+      "path": "runner/integration.py",
+      "symbols": [
+        "Integration",
+        "Rejection"
+      ],
+      "reason": "Única dona da vez, da atualização, dos gates da integração e do avanço da branch principal.",
+      "new": true
+    },
+    {
+      "path": "runner/tracking.py",
+      "symbols": [
+        "merge"
+      ],
+      "reason": "Integração pura dos documentos de acompanhamento por linha e seção.",
+      "new": true
+    },
+    {
+      "path": "runner/refs.py",
+      "symbols": [
+        "completed_ref",
+        "accepted_prefix"
+      ],
+      "reason": "Nome da ref de cada atualização, por tarefa e sessão da revisão aprovada, sob o prefixo da execução."
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.conclude",
+        "Execution.accept"
+      ],
+      "reason": "Gravar uma rejeição em task.integrations, com a etapa developer e uma correção a menos, numa só escrita."
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "task"
+      ],
+      "reason": "Campo opcional integrations: review, source, commit e conflicts. Sem etapa nova, para não mudar status-0.2.0."
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run",
+        "Executor"
+      ],
+      "reason": "Integrar entre a verificação final e a conclusão, retomar uma integração pendente e limitar pendências à própria tarefa numa execução em worktree."
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.confirm",
+        "Delivery.resume",
+        "Flow.run",
+        "Flow._reopen",
+        "Flow._facts",
+        "Flow._state",
+        "Flow._check_minimum_profile",
+        "Flow._check_development"
+      ],
+      "reason": "Continuar depois de uma aprovação rejeitada na integração e medir a mudança da tarefa contra a ponta integrada, não contra o commit inicial."
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "check_record",
+        "open_commits",
+        "repeated_evidence",
+        "configuration_commits",
+        "Resumption.approved_review"
+      ],
+      "reason": "Aceitar a aprovação intermediária confirmada pela ref e os commits de atualização do Runner."
+    },
+    {
+      "path": "runner/executions.py",
+      "symbols": [
+        "Record",
+        "Claims",
+        "_open"
+      ],
+      "reason": "Entregar à integração o registro com branch de origem e checkout principal, e a consulta à execução principal."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle",
+        "accept_configuration"
+      ],
+      "reason": "Montar a integração só para target.execution, com check_with_gates, e ler a configuração da retomada sem o que veio da principal."
+    },
+    {
+      "path": "tests/runner/test_tracking.py",
+      "symbols": [],
+      "reason": "C2, funções puras.",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "symbols": [],
+      "reason": "C1 e C3 a C6 com Git e gates reais e sessões simuladas.",
+      "new": true
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "ConsumerTests.test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees"
+      ],
+      "reason": "RED de C1 e C2 pela CLI."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "test_promotion_during_an_execution_in_a_worktree_does_not_change_its_version"
+      ],
+      "reason": "A última asserção exige a main parada no commit promovido; passa a exigir que ele e a tarefa estejam nela (C5)."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [],
+      "reason": "C4 com SIGKILL real durante a integração."
+    },
+    {
+      "path": "docs/adr/0039-integracao-em-serie.md",
+      "symbols": [],
+      "reason": "Decisão e alternativas.",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "Linha do ADR 0039."
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "Contrato do ciclo e correção dirigida por integração."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "Itens Fim e Integração das execuções simultâneas, retomada, recusas e versão mínima do Git."
+    },
+    {
+      "path": "docs/evidence/T080.md",
+      "symbols": [],
+      "reason": "Evidência por critério.",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/executions.py: _mutex usa flock no próprio diretório, sem arquivo novo. A vez pode usar flock em .git/flexus-executions; um arquivo ali apareceria em records() como registro ilegível.",
+    "runner/limits.py: occupy espera com POLL e avisa uma vez. A espera pela vez e pelo lock principal segue a mesma forma e chama execution.attend a cada volta.",
+    "runner/delivery.py: SECOND_DONE_NOTE e second_approved já tratam um developer que recebe a tarefa em DONE e a devolve a IN_PROGRESS.",
+    "runner/delivery.py: Flow._record grava a ref antes do estado; check_record nunca confia só no estado.",
+    "runner/cycle.py: finish adota o documento e chama records.begin quando uma retomada conclui sem sessão nova.",
+    "runner/findings.py: parse e _cells já separam as linhas de achados e as barras escapadas.",
+    "runner/attempts.py: commit-tree com os objetos prontos antes de mover qualquer ref."
+  ],
+  "constraints": [
+    "Só a integração escreve no checkout principal, e só por fast-forward. Nada de --force, reset ou stash nele.",
+    "Python 3.9, sem dependência nova. git merge-tree --write-tree exige Git 2.38: recusar antes da primeira sessão de run --worktree com mensagem clara e documentar.",
+    "commit-tree não lê commit.gpgSign. Passar -S quando a configuração pedir assinatura; falha de assinatura para o ciclo, retomável, sem commit sem assinatura.",
+    "O título do commit de atualização segue as regras de commit, com o ID da tarefa: chore(Txxx): atualizar a branch com <origem>.",
+    "Não criar gate nem arquivo test_runtime_*.py novo: ficaria fora dos gates do runtime fixado.",
+    "A fixture de worktrees copia os arquivos do runtime rastreados no HEAD: faça commit de runner/integration.py e runner/tracking.py antes de rodar tests/worktrees.",
+    "O estado guarda só commits, caminhos e valores fechados. Saída de gate e texto de conflito ficam fora dele."
+  ],
+  "dependencies": [
+    "T079: runner/executions.py, refs com prefixo por execução e close, que remove o worktree quando a ponta da branch está na origem.",
+    "T078: gate_turn, que continua limitando as rodadas de gates.",
+    "T081 usa os conflitos de integração no relatório, e T082 mostra a espera por integração no painel."
+  ],
+  "decisions": [
+    "Atualizar é um commit de merge na branch da execução, com o commit aprovado como primeiro pai e a ponta da origem como segundo. Rebase e squash mudariam os commits citados em handoffs e refs, e close não os reconhece. Sem commit novo na origem, não há merge e entra o próprio commit aprovado.",
+    "A integração vale para toda execução em worktree cuja tarefa termina DONE, com ou sem ACEITE_PENDENTE. BLOCKED fica na branch, como hoje.",
+    "A vez dura da leitura da origem até o avanço ou a rejeição, com os gates dentro. É solta antes da correção, para não prender as demais tarefas durante sessões.",
+    "A árvore vem de git merge-tree --write-tree, sem tocar no worktree. TASKS, PROGRESS e FINDINGS são sempre recalculados por runner/tracking.py, mesmo sem conflito textual.",
+    "tracking.merge(base, nossa, deles): blocos com chave (linha ou seção) em três vias; bloco novo entra depois do anterior na versão de origem, ou no fim. O texto fora dos blocos vem do lado que mudou. Se os dois só acrescentaram ao fim da mesma linha, como no parágrafo inicial de PROGRESS, somam-se os acréscimos.",
+    "A mesma linha de TASKS ou FINDINGS alterada dos dois lados é decisão de uma pessoa: o ciclo para, retomável, e nomeia o ID. Outro texto irreconciliável de TASKS ou PROGRESS segue como conflito comum para o developer.",
+    "Conflito em outro arquivo: o Runner grava o merge com os marcadores do Git só na branch da execução. A sessão começa com árvore limpa, e base, escopo e test_changes do developer contam a partir desse merge, sem culpá-lo pelo que veio da principal.",
+    "Ordem da rejeição por conflito: ref, estado e só depois mover a branch, para que um merge com marcadores nunca pareça integrável. Por gate: ref, mover a branch, gates e estado. A retomada completa o movimento que faltar.",
+    "Sem etapa nova: verification com completed_ref no commit aprovado significa integração pendente. A retomada aceita HEAD igual a ele ou na cadeia de primeiros pais até a ref da atualização, e refaz a partir dali.",
+    "Principal já contendo o HEAD da execução significa que ela já entrou: a retomada só conclui.",
+    "Avanço: se %(worktreepath) da branch de origem aponta um checkout, git merge --ff-only nele, com o lock principal. Senão, git fetch --no-write-fetch-head . origem local para a branch, que recusa avanço não linear e branch em checkout. Se a origem andou, volta à atualização.",
+    "Lock principal preso por outro processo: esperar. Execução principal não encerrada e sem processo, ou outra tarefa IN_PROGRESS no backlog da origem: parar com a integração pendente, porque a espera poderia não ter fim.",
+    "Num commit de merge, só vale reaproveitar PASS desse mesmo commit. Sem merge, vale o reaproveitamento atual.",
+    "Cada rejeição registra records.correction e gasta uma correção. Os achados da revisão aprovada continuam sendo reavaliados pela revisão seguinte, como nas correções atuais."
+  ],
+  "test_strategy": [
+    "Unidade pura para tracking; Git real em diretório temporário para integration, com DeliveryCase para o fluxo de papéis.",
+    "Interrupções por callback que levanta KeyboardInterrupt em cada ponto, comparando a ponta da principal com o conjunto de commits aprovados pelos gates; um só caso com SIGKILL pela CLI.",
+    "Duas mudanças que só falham juntas: gate unit que passa em cada branch e falha com as duas.",
+    "Serialização provada com a vez presa por outro processo e um sinal, não com espera fixa.",
+    "Módulos afetados a rodar: test_executions, test_resume, test_state, test_role_flow, test_second_review, test_cycle, test_findings, test_runtime_files e os test_runtime_* de consumidor, controle, tick, promoção e interrupção."
+  ],
+  "edge_cases": [
+    "Commit da principal que toca caminho de minimum_profiles ou teste existente: não conta como mudança da tarefa em _check_minimum_profile, _facts e na espera humana.",
+    "Uma pessoa registra ACEITO ou cria tarefa com [FLUXO] na principal durante a execução: validate_acceptance, validate_profiles e validate_trivial comparam com o backlog da ponta integrada.",
+    "flexus.yaml muda na principal (runtime ou agents): a execução segue com a configuração com que começou. Na retomada, ler a configuração do primeiro pai da primeira atualização, e configuration_commits segue primeiros pais e pula as atualizações confirmadas por ref.",
+    "Conflito de remoção contra alteração, binário ou renomeação, sem marcadores: listar os caminhos ao developer e à revisão.",
+    "Perfil critical: a rejeição vem depois da segunda revisão, e a rodada seguinte reabre as duas.",
+    "Segunda rejeição na mesma tarefa, com merge sobre merge.",
+    "Branch de origem apagada ou renomeada: parar com o nome, sem criar branch.",
+    "Merge ou rebase de uma pessoa em andamento no checkout principal: o Git recusa, e a integração fica pendente.",
+    "pause ou cancel durante a espera ou entre os gates e o avanço: atendido antes do avanço; depois dele, a tarefa conclui.",
+    "Tarefa de outra execução concluída com ACEITE_PENDENTE na principal: não aparece como pendência deste ciclo."
+  ],
+  "invariants": [
+    "Todo commit na ponta da branch principal posto pelo Runner passou nos gates da etapa task, e nenhum commit com marcadores chega a ela.",
+    "Nenhum commit ou alteração local de uma pessoa é perdido ou reescrito.",
+    "O estado sozinho não prova aprovação nem atualização: as refs do Runner confirmam cada uma.",
+    "Ordem dos locks: execução, vez da integração, lock principal, só no avanço. A vez de gates da máquina nunca é mantida enquanto se espera outro lock.",
+    "Execuções sem --worktree e o experimento não chamam a integração."
+  ],
+  "out_of_scope": [
+    "Push e pull request.",
+    "run --parallel, escolha de tarefas, evento e relatório de integração (T081) e painel (T082).",
+    "Achados abertos de T079 em docs/FINDINGS.md, inclusive encerrar o worktree no fim de uma retomada: a varredura do comando seguinte já o remove.",
+    "Detectar conflito semântico que os gates não cobrem, como dois ADRs com o mesmo número."
+  ],
+  "risks": [
+    "Os gates da integração são os do catálogo fixado no início do ciclo. Um gate novo na principal só vale no ciclo seguinte. Documentar.",
+    "Um commit de uma pessoa que já reprova nos gates faz a tarefa voltar ao developer e gastar correção.",
+    "SIGKILL durante o checkout do git merge --ff-only pode deixar arquivos parciais no checkout principal, sem mover a branch. A retomada é recusada pelo Git até uma pessoa conferir. Documentar.",
+    "A mudança passa por delivery, cycle e resumption, usados por todo ciclo. Manter o caminho novo condicionado à execução em worktree."
+  ]
+}
