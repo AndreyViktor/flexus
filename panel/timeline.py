@@ -9,7 +9,7 @@ from runner.state import MOMENT
 # What each event adds to the line. Sessions and gates have their own rows.
 DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "findings"),
            "recovery": ("cause", "used", "limit"), "review": ("role", "round", "verdict", "criteria", "severity"),
-           "interruption": ("cause",), "wait": ("cause", "resumes_at"), "wait_end": ("cause",),
+           "interruption": ("cause",), "wait": ("cause", "resumes_at"), "wait_end": ("cause",), "gate_wait": ("gate_stage",),
            "resume": ("previous_state", "cause"), "pause": ("previous_state",), "cancel": ("previous_state", "reason"),
            "configuration": ("roles",), "task_start": ("purpose", "task_attempt"), "task_end": ("result",),
            "escalation": ("role", "original", "used", "reason", "count"), "cycle_end": ("result", "cause")}

@@ -9,7 +9,7 @@ import {
 } from "../parts.js";
 
 const EVENTS = {
-  gates: "Gates", red: "Confirmação do RED", correction: "Correção pedida", recovery: "Recuperação", review: "Revisão",
+  gates: "Gates", gate_wait: "Espera pela vez dos gates", red: "Confirmação do RED", correction: "Correção pedida", recovery: "Recuperação", review: "Revisão",
   wait: "Início da espera", wait_end: "Fim da espera", resume: "Retomada", pause: "Pausa",
   cancel: "Cancelamento", configuration: "Troca de agentes", escalation: "Escalonamento", cycle_end: "Fim do ciclo",
 };
