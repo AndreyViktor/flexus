@@ -17,11 +17,32 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 ### Versões e locks
 
 - **Lock por projeto.** `flexus-runtime.lock` fica no diretório Git comum de cada projeto. Um segundo ciclo do mesmo projeto é recusado com o caminho dele, e o lock continua com o harness enquanto ele estiver vivo. O do Flexus também cobre `init`, `promote`, `rollback` e `experiment`.
-- **Worktree por versão.** Um consumidor sempre executa de `flexus-runtime-<hash>`, mesmo na versão ativa, e a retomada do Flexus em outra versão também. O worktree é criado no primeiro uso, inclusive em dry-run, com HEAD destacado, e nenhum comando move o HEAD dele. Um worktree alterado à mão, apagado só no disco ou instalado pela metade é recusado com o caminho. Confira-o e remova-o com `git worktree remove --force` para que seja recriado. Eles ocupam disco até existir a remoção por comando (T083).
+- **Worktree por versão.** Um consumidor sempre executa de `flexus-runtime-<hash>`, mesmo na versão ativa, e a retomada do Flexus em outra versão também. O worktree é criado no primeiro uso, inclusive em dry-run, com HEAD destacado, e nenhum comando move o HEAD dele. Um worktree alterado à mão, apagado só no disco ou instalado pela metade é recusado com o caminho. Confira-o e remova-o com `git worktree remove --force` para que seja recriado. Eles ocupam disco até serem [removidos](#remover-uma-versão).
 - **Versões anteriores.** Uma versão validada antes do lock por projeto executa e retoma pelo próprio código, por `runner/runtime_compat.py`. Uma instalação existente não exige passo manual.
 - **Limite do rollback.** O controlador de uma versão anterior a essa mudança usa só o lock do Flexus e não vê o de um consumidor. Aguarde os ciclos de consumidores antes de um `rollback` para ela.
 
 As execuções simultâneas dividem a CPU e a cota dentro dos [limites da máquina](#limites-da-máquina). [Decisão](adr/0035-runtime-por-versao.md).
+
+#### Remover uma versão
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py status
+python ../flexus-runtime/scripts/flexus-worktree.py remove COMMIT
+```
+
+`status` lista em `Versões instaladas` cada worktree, com a versão ativa e quem usa cada uma: projeto em execução, execução pendente com o estado, ou `sem uso`. Em `Projetos em execução`, mostra a versão de cada um. A consulta não usa lock e não grava. O que não puder conferir vira aviso em stderr. `--json` não traz a lista.
+
+`remove` apaga só o worktree de uma versão, com `git worktree remove` sem `--force`. O commit continua validado: `rollback` continua possível e a versão é reinstalada no próximo uso. Nenhum outro comando remove versões. A recusa sai com 1 e não remove nada:
+
+- a versão ativa;
+- um projeto em execução nela, com o caminho dele;
+- uma execução ainda retomável nela, em qualquer estado fora de `finished` e `cancelled`, com ou sem retomada automática. Continue-a até o fim ou use `cancel`;
+- uma versão não instalada, ou um worktree alterado à mão ou apagado só no disco;
+- um projeto ou registro que não possa ser conferido, como um projeto movido ou apagado. A mensagem traz o arquivo do registro: confira-o e apague-o.
+
+Cada projeto que abre um ciclo grava um registro em `.git/flexus-uses` do Flexus, mantido enquanto a execução puder continuar. Nada é gravado no consumidor. Declarar a versão em `flexus.yaml`, sem execução aberta, não conta como uso. A conferência toma por um instante o lock de cada projeto conhecido, então um `run` iniciado nesse instante pode ser recusado por projeto ocupado.
+
+**Limite dos controladores anteriores.** Um ciclo aberto por uma versão do controlador anterior a esta lista, na transição ou depois de um `rollback`, não deixa registro. Enquanto roda, `status` pode não mostrá-lo e `remove` só o recusa se o projeto estiver em `flexus-projects` ou no registro de um uso anterior. Espere esses ciclos antes de remover.
 
 ### Limites da máquina
 
@@ -395,7 +416,7 @@ Os três comandos aceitam `--project-dir` e funcionam durante um ciclo.
 
 | Comando | Com ciclo ativo | Sem ciclo ativo |
 | --- | --- | --- |
-| `status` | Mostra runtime, estado, tarefa, etapa, causa, horário de retomada, pedido pendente e o [andamento](#acompanhamento-do-ciclo). Não usa o lock, não grava e não chama o harness. | Igual. Avisa se o estado é `running` e o Runner registrado não está ativo. |
+| `status` | Mostra runtime, [versões instaladas](#remover-uma-versão), estado, tarefa, etapa, causa, horário de retomada, pedido pendente e o [andamento](#acompanhamento-do-ciclo). Não usa o lock, não grava e não chama o harness. | Igual. Avisa se o estado é `running` e o Runner registrado não está ativo. |
 | `pause` | Registra o pedido e sai com 0. A sessão atual termina e, se for aceita, conta como etapa concluída. Nenhuma outra abre. | Muda `running` e as duas esperas para `paused`. |
 | `pause --now` | Encerra a sessão atual e espera o ciclo terminar. O trabalho parcial fica na árvore, e a [retomada](#retomada) o preserva em uma ref. | Igual a `pause`. |
 | `cancel --reason MOTIVO` | Encerra a sessão atual e a execução, com o motivo. | Muda qualquer execução não encerrada para `cancelled` e grava `reason`. |

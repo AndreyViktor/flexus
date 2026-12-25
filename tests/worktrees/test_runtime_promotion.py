@@ -364,6 +364,8 @@ class PromotionTests(WorktreeCase):
             self.assertEqual(controller.wait(timeout=30), 130)
             (self.root / "resume").unlink()
         self.assertEqual(self.execution(root)["state"], "paused")
+        # The paused execution stays on the previous version.
+        self.promote_next()
         output = self.cli(self.runtime, "remove", self.first, code=1)
         self.assertIn(str(root), output)
         self.assertTrue(version.exists())

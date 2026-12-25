@@ -211,6 +211,11 @@ class ControlTests(WorktreeCase):
         self.hold_in(old, new)
         uses = ((self.first, old, self.version_runtime(self.first)), (second, new, self.version_runtime(second)))
         with self.held_consumer(old) as first_cycle, self.held_consumer(new) as second_cycle:
+            # The harness reports its session after the process starts, so the state still changes once.
+            deadline = time.monotonic() + 30
+            while not all(self.execution(root)["task"].get("session") for root in (old, new)):
+                self.assertLess(time.monotonic(), deadline, "a sessão não foi identificada")
+                time.sleep(0.02)
             before = (self.state_files(old), self.state_files(new), len(self.prompts()))
             output = self.cli(self.dev, "status")
             self.assertEqual((self.state_files(old), self.state_files(new), len(self.prompts())), before)

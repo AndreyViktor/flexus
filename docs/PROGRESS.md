@@ -14,4 +14,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limites.** `remove` apaga só o worktree: a versão continua validada e é reinstalada no próximo uso. Um ciclo aberto por um controlador anterior a esta tarefa não aparece na lista nem impede a remoção.
 
+**Entrega.** Implementada, com [evidências e limites](evidence/T083.md).
+
+**Próximo passo.** Revisão.
+
 **Bloqueios.** Nenhum.
