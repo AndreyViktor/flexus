@@ -98,6 +98,26 @@ Valem para todos os projetos e versões, então não ficam em `flexus.yaml`. A p
 
 Sem opções, `limits` mostra os valores. Só o que foi informado muda, e um valor inválido é recusado sem gravar. A mudança vale para quem já está esperando. Reduzir um limite não encerra ninguém: ninguém novo entra até a contagem baixar. [Operação](DOGFOODING.md#limites-da-máquina).
 
+## Notificações
+
+Uma pessoa pode ser avisada por um comando local dela. A política fica em `~/.config/flexus/notifications.json`, no `HOME` de quem roda o Runner, e vale para todos os projetos. Ela não fica em `flexus.yaml`, em variável de ambiente nem em `.git`, onde uma entrega grava, e `flexus.yaml` recusa um campo `notifications`. Sem o arquivo, nada é notificado.
+
+```json
+{
+  "version": "0.1.0",
+  "command": ["/caminho/fora/do/projeto/avisar.sh"],
+  "events": ["stop", "human", "quota", "resume", "end"]
+}
+```
+
+| Campo | Regra |
+| --- | --- |
+| `version` | `0.1.0`. |
+| `command` | Lista de textos, sem shell. O executável tem caminho absoluto. |
+| `events` | Os [eventos](DOGFOODING.md#notificações) escolhidos. Lista vazia desliga. |
+
+Os três campos são obrigatórios, e um campo ou evento desconhecido invalida o arquivo. O arquivo, o executável e os argumentos não podem resolver, inclusive por link, para dentro do projeto, do Git comum ou do Flexus. Um arquivo inválido ou um comando recusado desliga as notificações com um `AVISO`, e o ciclo segue. Ponha a lógica num script fora do projeto: um caminho escrito dentro do texto de `sh -c` não é detectado.
+
 ## Resolução
 
 A precedência vai dos defaults versionados e do resultado da detecção aos campos explícitos do projeto e, por fim, aos parâmetros informados na inspeção. A CLI valida o YAML inteiro antes de aplicar overrides. Quando o projeto ou `--profiles` informa uma lista explícita, a inspeção usa essa lista sem abrir os manifests de detecção. Ao trocar apenas um caminho ou campo de papel, os demais herdam dos defaults.

@@ -38,3 +38,4 @@
 | [0034](adr/0034-achados-em-backlog.md) | Proposto | Só achado `high` devolve a tarefa ao developer; `medium` e `low` vão para `docs/FINDINGS.md` na aprovação, onde uma pessoa decide. Handoff 0.4.0, evento `review` 0.10.0 e corte da regra no relatório e na calibração. |
 | [0035](adr/0035-runtime-por-versao.md) | Proposto | Cada projeto executa na versão validada que declarou, num worktree por versão e com lock próprio; substitui em parte as decisões 0004 e 0010. |
 | [0036](adr/0036-limites-da-maquina.md) | Proposto | Limites da máquina para execuções e rodadas de gates, espera comum de cota por conta e `tick` geral que não espera o ciclo de um projeto para abrir outro. |
+| [0037](adr/0037-notificacoes-locais.md) | Proposto | Avisos por comando local definido só em `~/.config/flexus/notifications.json`, lido no início do ciclo, com campos estruturados e limite de tempo. |

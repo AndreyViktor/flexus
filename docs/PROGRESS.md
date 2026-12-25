@@ -10,6 +10,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Etapas.** RED em `tests/worktrees/test_runtime_interruption.py`: ciclo que termina e deveria chamar o comando inscrito em `end`. GREEN: política em `~/.config/flexus/notifications.json`, lida uma vez no início do ciclo por `runner/notices.py`, ligada aos eventos da telemetria e às decisões do `tick`, com limite de 10 s e registro em `notifications.ndjson`. Guias, ADR 0037 e evidência.
 
+**Entrega.** Implementada em `runner/notices.py`, com [guias](CONFIGURATION.md#notificações), [ADR 0037](adr/0037-notificacoes-locais.md) e [evidência](evidence/T029.md). Os módulos de teste afetados passam. Próximo passo: gates do Runner e revisão.
+
 **Gates.** `runner`, `worktrees-interruption` e `worktrees-tick`, além dos demais obrigatórios do runtime.
 
 **Limites.** Só vale depois de promovido e de a pessoa criar o arquivo. Os gates rodam código da entrega com os direitos da pessoa, então a leitura única protege o ciclo em curso, não o arquivo.

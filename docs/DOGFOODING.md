@@ -255,6 +255,24 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 `runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0` e `0.6.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. As chaves de cada formato vêm de `RECORD_UNVERSIONED` e `RECORD_HISTORY` em `runner/versions.py`, e a versão é comparada pela ordem numérica. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa, com os tipos não nulos, contadas por `runner.telemetry.interventions` sobre os eventos do ciclo: `human_wait` (`task_end` `human_wait`), `acceptance` (`task_end` `done` com `acceptance_pending`), `pause`, `cancel` e `configuration` (o próprio evento) e `stop` (`cycle_end` `stopped` com causa fora de `quota` e `provider`, num ciclo sem `pause` nem `cancel`). Espera de cota ou de provedor e retomada não contam: a parada que exigiu a retomada já contou.
 
+### Notificações
+
+Com a [política](CONFIGURATION.md#notificações) no `HOME`, `run` e `tick` mostram os eventos e o comando ao começar, ou `Notificações: desligadas.` O arquivo é lido uma vez, no início, e uma troca só vale no comando seguinte. `--dry-run` mostra a política sem enviar nem gravar.
+
+| Evento | Quando sai | `reason` |
+| --- | --- | --- |
+| `stop` | Fim do ciclo parado por causa que não é `quota`, `provider` nem `interrupted`, num ciclo sem `pause` nem `cancel`. | `null` |
+| `human` | Tarefa em espera humana ou concluída com aceite pendente. No `tick`, limite de retomadas atingido ou retomada recusada de uma execução em `running` (queda do Runner) ou em espera. | `human_wait`, `acceptance`, `limit` ou `refused` |
+| `quota` | Fim do ciclo parado pela cota, com o `resumes_at` informado. | `null` |
+| `resume` | Retomada feita pelo `tick`. A retomada manual não avisa. | `null` |
+| `end` | Ciclo concluído, com o código `0` ou `2`. | `null` |
+
+O comando recebe na entrada padrão uma linha JSON com `version`, `event`, `reason`, `at`, `project` (só o nome do diretório), `cycle`, `task`, `role`, `cause`, `resumes_at` e `code`, com `null` no que não se aplica. Cada texto passa pelo mascaramento. Nenhum texto de agente, de gate ou de erro entra. O comando roda em `/`, só com `HOME` e `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, sem os locks do ciclo, e a saída é descartada.
+
+O envio é síncrono, sem repetição e com limite de 10 s, depois do qual o grupo do comando é encerrado. Falha ou demora não mudam o resultado do ciclo: saem como `AVISO`. Cada envio grava uma linha em `.git/flexus-runs/notifications.ndjson` do projeto, com `version`, `at`, `event`, `cycle`, `task`, `result` (`sent`, `failed` ou `timeout`) e `code`, o código de saída do comando.
+
+Um erro antes de a primeira tarefa abrir não avisa, exceto a decisão do `tick`. Um ciclo encerrado por `SIGKILL` não avisa na hora: com retomada autorizada, o `tick` seguinte avisa `human`.
+
 ### Supervisão e anotações
 
 `runner.ledger` guarda, ao lado dos registros do Runner, o que uma pessoa acrescenta. Os dois comandos rodam pelo checkout de desenvolvimento, sem lock do ciclo, rede ou modelo, e gravam só em `.git/flexus-runs`, com diretório `0700` e arquivo `0600`. Nenhum arquivo existente é reescrito, e os nomes não casam com `*.jsonl` nem com `*.events.ndjson`, então o relatório, os gates e os registros não mudam. O relatório lê `supervision.ndjson` por `runner.ledger.load_supervision` e mostra a supervisão à parte, como descrito no [relatório](#relatório-da-linha-de-base). As anotações continuam fora do relatório.

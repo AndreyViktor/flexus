@@ -1,5 +1,6 @@
 """Interrupted cycles and the execution state that they leave on disk."""
 import json
+import os
 import subprocess
 import time
 import unittest
@@ -141,10 +142,6 @@ class InterruptionTests(WorktreeCase):
         self.assertEqual(len(notices), 1, "o aviso end não chegou uma vez ao comando da política em HOME")
         self.assertEqual(json.loads(notices[0])["event"], "end")
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def policy(self, events, command):
         path = self.user / ".config/flexus/notifications.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,7 +161,7 @@ if __name__ == "__main__":
         self.assertFalse((self.dev / ".git/flexus-runs/notifications.ndjson").exists())
 
     def test_stop_notice_holds_no_text_of_agents(self):
-        secret = [MASCARADO]"FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"
+        secret = os.environ["FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"
         self.init()
         self.policy(["stop"], self.copy_to())
         (self.root / "speak").touch()
@@ -200,3 +197,7 @@ if __name__ == "__main__":
         self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
         self.assertEqual((len(self.notices()), self.notices("trocado")), (1, []))
         self.assertIn("trocado", (self.user / ".config/flexus/notifications.json").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
