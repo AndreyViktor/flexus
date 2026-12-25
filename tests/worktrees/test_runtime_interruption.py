@@ -198,6 +198,40 @@ class InterruptionTests(WorktreeCase):
         self.assertEqual((len(self.notices()), self.notices("trocado")), (1, []))
         self.assertIn("trocado", (self.user / ".config/flexus/notifications.json").read_text())
 
+    def test_cycle_killed_during_the_gates_of_the_integration_resumes_without_a_new_session(self):
+        self.init()
+        # The gate of the update, and only it, stays open while the fixture file exists.
+        hold, gating = self.root / "hold-gate", self.root / "gating"
+        held = (f"{GATE}; import subprocess, time; "
+                f"merged = len(subprocess.check_output(['git', 'rev-list', '--parents', '-n', '1', 'HEAD']).split()) > 2; "
+                f"Path({str(gating)!r}).touch() if merged and Path({str(hold)!r}).exists() else None; "
+                f"[time.sleep(0.05) for _ in range(400) if merged and Path({str(hold)!r}).exists()]")
+        root = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", held]}]))
+        worktree = root.parent / f"{root.name}-T001-1"
+        self.hold_in(worktree)
+        hold.touch()
+        path = root / ".git/flexus-executions/T001-1/flexus-state/current.json"
+        with self.background(root, "--worktree") as (controller, log):
+            self.until(lambda: (self.root / "prompts.jsonl").exists() and self.prompts(), "a sessão não abriu")
+            (root / "note.txt").write_text("de uma pessoa\n")
+            self.git(root, "add", "note.txt")
+            self.git(root, "commit", "-qm", "docs: pessoa")
+            person = self.git(root, "rev-parse", "HEAD")
+            (self.root / "hold").unlink()
+            (self.root / "resume").touch()
+            self.until(gating.exists, "os gates da integração não começaram", seconds=30)
+            self.kill_held_cycle(controller, path)
+            controller.wait(timeout=10)
+        self.assertEqual(self.git(root, "rev-parse", "HEAD"), person)
+        hold.unlink()
+        sessions = len(self.prompts())
+        output = self.cli(self.runtime, "run", "--project-dir", str(root), "--execution", "T001-1", "--resume")
+        self.assertIn("T001: DONE", output)
+        self.assertEqual(len(self.prompts()), sessions)
+        self.assertIn("| T001 | DONE |", (root / BACKLOG).read_text(encoding="utf-8"))
+        self.git(root, "merge-base", "--is-ancestor", person, "HEAD")
+        self.assertEqual(self.git(root, "status", "--porcelain"), "")
+
 
 if __name__ == "__main__":
     unittest.main()
