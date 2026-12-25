@@ -1,0 +1,164 @@
+{
+  "version": "0.4.0",
+  "task": "T083",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "`status` lista as versões instaladas, com a ativa e quem usa cada uma, e os projetos em execução com a versão de cada um, sem gravar e sem tomar lock.",
+      "verification": "tests/worktrees/test_runtime_control.py: dois consumidores com sessão presa, em versões diferentes. A saída traz os dois worktrees e os dois caminhos com a respectiva versão. Depois do fim dos ciclos, os projetos saem da lista e as versões continuam instaladas."
+    },
+    {
+      "id": "C2",
+      "criterion": "`remove COMMIT` remove o worktree de uma versão instalada e sem uso, e só esse comando remove versões.",
+      "verification": "tests/worktrees/test_runtime_promotion.py: depois do fim do ciclo e de uma promoção o worktree da versão anterior existe; `remove` o tira do disco e de `git worktree list`, e o consumidor que a declara volta a executar, com o worktree recriado."
+    },
+    {
+      "id": "C3",
+      "criterion": "`remove` recusa a versão ativa, com código 1 e nada removido.",
+      "verification": "tests/worktrees/test_runtime_promotion.py: `remove` da versão ativa, que também tem worktree próprio por um consumidor. Os dois worktrees continuam."
+    },
+    {
+      "id": "C4",
+      "criterion": "`remove` recusa a versão com projeto em execução, com o caminho do projeto na mensagem, código 1 e nada removido.",
+      "verification": "tests/worktrees/test_runtime_promotion.py: consumidor com sessão presa na versão anterior. A recusa traz o caminho dele, o worktree continua e o ciclo termina com 0."
+    },
+    {
+      "id": "C5",
+      "criterion": "`remove` recusa a versão com execução pausada ou parada ainda retomável, com ou sem retomada automática, com o caminho do projeto na mensagem, código 1 e nada removido.",
+      "verification": "tests/worktrees/test_runtime_promotion.py: consumidor pausado na versão anterior, sem --auto-resume. `remove` recusa, e depois de `cancel` remove."
+    }
+  ],
+  "steps": [
+    "RED: em tests/worktrees/test_runtime_control.py, o caso de C1, reusando WorktreeCase.consumer, promote_next, hold_in, held_consumer e release_held, como em ConsumerTests.test_two_consumers_run_their_own_versions_at_the_same_time. Gate worktrees-control. Os casos de C2 a C5 entram em tests/worktrees/test_runtime_promotion.py.",
+    "Criar runner/installations.py com o registro de uso por projeto em .git/flexus-uses do Flexus, a leitura das versões instaladas, a leitura dos usos e a remoção. O script só interpreta o comando e imprime.",
+    "Registro de uso: um arquivo por projeto, com version, project, runtime e process (pid e identidade do controlador, por state.process_identity). Gravação atômica, como em projects.settle.",
+    "Em controller.start, entrar no contexto do registro logo depois de select e antes de worker_command, dentro de resources. Assim ele é gravado antes de install e encerrado antes de soltar o lock do projeto, tanto no fim normal quanto numa falha de abertura.",
+    "Ao encerrar o contexto: apagar o registro se não há execução ou se ela está em state.ENDED; senão, mantê-lo com process nulo. Estado ilegível mantém o registro.",
+    "Versões instaladas: `git worktree list --porcelain -z` filtrado por runtimes.is_version_worktree, com o HEAD de cada uma, mais o worktree estável com a versão ativa.",
+    "Em show_runtime, depois da linha Runtime ativo, imprimir as versões instaladas com o uso (ativa, em execução, execução pendente com o estado, ou sem uso) e os projetos em execução com a versão. Manter as linhas Runtime ativo e Commits validados. Registro ilegível vira aviso em stderr e não derruba a consulta.",
+    "Comando `remove COMMIT`, só pela CLI do runtime estável e fora do `with exclusive` do Flexus: resolver com Worktrees.resolve, recusar a ativa, tomar runtimes.VERSIONS_LOCK, recusar a não instalada e a alterada, conferir cada projeto conhecido e então `git worktree remove`, sem --force.",
+    "Conferir cada projeto conhecido na remoção: o Flexus, os registros de uso e os de projects.registered. Tomar runtimes.exclusive do projeto; Busy com o registro na versão é execução em andamento. Com o lock, recusar se current.json não está em state.ENDED e cycle.runtime é a versão.",
+    "Documentar em docs/DOGFOODING.md: a lista de status, o comando remove, as recusas e o limite dos controladores anteriores, trocando a frase que remete a T083. Registrar docs/evidence/T083.md."
+  ],
+  "files": [
+    {
+      "path": "runner/installations.py",
+      "symbols": [],
+      "reason": "registro de uso, versões instaladas e remoção (C1 a C5)",
+      "new": true
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "start"
+      ],
+      "reason": "registrar o uso da versão antes de instalar e abrir o worker"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "show_runtime",
+        "show_execution",
+        "main"
+      ],
+      "reason": "lista em status e comando remove"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "test_status_describes_a_held_cycle_without_writing"
+      ],
+      "reason": "RED de C1. O caso existente já confere que status não grava"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "PromotionTests"
+      ],
+      "reason": "C2 a C5, com processos reais e harness simulado"
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "symbols": [],
+      "reason": "casos de borda do registro sem abrir ciclo: ilegível, projeto ausente e processo morto",
+      "new": true
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Versões e locks",
+        "Pausa, cancelamento e consulta",
+        "Promover e reativar"
+      ],
+      "reason": "documentação pedida na especificação"
+    },
+    {
+      "path": "docs/evidence/T083.md",
+      "symbols": [],
+      "reason": "evidências por critério",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/projects.py: settle e registered, com um arquivo por projeto, nome pelo sha256 da raiz, gravação atômica e leitura que devolve o problema de cada registro",
+    "runner/runtimes.py: install, com VERSIONS_LOCK, worktree_path e require_active sobre o worktree da versão, e recusa sem reparo",
+    "runner/controller.py: start já reúne lock e vaga em resources (contextlib.ExitStack); o registro é mais um recurso",
+    "runner/status.py: collect decide se há ciclo ativo por state.recorded_process_active, sem lock",
+    "scripts/flexus-worktree.py: show_limits e o ramo dos comandos sem lock do Flexus em main"
+  ],
+  "constraints": [
+    "status não toma lock nem por um instante: um flock de consulta faria um run simultâneo falhar com Busy, e status --follow e o painel consultam em sequência",
+    "Um arquivo novo em tests/worktrees não entra em nenhum gate: o catálogo lista cada arquivo por nome. Use os existentes, e tests/runner para os unitários",
+    "Sem execução em outro projeto, as linhas atuais de status continuam, só com as novas acrescentadas",
+    "Nada é gravado no repositório do consumidor",
+    "Os testes de remoção usam só repositórios temporários. Não remova os worktrees flexus-runtime-* reais da máquina: isso é decisão da pessoa"
+  ],
+  "dependencies": [
+    "T077, concluída: worktree por versão e lock por projeto"
+  ],
+  "decisions": [
+    "remove apaga só o worktree. A ref refs/flexus/validated fica, então rollback continua possível e a versão é reinstalada no próximo uso. A mensagem de sucesso diz isso. Um uso desconhecido, parado, nunca perde a retomada",
+    "Execução pausada, para a recusa, é toda execução fora de state.ENDED: paused, stopped, interrupted, as duas esperas e running de um ciclo morto. Todas são retomáveis",
+    "O registro de uso fica separado de flexus-projects: aquele só tem consumidores com retomada automática, e o tick, inclusive o de versões anteriores, visita tudo o que está lá",
+    "status decide pelo processo registrado e pelo Runner do estado. remove decide pelo lock do projeto, que também cobre um worker ou harness órfão",
+    "Um projeto ou registro que não pode ser conferido recusa a remoção, com o caminho do registro para a pessoa resolver",
+    "Declarar a versão em flexus.yaml sem execução aberta não é uso: a especificação só recusa ativa, em execução ou pausada",
+    "O JSON de status não muda. O aceite pede a saída de status, o schema 0.1.0 é lido pelo painel, e as execuções no painel são T082",
+    "Não há ADR novo: a especificação pede só dogfooding, e o ADR 0035 já prevê a remoção"
+  ],
+  "test_strategy": [
+    "C1 é o RED, pela ausência das linhas novas em status. C2 a C5 falham hoje porque o comando remove não existe: confira a mensagem e o disco, não só o código, já que argparse sai com 2",
+    "Processos e worktrees Git reais, com o harness simulado de tests/worktrees/worktree_case.py, sem custo",
+    "Unitários em tests/runner/test_installations.py para os casos sem ciclo",
+    "Rodar worktrees-control, worktrees-promotion, worktrees-consumer, worktrees-tick, worktrees-signals e runner, que passam por controller.start"
+  ],
+  "edge_cases": [
+    "Remoção e abertura de ciclo ao mesmo tempo: o registro vem antes de install, que espera VERSIONS_LOCK, então ou a remoção vê o uso ou o worktree é recriado",
+    "Controlador morto com o worker vivo: o lock do projeto continua tomado, e remove recusa",
+    "run --dry-run também instala e usa a versão: registra e apaga o registro no fim",
+    "Falha em worker_command ou no Popen dentro de um tick longo: o registro não pode ficar com o processo do tick",
+    "Projeto cuja execução pausada usa uma versão diferente da do último registro: vale cycle.runtime do estado",
+    "Execução do próprio Flexus pausada numa versão que não é mais a ativa",
+    "Versão não instalada, commit inexistente, worktree alterado à mão ou apagado só no disco: recusa clara, sem traceback. Num diretório ausente, git() levanta FileNotFoundError, não RuntimeError",
+    "Projeto registrado que foi movido ou apagado"
+  ],
+  "invariants": [
+    "Nenhum ciclo, tick, promoção ou rollback remove versão",
+    "O registro de uso muda só com o lock do projeto tomado",
+    "O worktree estável e as refs validadas nunca são alterados por remove",
+    "A lista do tick em flexus-projects e o formato dela não mudam",
+    "Os códigos de saída e as mensagens de run, tick, pause e cancel continuam iguais"
+  ],
+  "out_of_scope": [
+    "Remoção automática e remoção em lote",
+    "Remover refs validadas",
+    "Forçar a remoção de um worktree alterado, que continua manual com git worktree remove --force",
+    "JSON de status, schema e painel (T082)",
+    "Os achados T078/6#R1 e T078/6#R2, no mesmo runner/controller.py"
+  ],
+  "risks": [
+    "Um ciclo aberto por um controlador anterior a esta tarefa não deixa registro. Enquanto roda, status não o mostra e remove não o recusa. Vale só na transição e depois de um rollback: documente que a pessoa espere esses ciclos antes de remover",
+    "controller.start é o caminho de todos os ciclos. Falha ao gravar o registro impede a abertura, com erro claro, porque sem ele a versão poderia ser removida em uso"
+  ]
+}
