@@ -1,0 +1,167 @@
+{
+  "version": "0.4.0",
+  "task": "T079",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Além da suíte, rodei sondas com o harness simulado em repositórios temporários: recusa da mesma tarefa com a sessão presa, --worktree --dry-run, máquina cheia com refuse, pause, cancel e retomada com uma só execução, worktree apagado à mão, tick no Flexus e num consumidor até a remoção após o merge. Todas deram o resultado do critério. Desliguei sete partes do código: só a versão fixada fez teste falhar, as outras geraram R2; sem a conferência de alterações locais, o próprio Git ainda recusou a remoção. Nenhum achado perde commit ou estado. O mais visível no uso é R1. Continua sem prova o commit de uma CLI real de dentro de um worktree ligado, limite já registrado na evidência: confira na primeira execução real. Não testei uma versão anterior sem suporte a worktree.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees, com estados, refs e cwd separados e as duas DONE. tests/runner/test_executions.py: numeração depois de execução cancelada, nos dois sentidos. Lido no código: check_record e as refs recebem o prefixo do chamador, nunca do documento."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "O mesmo RED confere HEAD e status do principal com as sessões presas e no fim, e a base das branches. tests/worktrees/test_runtime_promotion.py: test_promotion_during_an_execution_in_a_worktree_does_not_change_its_version, que falhou quando retirei a versão fixada de worker_command."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_commands_choose_between_two_executions_of_one_project e test_tick_asks_which_execution_and_the_general_one_resumes_each, com duas execuções. Sonda da revisão com uma só: status, pause --now, run --resume, cancel e tick --project-dir agiram nela sem --execution."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_executions.py: tarefa aberta, na fila e concluída sem integração, cancelada que libera e duas reservas concorrentes. Sonda da revisão pela CLI: com a sessão presa, --worktree, --tasks no principal e a seleção automática saíram com 1 e o identificador, sem outro worktree; no dry-run, a seleção automática também recusou."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_executions.py e test_commands_choose_between_two_executions_of_one_project: sem trabalho remove, commit ou arquivo novo preservam, merge libera, execução retomável fica. Sonda da revisão: cancel de um ciclo ativo sem commits removeu worktree e branch, e o fim normal informou caminho, branch e commits. Ver R1 para a execução retomada."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_resume.py: test_state_and_refs_written_before_the_executions_are_resumed_as_they_are, com documento e refs literais, retomado até DONE. As funções de refs.py sem prefixo mantêm os nomes anteriores."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "git diff dos testes existentes: só casos e importações novos, nenhuma asserção mudada, com os gates aprovados pelo Runner em 4e5e0b0a. Sonda da revisão: o dry-run comum só cria flexus-runtime.lock, como antes, e o de --worktree não acrescenta nada ao .git."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "docs/adr/0038-varias-execucoes-por-projeto.md, docs/WORKFLOW.md e docs/DOGFOODING.md, conferidos com as opções e os códigos da CLI nas sondas. As imprecisões estão em R1 e R5."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "runner/controller.py",
+      "problem": "Uma execução em worktree que termina por run --resume ou tick não informa que ficou preservada. Só reserve encerra e avisa ao fim; o caminho da retomada em start não chama close nem sweep. Nas sondas, T001-1 foi retomada até DONE e a saída não trouxe caminho, branch nem commits a integrar; status, sem --execution, passou a mostrar só o checkout principal. O aviso só sai no próximo run, tick ou cancel do projeto. O guia diz que a varredura roda no fim da execução. Nada se perde, mas a retomada automática é o padrão e é comum depois de cota.",
+      "correction": "Encerrar ou informar a execução também no fim da retomada, com o lock dela, com um teste de run --resume e um de tick que terminem em DONE e mostrem caminho, branch e commits.",
+      "cause": {
+        "description": "o encerramento está só no contexto de reserve, que a retomada não usa",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C4",
+      "file": "tests/runner/test_executions.py",
+      "problem": "Comportamentos corretos sem teste. Numa cópia, os módulos ligados passaram com cada um desligado: a recusa em dry-run (require_free), a retirada dos registros de tick e de uso (forget), o corte de --execution para o worker (_forwarded) e a comparação por tarefa e tentativa em Events._last, que é o desvio declarado. Também só foram vistos em sonda: a recusa pela CLI com a sessão presa, prevista no plano, os comandos com uma só execução, o cancel de um ciclo ativo, a máquina cheia com refuse e o worktree apagado à mão.",
+      "correction": "Acrescentar um caso de recusa pela CLI com a sessão presa, com e sem --dry-run, um de tick depois da remoção do worktree, um de eventos alternados de duas execuções em Events e um de pause, retomada e cancel com uma só execução ativa.",
+      "cause": {
+        "description": "a evidência lista parte desses casos como sem teste, e os demais não foram citados",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "runner/executions.py",
+      "problem": "Quando git worktree add falha depois de criar a branch, reserve apaga só o diretório da execução. Nas sondas, um hook post-checkout que saiu com 1 e um Ctrl-C durante o checkout deixaram o worktree e a branch flexus/T001-1 sem registro. Toda tentativa seguinte de T001 foi recusada, porque o destino já existe, e nenhuma varredura os remove. A mensagem da falha mostra só Preparing worktree, sem a causa. Nada se perde, e remover os dois à mão resolve.",
+      "correction": "Na falha, remover o worktree e a branch criados por esta reserva, com o hash esperado e sem --force, ou manter o registro para a varredura. Testar com um hook post-checkout que falha.",
+      "cause": {
+        "description": "o except de reserve desfaz só o diretório do registro",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "runner/executions.py",
+      "problem": "A remoção apaga sem aviso arquivos ignorados pelo Git que estejam no worktree. close consulta git status sem --ignored, e git worktree remove não recusa por eles. Na sonda, um arquivo ignorado criado em T001-1 sumiu com cancel, que na mesma saída disse que nada foi removido. Como o worktree nasce sem .env nem dependências, a pessoa pode copiar ou criar um desses arquivos ali. O guia só fala em árvore limpa.",
+      "correction": "Informar os arquivos ignorados antes de remover, ou preservar o worktree quando houver algum, e dizer a regra no guia. Ajustar a frase final de cancel quando o worktree sai.",
+      "cause": {
+        "description": "a conferência de alterações locais não inclui os ignorados",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C8",
+      "file": "docs/DOGFOODING.md",
+      "problem": "O guia diz que run --worktree roda ao lado de outras execuções do repositório, mas não que ele é recusado quando o HEAD do principal tem tarefa IN_PROGRESS. É o que ocorre depois do planner de um ciclo no próprio principal. Na sonda, T003 criou e removeu o worktree e saiu com 1 pela regra do backlog. O plano previa o caso.",
+      "correction": "Dizer nas exigências que, para combinar com um ciclo no checkout principal, a execução em worktree precisa começar antes do primeiro commit dele, ou que todas devem usar --worktree.",
+      "cause": {
+        "description": "o caso de borda do plano não chegou ao guia",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/refs.py",
+      "problem": "Três textos ficaram errados. Em refs.py, o comentário do commit inicial do ciclo foi separado de CYCLE_REF e agora precede ROOT. A docstring de telemetry.Events ainda diz que quem chama tem o lock do ciclo, mas duas execuções do projeto escrevem no mesmo arquivo com locks diferentes. show_decisions diz que o worktree já foi removido, sem trabalho a revisar, e na sonda do worktree apagado à mão a linha seguinte listou dois commits não integrados.",
+      "correction": "Mover o comentário para junto de CYCLE_REF, corrigir a docstring de Events e não afirmar em show_decisions que não há trabalho quando a branch tem commits.",
+      "cause": {
+        "description": "textos não revistos depois da mudança",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_installations.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso da versão em uso por execução em worktree e as importações dele. Nenhuma asserção anterior mudou."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de C6, com documento e refs literais. Nenhuma asserção anterior mudou."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "Só acrescenta o RED e duas importações. O developer não o alterou depois."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso com duas execuções. Nenhuma asserção anterior mudou."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso da promoção durante a execução. Nenhuma asserção anterior mudou."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso do tick com duas execuções. Nenhuma asserção anterior mudou."
+    }
+  ]
+}
