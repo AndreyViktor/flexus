@@ -256,6 +256,29 @@ class CycleGateTests(WorktreeCase):
         finally:
             hold.write_text("")
 
+    def test_an_open_round_is_recorded_while_its_gate_is_held(self):
+        # C1: the opening of the round is in the cycle file while its gate is still held after the planner.
+        self.init()
+        hold, started = self.root / "gate-hold", self.root / "gate-started"
+        hold.write_text("")
+        code = (f"import time; from pathlib import Path; hold = Path({str(hold)!r}); "
+                f"handoff = Path('docs/handoffs/T001/1-technical_planner.json'); "
+                f"Path({str(started)!r}).touch()\n"
+                "while hold.exists() and handoff.exists(): time.sleep(0.05)\n" + GATE)
+        consumer = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}]))
+        with self.background(consumer) as (controller, log):
+            self.until(started.exists, "o gate não começou")
+            commit = self.git(consumer, "rev-parse", "HEAD")
+            records = [json.loads(line) for path in (consumer / ".git/flexus-runs").glob("*.events.ndjson")
+                       for line in path.read_text(encoding="utf-8").splitlines()]
+            opened = [(record["gate_stage"], record["commit"], record["gates"])
+                      for record in records if record["event"] == "gates_open"]
+            if not opened:
+                self.fail("a abertura da rodada não foi gravada enquanto o gate estava preso")
+            self.assertEqual(opened, [("task", commit, ["stable"])])
+            hold.unlink()
+            self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

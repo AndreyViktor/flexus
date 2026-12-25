@@ -1,0 +1,37 @@
+{
+  "version": "0.4.0",
+  "task": "T072",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-gates",
+    "test": "test_an_open_round_is_recorded_while_its_gate_is_held",
+    "cause": "AssertionError: a abertura da rodada não foi gravada enquanto o gate estava preso"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": ["CycleGateTests.test_an_open_round_is_recorded_while_its_gate_is_held"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["GATE", "WorktreeCase.consumer", "WorktreeCase.background", "WorktreeCase.until", "WorktreeCase.init"]
+    }
+  ],
+  "limitations": [
+    "Prova só a abertura gates_open da rodada task, com commit e gates, enquanto o gate do consumidor está preso depois do planner.",
+    "Não prova o gate reaproveitado fora da lista, o campo red true durante a confirmação do RED, nem o evento gate_provisional (C1 e C2).",
+    "Não cobre status, status --follow nem o painel com a rodada aberta (C3), nem o relatório e as versões anteriores (C4).",
+    "Não cobre a queda do Runner por SIGKILL no meio da rodada nem a retomada depois dela.",
+    "A rodada que roda antes do handoff do planner não é observada, porque o gate só fica preso depois dele.",
+    "O teste lê o NDJSON cru, então o RED falha pela ausência do evento e não por recusa de versão."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta o caso da abertura da rodada com o gate preso; o arquivo já existia no commit inicial do papel"
+    }
+  ]
+}
