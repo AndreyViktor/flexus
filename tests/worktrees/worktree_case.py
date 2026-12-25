@@ -216,7 +216,10 @@ class WorktreeCase(unittest.TestCase):
         # No test may ask the schedulers of the machine. By default it has none of the Flexus jobs.
         self.scheduler("launchctl", "exit 113")
         self.scheduler("crontab", "echo 'crontab: no crontab for test' >&2; exit 1")
-        self.env = dict(os.environ, PATH=f"{self.root}{os.pathsep}{os.environ['PATH']}",
+        # The HOME of the person holds the notification policy, so no test may read or write the real one.
+        self.user = self.root / "usuario"
+        self.user.mkdir()
+        self.env = dict(os.environ, HOME=str(self.user), PATH=f"{self.root}{os.pathsep}{os.environ['PATH']}",
                         FLEXUS_WORKTREE_FIXTURE=str(self.root))
         self.first = self.commit("runtime inicial")
         self.git(self.dev, "tag", "stable-1")

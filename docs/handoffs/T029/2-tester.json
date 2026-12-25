@@ -1,0 +1,37 @@
+{
+  "version": "0.4.0",
+  "task": "T029",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-interruption",
+    "test": "test_end_notice_reaches_the_policy_command_in_home_once",
+    "cause": "AssertionError: 0 != 1 : o aviso end não chegou uma vez ao comando da política em HOME"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": ["InterruptionTests.test_end_notice_reaches_the_policy_command_in_home_once"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase.setUp"]}
+  ],
+  "limitations": [
+    "Prova só o evento end de um ciclo simulado que termina com T001 e um comando sh que copia a entrada para um arquivo.",
+    "Não prova os outros quatro eventos (stop, human, quota e resume), a máscara do aviso, a falha ou demora do canal, o limite de tempo nem a recusa de comando relativo ou dentro do projeto (C1 e C2 a C4 do plano).",
+    "Não prova o formato completo do JSON do aviso nem a linha em notifications.ndjson; só checa que existe uma linha com o evento end.",
+    "Não prova que, sem arquivo de política, o ciclo sai igual; a fixture só isola o HOME para que nenhum teste leia o da pessoa.",
+    "O ciclo roda com a fixture simulada do harness, não com um harness real nem com a cota real."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "isola o HOME de WorktreeCase.env em self.user, para que nenhum teste de worktrees leia ou grave a política da pessoa"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "reason": "acrescenta o RED de C1: o aviso end de um ciclo que termina chega uma vez ao comando configurado em HOME"
+    }
+  ]
+}

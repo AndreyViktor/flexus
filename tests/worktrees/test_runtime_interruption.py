@@ -128,6 +128,19 @@ class InterruptionTests(WorktreeCase):
         for checkout in (root, self.dev, self.runtime):
             self.assertEqual(self.git(checkout, "status", "--porcelain", "--ignored"), "")
 
+    def test_end_notice_reaches_the_policy_command_in_home_once(self):
+        self.init()
+        policy = self.user / ".config/flexus/notifications.json"
+        policy.parent.mkdir(parents=True)
+        sink = self.root / "avisos.ndjson"
+        # The command is absolute, runs without a shell and receives the notice on stdin.
+        policy.write_text(json.dumps({"version": "0.1.0", "command": ["/bin/sh", "-c", 'cat >> "$0"', str(sink)],
+                                      "events": ["end"]}), encoding="utf-8")
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        notices = sink.read_text(encoding="utf-8").splitlines() if sink.exists() else []
+        self.assertEqual(len(notices), 1, "o aviso end não chegou uma vez ao comando da política em HOME")
+        self.assertEqual(json.loads(notices[0])["event"], "end")
+
 
 if __name__ == "__main__":
     unittest.main()
