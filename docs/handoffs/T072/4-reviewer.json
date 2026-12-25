@@ -1,0 +1,120 @@
+{
+  "version": "0.4.0",
+  "task": "T072",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Numa cópia, com harness simulado, matei o Runner com SIGKILL no meio da rodada, caso que a evidência declara sem teste: status avisou que o Runner não está ativo e não mostrou rodada, o painel deu o ciclo como perdido, também sem rodada, e run --resume concluiu a tarefa. Executei status.js no Node com um DOM mínimo e os dados reais de uma rodada presa: o cartão mostra o tempo, os gates que faltam e os provisórios, e muda o nome na confirmação do RED. Não abri um navegador, e os testes de servidor do painel não rodam na minha sandbox. Também desliguei dez partes do código: quatro fizeram testes falhar, e as outras seis geraram R2. R1 é uma contradição do painel durante a rodada, que em parte já existia. Nada bloqueia.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_gates.py: test_an_open_round_is_recorded_while_its_gate_is_held, para etapa, commit, gates e red true. tests/runner/test_gates.py: test_opened_and_ended_tell_the_round_while_it_runs, para o reaproveitado fora da lista. A rodada feature foi conferida só no código: check_feature passa os mesmos callbacks de check_with_gates."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_gates.py: test_status_and_panel_show_what_is_missing_in_a_held_round, em que só há gate_provisional depois da abertura, e test_a_round_that_changes_the_project_leaves_no_result, com quatro provisórios, nenhum gate e nenhuma rodada em status e no painel."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_gates.py: test_status_and_panel_show_what_is_missing_in_a_held_round lê status, --follow, --json e Source.status() na mesma rodada. Sonda da revisão: status.js executado com esses dados mostrou 'Rodada de gates aberta há 15 s. Faltam: stable.' e os provisórios."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_report.py: RoundTests, que falha sem o filtro de build no ciclo sem task_end. tests/runner/test_versions.py lê as fixtures de 0.1.0 a 0.12.0, e as anteriores não mudaram no diff."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "panel/live.py",
+      "problem": "Durante a rodada, o cartão do painel também diz que o papel trabalha e há quanto tempo o modelo respondeu. O registro da sessão só ganha ended_at depois dos gates, então a fase continua session. Na sonda, com a rodada aberta: 'Developer trabalha há 16 s', 'Última resposta do modelo há 15 s' e 'Rodada de gates aberta há 15 s'. Com um gate sozinho por mais de 10 min, _of_cycle alerta que o modelo está sem resposta. A fase errada é anterior a T072, mas agora o fim de cada gate também conta como resposta do modelo.",
+      "correction": "Com a rodada aberta, dar a fase checks desde a abertura, sem a linha da última resposta nem o alerta idle, com um teste do ciclo com registro parcial e gates_open.",
+      "cause": {
+        "description": "delivery._session grava o registro final só depois de accept, que roda os gates, e _phase espera ended_at",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "tests/worktrees/test_runtime_gates.py",
+      "problem": "Seis comportamentos corretos não têm teste. Numa cópia, os módulos de teste afetados passaram com cada um desligado: os callbacks da rodada feature, os da rodada do commit inicial, a abertura gravada só depois de a rodada tomar a vez, a ausência de rodada em status com o estado fora de running, e os filtros de ROUND em panel/timeline.py e panel/performance.py. Uma regressão esconderia a rodada feature ou contaria a espera pela vez como tempo de rodada sem nenhum teste falhar.",
+      "correction": "Acrescentar um caso com a etapa feature, um com a vez ocupada em que gates_open só aparece depois de gate_wait, um de snapshot com o estado cancelled e a rodada sem fim, e um para os passos e as rodadas do painel com os eventos novos. Retirar o filtro que não tiver efeito.",
+      "cause": {
+        "description": "os testes novos cobrem a rodada task, a leitura com o Runner ativo ou morto e o relatório",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "note",
+      "category": "unproven_acceptance",
+      "origin": "planning",
+      "criterion": "C1",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "A rodada do commit inicial e a repetida antes da retomada não aparecem enquanto rodam, porque os eventos ficam em memória até a tarefa abrir. O limite está no plano, no guia e na evidência, e preserva a regra de que um comando recusado não grava nada.",
+      "correction": "Nenhuma nesta entrega.",
+      "cause": {
+        "description": "o arquivo de eventos do ciclo só é criado quando a tarefa abre",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_board.py",
+      "approved": true,
+      "reason": "Só acrescenta os dois eventos da rodada aos que não têm passo próprio. A comparação continua exata."
+    },
+    {
+      "path": "tests/panel/test_live.py",
+      "approved": true,
+      "reason": "Só acrescenta RoundTest, que falha sem o filtro de _worked e sem a condição de ciclo ativo."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Atualiza a versão atual e os eventos ausentes nas anteriores. As comparações continuam exatas."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso dos callbacks, com a ordem de término e o gate reaproveitado."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Só acrescenta RoundTests, que compara o documento inteiro."
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "approved": true,
+      "reason": "Troca o schema para 0.2.0 e acrescenta o caso da rodada aberta, que falha se o Runner inativo for ignorado."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Acrescenta a versão 0.12.0 às tabelas e passa a versão seguinte simulada a 0.13.0. As chaves das versões anteriores não mudaram."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Só troca o caminho do schema de status para 0.2.0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "O tester só acrescentou o caso de C1. O developer o corrigiu com razão: o marcador surgia na rodada do commit inicial, com os eventos ainda em memória. A asserção passou da lista inteira para a última abertura, porque a rodada inicial também grava a sua, e ganhou a conferência de red true. Os demais casos são novos."
+    }
+  ]
+}
