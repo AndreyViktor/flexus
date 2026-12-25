@@ -1,0 +1,144 @@
+{
+  "version": "0.4.0",
+  "task": "T078",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os oito critérios estão comprovados, e nenhum achado bloqueia. Numa cópia descartável, rodei cinco sondas em ciclo simulado: a cota que acaba durante o RED repetido de uma retomada de tick sai com 3, sem sessão e com used 0; SIGINT na espera da vez de gates sai com 130, e a execução seguinte conclui; run --resume --now ignora a cota comum, e o sucesso remove o registro. As outras duas mostraram R1 e R2. Quatro mutações nos ramos de cota e na vez do RED passaram pelos módulos de teste ligados a eles (R3). O RED falhava pela ausência do comportamento de C5. Limites em docs/evidence/T078.md.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_rounds_of_gates_of_different_executions_take_turns: os intervalos não se cruzam, e a duração do gate é menor que a espera medida. gates.execute e confirm_failure tomam a vez antes de begin, conferido no código."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_an_exhausted_quota_holds_the_other_executions_of_the_same_account e test_tick_waits_again_when_another_project_emptied_the_account. Sonda desta revisão: cota esgotada por outro projeto durante o RED repetido grava wait, sem sessão e com used 0."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_executions_beyond_the_maximum_wait_or_are_refused cobre a terceira execução nos dois modos, o dry-run e o valor inválido. A vaga vai por pass_fds, então o worker de qualquer versão conta."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_an_abrupt_end_frees_the_turn_of_gates e test_an_abrupt_end_frees_the_slot_of_the_execution, com SIGKILL real em quem espera e em quem ocupa, e o gate e o harness órfãos vivos."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "O RED passa, e test_a_wait_that_ends_while_a_resumed_cycle_runs_is_served_by_the_same_tick e test_tick_serves_more_projects_than_slots_within_the_maximum cobrem a nova passagem e o máximo. RESCAN_SECONDS é 300, abaixo dos 15 minutos. A exceção é R1."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "test_a_signal_on_tick_ends_every_cycle_it_opened_and_opens_no_other, com SIGINT e SIGTERM, e test_a_broken_project_does_not_keep_the_others_waiting, sem mudança."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "git diff --exit-code d998a5c HEAD em runner/scheduler.py e tests/runner/test_scheduler.py saiu com 0 nesta revisão; test_installed_job_resumes_flexus_and_the_registered_consumer não mudou."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "ADR 0036, notas em 0016 e 0018, índice, configuração, dogfooding e arquitetura conferidos contra o código. Os três trechos superados não aparecem mais em docs/DOGFOODING.md."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "runner/controller.py",
+      "problem": "Um projeto que sai do tick com código fora de 0, 2 e 3 entra em failed e fica fora de todas as novas passagens. Se a causa é corrigida, ou se uma pessoa o pausa, retoma e ele volta a esperar cota, a espera vencida só é atendida quando os outros ciclos do tick terminam, o que pode levar horas, e o agendador não abre outro tick. Na sonda, um projeto recusado por um arquivo solto continuou em waiting_quota por 10 segundos depois da correção, com nova passagem a cada segundo e outro ciclo preso.",
+      "correction": "Tentar de novo, na nova passagem, um projeto que falhou, ao menos quando o estado dele mudou desde a falha, com um teste do projeto corrigido enquanto outro ciclo segue preso.",
+      "cause": {
+        "description": "failed só cresce durante o tick e é excluído de cada nova passagem",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/controller.py",
+      "problem": "Sem projetos registrados, tick devolvia o código do ciclo do Flexus. Agora 130 vira 1: com pause --now durante o ciclo retomado, a sonda recebeu 130 no commit inicial da tarefa e 1 no atual. docs/DOGFOODING.md continua prometendo 130, e quem lê o código toma a pausa por erro.",
+      "correction": "Devolver o código do ciclo quando só o Flexus foi atendido, como antes, com um teste da pausa durante o tick.",
+      "cause": {
+        "description": "a saída antecipada com codes[0] foi retirada ao mover o laço, e 130 não está em EXPECTED_CODES",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/worktrees/test_runtime_tick.py",
+      "problem": "Quatro comportamentos corretos não têm teste: a conferência da cota em Flow._reopen antes da adoção, com o evento wait de Schedule.refuse; a remoção do registro por uma sessão que termina sem erro; --now ignorando a cota de outro projeto; e a vez de gates passada por confirm_red. Com os quatro desligados numa cópia, passaram os módulos tick, gates, resumption, control e usage de worktrees e os de limites, agenda e esperas de runner. Uma regressão neles gastaria retomadas ou manteria as execuções paradas sem nenhum teste falhar.",
+      "correction": "Acrescentar um caso para cada um: cota esgotada durante o RED repetido, run --resume --now com o registro de outro projeto e a ausência do registro depois, e a rodada do RED esperando a vez pela CLI.",
+      "cause": {
+        "description": "o plano listou esses casos de borda, e a evidência não registra que ficaram sem teste",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "N1",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/controller.py",
+      "problem": "Sem vaga, o tick toma e solta o lock de cada projeto da fila a cada segundo. Um run ou promote que chegue nesse instante curto é recusado como ocupado.",
+      "correction": "Nenhum trabalho pedido. Se incomodar, conferir a vaga antes do lock.",
+      "cause": {
+        "description": "start toma o lock do projeto antes de tentar a vaga",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Só a versão atual e a lista exata de eventos ausentes acompanham a 0.11.0."
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso da cota de outro projeto."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "As chaves das versões anteriores não mudam; entram a 0.11.0, gate_wait e a versão futura 0.12.0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "Só acrescenta os casos de C1 e C4 e o helper deles."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": true,
+      "reason": "Só acrescenta os casos de C3 e C4."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Nos dois intervalos só há acréscimos: o RED do tester segue igual, e o developer acrescenta C2, C5 e C6."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "Só acrescenta os helpers background e until."
+    }
+  ]
+}
