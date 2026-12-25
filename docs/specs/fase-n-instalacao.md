@@ -18,6 +18,8 @@
 
 **Compatibilidade.** Uma versão nova lê estado, eventos e configuração da anterior. Uma versão antiga recusa, com o comando de atualização, o projeto que exige uma mais nova.
 
+**Uma só linguagem visual no painel.** T092, T093 e T094 usam as [cores e peças comuns](../design/painel/README.md#tema-e-peças) e funcionam nos temas claro e escuro. Nenhuma tela define cor própria.
+
 **Nada na pasta de projetos.** O Flexus só escreve ao lado de um projeto se uma pessoa pedir.
 
 ## Conclusão da fase
@@ -141,13 +143,57 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 
 ## T092
 
-**Diagramas no painel.** Workflows e tarefas como diagramas, a partir do desenho feito com o [guia do painel](../PAINEL.md).
+**Diagramas no painel.** Workflows e tarefas como diagramas de caixas, conforme o [desenho](../design/painel/README.md): `Workflow`, `Paradas` e `Workflows`.
 
 | Aceite | Verificação |
 | --- | --- |
-| Workflows mostra cada fluxo como diagrama, com papéis, gates, correções e escalonamento. | Os três perfis e um projeto com agentes próprios. |
+| Workflows mostra cada fluxo como diagrama, com papéis, agente de cada um, gates, correções e escalonamento. | Os três perfis e um projeto com agentes próprios. |
+| A escolha de modelo e esforço parte da caixa da etapa e mantém o que T075 entregou, inclusive o aviso de revisões com o mesmo modelo. | Mudança preparada, descartada e recusada. |
 | Status mostra o diagrama da tarefa atual, com a etapa em andamento, e permite ver as anteriores e as próximas. | Tarefa concluída, em andamento, com correção e a fazer. |
+| Cada caixa mostra estado, tempo, custo e agente. Uma etapa repetida é uma só caixa, com o número de passagens, e o retorno para o Developer mostra as correções usadas e o limite. | Tarefa com correção e com recuperação. |
+| Passar o mouse ou focar uma caixa mostra o resumo da etapa no próprio cartão. Clicar fixa a etapa e abre o detalhe da sessão, com todas as passagens. Esc fecha. | Mouse, teclado e toque. |
+| Uma tarefa parada marca a caixa em que parou, com o motivo e o comando para continuar, e as outras caixas continuam abertas para consulta. Espera e pausa não aparecem como falha. | Falha repetida, Runner encerrado, pausa, cota e espera vencida. |
 | Uma tarefa futura mostra só o que está previsto, sem parecer executada. | Tarefa com e sem perfil marcado. |
-| O diagrama tem alternativa em texto e funciona com teclado e em tela estreita. | Leitor de tela e duas larguras. |
+| As cores novas entram em `style.css` nos dois temas, e a caixa e o diagrama são peças comuns, usadas por Status e Workflows. | Nenhuma cor fixa nas seções, e contraste de texto de pelo menos 4,5 nos dois temas. |
+| O diagrama tem alternativa em texto e funciona com teclado, em tela estreita e no tema escuro. | Leitor de tela, duas larguras e os dois temas. |
 
-- **Restrições.** Só começa com o desenho aprovado por uma pessoa.
+- **Restrições.** O diagrama vem dos papéis que a API devolve, e não de uma lista fixa. A etapa aberta sobrevive a uma nova leitura. A caixa de integração só aparece em execução com worktree.
+- **Documentação.** Guia do painel e dogfooding.
+- **Fora do escopo.** Várias execuções ao mesmo tempo, que são de T082.
+
+## T093
+
+**Comparar modelos.** Uma seção Comparar, com a aba Modelos, responde qual agente custa, demora e reprova menos em cada etapa. Hoje Custos só soma o gasto de cada modelo, sem separar a etapa, e a tabela de histórico em Workflows não mostra a variação. [Desenho](../design/painel/README.md): `CompararModelos`.
+
+| Aceite | Verificação |
+| --- | --- |
+| Na etapa escolhida, cada modelo e esforço é uma linha, com um ponto por tarefa em custo, tempo de agente e pico de contexto. Os três gráficos usam a mesma ordem de linhas. | Etapa com três agentes. |
+| A mediana e a frase de comparação só aparecem com a amostra mínima do painel, de 5 tarefas. Abaixo dela, os pontos continuam e a linha diz "amostra pequena". | Agentes com 4 e com 5 tarefas. |
+| Uma tarefa que usou mais de um agente na mesma etapa fica fora das medianas e é informada à parte. | Correção feita por outro modelo. |
+| Ao lado de cada agente aparecem as tarefas aprovadas na primeira revisão e as correções. | Totais iguais aos do relatório. |
+| Passar o mouse ou focar um ponto destaca a mesma tarefa em todos os gráficos e mostra os valores. Clicar fixa. | Mouse, teclado e toque. |
+| A evolução mostra a etapa tarefa a tarefa, em ordem, com a mediana das 5 últimas e o agente escolhido em destaque. | Troca de medida e de agente. |
+| O ponto e os eixos são peças comuns de `charts.js`, e a tela funciona nos temas claro e escuro. | Os dois temas e contraste. |
+| Há filtro por workflow. Entrega e experimento nunca se misturam, e o que não foi medido fica fora do gráfico e é contado. | Sessão sem custo e projeto com experimento. |
+
+- **Restrições.** Os cálculos ficam em um módulo próprio de `panel/`, com teste, a partir dos registros que já existem. A tela diz que tarefas diferentes não provam que um modelo é melhor. A cor não é o único sinal, e não repete o significado das cores dos papéis.
+- **Documentação.** Guia do painel e dogfooding.
+- **Fora do escopo.** Recomendar um modelo e prever custo.
+
+## T094
+
+**Comparar tarefas.** A aba Tarefas mostra quais entregas fogem do comum e explica a diferença entre duas. Substitui as barras de "Custo por tarefa". [Desenho](../design/painel/README.md): `CompararTarefas`.
+
+| Aceite | Verificação |
+| --- | --- |
+| Um gráfico de dispersão põe cada tarefa por tempo de agente e custo, com o workflow distinguido pela forma. | Os três workflows. |
+| Escolher duas tarefas mostra a diferença por etapa em custo, tempo ou contexto, com o agente de cada uma e a etapa que mais pesou na diferença. | Tarefas com etapas e agentes diferentes. |
+| Uma etapa que só uma das tarefas tem aparece como inexistente, e não como zero. | Leve contra Padrão. |
+| Um mapa de calor, em tabela, mostra tarefa por etapa, com o valor escrito em cada célula, o total e as correções. A etapa abre os detalhes de T090. | Soma das etapas igual ao custo da tarefa. |
+| O mapa de calor é uma peça comum, com escala e texto legíveis nos temas claro e escuro. | Os dois temas e contraste em cada nível. |
+| O endereço guarda as duas tarefas e a medida. | Recarga e retorno pelo navegador. |
+| Custos deixa de repetir o gráfico por tarefa e leva a esta aba. Composição do custo, retrabalho e custo por workflow continuam lá. | Navegação entre as seções. |
+
+- **Restrições.** As de T093. Com dezenas de tarefas, o mapa mostra as recentes primeiro e permite ver todas.
+- **Documentação.** Guia do painel e dogfooding.
+- **Fora do escopo.** Comparar mais de duas tarefas e tarefas de projetos diferentes.

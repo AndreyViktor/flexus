@@ -136,7 +136,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 
 ## Pedidos em aberto
 
-Pedidos da pessoa responsável em 2026-12-25. O formato visual fica em aberto para o design.
+Pedidos da pessoa responsável em 2026-12-25. O [desenho](design/painel/README.md) já existe para os itens 1, 2 e 4.
 
 ### 1. Workflows como diagramas
 
@@ -172,6 +172,14 @@ No gráfico "Custo por tarefa", o detalhe ao passar o mouse mostra só tarefa, p
 - A mesma etapa pode ter usado mais de um modelo e mais de uma sessão na mesma tarefa. O desenho precisa mostrar essa divisão.
 - O detalhe hoje depende do mouse. Ele também precisa funcionar por teclado e em tela de toque.
 - Um valor não medido aparece como não medido, nunca como zero.
+
+### 4. Comparação entre modelos e entre tarefas
+
+Os gráficos atuais são quase só barras somadas. O pedido é comparar modelos e tarefas com gráficos mais dinâmicos.
+
+- **Modelos:** por etapa, um ponto por tarefa em custo, tempo e contexto, com mediana, aprovação e evolução. É a T093.
+- **Tarefas:** dispersão de custo e tempo, diferença entre duas tarefas e mapa de calor por etapa. É a T094.
+- **Dados:** já registrados por sessão. Falta agrupá-los por tarefa, etapa e agente em `panel/*.py`.
 
 ## Limites técnicos
 

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Workflows em diagrama</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#0b7a1d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;color-scheme:dark;
+--mute:#757575;--good-text:#3ecb54;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+button:hover{background:var(--hover)}
+button.box:hover{background:var(--hover)}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="flexus">flexus</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status">Status</a><a href="#status">Tarefas</a><a href="#status">Assistente</a></div>
+<div><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status" aria-current="page" style="font-weight: 600">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px">
+<h1 style="margin: 0; font-size: 20px">Workflows</h1>
+<span style="color: var(--soft)">Dados de exemplo · lido às 14:32</span>
+</div>
+<section aria-label="Mudanças preparadas" style="padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: center">
+<div style="flex: 1 1 420px"><div style="font-weight: 650">{{ summary }}</div><div style="color: var(--soft)">O painel não grava. Você confere a mudança em flexus.yaml e faz o commit.</div></div>
+<sc-if value="{{ diff }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ reset }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Descartar</button><pre style="flex: 1 1 100%; margin: 0; padding: 12px; background: var(--bg); border-radius: 6px; font: 13px/20px ui-monospace, monospace; white-space: pre-wrap">{{ diff }}</pre></sc-if>
+</section>
+<sc-for list="{{ sections }}" as="g" hint-placeholder-count="3">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 8px 0 0; font-size: 15px">{{ g.name }}</h2>
+<sc-for list="{{ g.tasks }}" as="t" hint-placeholder-count="2">
+<article style="box-sizing: border-box; min-width: 0; padding: 16px; background: var(--card); border: 1px solid {{ t.edge }}; border-radius: 8px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px">
+<div style="flex: 1 1 420px"><div style="font-size: 12px; color: var(--soft)">{{ t.sub }}</div><h3 style="margin: 0; font-size: 16px; line-height: 1.4">{{ t.title }}</h3><div><span style="font-weight: 600; color: {{ t.tone }}">{{ t.phase }}</span> <span style="color: var(--soft)">{{ t.why }}</span></div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center"><div><div style="font-size: 12px; color: var(--soft)">{{ t.timeLabel }}</div><div style="font-size: 18px; font-weight: 600">{{ t.time }}</div></div><div><div style="font-size: 12px; color: var(--soft)">{{ t.costLabel }}</div><div style="font-size: 18px; font-weight: 600">{{ t.cost }}</div></div>
+</div>
+</div>
+<sc-if value="{{ t.message }}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; font-weight: 600">{{ t.message }}</p></sc-if>
+<div style="overflow-x: auto; margin: 0 -4px; padding: 4px">
+<div onMouseLeave="{{ t.leave }}" style="position: relative; width: {{ t.width }}; height: 146px">
+<sc-for list="{{ t.steps }}" as="s" hint-placeholder-count="7">
+<sc-if value="{{ s.linked }}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="22" height="10" viewBox="0 0 22 10" style="position: absolute; left: {{ s.arrowX }}; top: 43px; fill: none; stroke: var(--soft); stroke-width: 1.5"><path d="M2 5H18M14 1.5L18 5L14 8.5"></path></svg></sc-if>
+<button type="button" class="box" onClick="{{ s.pick }}" onMouseEnter="{{ s.enter }}" onFocus="{{ s.enter }}" onBlur="{{ s.leave }}" onKeyDown="{{ s.key }}" aria-expanded="{{ s.pinned }}" style="position: absolute; left: {{ s.x }}; top: 0; width: {{ s.w }}; height: 96px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; text-align: left; font: 12px/18px system-ui, sans-serif; color: var(--ink); background-color: {{ s.ground }}; border: {{ s.border }}; border-radius: 6px; box-shadow: {{ s.shadow }}; cursor: pointer"><span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; white-space: nowrap"><sc-if value="{{ s.agent }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="flex: none; width: 9px; height: 9px; border-radius: 3px; background: {{ s.color }}"></span></sc-if>{{ s.name }}</span><span style="color: {{ s.tone }}; font-weight: {{ s.weight }}; white-space: nowrap">{{ s.status }}</span><span style="white-space: nowrap">{{ s.line }}</span><span style="color: var(--soft); white-space: nowrap">{{ s.agent }}</span></button>
+</sc-for>
+<div style="position: absolute; left: {{ t.loopX }}; top: 102px; width: {{ t.loopW }}; height: 16px; box-sizing: border-box; border: {{ t.loopLine }}; border-top: 0; border-radius: 0 0 8px 8px"></div>
+<svg aria-hidden="true" width="10" height="8" viewBox="0 0 10 8" style="position: absolute; left: {{ t.loopTip }}; top: 98px; fill: {{ t.loopColor }}"><path d="M5 0L10 8H0Z"></path></svg>
+<div style="position: absolute; left: {{ t.loopX }}; top: 122px; width: {{ t.loopW }}; text-align: center; font-size: 12px; line-height: 18px; color: {{ t.loopColor }}">{{ t.loopText }}</div>
+</div>
+</div>
+<div style="min-height: 76px; padding: 12px 14px; background: var(--bg); border-radius: 6px">
+<sc-if value="{{ t.hint }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: var(--soft)">Passe o mouse sobre uma etapa para ver o histórico. Clique para trocar o modelo ou o esforço.</p></sc-if>
+<sc-if value="{{ t.open }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 10px 32px">
+<div style="flex: 1 1 250px; max-width: 340px"><div style="font-weight: 650">{{ t.d.name }}</div><div style="color: var(--soft)">{{ t.d.text }}</div></div>
+<sc-for list="{{ t.d.stats }}" as="f" hint-placeholder-count="4"><div><div style="font-size: 12px; color: var(--soft)">{{ f.label }}</div><div style="font-weight: 650">{{ f.value }}</div><div style="font-size: 12px; color: var(--soft)">{{ f.sub }}</div></div></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ t.edit }}" hint-placeholder-val="{{ true }}"><div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end"><div style="display: flex; flex-direction: column; gap: 4px"><label for="{{ t.modelId }}" style="font-size: 12px; color: var(--soft)">Modelo</label><select id="{{ t.modelId }}" value="{{ t.model }}" onChange="{{ t.setModel }}" style="min-height: 34px; padding: 0 8px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px"><option>Opus 5.6</option><option>Opus 5.5</option><option>Sonnet 5.6</option><option>Haiku 5.5</option></select></div><div style="display: flex; flex-direction: column; gap: 4px"><label for="{{ t.effortId }}" style="font-size: 12px; color: var(--soft)">Esforço</label><select id="{{ t.effortId }}" value="{{ t.effort }}" onChange="{{ t.setEffort }}" style="min-height: 34px; padding: 0 8px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></div><button type="button" onClick="{{ t.close }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Fechar</button></div></sc-if>
+</div>
+</article>
+</sc-for>
+</section>
+</sc-for>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["Escuro","Claro"],"default":"Escuro"},"$preview":{"width":1360,"height":1500}}'>
+class Component extends DCLogic {
+  state = { pin: { standard: 'D' }, hover: null, set: {} };
+  // Históricos de exemplo. Os limites e as etapas são os padrões do Flexus.
+  renderVals() {
+    const st = this.state, usd = (v) => 'US$ ' + v.toFixed(2).replace('.', ',');
+    const names = { P: 'Planner', T: 'Tester', N: 'RED', D: 'Developer', G: 'Gates', R: 'Reviewer', S: '2º reviewer', I: 'Integração' };
+    const keys = { P: 'technical_planner', T: 'tester', D: 'developer', R: 'reviewer', S: 'second_reviewer' };
+    const about = { P: 'Planeja a mudança e os critérios de aceite.', T: 'Escreve o teste mínimo que falha antes do código.', N: 'Confirma que o teste novo falha pela causa informada.', D: 'Implementa até os gates passarem.', G: 'Verificações automáticas sobre a entrega.', R: 'Revisa a entrega de forma independente.', S: 'Segunda revisão, com um modelo diferente da primeira.', I: 'Atualiza com a branch principal, repete os gates e entra.' };
+    const color = { P: 'var(--technical_planner)', T: 'var(--tester)', D: 'var(--developer)', R: 'var(--reviewer)', S: 'var(--second_reviewer)' };
+    const usual = { P: [8, 0.95], T: [8, 0.8], D: [14, 1.6], R: [8, 0.7], S: [10, 1.3], N: [7, 0], G: [8, 0], I: [7, 0] };
+    const flows = [
+      { id: 'lightweight', title: 'Leve', phase: 'Mudança pequena e localizada.', why: 'Sem contrato, estado ou formato novo.', path: 'DGRI', time: '33 min', cost: 2.3, agents: { D: ['Opus 5.6', 'medium'], R: ['Opus 5.6', 'high'] } },
+      { id: 'standard', title: 'Padrão', phase: 'Vale para toda tarefa sem marca.', why: 'Exige um teste que falhe antes do código.', path: 'PTNDGRI', time: '1 h', cost: 4.05, agents: { P: ['Opus 5.6', 'high'], T: ['Sonnet 5.6', 'medium'], D: ['Sonnet 5.6', 'medium'], R: ['Opus 5.6', 'high'] } },
+      { id: 'critical', title: 'Crítico', phase: 'Quando um defeito causaria dano difícil de reparar.', why: 'Duas revisões, com modelos diferentes.', path: 'PTNDGRSI', time: '1 h 10 min', cost: 5.35, agents: { P: ['Opus 5.6', 'xhigh'], T: ['Sonnet 5.6', 'medium'], D: ['Opus 5.6', 'medium'], R: ['Opus 5.5', 'high'], S: ['Opus 5.6', 'max'] } },
+    ];
+    const lines = [], full = ([m, e]) => 'claude-' + m.toLowerCase().replace(/[ .]/g, '-') + ', effort: ' + e;
+    const tasks = flows.map((t) => {
+      const pin = st.pin[t.id], over = st.hover && st.hover[0] === t.id ? st.hover[1] : null, shown = over || pin;
+      const agent = (k) => (st.set[t.id + k] || t.agents[k]), changed = (k) => !!t.agents[k] && agent(k).join() !== t.agents[k].join();
+      const leave = () => this.setState({ hover: null }), close = () => this.setState((s) => ({ hover: null, pin: { ...s.pin, [t.id]: null } }));
+      let x = 0; const at = {};
+      const steps = [...t.path].map((k, i) => {
+        const role = !!t.agents[k], w = role ? (t.id === 'critical' ? 124 : 158) : 92, left = x, on = shown === k, c = changed(k);
+        at[k] = left + w / 2; x += w + 22;
+        if (c) lines.push(t.title + ' · ' + names[k] + '\n- ' + keys[k] + ': { model: ' + full(t.agents[k]) + ' }\n+ ' + keys[k] + ': { model: ' + full(agent(k)) + ' }');
+        return { name: names[k], color: color[k], agent: role ? 'esforço ' + agent(k)[1] : '', status: role ? agent(k)[0] : { N: 'teste falha', G: t.id === 'critical' ? '2 conjuntos' : '1 conjunto', I: 'em série' }[k], line: c ? '● alterado' : role ? usd(usual[k][1]) : usual[k][0] + ' min', tone: 'var(--ink)', weight: role ? 650 : 400,
+          x: left + 'px', w: w + 'px', linked: i > 0, arrowX: (left - 22) + 'px', ground: on ? 'var(--hover)' : 'var(--card)', border: c ? '2px solid var(--single)' : '1px solid var(--line)', shadow: on ? '0 0 0 2px var(--ink)' : 'none', pinned: pin === k,
+          enter: () => this.setState({ hover: [t.id, k] }), leave, pick: () => pin === k ? close() : this.setState({ hover: null, pin: { ...st.pin, [t.id]: k } }), key: (e) => { if (e.key === 'Escape') close(); } };
+      });
+      const role = !!t.agents[shown], end = at.S ?? at.R, same = t.id === 'critical' && agent('R')[0] === agent('S')[0];
+      const choose = (i) => (e) => { const next = [...agent(shown)]; next[i] = e.target.value; this.setState({ set: { ...st.set, [t.id + shown]: next } }); };
+      const d = shown ? { name: names[shown] + (role ? ' · ' + agent(shown).join(', esforço ') : ''), text: about[shown] + (shown === 'G' ? (t.id === 'critical' ? ' Conjuntos: task e feature.' : ' Conjunto: task.') : ''), stats: changed(shown) ? [{ label: 'Histórico', value: 'Sem medida', sub: 'este agente ainda não rodou nesta etapa' }]
+        : [{ label: 'Costuma levar', value: usual[shown][0] + ' min', sub: 'mediana da etapa' }, ...(role ? [{ label: 'Costuma custar', value: usd(usual[shown][1]), sub: Math.round(usual[shown][1] / t.cost * 100) + '% da entrega' }] : [])] } : { name: '', text: '', stats: [] };
+      return { ...t, sub: 'workflow ' + t.id, steps, d, leave, close, live: false, asking: false, open: !!shown, hint: !shown, edit: role && pin === shown, width: (x - 22) + 'px', edge: same ? 'var(--critical-text)' : 'var(--line)', tone: 'var(--ink)',
+        message: same ? '✕ As duas revisões precisam de modelos diferentes. O Runner recusaria esta configuração.' : '', loopX: at.D + 'px', loopW: (end - at.D) + 'px', loopTip: (at.D - 4) + 'px', loopLine: '1.5px dashed var(--soft)', loopColor: 'var(--soft)', loopText: 'Correção: até 2 vezes',
+        timeLabel: 'Costuma levar', costLabel: 'Costuma custar', cost: usd(t.cost), modelId: 'modelo-' + t.id, effortId: 'esforco-' + t.id, model: role ? agent(shown)[0] : '', effort: role ? agent(shown)[1] : '', setModel: choose(0), setEffort: choose(1) };
+    });
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', sections: [{ name: 'Do mais simples ao mais exigente', tasks }], proj: 'flexus', setProj: () => {}, diff: lines.join('\n\n'), reset: () => this.setState({ set: {} }),
+      summary: lines.length ? lines.length + (lines.length === 1 ? ' mudança preparada' : ' mudanças preparadas') : 'Nenhuma mudança preparada' };
+  }
+}
+</script>
+</body>
+</html>

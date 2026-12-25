@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Comparar tarefas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#0b7a1d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;color-scheme:dark;
+--mute:#757575;--good-text:#3ecb54;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+.seg[aria-pressed=true]{background:var(--ink)!important;color:var(--card)!important}
+.dot:focus-visible{z-index:3}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="flexus">flexus</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status">Status</a><a href="#status">Tarefas</a><a href="#status">Assistente</a></div>
+<div><a href="#status" aria-current="page" style="font-weight: 600">Comparar</a><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px">
+<h1 style="margin: 0; font-size: 20px">Comparar</h1>
+<span style="color: var(--soft)">Dados simulados, para avaliar o desenho</span>
+</div>
+<nav aria-label="O que comparar" style="display: flex; gap: 4px"><a href="CompararModelos.dc.html" style="padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); text-decoration: none">Modelos</a><a href="CompararTarefas.dc.html" aria-current="page" style="padding: 4px 12px; border: 1px solid var(--ink); border-radius: 6px; background: var(--card); font-weight: 600; color: var(--ink); text-decoration: none">Tarefas</a></nav>
+<div role="group" aria-label="Medida" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ measureTabs }}" as="o" hint-placeholder-count="4"><button type="button" class="seg" onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">{{ o.name }}</button></sc-for></div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<section style="flex: 3 1 520px; box-sizing: border-box; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 0"><h2 style="margin: 0; font-size: 15px">Custo e tempo de cada tarefa</h2><p style="margin: 0; color: var(--soft)">Clique em um ponto para levá-lo à comparação. O mais antigo dos dois sai.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; font-size: 12px"><sc-for list="{{ legend }}" as="l" hint-placeholder-count="3"><span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="box-sizing: border-box; width: 11px; height: 11px; border-radius: {{ l.round }}; background: {{ l.fill }}; border: {{ l.line }}"></span>{{ l.name }}</span></sc-for></div>
+<div style="position: relative; height: 330px; margin: 20px 22px 48px 66px"><sc-for list="{{ yTicks }}" as="k" hint-placeholder-count="3"><div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: {{ k.at }}; border-top: 1px solid var(--line)"><span style="position: absolute; right: 100%; margin-right: 8px; transform: translateY(-50%); font-size: 12px; white-space: nowrap; color: var(--soft)">{{ k.text }}</span></div></sc-for><sc-for list="{{ xTicks }}" as="k" hint-placeholder-count="3"><span aria-hidden="true" style="position: absolute; left: {{ k.at }}; top: 100%; margin-top: 8px; transform: translateX(-50%); font-size: 12px; color: var(--soft); white-space: nowrap">{{ k.text }}</span></sc-for><span aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 100%; margin-top: 28px; text-align: center; font-size: 12px; color: var(--soft)">Tempo de agente</span>
+<sc-for list="{{ points }}" as="p" hint-placeholder-count="12"><button type="button" class="dot" onClick="{{ p.pick }}" onMouseEnter="{{ p.enter }}" onMouseLeave="{{ p.leave }}" onFocus="{{ p.enter }}" onBlur="{{ p.leave }}" aria-label="{{ p.label }}" style="position: absolute; left: {{ p.x }}; top: {{ p.y }}; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; display: grid; place-items: center; background: none; border: 0; cursor: pointer; z-index: {{ p.z }}"><span style="box-sizing: border-box; width: {{ p.size }}; height: {{ p.size }}; border-radius: {{ p.round }}; background: {{ p.fill }}; border: {{ p.line }}; box-shadow: {{ p.halo }}; opacity: {{ p.fade }}"></span></button><sc-if value="{{ p.tag }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: {{ p.x }}; top: {{ p.y }}; transform: translate(12px, -26px); font-size: 12px; font-weight: 650; white-space: nowrap; background: var(--card); padding: 0 3px; z-index: 2; pointer-events: none">{{ p.tag }}</span></sc-if></sc-for></div>
+<div style="min-height: 44px; box-sizing: border-box; padding: 11px 14px; background: var(--bg); border-radius: 6px">{{ note }}</div></section>
+<section style="flex: 2 1 380px; box-sizing: border-box; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 0; display: flex; flex-direction: column; gap: 14px"><div><h2 style="margin: 0; font-size: 18px; line-height: 1.4">{{ headline }}</h2><p style="margin: 2px 0 0; color: var(--soft)">{{ measureName }} por etapa</p></div>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px"><sc-for list="{{ pair }}" as="t" hint-placeholder-count="2"><div style="padding: 10px 12px; background: var(--bg); border-radius: 6px"><div style="display: flex; align-items: center; gap: 7px; font-weight: 650"><span aria-hidden="true" style="box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: {{ t.fill }}; border: 2.5px solid var(--single)"></span>{{ t.id }}</div><div style="font-size: 18px; font-weight: 650">{{ t.total }}</div><div style="font-size: 12px; color: var(--soft)">{{ t.about }}</div></div></sc-for></div>
+<div><sc-for list="{{ bells }}" as="b" hint-placeholder-count="4"><div style="padding: 10px 0; border-top: 1px solid var(--line)"><div style="display: flex; justify-content: space-between; gap: 12px"><span style="font-weight: 650">{{ b.name }}</span><span>{{ b.values }}</span></div><div aria-hidden="true" style="position: relative; height: 22px; margin: 0 8px"><div style="position: absolute; left: 0; right: 0; top: 10px; border-top: 1px solid var(--line)"></div><div style="position: absolute; left: {{ b.from }}; width: {{ b.span }}; top: 9px; height: 3px; background: var(--heat-3)"></div><sc-for list="{{ b.ends }}" as="e" hint-placeholder-count="2"><span style="position: absolute; left: {{ e.x }}; top: 4px; margin-left: -6px; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: {{ e.fill }}; border: 2.5px solid var(--single)"></span></sc-for></div><div style="font-size: 12px; color: var(--soft)">{{ b.models }}</div></div></sc-for></div></section>
+</div>
+<section style="padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 0"><div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px"><div><h2 style="margin: 0; font-size: 15px">Onde cada tarefa pesou</h2><p style="margin: 0 0 8px; color: var(--soft)">{{ measureName }} por etapa. Quanto mais escuro, maior. Clique no nome para comparar.</p></div></div>
+<div style="overflow-x: auto"><table class="heat" style="width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0"><thead><tr><th scope="col" style="width: 12%; padding: 4px 4px 0 0; text-align: left; font-weight: 500; color: var(--soft)">Tarefa</th><th scope="col" style="width: 12%; padding: 4px 4px 0 0; text-align: left; font-weight: 500; color: var(--soft)">Workflow</th><th scope="col" style="width: 14%; padding: 4px 4px 0 0; text-align: left; font-weight: 500; color: var(--soft)">Planner</th><th scope="col" style="width: 14%; padding: 4px 4px 0 0; text-align: left; font-weight: 500; color: var(--soft)">Tester</th><th scope="col" style="width: 14%; padding: 4px 4px 0 0; text-align: left; font-weight: 500; color: var(--soft)">Developer</th><th scope="col" style="width: 14%; padding: 4px 4px 0 0; text-align: left; font-weight: 500; color: var(--soft)">Reviewer</th><th scope="col" style="width: 10%; padding: 4px 4px 0 0; text-align: right; font-weight: 500; color: var(--soft)">Total</th><th scope="col" style="width: 10%; padding: 4px 4px 0 0; text-align: right; font-weight: 500; color: var(--soft)">Correções</th></tr></thead><tbody>
+<sc-for list="{{ heat }}" as="r" hint-placeholder-count="10"><tr><th scope="row" style="padding: 4px 4px 0 0; text-align: left; font-weight: {{ r.weight }}"><button type="button" onClick="{{ r.pick }}" aria-pressed="{{ r.on }}" style="min-height: 32px; padding: 0; font: inherit; color: var(--ink); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">{{ r.id }}</button></th><td style="padding: 4px 4px 0 0">{{ r.flow }}</td><sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="4"><td style="padding: 4px 4px 0 0"><div style="padding: 6px 10px; border-radius: 4px; background: {{ c.fill }}; color: {{ c.ink }}">{{ c.text }}</div></td></sc-for><td style="padding: 4px 4px 0 0; text-align: right; font-weight: 650">{{ r.total }}</td><td style="padding: 4px 4px 0 0; text-align: right">{{ r.fix }}</td></tr></sc-for></tbody></table></div></section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["Escuro","Claro"],"default":"Escuro"},"$preview":{"width":1360,"height":1570}}'>
+class Component extends DCLogic {
+  // Dados simulados. Etapa: modelo, custo em US$, minutos, pico de contexto em mil tokens, somadas as passagens.
+  tasks() {
+    const M = { a: 'Opus 5.5 · high', b: 'Opus 5.6 · high', c: 'Opus 5.5 · low', d: 'Sonnet 5.6 · medium', e: 'Opus 5.6 · medium', h: 'Haiku 5.5 · medium' };
+    return `T201 Padrão P a 1.72 6 88|T h .05 7 41|D c 1.10 22 96|R a 1.15 4 72|0
+T202 Padrão P a 1.95 7 94|T h .04 6 38|D c 2.45 41 131|R a 2.10 9 80|1
+T203 Padrão P a 1.40 5 79|T h .06 8 44|D c .82 17 84|R a .98 4 66|0
+T204 Leve D c .64 12 71|R a .81 3 58|0
+T205 Padrão P a 2.30 8 103|T h .11 11 52|D c 3.60 58 158|R a 3.05 13 91|2
+T206 Padrão P a 1.66 6 86|T h .04 6 37|D c 1.32 25 102|R a 1.22 5 74|0
+T207 Crítico P a 2.85 9 118|T h .09 10 49|D c 2.90 47 144|R a 2.44 10 88|1
+T208 Padrão P a 1.81 6 91|T h .05 7 40|D c 1.74 30 112|R a 2.02 8 79|1
+T209 Leve D c .71 14 74|R a .77 4 55|0
+T210 Padrão P a 1.58 5 83|T h .05 6 39|D c .96 19 90|R a 1.08 4 69|0
+T211 Padrão P b 2.42 5 109|T h .07 7 45|D d .90 31 118|R b 1.96 9 97|0
+T212 Padrão P b 2.61 6 114|T h .06 8 43|D d 1.85 54 149|R b 3.10 15 108|1
+T213 Leve D e .92 13 82|R b 1.41 7 84|0
+T214 Crítico P b 3.20 8 131|T d .62 9 77|D d 2.20 66 163|R b 3.42 17 116|1
+T215 Padrão P b 2.38 5 107|T h .05 6 40|D d .78 28 109|R b 1.88 8 93|0
+T216 Padrão P b 2.55 5 112|T d .48 8 70|D d 1.04 34 122|R b 2.05 9 98|0
+T217 Leve D e 1.08 16 88|R b 1.36 7 81|0
+T218 Padrão P b 2.47 6 110|T d .55 7 73|D d 1.36 40 133|R b 2.12 10 101|0`.split('\n').map((line) => {
+      const [, id, flow, rest] = line.match(/^(\S+) (\S+) (.*)$/), parts = rest.split('|'), fix = +parts.pop(), s = {};
+      for (const p of parts) { const [k, m, c, t, x] = p.split(' '); s[k] = { model: M[m], cost: +c, min: +t, ctx: +x }; }
+      const sum = (f) => Object.values(s).reduce((n, o) => n + o[f], 0);
+      return { id, flow, fix, s, cost: sum('cost'), min: sum('min'), ctx: Math.max(...Object.values(s).map((o) => o.ctx)) };
+    });
+  }
+  kit() {
+    const one = (v) => v.toFixed(2).replace('.', ',');
+    const nice = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map((n) => n * p).find((n) => n >= v * 1.02); };
+    const middle = (l) => { const a = [...l].sort((x, y) => x - y), h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+    const M = { cost: { name: 'Custo', show: (v) => 'US$ ' + one(v) }, min: { name: 'Tempo de agente', show: (v) => Math.round(v) + ' min' }, ctx: { name: 'Pico de contexto', show: (v) => Math.round(v) + ' mil' } };
+    return { nice, middle, M, stages: { P: 'Planner', T: 'Tester', D: 'Developer', R: 'Reviewer' } };
+  }
+  state = { measure: 'cost', pair: ['T208', 'T212'], over: null };
+  renderVals() {
+    const st = this.state, { nice, M, stages } = this.kit(), all = this.tasks(), f = st.measure, show = M[f].show, one = (id) => all.find((t) => t.id === id);
+    const pick = (id) => () => st.pair.includes(id) || this.setState({ pair: [st.pair[1], id] });
+    const shape = { Leve: { round: '50%', fill: 'var(--card)', line: '2.5px solid var(--soft)' }, 'Padrão': { round: '50%', fill: 'var(--mute)', line: '1.5px solid var(--card)' }, 'Crítico': { round: '1px', fill: 'var(--ink)', line: '1.5px solid var(--card)' } };
+    const X = nice(Math.max(...all.map((t) => t.min))), Y = nice(Math.max(...all.map((t) => t.cost)));
+    const ticks = (m, max) => [0, 0.5, 1].map((n) => ({ at: n * 100 + '%', text: M[m].show(n * max) }));
+    const points = all.map((t) => { const at = st.pair.indexOf(t.id), on = at >= 0 || st.over === t.id; return { id: t.id, x: t.min / X * 100 + '%', y: 100 - t.cost / Y * 100 + '%', z: on ? 2 : 1, ...shape[t.flow], size: on ? '15px' : '12px', halo: at >= 0 ? '0 0 0 3px var(--single)' : st.over === t.id ? '0 0 0 2px var(--ink)' : 'none', fade: 1, tag: on ? t.id : '',
+      label: t.id + ', ' + t.flow + ', ' + M.cost.show(t.cost) + ', ' + M.min.show(t.min), enter: () => this.setState({ over: t.id }), leave: () => this.setState({ over: null }), pick: pick(t.id) }; });
+    const [a, b] = st.pair.map(one), keys = Object.keys(stages), cells = all.flatMap((t) => keys.map((k) => t.s[k]?.[f] || 0)), top = Math.max(...cells), scale = Math.max(...keys.flatMap((k) => [a, b].map((t) => t.s[k]?.[f] || 0))) || 1;
+    const bells = keys.filter((k) => a.s[k] || b.s[k]).map((k) => { const v = [a, b].map((t) => t.s[k]), x = v.map((o) => o ? o[f] / scale * 100 : null), both = v[0] && v[1];
+      return { name: stages[k], values: v.map((o) => o ? show(o[f]) : 'não tem').join(' → '), from: both ? Math.min(...x) + '%' : '0%', span: both ? Math.abs(x[0] - x[1]) + '%' : '0%', ends: [{ x: x[0] + '%', fill: 'var(--card)', ok: v[0] }, { x: x[1] + '%', fill: 'var(--single)', ok: v[1] }].filter((e) => e.ok),
+        models: v[0] && v[1] && v[0].model === v[1].model ? v[0].model : v.map((o) => o ? o.model : 'sem esta etapa').join(' → ') }; });
+    const gaps = keys.filter((k) => a.s[k] && b.s[k]).map((k) => [k, b.s[k][f] - a.s[k][f]]).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])), d = b[f] - a[f];
+    const words = { cost: ['custou', 'a mais', 'a menos'], min: ['levou', 'a mais', 'a menos'], ctx: ['teve pico', 'maior', 'menor'] }[f];
+    const headline = b.id + ' ' + words[0] + ' ' + show(Math.abs(d)) + ' ' + (d >= 0 ? words[1] : words[2]) + ' que ' + a.id + '. A maior diferença está no ' + stages[gaps[0][0]];
+    const ramp = [1, 2, 3, 4, 5, 6].map((i) => 'var(--heat-' + i + ')'), shade = (v) => { const i = Math.min(5, Math.floor(v / top * 6)); return { fill: ramp[i], ink: i > 3 ? 'var(--heat-high)' : 'var(--heat-low)' }; };
+    const o = one(st.over);
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', proj: 'flexus', setProj: () => {}, points, yTicks: ticks('cost', Y), xTicks: ticks('min', X), legend: Object.entries(shape).map(([name, s]) => ({ name, ...s })), headline, measureName: M[f].name, bells,
+      pair: [a, b].map((t, i) => ({ id: t.id, fill: i ? 'var(--single)' : 'var(--card)', total: show(t[f]), about: t.flow + ' · ' + (t.fix ? t.fix + (t.fix === 1 ? ' correção' : ' correções') : 'sem correção') })),
+      measureTabs: Object.entries(M).map(([k, m]) => ({ name: m.name, on: k === f, pick: () => this.setState({ measure: k }) })),
+      heat: [...all].reverse().map((t) => ({ id: t.id, flow: t.flow, on: st.pair.includes(t.id), weight: st.pair.includes(t.id) ? 700 : 400, pick: pick(t.id), total: show(t[f]), fix: String(t.fix), cells: keys.map((k) => t.s[k] ? { text: show(t.s[k][f]), ...shade(t.s[k][f]) } : { text: '—', fill: 'transparent', ink: 'var(--soft)' }) })),
+      note: o ? o.id + ' · ' + o.flow + ': ' + M.cost.show(o.cost) + ', ' + M.min.show(o.min) + ', ' + (o.fix ? o.fix + (o.fix === 1 ? ' correção' : ' correções') : 'sem correção') : 'Passe o mouse sobre um ponto para ver a tarefa.' };
+  }
+}
+</script>
+</body>
+</html>

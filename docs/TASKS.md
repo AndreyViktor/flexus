@@ -117,7 +117,7 @@ Execução simultânea de projetos e de tarefas do mesmo projeto. Pedido de uma 
 | T079 | DONE | T077 | M · várias execuções por projeto | Cada tarefa simultânea ganha estado, worktree e branch próprios. Hoje o repositório guarda uma só execução e usa o checkout principal. [Especificação](specs/fase-m-simultaneidade.md#t079). [Evidências](evidence/T079.md) |
 | T080 | DONE | T079 | M · integração em série | Cada tarefa aprovada entra na branch principal uma por vez, com os gates aprovados sobre o resultado integrado. [Especificação](specs/fase-m-simultaneidade.md#t080). [Evidências](evidence/T080.md) |
 | T081 | TODO | T078,T080 | M · seleção de tarefas sem correlação | `run --parallel N` executa juntas só as tarefas sem dependência nem arquivos em comum nos planos. As demais continuam em série. [Especificação](specs/fase-m-simultaneidade.md#t081). |
-| T082 | TODO | T081 | M · execuções simultâneas no painel | Mostra e controla cada execução separadamente. [Especificação](specs/fase-m-simultaneidade.md#t082). |
+| T082 | TODO | T081,T092 | M · execuções simultâneas no painel | Mostra e controla cada execução separadamente, em um cartão com o diagrama do workflow. [Especificação](specs/fase-m-simultaneidade.md#t082). |
 
 ## Fase N
 
@@ -132,4 +132,6 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T089 | TODO | T088 | N · painel único | `flexus panel` reaproveita o painel aberto, troca o desatualizado, encontra os projetos e encerra sem deixar processo órfão. [Especificação](specs/fase-n-instalacao.md#t089). |
 | T090 | TODO | T064 | N · detalhes de cada etapa no custo | O custo por tarefa mostra modelo, esforço, tempo, tokens, contexto, retrabalho e comparação com o usual de cada etapa. Hoje mostra só o papel e o valor. [Especificação](specs/fase-n-instalacao.md#t090). |
 | T091 | TODO | T088 | N · Windows pelo WSL2 | Suíte em Linux, diagnóstico do ambiente e guia para quem usa Windows. O Windows nativo fica fora porque o sandbox do Claude Code não funciona nele. [Especificação](specs/fase-n-instalacao.md#t091). |
-| T092 | TODO | T090 | N · diagramas no painel | [AGUARDA_HUMANO] Uma pessoa entrega o desenho aprovado. Mostra workflows e tarefas como diagramas, com as anteriores e as próximas em Status. [Especificação](specs/fase-n-instalacao.md#t092). |
+| T092 | TODO | T090 | N · diagramas no painel | Mostra workflows e tarefas como diagramas, com os detalhes de cada etapa, a caixa em que a tarefa parou, as anteriores e as próximas em Status. Uma pessoa aprovou o estilo do desenho em 2026-12-25. [Especificação](specs/fase-n-instalacao.md#t092). |
+| T093 | TODO | T092 | N · comparar modelos | Compara os agentes de cada etapa em custo, tempo, contexto e aprovação, com um ponto por tarefa e a evolução. Hoje os gráficos são só barras somadas. [Especificação](specs/fase-n-instalacao.md#t093). |
+| T094 | TODO | T093 | N · comparar tarefas | Mostra custo e tempo de cada tarefa em dispersão, a diferença entre duas e um mapa por etapa, no lugar das barras de custo por tarefa. [Especificação](specs/fase-n-instalacao.md#t094). |

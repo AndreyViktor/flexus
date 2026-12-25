@@ -128,10 +128,12 @@
 
 ## T082
 
-**Execuções simultâneas no painel.** Mostrar todas as execuções de um projeto e de todos os projetos.
+**Execuções simultâneas no painel.** Mostrar todas as execuções de um projeto e de todos os projetos, com o cartão e o diagrama de [T092](fase-n-instalacao.md#t092).
 
 | Aceite | Verificação |
 | --- | --- |
 | O status mostra um cartão por execução, com tarefa, etapa, custo e espera, inclusive a espera por gate, cota ou integração. | Duas execuções no mesmo projeto e uma em outro. |
-| Os controles atuam só na execução escolhida. | Pausa de uma entre duas. |
+| As execuções que precisam de uma pessoa vêm primeiro, separadas das que continuam sozinhas. | Uma parada por falha e uma à espera de cota. |
+| Um resumo mostra quem usa a vez dos gates e a integração, e quem espera. | Duas execuções esperando a mesma vez. |
+| Os controles atuam só na execução escolhida, e o comando para copiar indica a execução. | Pausa de uma entre duas. |
 | Com uma execução, a página continua como hoje. | Suíte do painel. |

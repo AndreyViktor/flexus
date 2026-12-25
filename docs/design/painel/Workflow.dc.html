@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Status em cartões com o workflow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#0b7a1d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;color-scheme:dark;
+--mute:#757575;--good-text:#3ecb54;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+button:hover{background:var(--hover)}
+button.box:hover{background:var(--hover)}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="todos">Todos os projetos</option><option value="flexus">flexus</option><option value="outro-projeto">outro-projeto</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status" aria-current="page" style="font-weight: 600">Status</a><a href="#status">Tarefas</a><a href="#status">Assistente</a></div>
+<div><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px">
+<h1 style="margin: 0; font-size: 20px">Status</h1>
+<span style="color: var(--soft)">Dados de exemplo · lido às 14:32</span>
+</div>
+<section aria-label="Recursos da máquina" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 24px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div><div style="font-size: 12px; color: var(--soft)">Execuções na máquina</div><div style="font-size: 18px; font-weight: 600">3 de 3</div><div style="font-size: 12px; color: var(--soft)">{{ total }} até agora</div></div>
+<div><div style="font-size: 12px; color: var(--soft)">Cota da conta</div><div style="font-size: 18px; font-weight: 600">Disponível</div><div style="font-size: 12px; color: var(--soft)">nenhuma execução espera</div></div>
+<div><div style="font-size: 12px; color: var(--soft)">Vez dos gates</div><div style="font-size: 18px; font-weight: 600">T014</div><div style="font-size: 12px; color: var(--soft)">T102 espera a vez</div></div>
+<div><div style="font-size: 12px; color: var(--soft)">Branch principal do flexus</div><div style="font-size: 18px; font-weight: 600">Livre</div><div style="font-size: 12px; color: var(--soft)">nenhuma integração</div></div>
+</section>
+<sc-for list="{{ sections }}" as="g" hint-placeholder-count="3">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 8px 0 0; font-size: 15px">{{ g.name }}</h2>
+<sc-for list="{{ g.tasks }}" as="t" hint-placeholder-count="2">
+<article style="box-sizing: border-box; min-width: 0; padding: 16px; background: var(--card); border: 1px solid {{ t.edge }}; border-radius: 8px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px">
+<div style="flex: 1 1 420px"><div style="font-size: 12px; color: var(--soft)">{{ t.project }} · workflow {{ t.flow }}</div><h3 style="margin: 0; font-size: 16px; line-height: 1.4">{{ t.id }} {{ t.title }}</h3><div><span style="font-weight: 600; color: {{ t.tone }}">{{ t.phase }}</span> <span style="color: var(--soft)">{{ t.why }}</span></div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center"><div><div style="font-size: 12px; color: var(--soft)">{{ t.timeLabel }}</div><div style="font-size: 18px; font-weight: 600">{{ t.time }}</div></div><div><div style="font-size: 12px; color: var(--soft)">{{ t.costLabel }}</div><div style="font-size: 18px; font-weight: 600">{{ t.cost }}</div></div>
+<sc-if value="{{ t.live }}" hint-placeholder-val="{{ true }}"><div style="display: flex; gap: 8px"><button type="button" onClick="{{ t.pause }}" disabled="{{ t.paused }}" aria-label="{{ t.pauseName }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Pausar</button><button type="button" onClick="{{ t.ask }}" disabled="{{ t.ended }}" aria-label="{{ t.cancelName }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Cancelar</button></div></sc-if></div>
+</div>
+<sc-if value="{{ t.asking }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><label for="{{ t.reasonId }}">Por que cancelar {{ t.id }}?</label><select id="{{ t.reasonId }}" value="{{ t.reason }}" onChange="{{ t.setReason }}" style="min-height: 34px; padding: 0 8px; font: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px"><option value="">Escolha o motivo</option><option value="q">qualidade da entrega</option><option value="c">configuração</option><option value="e">escopo</option><option value="i">infraestrutura</option><option value="x">experimento</option></select><button type="button" onClick="{{ t.confirm }}" disabled="{{ t.noReason }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: #fff; background-color: #b3282a; border: 0; border-radius: 6px; cursor: pointer">{{ t.cancelName }}</button><button type="button" onClick="{{ t.back }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Voltar</button></div></sc-if>
+<sc-if value="{{ t.message }}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; font-weight: 600">{{ t.message }}</p></sc-if>
+<div style="overflow-x: auto; margin: 0 -4px; padding: 4px">
+<div onMouseLeave="{{ t.leave }}" style="position: relative; width: {{ t.width }}; height: 146px">
+<sc-for list="{{ t.steps }}" as="s" hint-placeholder-count="7">
+<sc-if value="{{ s.linked }}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="22" height="10" viewBox="0 0 22 10" style="position: absolute; left: {{ s.arrowX }}; top: 43px; fill: none; stroke: var(--soft); stroke-width: 1.5"><path d="M2 5H18M14 1.5L18 5L14 8.5"></path></svg></sc-if>
+<button type="button" class="box" onClick="{{ s.pick }}" onMouseEnter="{{ s.enter }}" onFocus="{{ s.enter }}" onBlur="{{ s.leave }}" onKeyDown="{{ s.key }}" aria-expanded="{{ s.pinned }}" style="position: absolute; left: {{ s.x }}; top: 0; width: {{ s.w }}; height: 96px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; text-align: left; font: 12px/18px system-ui, sans-serif; color: var(--ink); background-color: {{ s.ground }}; border: {{ s.border }}; border-radius: 6px; box-shadow: {{ s.shadow }}; cursor: pointer"><span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; white-space: nowrap"><sc-if value="{{ s.agent }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="flex: none; width: 9px; height: 9px; border-radius: 3px; background: {{ s.color }}"></span></sc-if>{{ s.name }}</span><span style="color: {{ s.tone }}; font-weight: {{ s.weight }}; white-space: nowrap">{{ s.status }}</span><span style="white-space: nowrap">{{ s.line }}</span><span style="color: var(--soft); white-space: nowrap">{{ s.agent }}</span></button>
+</sc-for>
+<div style="position: absolute; left: {{ t.loopX }}; top: 102px; width: {{ t.loopW }}; height: 16px; box-sizing: border-box; border: {{ t.loopLine }}; border-top: 0; border-radius: 0 0 8px 8px"></div>
+<svg aria-hidden="true" width="10" height="8" viewBox="0 0 10 8" style="position: absolute; left: {{ t.loopTip }}; top: 98px; fill: {{ t.loopColor }}"><path d="M5 0L10 8H0Z"></path></svg>
+<div style="position: absolute; left: {{ t.loopX }}; top: 122px; width: {{ t.loopW }}; text-align: center; font-size: 12px; line-height: 18px; color: {{ t.loopColor }}">{{ t.loopText }}</div>
+</div>
+</div>
+<div style="min-height: 76px; padding: 12px 14px; background: var(--bg); border-radius: 6px">
+<sc-if value="{{ t.hint }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: var(--soft)">Passe o mouse sobre uma etapa para ver o resumo. Clique para fixar e abrir os detalhes.</p></sc-if>
+<sc-if value="{{ t.open }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 10px 32px">
+<div style="flex: 1 1 250px; max-width: 340px"><div style="font-weight: 650">{{ t.d.name }}</div><div style="color: var(--soft)">{{ t.d.text }}</div></div>
+<sc-for list="{{ t.d.stats }}" as="f" hint-placeholder-count="4"><div><div style="font-size: 12px; color: var(--soft)">{{ f.label }}</div><div style="font-weight: 650">{{ f.value }}</div><div style="font-size: 12px; color: var(--soft)">{{ f.sub }}</div></div></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ t.full }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 32px">
+<sc-for list="{{ t.d.more }}" as="c" hint-placeholder-count="3"><div><div style="font-weight: 650">{{ c.title }}</div><ul style="margin: 4px 0 0; padding-left: 18px"><sc-for list="{{ c.items }}" as="i" hint-placeholder-count="2"><li>{{ i }}</li></sc-for></ul></div></sc-for>
+</div>
+<button type="button" onClick="{{ t.close }}" style="margin-top: 12px; min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Fechar detalhes</button>
+</sc-if>
+</div>
+</article>
+</sc-for>
+</section>
+</sc-for>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["Escuro","Claro"],"default":"Escuro"},"$preview":{"width":1360,"height":2420}}'>
+class Component extends DCLogic {
+  state = { pin: { T014: 'D' }, hover: null, paused: {}, ended: {}, asking: null, reason: '' };
+  // Dados de exemplo. Cada etapa: [tipo, estado, passagens [min, custo, resultado], entrega].
+  data() {
+    return [
+      { id: 'T101', group: 'Agora', project: 'flexus', flow: 'Padrão', title: 'Exportar o relatório em CSV', phase: '● Developer trabalha há 6 min.', why: 'Última resposta do modelo há 20 s.', steps: [
+        ['P', 'done', [[9, 0.92, 'plano aceito']], ['4 critérios de aceite', '3 arquivos previstos', 'Risco: separador decimal']],
+        ['T', 'done', [[7, 0.78, 'testes aceitos']], ['2 testes escritos', 'Falham pela falta da opção de CSV']],
+        ['N', 'done', [[9, 0, 'falhou como previsto']], ['O teste novo falhou pela causa informada']],
+        ['D', 'now', [[6, 1.14, 'em andamento']], ['Ainda sem entrega registrada']], ['G', 'next'], ['R', 'next'], ['I', 'next']] },
+      { id: 'T102', group: 'Agora', project: 'flexus', flow: 'Leve', title: 'Avisar antes de a cota acabar', phase: '‖ Espera a vez dos gates há 3 min.', why: 'T014, de outro-projeto, usa a única rodada permitida.', steps: [
+        ['D', 'done', [[11, 0.97, 'entrega aceita']], ['Aviso no terminal', '1 arquivo de produto alterado']],
+        ['G', 'wait', [[3, 0, 'espera a vez']], ['A rodada começa quando T014 terminar a dela']], ['R', 'next'], ['I', 'next']] },
+      { id: 'T014', group: 'Agora', project: 'outro-projeto', flow: 'Padrão', title: 'Importar planilha de contatos', phase: '● Gates da correção rodam há 6 min.', why: 'Faltam 2 de 5: testes e lint.', steps: [
+        ['P', 'done', [[10, 1.2, 'plano aceito']], ['5 critérios de aceite', '4 arquivos previstos']],
+        ['T', 'done', [[9, 0.9, 'testes aceitos']], ['3 testes escritos']],
+        ['N', 'done', [[7, 0, 'falhou como previsto']], ['Os 3 testes falharam pela causa informada']],
+        ['D', 'done', [[17, 2, 'entrega aceita'], [5, 0.62, 'correção']], ['Leitura da planilha com cabeçalho', 'Na correção: linha vazia não interrompe mais a importação']],
+        ['G', 'now', [[6, 0, '5 de 5 aprovados'], [6, 0, '3 de 5 prontos']], ['Prontos: formato, tipos e build', 'Faltam: testes e lint']],
+        ['R', 'back', [[8, 0.71, 'pediu correção']], ['1 achado de gravidade alta: linha vazia interrompe a importação', '1 nota']], ['I', 'next']] },
+      { id: 'T103', group: 'Próxima', project: 'flexus', flow: 'Padrão', title: 'Filtrar o relatório por período', phase: '○ Começa quando T101 entrar na branch principal.', why: 'As duas mudam os mesmos arquivos.', steps: ['P', 'T', 'N', 'D', 'G', 'R', 'I'].map((k) => [k, 'next']) },
+      { id: 'T100', group: 'Anterior', project: 'flexus', flow: 'Crítico', title: 'Migrar o estado gravado', phase: '✓ Concluída às 12:48.', why: 'Aprovada depois de uma correção.', steps: [
+        ['P', 'done', [[14, 2.1, 'plano aceito']], ['6 critérios de aceite', 'Risco: estado antigo ilegível']],
+        ['T', 'done', [[10, 1.05, 'testes aceitos']], ['4 testes escritos']],
+        ['N', 'done', [[6, 0, 'falhou como previsto']], ['Os 4 testes falharam pela causa informada']],
+        ['D', 'done', [[24, 3.2, 'entrega aceita'], [7, 0.9, 'correção']], ['Migração com cópia do estado anterior', 'Na correção: interrupção no meio preserva a cópia']],
+        ['G', 'done', [[9, 0, '5 de 5 aprovados'], [9, 0, '5 de 5 aprovados']], ['Todos os gates aprovados nas duas rodadas']],
+        ['R', 'done', [[9, 1.1, 'aprovada'], [6, 0.72, 'aprovada']], ['Nenhum achado de gravidade alta']],
+        ['S', 'done', [[12, 1.6, 'pediu correção'], [8, 1.05, 'aprovada']], ['1 achado de gravidade alta: interrupção perdia a cópia', 'Resolvido na correção']],
+        ['I', 'done', [[6, 0, 'entrou na principal']], ['Gates aprovados sobre o resultado integrado']]] },
+    ];
+  }
+  renderVals() {
+    const st = this.state, proj = st.proj ?? 'todos';
+    const usd = (v) => 'US$ ' + v.toFixed(2).replace('.', ',');
+    const time = (m) => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+    const names = { P: 'Planner', T: 'Tester', N: 'RED', D: 'Developer', G: 'Gates', R: 'Reviewer', S: '2º reviewer', I: 'Integração' };
+    const about = { P: 'Planeja a mudança e os critérios de aceite.', T: 'Escreve o teste mínimo que falha antes do código.', N: 'Confirma que o teste novo falha pela causa informada.', D: 'Implementa até os gates passarem.', G: 'Verificações automáticas sobre a entrega.', R: 'Revisa a entrega de forma independente.', S: 'Segunda revisão, com outro modelo.', I: 'Atualiza com a branch principal, repete os gates e entra.' };
+    const color = { P: 'var(--technical_planner)', T: 'var(--tester)', D: 'var(--developer)', R: 'var(--reviewer)', S: 'var(--second_reviewer)', N: 'var(--soft)', G: 'var(--soft)', I: 'var(--soft)' };
+    const usual = { P: [8, 0.95], T: [8, 0.8], D: [14, 1.6], R: [8, 0.7], S: [10, 1.3], N: [7, 0], G: [8, 0], I: [7, 0] };
+    const agents = (flow) => ({ P: ['Opus 5.6', flow === 'Crítico' ? 'xhigh' : 'high'], T: ['Sonnet 5.6', 'medium'], D: [flow === 'Padrão' ? 'Sonnet 5.6' : 'Opus 5.6', 'medium'], R: [flow === 'Crítico' ? 'Opus 5.5' : 'Opus 5.6', 'high'], S: ['Opus 5.6', 'max'] });
+    const sum = (list, i) => list.reduce((n, p) => n + p[i], 0);
+    const tasks = this.data().filter((t) => proj === 'todos' || t.project === proj).map((t) => {
+      const live = t.group === 'Agora', ended = !!st.ended[t.id], paused = !!st.paused[t.id], who = agents(t.flow);
+      const all = t.steps.flatMap((s) => s[2] || []), total = sum(all, 1);
+      const pin = st.pin[t.id], over = st.hover && st.hover[0] === t.id ? st.hover[1] : null;
+      const active = t.steps.find((s) => s[1] === 'now' || s[1] === 'wait');
+      const shown = over || pin || (active && active[0]);
+      const role = (k) => !'NGI'.includes(k), wide = t.flow === 'Crítico' ? 124 : 158;
+      const leave = () => this.setState({ hover: null }), close = () => this.setState((s) => ({ hover: null, pin: { ...s.pin, [t.id]: null } }));
+      let x = 0; const at = {};
+      const steps = t.steps.map(([k, state, passes = [], gave = []], i) => {
+        const w = role(k) ? wide : 92, left = x, last = passes[passes.length - 1], many = passes.length > 1;
+        at[k] = left + w / 2; x += w + 22;
+        const status = { done: '✓ ' + time(sum(passes, 0)), now: '● há ' + (last ? last[0] : 0) + ' min', wait: '‖ espera', back: '↺ pediu correção', next: '○ a seguir' }[state];
+        const edge = { done: '1px solid var(--line)', now: '2px solid var(--good)', wait: '2px solid var(--warning)', back: '2px solid var(--warning)', next: '1px dashed var(--soft)' }[state];
+        const tone = { done: 'var(--soft)', now: 'var(--good-text)', wait: 'var(--warning-text)', back: 'var(--warning-text)', next: 'var(--soft)' }[state];
+        const cost = sum(passes, 1), on = shown === k;
+        return { k, state, passes, gave, cost, name: names[k], color: color[k], status, tone, border: edge, weight: state === 'now' || state === 'wait' || state === 'back' ? 650 : 400,
+          line: state === 'next' ? '' : [role(k) ? usd(cost) : '', many ? passes.length + '×' : ''].filter(Boolean).join(' · '), agent: role(k) ? who[k].join(' · ') : '',
+          x: left + 'px', w: w + 'px', linked: i > 0, arrowX: (left - 22) + 'px', ground: on ? 'var(--hover)' : 'var(--card)', pinned: pin === k,
+          shadow: [on ? '0 0 0 2px var(--ink)' : '', many ? '4px 4px 0 ' + (on ? '1px ' : '') + 'var(--line)' : ''].filter(Boolean).join(', ') || 'none',
+          enter: () => this.setState({ hover: [t.id, k] }), leave,
+          pick: () => pin === k ? close() : this.setState({ hover: null, pin: { ...st.pin, [t.id]: k } }), key: (e) => { if (e.key === 'Escape') close(); } };
+      });
+      const s = steps.find((o) => o.k === shown);
+      let d = { name: '', text: '', stats: [], more: [] };
+      if (s) {
+        const [um, uc] = usual[s.k], spent = sum(s.passes, 0), ahead = s.state === 'next', r = role(s.k), last = s.passes[s.passes.length - 1];
+        const agent = r && { label: 'Agente', value: who[s.k][0], sub: 'esforço ' + who[s.k][1] };
+        d = { name: names[s.k] + (ahead ? ' · a seguir' : ' · ' + last[2]), text: about[s.k],
+          stats: (ahead ? [{ label: 'Costuma levar', value: um + ' min', sub: 'mediana da etapa' }, r && { label: 'Costuma custar', value: usd(uc), sub: 'mediana da etapa' }, agent]
+            : [{ label: s.state === 'wait' ? 'Espera' : 'Duração', value: spent + ' min' + (s.state === 'now' ? ' até agora' : ''), sub: s.state === 'wait' ? 'fora do tempo dos gates' : s.passes.length > 1 ? 'em ' + s.passes.length + ' passagens' : 'costuma levar ' + um + ' min' },
+              r && { label: 'Custo', value: usd(s.cost), sub: Math.round(s.cost / total * 100) + '% da tarefa' }, agent, r && { label: 'Pico de contexto', value: Math.round(40 + s.cost * 32) + ' mil', sub: 'tokens' }]).filter(Boolean),
+          more: ahead ? [{ title: 'Antes de começar', items: ['A etapa anterior precisa terminar.'] }]
+            : [{ title: r ? 'O que entregou' : 'Resultado', items: s.gave }, { title: 'Passagens', items: s.passes.map((p, i) => (i + 1) + 'ª: ' + p[2] + ', ' + p[0] + ' min' + (p[1] ? ', ' + usd(p[1]) : '')) },
+              r && { title: 'Uso', items: [Math.round(s.cost * 9) + ' mil tokens de saída', Math.round(s.cost * 18) + ' respostas do modelo'] }].filter(Boolean) };
+      }
+      const end = at.S ?? at.R, used = t.steps.find((o) => o[0] === 'D')[2]?.length > 1 ? 1 : 0;
+      const put = (key) => this.setState({ [key]: { ...st[key], [t.id]: true }, asking: null, reason: '' });
+      const spent = sum(all, 0), typical = t.flow === 'Leve' ? [33, 2.3] : [60, 4.05];
+      return { ...t, live, steps, d, leave, close, open: !!s, hint: !s, full: !!s && pin === shown, width: (x - 22) + 'px',
+        loopX: at.D + 'px', loopW: (end - at.D) + 'px', loopTip: (at.D - 4) + 'px', loopLine: used ? '2px solid var(--warning-text)' : '1.5px dashed var(--soft)', loopColor: used ? 'var(--warning-text)' : 'var(--soft)', loopText: 'Correções: ' + used + ' de 2',
+        edge: !live ? 'var(--line)' : active[1] === 'wait' ? 'var(--warning)' : 'var(--good-text)', tone: !live ? 'var(--ink)' : active[1] === 'wait' ? 'var(--warning-text)' : 'var(--good-text)',
+        timeLabel: all.length ? (live ? 'Tempo até agora' : 'Duração') : 'Costuma levar', time: time(all.length ? spent : typical[0]), costLabel: all.length ? (live ? 'Custo até agora' : 'Custo') : 'Costuma custar', cost: usd(all.length ? total : typical[1]), raw: live ? total : 0,
+        paused: paused || ended, ended, asking: st.asking === t.id, noReason: !st.reason, reason: st.reason, reasonId: 'motivo-' + t.id, pauseName: 'Pausar ' + t.id, cancelName: 'Cancelar ' + t.id,
+        message: ended ? 'Cancelamento pedido só para ' + t.id + '. Os commits e as alterações ficam para você revisar.' : paused ? 'Pausa pedida só para ' + t.id + '. O ciclo para antes da próxima sessão.' : '',
+        pause: () => put('paused'), confirm: () => put('ended'), ask: () => this.setState({ asking: t.id, reason: '' }), back: () => this.setState({ asking: null }), setReason: (e) => this.setState({ reason: e.target.value }) };
+    });
+    const sections = ['Agora', 'Próxima', 'Anterior'].map((name) => ({ name, tasks: tasks.filter((t) => t.group === name) })).filter((g) => g.tasks.length);
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', sections, total: usd(tasks.reduce((n, t) => n + t.raw, 0)), proj, setProj: (e) => this.setState({ proj: e.target.value }) };
+  }
+}
+</script>
+</body>
+</html>

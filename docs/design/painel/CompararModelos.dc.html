@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Comparar modelos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#0b7a1d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;color-scheme:dark;
+--mute:#757575;--good-text:#3ecb54;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+.seg[aria-pressed=true]{background:var(--ink)!important;color:var(--card)!important}
+.dot:focus-visible{z-index:3}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="flexus">flexus</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status">Status</a><a href="#status">Tarefas</a><a href="#status">Assistente</a></div>
+<div><a href="#status" aria-current="page" style="font-weight: 600">Comparar</a><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px">
+<h1 style="margin: 0; font-size: 20px">Comparar</h1>
+<span style="color: var(--soft)">Dados simulados, para avaliar o desenho</span>
+</div>
+<nav aria-label="O que comparar" style="display: flex; gap: 4px"><a href="CompararModelos.dc.html" aria-current="page" style="padding: 4px 12px; border: 1px solid var(--ink); border-radius: 6px; background: var(--card); font-weight: 600; color: var(--ink); text-decoration: none">Modelos</a><a href="CompararTarefas.dc.html" style="padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); text-decoration: none">Tarefas</a></nav>
+<div style="display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: center"><div role="group" aria-label="Etapa" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ stageTabs }}" as="o" hint-placeholder-count="4"><button type="button" class="seg" onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">{{ o.name }}</button></sc-for></div>
+<label style="display: flex; align-items: center; gap: 8px">Workflow <select value="{{ flow }}" onChange="{{ setFlow }}" style="min-height: 34px; padding: 0 8px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px"><option>Todos</option><option>Leve</option><option>Padrão</option><option>Crítico</option></select></label></div>
+<section style="padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 18px; line-height: 1.4">{{ headline }}</h2><p style="margin: 2px 0 14px; color: var(--soft)">Cada ponto é uma tarefa, e o traço é a mediana. As tarefas são diferentes, então isso não prova que um modelo é melhor.</p>
+<div style="overflow-x: auto"><div style="min-width: 900px">
+<div style="display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)) 132px; gap: 0 26px; padding-bottom: 8px; font-weight: 650"><span>Modelo e esforço</span><span>Custo</span><span>Tempo de agente</span><span>Pico de contexto</span><span>Aprovadas na primeira revisão</span></div>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="3"><div style="display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)) 132px; gap: 0 26px; border-top: 1px solid var(--line)">
+<button type="button" onClick="{{ r.pick }}" aria-pressed="{{ r.on }}" style="padding: 8px 0; min-height: 84px; display: flex; flex-direction: column; justify-content: center; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; cursor: pointer"><span style="display: flex; align-items: center; gap: 8px; font-weight: 650"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: {{ r.color }}"></span>{{ r.name }}</span><span style="padding-left: 18px; font-size: 12px; color: var(--soft)">{{ r.count }}</span></button>
+<sc-for list="{{ r.panels }}" as="c" hint-placeholder-count="3"><div style="position: relative; height: 84px; margin-right: 12px"><sc-for list="{{ c.ticks }}" as="k" hint-placeholder-count="3"><div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: {{ k.at }}; border-left: 1px solid var(--line)"></div></sc-for><sc-if value="{{ c.hasMid }}" hint-placeholder-val="{{ true }}"><div style="position: absolute; left: {{ c.mid }}; top: 16px; height: 44px; border-left: 2px solid var(--ink)"></div><div style="position: absolute; left: {{ c.mid }}; top: 62px; transform: translateX(-50%); font-size: 12px; font-weight: 650; white-space: nowrap; background: var(--card); padding: 0 3px">{{ c.midText }}</div></sc-if><sc-for list="{{ c.dots }}" as="p" hint-placeholder-count="6"><button type="button" class="dot" onClick="{{ p.pick }}" onMouseEnter="{{ p.enter }}" onMouseLeave="{{ p.leave }}" onFocus="{{ p.enter }}" onBlur="{{ p.leave }}" aria-label="{{ p.label }}" style="position: absolute; left: {{ p.x }}; top: {{ p.y }}; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; display: grid; place-items: center; background: none; border: 0; cursor: pointer; z-index: {{ p.z }}"><span style="box-sizing: border-box; width: {{ p.size }}; height: {{ p.size }}; border-radius: {{ p.round }}; background: {{ p.fill }}; border: {{ p.line }}; box-shadow: {{ p.halo }}; opacity: {{ p.fade }}"></span></button></sc-for></div></sc-for>
+<div style="display: flex; flex-direction: column; justify-content: center"><span style="font-size: 18px; font-weight: 650">{{ r.approved }}</span><span style="font-size: 12px; color: var(--soft)">{{ r.fixes }}</span></div></div></sc-for>
+<div style="display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)) 132px; gap: 0 26px; border-top: 1px solid var(--line)"><span></span><sc-for list="{{ axes }}" as="a" hint-placeholder-count="3"><div aria-hidden="true" style="position: relative; height: 24px; margin-right: 12px; font-size: 12px; color: var(--soft)"><sc-for list="{{ a.ticks }}" as="k" hint-placeholder-count="3"><span style="position: absolute; left: {{ k.at }}; top: 4px; transform: translateX(-50%); white-space: nowrap">{{ k.text }}</span></sc-for></div></sc-for><span></span></div>
+</div></div>
+<div style="margin-top: 12px; min-height: 44px; box-sizing: border-box; padding: 11px 14px; background: var(--bg); border-radius: 6px">{{ note }}</div>
+</section>
+<section style="padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 0">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px"><div><h2 style="margin: 0; font-size: 15px">Evolução do {{ stageName }}, tarefa a tarefa</h2><p style="margin: 0; color: var(--soft)"><span style="color: var(--accent-text); font-weight: 650">● {{ focus }}</span> em destaque, os outros em cinza. A linha é a mediana das 5 últimas tarefas.</p></div><div role="group" aria-label="Medida" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ measureTabs }}" as="o" hint-placeholder-count="4"><button type="button" class="seg" onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">{{ o.name }}</button></sc-for></div></div>
+<div style="position: relative; height: 210px; margin: 22px 10px 32px 68px"><sc-for list="{{ yTicks }}" as="k" hint-placeholder-count="3"><div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: {{ k.at }}; border-top: 1px solid var(--line)"><span style="position: absolute; right: 100%; margin-right: 8px; transform: translateY(-50%); font-size: 12px; white-space: nowrap; color: var(--soft)">{{ k.text }}</span></div></sc-for>
+<svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible"><path d="{{ path }}" style="fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke"></path></svg>
+<sc-for list="{{ evolution }}" as="p" hint-placeholder-count="12"><button type="button" class="dot" onClick="{{ p.pick }}" onMouseEnter="{{ p.enter }}" onMouseLeave="{{ p.leave }}" onFocus="{{ p.enter }}" onBlur="{{ p.leave }}" aria-label="{{ p.label }}" style="position: absolute; left: {{ p.x }}; top: {{ p.y }}; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; display: grid; place-items: center; background: none; border: 0; cursor: pointer; z-index: {{ p.z }}"><span style="box-sizing: border-box; width: {{ p.size }}; height: {{ p.size }}; border-radius: {{ p.round }}; background: {{ p.fill }}; border: {{ p.line }}; box-shadow: {{ p.halo }}; opacity: {{ p.fade }}"></span></button><span aria-hidden="true" style="position: absolute; left: {{ p.x }}; top: 100%; margin-top: 8px; transform: translateX(-50%); font-size: 12px; color: var(--soft)">{{ p.id }}</span></sc-for></div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["Escuro","Claro"],"default":"Escuro"},"$preview":{"width":1360,"height":1090}}'>
+class Component extends DCLogic {
+  // Dados simulados. Etapa: modelo, custo em US$, minutos, pico de contexto em mil tokens, somadas as passagens.
+  tasks() {
+    const M = { a: 'Opus 5.5 · high', b: 'Opus 5.6 · high', c: 'Opus 5.5 · low', d: 'Sonnet 5.6 · medium', e: 'Opus 5.6 · medium', h: 'Haiku 5.5 · medium' };
+    return `T201 Padrão P a 1.72 6 88|T h .05 7 41|D c 1.10 22 96|R a 1.15 4 72|0
+T202 Padrão P a 1.95 7 94|T h .04 6 38|D c 2.45 41 131|R a 2.10 9 80|1
+T203 Padrão P a 1.40 5 79|T h .06 8 44|D c .82 17 84|R a .98 4 66|0
+T204 Leve D c .64 12 71|R a .81 3 58|0
+T205 Padrão P a 2.30 8 103|T h .11 11 52|D c 3.60 58 158|R a 3.05 13 91|2
+T206 Padrão P a 1.66 6 86|T h .04 6 37|D c 1.32 25 102|R a 1.22 5 74|0
+T207 Crítico P a 2.85 9 118|T h .09 10 49|D c 2.90 47 144|R a 2.44 10 88|1
+T208 Padrão P a 1.81 6 91|T h .05 7 40|D c 1.74 30 112|R a 2.02 8 79|1
+T209 Leve D c .71 14 74|R a .77 4 55|0
+T210 Padrão P a 1.58 5 83|T h .05 6 39|D c .96 19 90|R a 1.08 4 69|0
+T211 Padrão P b 2.42 5 109|T h .07 7 45|D d .90 31 118|R b 1.96 9 97|0
+T212 Padrão P b 2.61 6 114|T h .06 8 43|D d 1.85 54 149|R b 3.10 15 108|1
+T213 Leve D e .92 13 82|R b 1.41 7 84|0
+T214 Crítico P b 3.20 8 131|T d .62 9 77|D d 2.20 66 163|R b 3.42 17 116|1
+T215 Padrão P b 2.38 5 107|T h .05 6 40|D d .78 28 109|R b 1.88 8 93|0
+T216 Padrão P b 2.55 5 112|T d .48 8 70|D d 1.04 34 122|R b 2.05 9 98|0
+T217 Leve D e 1.08 16 88|R b 1.36 7 81|0
+T218 Padrão P b 2.47 6 110|T d .55 7 73|D d 1.36 40 133|R b 2.12 10 101|0`.split('\n').map((line) => {
+      const [, id, flow, rest] = line.match(/^(\S+) (\S+) (.*)$/), parts = rest.split('|'), fix = +parts.pop(), s = {};
+      for (const p of parts) { const [k, m, c, t, x] = p.split(' '); s[k] = { model: M[m], cost: +c, min: +t, ctx: +x }; }
+      const sum = (f) => Object.values(s).reduce((n, o) => n + o[f], 0);
+      return { id, flow, fix, s, cost: sum('cost'), min: sum('min'), ctx: Math.max(...Object.values(s).map((o) => o.ctx)) };
+    });
+  }
+  kit() {
+    const one = (v) => v.toFixed(2).replace('.', ',');
+    const nice = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map((n) => n * p).find((n) => n >= v * 1.02); };
+    const middle = (l) => { const a = [...l].sort((x, y) => x - y), h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+    const M = { cost: { name: 'Custo', show: (v) => 'US$ ' + one(v) }, min: { name: 'Tempo de agente', show: (v) => Math.round(v) + ' min' }, ctx: { name: 'Pico de contexto', show: (v) => Math.round(v) + ' mil' } };
+    return { nice, middle, M, stages: { P: 'Planner', T: 'Tester', D: 'Developer', R: 'Reviewer' } };
+  }
+  state = { stage: 'D', flow: 'Todos', measure: 'cost', focus: null, over: null, pin: null };
+  renderVals() {
+    const st = this.state, { nice, middle, M, stages } = this.kit(), MIN = 5;
+    const all = this.tasks().filter((t) => t.s[st.stage] && (st.flow === 'Todos' || t.flow === st.flow));
+    const order = [...new Set(all.map((t) => t.s[st.stage].model))], of = (m) => all.filter((t) => t.s[st.stage].model === m);
+    const focus = order.includes(st.focus) ? st.focus : order[order.length > 1 ? 1 : 0], lit = st.over || st.pin;
+    const max = {}; for (const f in M) max[f] = all.length ? nice(Math.max(...all.map((t) => t.s[st.stage][f]))) : 1;
+    const ticks = (f) => [0, 0.5, 1].map((n) => ({ at: n * 100 + '%', text: M[f].show(n * max[f]) }));
+    const mark = (t, x, y) => { const m = t.s[st.stage].model, on = lit === t.id; return { id: t.id, x, y, z: on ? 2 : 1, size: on ? '14px' : '11px', round: '50%', fill: m === focus ? 'var(--single)' : 'var(--mute)', line: '1.5px solid var(--card)', halo: on ? '0 0 0 2px var(--ink)' : 'none', fade: lit && !on ? 0.35 : 1,
+      label: t.id + ', ' + m + ', ' + Object.keys(M).map((f) => M[f].show(t.s[st.stage][f])).join(', '), enter: () => this.setState({ over: t.id }), leave: () => this.setState({ over: null }), pick: () => this.setState({ pin: st.pin === t.id ? null : t.id }) }; };
+    const rows = order.map((m) => { const own = of(m), enough = own.length >= MIN, good = own.filter((t) => !t.fix).length, fixes = own.reduce((n, t) => n + t.fix, 0);
+      return { name: m, on: m === focus, color: m === focus ? 'var(--single)' : 'var(--mute)', count: own.length + (own.length === 1 ? ' tarefa' : ' tarefas') + (enough ? '' : ', amostra pequena'), approved: good + ' de ' + own.length, fixes: fixes === 1 ? '1 correção' : fixes + ' correções', pick: () => this.setState({ focus: m }),
+        panels: Object.keys(M).map((f) => { const mid = enough ? middle(own.map((t) => t.s[st.stage][f])) : 0; return { ticks: ticks(f), hasMid: enough, mid: mid / max[f] * 100 + '%', midText: enough ? M[f].show(mid) : '', dots: own.map((t, i) => mark(t, t.s[st.stage][f] / max[f] * 100 + '%', 38 + [0, -11, 11][i % 3] + 'px')) }; }) }; });
+    const big = order.filter((m) => of(m).length >= MIN), med = (m, f) => middle(of(m).map((t) => t.s[st.stage][f]));
+    const diff = (f, less, more) => { const n = Math.round((med(big[1], f) / med(big[0], f) - 1) * 100); return n === 0 ? 'o mesmo' : Math.abs(n) + '% ' + (n < 0 ? less : more); };
+    const headline = !all.length ? 'O workflow ' + st.flow + ' não tem ' + stages[st.stage] : big.length < 2 ? 'Ainda não há dois agentes com ' + MIN + ' tarefas no ' + stages[st.stage] + (st.flow === 'Todos' ? '' : ' do workflow ' + st.flow)
+      : 'No ' + stages[st.stage] + ', ' + big[1] + ' custou ' + diff('cost', 'menos', 'mais') + ' e levou ' + diff('min', 'menos tempo', 'mais tempo') + ' que ' + big[0];
+    const f = st.measure, n = all.length, X = (i) => (i + 0.5) / n * 100, Y = (v) => 100 - v / max[f] * 100, val = (t) => t.s[st.stage][f];
+    const path = all.map((t, i) => i < 4 ? '' : (i === 4 ? 'M' : 'L') + X(i).toFixed(2) + ' ' + Y(middle(all.slice(i - 4, i + 1).map(val))).toFixed(2)).join(' ').trim() || 'M0 0';
+    const t = all.find((o) => o.id === lit), o = t && t.s[st.stage];
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', proj: 'flexus', setProj: () => {}, flow: st.flow, setFlow: (e) => this.setState({ flow: e.target.value, over: null, pin: null }), headline, rows, axes: Object.keys(M).map((k) => ({ ticks: ticks(k) })), stageName: stages[st.stage], focus: focus || 'Nenhum agente', path, yTicks: ticks(f),
+      evolution: all.map((q, i) => mark(q, X(i) + '%', Y(val(q)) + '%')),
+      stageTabs: Object.entries(stages).map(([k, name]) => ({ name, on: k === st.stage, pick: () => this.setState({ stage: k, focus: null, over: null, pin: null }) })), measureTabs: Object.entries(M).map(([k, m]) => ({ name: m.name, on: k === f, pick: () => this.setState({ measure: k }) })),
+      note: t ? t.id + ' · ' + t.flow + ' · ' + o.model + ': ' + M.cost.show(o.cost) + ', ' + M.min.show(o.min) + ', pico de ' + M.ctx.show(o.ctx) + ' tokens, ' + (t.fix ? t.fix + (t.fix === 1 ? ' correção' : ' correções') : 'aprovada na primeira revisão') : 'Passe o mouse sobre um ponto para achar a mesma tarefa em todos os gráficos. Clique para fixar.' };
+  }
+}
+</script>
+</body>
+</html>
