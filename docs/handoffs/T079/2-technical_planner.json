@@ -1,0 +1,324 @@
+{
+  "version": "0.4.0",
+  "task": "T079",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Cada execução tem o próprio estado, pedido, lock e refs do Runner, sob o identificador do ciclo. Duas execuções simultâneas no mesmo repositório terminam sem ler nem gravar o estado, o pedido, as refs ou os arquivos uma da outra, e o par tarefa e tentativa nunca se repete entre elas.",
+      "verification": "tests/worktrees/test_runtime_consumer.py: consumidor com T001 e T003 independentes, dois run --worktree com as sessões presas ao mesmo tempo. Conferir dois diretórios em .git/flexus-executions, cada estado só com a sua tarefa, refs só em refs/flexus/executions/<id>/, prompts com cwd próprio e as duas DONE. tests/runner/test_executions.py: numeração da tentativa depois de uma execução cancelada da mesma tarefa."
+    },
+    {
+      "id": "C2",
+      "criterion": "run --worktree --tasks TNNN executa em worktree e branch próprios, criados do commit da branch do checkout principal registrado no início. O checkout principal não muda durante a execução, no Flexus e num consumidor. No Flexus, o ciclo parte do worktree da versão, e uma promoção durante ele não o afeta.",
+      "verification": "tests/worktrees/test_runtime_consumer.py: HEAD, branch, índice, git status e conteúdo do principal iguais antes, com a sessão presa e depois; base da branch flexus/<id> igual ao HEAD inicial, mesmo com commit novo no principal durante a execução. tests/worktrees/test_runtime_promotion.py: promote durante um run --worktree do Flexus, que termina na versão em que começou."
+    },
+    {
+      "id": "C3",
+      "criterion": "pause, cancel, run --resume, tick e status aceitam --execution ID. Sem ela e com uma só execução não encerrada, agem nessa. Com mais de uma, saem com 1, sem efeito, e listam os identificadores. ID desconhecido é recusado. O tick geral atende todas as execuções registradas, cada uma como hoje atende um projeto.",
+      "verification": "tests/worktrees/test_runtime_control.py: pause, cancel, run --resume e status, cada um com uma e com duas execuções, com e sem --execution, comparando os bytes do estado da outra. tests/worktrees/test_runtime_tick.py: tick --project-dir com uma e com duas esperas vencidas, com e sem --execution, e tick geral que retoma as duas."
+    },
+    {
+      "id": "C4",
+      "criterion": "A mesma tarefa nunca está em duas execuções. A seleção recusa, antes de qualquer sessão e também em dry-run, a tarefa que está em outra execução não encerrada, na fila dela, ou concluída numa branch ainda não integrada. A mensagem traz o identificador. Uma execução cancelada libera a tarefa.",
+      "verification": "tests/runner/test_executions.py: um caso por situação, nos dois sentidos (principal e worktree), com --tasks e com seleção automática, e duas reservas concorrentes da mesma tarefa em que só uma vence. tests/worktrees/test_runtime_consumer.py: recusa pela CLI com a primeira sessão presa, sem segundo worktree nem sessão."
+    },
+    {
+      "id": "C5",
+      "criterion": "O worktree e a branch de uma execução encerrada são removidos quando a ponta da branch já está na branch de origem e a árvore está limpa. Com commit não integrado ou alteração local, são preservados e informados com caminho, branch e commits. Uma execução retomável nunca perde o worktree.",
+      "verification": "tests/worktrees/test_runtime_control.py: fim normal preserva, e o comando seguinte depois de um merge remove; recusa antes do primeiro commit remove; parada por gate preserva e retoma; cancelamento remove sem trabalho e preserva com commit ou só com arquivo novo. Controlador morto por SIGKILL: o worktree permanece até o comando seguinte."
+    },
+    {
+      "id": "C6",
+      "criterion": "O estado gravado antes desta tarefa, em .git/flexus-state com as refs refs/flexus/cycle-base, task-base, accepted e completed, continua legível, consultável e retomável sem passo manual e sem --execution.",
+      "verification": "tests/runner/test_resume.py: documento literal do formato atual, só com os commits substituídos, e refs gravadas pelo nome literal; load, status e retomada até DONE. O literal não pode vir de runner.state nem de runner.refs."
+    },
+    {
+      "id": "C7",
+      "criterion": "Sem --worktree, comandos, mensagens, local do estado, refs, branch e commits continuam iguais, e nada novo é gravado no .git do projeto.",
+      "verification": "Suítes runner e worktrees-* existentes sem mudança de asserção, em especial test_run_registers_only_an_authorized_execution_and_writes_nothing_else_in_the_consumer e os testes de state_files."
+    },
+    {
+      "id": "C8",
+      "criterion": "ADR 0038, workflow e dogfooding descrevem início, identificação, seleção, preservação, remoção, integração manual até T080 e limites.",
+      "verification": "Revisão dos documentos contra a CLI: cada comando documentado aparece no --help, e a evidência em docs/evidence/T079.md liga cada critério ao teste."
+    }
+  ],
+  "steps": [
+    "RED em tests/worktrees/test_runtime_consumer.py, no gate worktrees-consumer: duas execuções simultâneas com run --worktree. Hoje falha porque a opção não existe. Reusar consumer, hold_in, background, until e release_held de WorktreeCase.",
+    "Criar runner/executions.py: identificador <tarefa>-<tentativa>, diretório da execução, registro execution.json, reserva, busca, conflito de tarefa, criação e remoção do worktree. Ele importa só state, runtimes e gates, para que projects e installations possam importá-lo.",
+    "Dar a runner/refs.py um prefixo por execução, com as funções atuais como padrão, e passá-lo por Execution até cycle, delivery e resumption.check_record.",
+    "Trocar target.common por target.home em lock, estado, projects.settle e installations. Telemetria e eventos seguem em target.common.",
+    "Ligar a reserva em Execution.begin e a recusa na seleção de cycle.run. Ligar criação, encerramento e varredura no controlador.",
+    "Acrescentar --worktree a run e --execution a run --resume, pause, cancel, tick e status, com uma só função de escolha para os cinco.",
+    "Escrever ADR 0038, linha em docs/DECISIONS.md, workflow, dogfooding e evidência."
+  ],
+  "files": [
+    {
+      "path": "runner/executions.py",
+      "symbols": [
+        "Record",
+        "reserve",
+        "checkout",
+        "holder",
+        "claim",
+        "find",
+        "choose",
+        "close",
+        "sweep"
+      ],
+      "reason": "Única dona da identidade, do diretório, do conflito de tarefa e do ciclo de vida do worktree.",
+      "new": true
+    },
+    {
+      "path": "runner/refs.py",
+      "symbols": [
+        "CYCLE_REF",
+        "task_base_ref",
+        "completed_ref",
+        "accepted_prefix",
+        "accepted_ref",
+        "confirmations",
+        "discard_confirmations"
+      ],
+      "reason": "Prefixo refs/flexus/executions/<id>/ por execução. Sem prefixo, os nomes atuais."
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.__init__",
+        "Execution.begin"
+      ],
+      "reason": "Recebe o prefixo das refs e a reserva da tarefa, que dá o menor número de tentativa permitido. O schema 0.1.0 não muda."
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run"
+      ],
+      "reason": "Refs da execução e recusa, na seleção, da tarefa presa a outra execução."
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.confirm",
+        "Delivery._recorded",
+        "Flow._record"
+      ],
+      "reason": "Refs completed e accepted da execução."
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "check_record"
+      ],
+      "reason": "Confere as refs da execução retomada, passadas pelo chamador e nunca lidas do estado."
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": [
+        "_recorded",
+        "select",
+        "worker_command"
+      ],
+      "reason": "Versão registrada no diretório da execução. Flexus em worktree parte da versão instalada, nunca de flexus-runtime, que uma promoção move."
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "start",
+        "finish",
+        "register",
+        "tick_every_project"
+      ],
+      "reason": "Reserva antes do worker, --execution repassado a ele, encerramento do worktree e registro do tick também para o Flexus em worktree."
+    },
+    {
+      "path": "runner/projects.py",
+      "symbols": [
+        "settle"
+      ],
+      "reason": "Lê o estado do diretório da execução. O registro continua por raiz, então cada worktree tem o seu."
+    },
+    {
+      "path": "runner/installations.py",
+      "symbols": [
+        "using",
+        "_release",
+        "_common",
+        "_execution",
+        "usage",
+        "_require_unused"
+      ],
+      "reason": "Cada raiz é conferida no estado e no lock da própria execução, senão remove apagaria uma versão ainda retomável."
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "collect"
+      ],
+      "reason": "Estado do diretório da execução e telemetria do Git comum. O JSON 0.2.0 não muda."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "Target",
+        "locate_target",
+        "run_cycle",
+        "control",
+        "show_execution",
+        "show_decisions",
+        "add_cycle_options",
+        "main"
+      ],
+      "reason": "Opções, Target.home e escolha da execução. Incluir a raiz do projeto de origem nos locais protegidos de notices.load."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "ConsumerTests"
+      ],
+      "reason": "RED de C1, C2 e recusa de C4 pela CLI."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [],
+      "reason": "C3 e C5 pela CLI."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [],
+      "reason": "C3 para tick."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [],
+      "reason": "C2 no Flexus durante uma promoção."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "execution",
+        "background",
+        "kill_held_cycle"
+      ],
+      "reason": "Só se os auxiliares precisarem achar o estado de um worktree. Manter os padrões atuais."
+    },
+    {
+      "path": "tests/runner/test_executions.py",
+      "symbols": [],
+      "reason": "C1, C4 e remoção em repositório real, sem harness.",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "symbols": [],
+      "reason": "C6 com o formato atual literal."
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "symbols": [],
+      "reason": "remove recusa a versão de uma execução retomável em worktree."
+    },
+    {
+      "path": "docs/adr/0038-varias-execucoes-por-projeto.md",
+      "symbols": [],
+      "reason": "Decisão e alternativas.",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "Linha do ADR 0038."
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "Contrato do ciclo com execução em worktree."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "Operação, seleção da execução, integração manual e limites."
+    },
+    {
+      "path": "docs/evidence/T079.md",
+      "symbols": [],
+      "reason": "Evidência por critério.",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/runtimes.py: exclusive(directory, project) e lock_path já recebem um diretório; passar o da execução basta.",
+    "runner/projects.py: write_record grava JSON por troca atômica; reusar para execution.json.",
+    "runner/limits.py: _mutex mostra a exclusão curta com flock, nunca mantida durante outra espera.",
+    "runner/controller.py: start empilha recursos num ExitStack; o encerramento do worktree entra como callback logo depois do lock, para valer também em recusa e sinal.",
+    "runner/state.py: _archive e _previous numeram tentativas pelo nome <tarefa>-<n>.json; o identificador segue a mesma forma.",
+    "runner/installations.py: remove usa git worktree remove sem --force."
+  ],
+  "constraints": [
+    "O checkout principal nunca recebe escrita de uma execução em worktree: nem HEAD, índice ou arquivo, nem na criação e na remoção.",
+    "Remover só sem --force, com o lock da execução obtido, e apagar a branch com git update-ref -d e o hash esperado.",
+    "O gate do RED precisa existir no catálogo fixado do runtime. Não criar gate nem arquivo test_runtime_*.py novo: ele ficaria fora dos gates desta entrega.",
+    "Python 3.9 e sem dependência nova. Manter importáveis de runner.delivery os nomes que o comentário do módulo garante.",
+    "A fixture de worktrees copia os arquivos do runtime rastreados no HEAD: faça commit de runner/executions.py antes de rodar tests/worktrees.",
+    "Um só controlador e um só sistema de registros, como exigem os contratos da fase M."
+  ],
+  "dependencies": [
+    "T077: lock por projeto e worktree por versão, em runner/runtimes.py.",
+    "T078: vagas da máquina, cota por raiz e tick simultâneo, em runner/limits.py e runner/controller.py.",
+    "T080 integra a branch e T081 escolhe as tarefas. Até lá, uma pessoa inicia cada execução e faz o merge."
+  ],
+  "decisions": [
+    "Uma execução simultânea começa só com run --worktree e exatamente uma tarefa em --tasks. A opção não vale com --resume. T081 usará a mesma entrada. Sem ela, run continua no checkout principal.",
+    "O identificador é <tarefa>-<tentativa>, como T079-2, com número único no repositório entre arquivos arquivados, estado atual e execuções em worktree. Isso mantém distintos refs/flexus/attempts e o par da telemetria sem mudar formatos. A execução do checkout principal se chama principal.",
+    "Cada execução em worktree tem .git/flexus-executions/<id>/, com execution.json, flexus-state e flexus-runtime.lock. O registro guarda projeto, tarefa, worktree, branch, branch de origem e commit inicial. O estado do checkout principal não muda de lugar.",
+    "Worktree irmão <raiz>-<id> e branch flexus/<id>. Um destino já existente é recusado, e o checkout principal precisa estar numa branch. Alterações locais nele não impedem o início, porque só o commit conta.",
+    "Target ganha home: o Git comum no checkout principal, ou o diretório da execução. O worker recebe --execution e o resolve de novo.",
+    "A reserva usa flock no diretório .git/flexus-state, sem arquivo novo. Quem reserva obtém o lock da execução antes de soltar esse mutex. Execution.begin passa pela mesma exclusão, o que fecha a corrida com o ciclo do checkout principal.",
+    "Ordem dos locks: execução, depois o mutex. A varredura, que já tem o mutex, só tenta o lock da execução sem esperar.",
+    "Integrado significa ponta da branch ancestral da branch de origem. Squash e rebase não são reconhecidos: o worktree fica preservado até uma pessoa removê-lo, e um worktree removido à mão libera a tarefa.",
+    "Encerrar e varrer acontece no fim de cada execução, no início de run e tick do projeto e depois de cancel. status só informa, porque não grava.",
+    "Ao encerrar, retirar também os registros de tick e de uso da raiz do worktree. Senão a raiz inexistente quebraria o tick e bloquearia remove.",
+    "tick --project-dir com mais de uma execução pede qual, como diz o aceite. O tick geral não pede: cada worktree registrado é atendido como um projeto."
+  ],
+  "test_strategy": [
+    "Processos reais com harness simulado para simultaneidade, comandos e remoção. Repositório real sem harness para reserva, conflito e numeração.",
+    "Comparar bytes do estado e das refs da outra execução antes e depois de cada comando.",
+    "Conferir o checkout principal por HEAD, branch, git status, hash do índice e conteúdo.",
+    "Provar a reserva concorrente com dois processos e barreira, não com espera fixa.",
+    "Rodar os módulos afetados, inclusive tests/runner/test_runtime_files.py pelos imports novos. Os gates completos são do Runner."
+  ],
+  "edge_cases": [
+    "Controlador morto entre a reserva e o worktree, ou entre o worktree e o primeiro estado: a varredura remove o que não tem trabalho e libera a tarefa.",
+    "Controlador morto com worker ou harness vivo: o lock da execução continua preso, e nada é removido.",
+    "Worktree ou registro apagado à mão: aviso com o caminho, sem impedir as demais execuções.",
+    "cancel de um ciclo ativo: o controlador dele pode remover o worktree antes de show_decisions, que então não pode falhar por falta do diretório.",
+    "Máquina cheia com excess refuse, versão do consumidor sem runner/executions.py ou commit inicial reprovado: recusa sem deixar worktree nem branch.",
+    "Espera de cota no planner antes do primeiro commit: worktree sem commit, mas execução retomável, portanto preservada.",
+    "Tarefa que termina em BLOCKED: há commits, então a branch é preservada.",
+    "Tarefa IN_PROGRESS no HEAD do checkout principal: a nova execução é recusada pela regra atual do backlog.",
+    "--project-dir apontando para um worktree de execução equivale a escolher essa execução.",
+    "Caminhos com espaço, já presentes na fixture."
+  ],
+  "invariants": [
+    "O estado, o pedido e as refs só mudam sob o lock da própria execução. O pedido sem lock continua restrito a request.json.",
+    "As refs que confirmam o estado são escolhidas pelo chamador, não pelo documento.",
+    "Nenhum commit não integrado e nenhuma alteração local são apagados. As refs do Runner permanecem.",
+    "Cada execução ocupa uma vaga da máquina e vê a cota das demais.",
+    "status e --dry-run não gravam, não reservam e não criam worktree."
+  ],
+  "out_of_scope": [
+    "Integrar na branch principal e resolver conflito em docs/TASKS.md e docs/PROGRESS.md (T080).",
+    "run --parallel, seleção automática para worktree e correlação entre tarefas (T081).",
+    "Mostrar e controlar mais de uma execução no painel (T082).",
+    "Copiar arquivos ignorados ou não rastreados, como .venv e node_modules, para o worktree."
+  ],
+  "risks": [
+    "Os gates do projeto precisam funcionar num checkout limpo: dependências ignoradas pelo Git não existem no worktree. Documentar como limite.",
+    "O harness simulado não prova que as CLIs reais fazem commit de dentro de um worktree ligado, porque o Git comum fica fora da pasta da sessão. A primeira execução real precisa dessa conferência.",
+    "Um agendador instalado com tick --project-dir falha enquanto o projeto tiver mais de uma execução não encerrada. A definição geral do Flexus atende esse caso.",
+    "Com mais de uma execução, pausar pelo painel é recusado pela CLI até T082.",
+    "Um runtime anterior a esta tarefa não vê as execuções em worktree: depois de um rollback, encerre-as antes."
+  ]
+}
