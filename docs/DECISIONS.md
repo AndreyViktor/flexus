@@ -40,3 +40,4 @@
 | [0036](adr/0036-limites-da-maquina.md) | Proposto | Limites da máquina para execuções e rodadas de gates, espera comum de cota por conta e `tick` geral que não espera o ciclo de um projeto para abrir outro. |
 | [0037](adr/0037-notificacoes-locais.md) | Proposto | Avisos por comando local definido só em `~/.config/flexus/notifications.json`, lido no início do ciclo, com campos estruturados e limite de tempo. |
 | [0038](adr/0038-varias-execucoes-por-projeto.md) | Proposto | Cada tarefa simultânea tem estado, refs, worktree e branch próprios, identificados por `<tarefa>-<tentativa>`; o worktree só sai quando nada se perde. |
+| [0039](adr/0039-integracao-em-serie.md) | Proposto | A tarefa aprovada em worktree entra sozinha na branch de origem, uma por vez, em fast-forward e com os gates sobre o resultado; conflito ou gate reprovado volta ao developer. |

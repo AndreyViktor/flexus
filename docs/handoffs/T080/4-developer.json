@@ -1,0 +1,37 @@
+{
+  "version": "0.4.0",
+  "task": "T080",
+  "role": "developer",
+  "summary": "A tarefa DONE de run --worktree entra sozinha na branch de origem, uma por vez, em fast-forward e com os gates sobre o resultado. Conflito ou gate reprovado volta ao developer, e a interrupção é retomada sem nova revisão.",
+  "evidence": ["docs/evidence/T080.md", "docs/adr/0039-integracao-em-serie.md"],
+  "decisions": [
+    "Texto livre irreconciliável de um documento fica com o resultado do Git, limpo ou com marcadores, e os gates julgam.",
+    "Na retomada depois de uma atualização, a configuração é a do primeiro pai da primeira ou a de um commit posterior que só troque agentes, para que --accept-config continue valendo.",
+    "Os testes que reprovaram na integração vão ao prompt da sessão do mesmo processo e não entram no estado.",
+    "Uma recusa registrada cuja atualização ainda não está na branch é recusada em --dry-run; run --resume a aplica antes das conferências.",
+    "Claims, Record e _open de runner/executions.py bastaram sem mudança: a integração recebe o registro por executions.find."
+  ],
+  "deviations": [
+    {"reason": "O ADR 0038 dizia que a integração era manual; passa a apontar para o ADR 0039, como o critério C7 pede.", "paths": ["docs/adr/0038-varias-execucoes-por-projeto.md"]}
+  ],
+  "components": [
+    {"path": "runner/integration.py", "symbols": ["Integration", "Rejection", "complete", "require_git"]},
+    {"path": "runner/tracking.py", "symbols": ["merge", "RowConflict"]},
+    {"path": "runner/cycle.py", "symbols": ["run", "check_backlog"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow.run", "Flow._reopen", "Flow._marked", "Delivery.integration_pending"]},
+    {"path": "runner/resumption.py", "symbols": ["check_record", "open_commits", "configuration_commits", "repeated_evidence", "Resumption.rejected"]},
+    {"path": "runner/refs.py", "symbols": ["integration_ref", "update_commits"]},
+    {"path": "runner/state.py", "symbols": ["Execution.reject"]},
+    {"path": "schemas/execution-0.1.0.schema.json", "symbols": ["task.integrations"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["run_cycle", "configuration_revision"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_tracking.py", "symbols": ["TrackingTests"]},
+    {"path": "tests/runner/test_integration.py", "symbols": ["IntegrationTests"]},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "symbols": ["InterruptionTests.test_cycle_killed_during_the_gates_of_the_integration_resumes_without_a_new_session"]}
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_promotion.py", "reason": "A última asserção exigia a origem parada no commit promovido. Passa a exigir o commit promovido e a tarefa DONE nela, com árvore limpa (C5)."},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "reason": "Só acrescenta o caso de SIGKILL durante os gates da integração (C4); os casos existentes não mudam."}
+  ]
+}

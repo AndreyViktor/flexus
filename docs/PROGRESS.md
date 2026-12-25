@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T080 · integração em série
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T080/1-technical_planner.json), com os critérios C1 a C7.
+**Estado:** `IN_PROGRESS`, aguardando revisão. Plano no [handoff do planner](handoffs/T080/1-technical_planner.json), com os critérios C1 a C7, implementados conforme as [evidências](evidence/T080.md) e o [ADR 0039](adr/0039-integracao-em-serie.md).
 
 **Objetivo.** Uma tarefa aprovada em `run --worktree` entra sozinha na branch principal, uma por vez, depois de atualizada com ela e com os gates aprovados sobre o resultado.
 
