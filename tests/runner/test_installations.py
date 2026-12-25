@@ -6,7 +6,8 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from runner import installations, state
+from runner import executions, installations, state
+from test_state import AGENTS, CYCLE
 
 REVISION = "a" * 40
 
@@ -52,6 +53,23 @@ class InstallationTests(unittest.TestCase):
             data["process"]["identity"] = "outra"
             record.write_text(json.dumps(data))
             self.assertEqual(installations.usage(self.worktrees), ([], []))
+
+    def test_a_resumable_execution_in_a_worktree_keeps_its_version_in_use(self):
+        for name, value in (("user.name", "Test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false")):
+            subprocess.run(["git", "config", name, value], cwd=self.project, check=True)
+        subprocess.run(["git", "commit", "-qm", "base", "--allow-empty"], cwd=self.project, check=True)
+        common = self.project / ".git"
+        with executions.reserve(common, self.project, "T001") as (record, _):
+            execution = state.Execution(record.directory / state.DIRECTORY, {**CYCLE, "runtime": REVISION}, AGENTS)
+            with self.assertRaises(RuntimeError), execution:
+                execution.begin("T001", record.base, "developer", selection=None, queue=None, limit=1, started=1,
+                                corrections=2)
+                raise RuntimeError("parada")
+            with installations.using(self.worktrees.common, record.worktree, record.directory, REVISION):
+                pass
+        # The worktree was preserved, and its own state keeps the version, although the project has no execution.
+        self.assertEqual(installations.usage(self.worktrees),
+                         ([installations.Use(record.worktree, REVISION, "stopped")], []))
 
     def test_unreadable_record_and_missing_project_are_reported_with_the_record(self):
         directory = self.worktrees.common / installations.DIRECTORY

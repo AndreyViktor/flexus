@@ -299,6 +299,25 @@ class TickTests(WorktreeCase):
         self.assertEqual(result.returncode, 0, log)
         self.assertEqual([self.execution(project)["state"] for project in (self.dev, root)], ["finished"] * 2, log)
 
+    def test_tick_asks_which_execution_and_the_general_one_resumes_each(self):
+        self.simulate_clock()
+        root = self.consumer()
+        (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T003 | TODO | — | three | evidence |\n",
+                                    encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas independentes")
+        for task in ("T001", "T003"):
+            (self.root / "quota").write_text(f"{task} technical_planner")
+            self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "claude-code", "--tasks", task,
+                     "--worktree", "--auto-resume", "1", code=3)
+            self.forget_quota()
+        (self.root / "quota").unlink()
+        self.advance(minutes=62)
+        sessions = len(self.prompts())
+        self.assertIn("T001-1, T003-1", self.cli(self.runtime, "tick", "--project-dir", str(root), code=1))
+        self.assertEqual(len(self.prompts()), sessions)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "tick", "--project-dir", str(root), "--execution", "T001-1"))
+        self.assertIn("T003: DONE", self.cli(self.runtime, "tick"))
+
     def test_tick_of_one_project_leaves_the_others_waiting(self):
         self.simulate_clock()
         root = self.waiting_consumer()

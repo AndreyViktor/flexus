@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 from runner import gates, state
 from runner.runtimes import Busy, exclusive, lock_path
@@ -75,7 +76,8 @@ def records(common: Path) -> list[Record]:
             found.append(Record(directory.name, data["task"], Path(data["project"]), Path(data["worktree"]),
                                 data["branch"], data["source"], data["base"], directory, bool(data["closed"])))
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            print(f"Aviso: registro de execução ilegível em {directory}: {type(exc).__name__}.", flush=True)
+            print(f"Aviso: registro de execução ilegível em {directory}: {type(exc).__name__}.", file=sys.stderr,
+                  flush=True)
     return found
 
 

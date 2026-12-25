@@ -137,6 +137,26 @@ class PromotionTests(WorktreeCase):
         for path in (*script["INSTRUCTIONS"], *script["ROLE_INSTRUCTIONS"].values()):
             self.assertIn(path, mounted)
 
+    def test_promotion_during_an_execution_in_a_worktree_does_not_change_its_version(self):
+        self.init()
+        worktree = self.dev.parent / f"{self.dev.name}-T001-1"
+        self.hold_in(worktree)
+        log = self.root / "worktree.log"
+        command = self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--worktree")
+        with log.open("w") as output, subprocess.Popen(command, cwd=self.root, env=self.env, stdout=output,
+                                                      stderr=subprocess.STDOUT, start_new_session=True) as controller:
+            try:
+                self.until(lambda: (self.root / "prompts.jsonl").exists() and self.prompts(), "a sessão não abriu")
+                promoted = self.promote_next()
+                self.release_held(controller)
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, self.dev / ".git/flexus-executions/T001-1/flexus-state/current.json")
+        self.assertIn("T001: DONE", log.read_text())
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), promoted)
+        self.assertTrue(all(f"Runtime: {self.first}" in record["prompt"] for record in self.prompts()))
+        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), promoted)
+
     def test_promotion_uses_release_stage_and_keeps_stricter_definition(self):
         self.init()
         failing = {"id": "stable", "python": ["-c", "raise SystemExit(9)"], "mode": "diagnostic"}

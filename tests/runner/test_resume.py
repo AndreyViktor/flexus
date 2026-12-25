@@ -389,6 +389,30 @@ class ConfirmationTests(ResumeCase):
                     self.assertEqual((result, self.roles()), (0, pending))
                     self.assertEqual(self.load()["task"]["stage"], "done")
 
+    def test_state_and_refs_written_before_the_executions_are_resumed_as_they_are(self):
+        base = self.git("rev-parse", "HEAD")
+        roles = ("technical_planner", "tester", "developer", "reviewer")
+        agents = {role: {"harness": "claude-code", "model": f"model-{role}", "effort": None} for role in roles}
+        moment = "2026-12-20T10:00:00Z"
+        document = {
+            "version": "0.1.0", "state": "interrupted", "cause": "interrupted", "updated_at": moment,
+            "cycle": {"project": "/projeto", "branch": "main", "base": base, "runtime": "b" * 40,
+                      "harness": "claude-code",
+                      "authorizations": {"recoveries": 2, "logs": False, "overage": False},
+                      "selection": None, "queue": None, "limit": 1, "started": 1},
+            "task": {"id": "T001", "attempt": 1, "started_at": moment, "base": base, "stage": "technical_planner",
+                     "roles": [], "sessions": 0, "session": None, "red": None, "correction": None,
+                     "approved_commit": base, "recoveries_left": 2, "corrections_left": 2, "agents": agents}}
+        directory = self.root / ".git/flexus-state"
+        directory.mkdir(mode=0o700)
+        (directory / "current.json").write_text(json.dumps(document), encoding="utf-8")
+        self.git("update-ref", "refs/flexus/cycle-base", base)
+        self.git("update-ref", "refs/flexus/task-base/T001", base)
+        self.sessions.clear()
+        self.resume()
+        self.assertEqual(json.loads((directory / "current.json").read_text())["task"]["stage"], "done")
+        self.assertEqual(self.git("rev-parse", "refs/flexus/completed/T001"), self.git("rev-parse", "HEAD"))
+
     def test_new_attempt_does_not_inherit_the_confirmations_of_the_previous_one(self):
         start = self.git("rev-parse", "HEAD")
         self.recoveries = 0

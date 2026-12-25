@@ -66,6 +66,51 @@ class ControlTests(WorktreeCase):
             self.assertIn("run --resume", self.cli(self.runtime, "run", "--harness", "codex", *options, code=1))
         self.assertEqual(self.footprint(), before)
 
+    def test_commands_choose_between_two_executions_of_one_project(self):
+        self.init()
+        root = self.consumer()
+        (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T003 | TODO | — | three | evidence |\n",
+                                    encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas independentes")
+        head = self.git(root, "rev-parse", "HEAD")
+        records = {task: root / ".git/flexus-executions" / f"{task}-1" / "flexus-state/current.json"
+                   for task in ("T001", "T003")}
+        worktrees = {task: root.parent / f"{root.name}-{task}-1" for task in records}
+
+        def command(*args, code=0):
+            return self.cli(self.runtime, args[0], "--project-dir", str(root), *args[1:], code=code)
+
+        (self.root / "break-gate").touch()
+        command("run", "--harness", "codex", "--tasks", "T001", "--worktree", code=1)
+        # With a single open execution, no identifier is needed.
+        self.assertIn("T001", command("status"))
+        (self.root / "break-gate").unlink()
+        (self.root / "crash").write_text("T003 developer")
+        command("run", "--harness", "codex", "--tasks", "T003", "--worktree", code=1)
+        (self.root / "crash").unlink()
+        saved = {task: path.read_bytes() for task, path in records.items()}
+        for args in (("status",), ("pause",), ("cancel", "--reason", "scope"), ("run", "--resume")):
+            self.assertIn("T001-1, T003-1", command(*args, code=1))
+        self.assertIn("desconhecida", command("pause", "--execution", "T009-1", code=1))
+        self.assertEqual({task: path.read_bytes() for task, path in records.items()}, saved)
+
+        # A stopped execution has nothing to pause, and only the chosen one is judged.
+        self.assertIn("a execução de T001 está stopped", command("pause", "--execution", "T001-1", code=1))
+        self.assertIn("T001", command("status", "--execution", "T001-1"))
+        self.assertEqual(records["T003"].read_bytes(), saved["T003"])
+        self.assertIn("T001: DONE", command("run", "--resume", "--execution", "T001-1"))
+        self.assertEqual(records["T003"].read_bytes(), saved["T003"])
+        self.assertTrue(worktrees["T001"].is_dir())
+        # A merge frees the worktree, which the next command of the project removes.
+        self.git(root, "merge", "-q", "--ff-only", "flexus/T001-1")
+        self.assertIn("T003-1 preservada", command("cancel", "--reason", "scope"))
+        self.assertEqual(json.loads(records["T003"].read_text())["state"], "cancelled")
+        self.assertTrue(worktrees["T003"].is_dir())
+        self.assertFalse(worktrees["T001"].exists())
+        self.assertEqual(self.git(root, "branch", "--list", "flexus/*", "--format=%(refname:short)"), "flexus/T003-1")
+        self.assertEqual(self.git(root, "status", "--porcelain"), "")
+        self.assertNotEqual(self.git(root, "rev-parse", "HEAD"), head)
+
     def test_pause_waits_for_the_session_and_only_resumption_continues(self):
         self.hold_at("technical_planner")
         self.init()
