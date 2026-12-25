@@ -213,6 +213,50 @@ prompt = sys.stdin.read()""")
             finally:
                 os.killpg(process["pid"], signal.SIGKILL)
 
+    def test_executions_beyond_the_maximum_wait_or_are_refused(self):
+        self.init()
+        first, second, third = (self.consumer() for _ in range(3))
+        self.hold_in(first, second)
+        with self.held_consumer(first) as one, self.held_consumer(second) as two:
+            with self.background(third) as (waiter, log):
+                self.until(lambda: "Aguardando vez" in log.read_text(), "a terceira não esperou")
+                self.assertEqual(len(self.prompts()), 2)
+                waiter.send_signal(signal.SIGINT)
+                self.assertEqual(waiter.wait(timeout=12), 130)
+            self.run_consumer(third, "--dry-run", code=0)
+            self.assertIn("excedente: wait", self.cli(self.runtime, "limits"))
+            self.cli(self.runtime, "limits", "--excess", "refuse")
+            self.assertIn("no máximo de 2 execuções", self.run_consumer(third, code=1))
+            saved = (self.dev / ".git/flexus-limits/config.json").read_bytes()
+            self.cli(self.runtime, "limits", "--executions", "0", code=1)
+            self.assertEqual((self.dev / ".git/flexus-limits/config.json").read_bytes(), saved)
+            self.assertEqual(len(self.prompts()), 2)
+            self.cli(self.runtime, "limits", "--excess", "wait")
+            with self.background(third) as (waiter, log):
+                self.until(lambda: "Aguardando vez" in log.read_text(), "a terceira não esperou")
+                self.release_held(one, two)
+                self.assertEqual(waiter.wait(timeout=30), 0, log.read_text())
+
+    def test_an_abrupt_end_frees_the_slot_of_the_execution(self):
+        self.init()
+        self.cli(self.runtime, "limits", "--executions", "1")
+        first, second, third = (self.consumer() for _ in range(3))
+        self.hold_in(first)
+        try:
+            with self.held_consumer(first) as holder:
+                with self.background(second) as (waiter, log):
+                    self.until(lambda: "Aguardando vez" in log.read_text(), "a segunda não esperou")
+                    os.killpg(waiter.pid, signal.SIGKILL)
+                    waiter.wait()
+                harness = self.execution(first)["task"]["process"]
+                os.killpg(holder.pid, signal.SIGKILL)
+                holder.wait()
+                # The orphan session keeps the lock of its project, not the slot of the machine.
+                self.assertEqual(process_identity(harness["pid"]), harness["identity"])
+                self.run_consumer(third, code=0)
+        finally:
+            (self.root / "resume").touch()
+
 
 if __name__ == "__main__":
     unittest.main()

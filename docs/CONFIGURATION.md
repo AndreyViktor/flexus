@@ -86,6 +86,18 @@ O Flexus declara modelo e esforço dos próprios papéis em [flexus.yaml](../fle
 
 Os nomes ficam em [providers](../providers/). Harness não informado, harness ou modelo desconhecido e CLI sem as flags exigidas encerram a execução antes da primeira sessão. Um modelo indisponível para a conta encerra a sessão com o erro do harness. Nenhum desses casos troca de modelo ou de harness. O ciclo de dogfooding resolve os papéis antes da primeira sessão e abre uma sessão por [papel](WORKFLOW.md#entrega-por-papéis).
 
+## Limites da máquina
+
+Valem para todos os projetos e versões, então não ficam em `flexus.yaml`. A pessoa os define pela CLI fixada, e eles são gravados em `.git/flexus-limits/config.json` do Flexus.
+
+| Opção de `limits` | Padrão | Efeito |
+| --- | --- | --- |
+| `--executions N` | 2 | Máximo de execuções simultâneas, a partir de 1. |
+| `--gates N` | 1 | Máximo de rodadas de gates simultâneas, a partir de 1. |
+| `--excess wait\|refuse` | `wait` | A execução além do máximo espera ou é recusada. |
+
+Sem opções, `limits` mostra os valores. Só o que foi informado muda, e um valor inválido é recusado sem gravar. A mudança vale para quem já está esperando. Reduzir um limite não encerra ninguém: ninguém novo entra até a contagem baixar. [Operação](DOGFOODING.md#limites-da-máquina).
+
 ## Resolução
 
 A precedência vai dos defaults versionados e do resultado da detecção aos campos explícitos do projeto e, por fim, aos parâmetros informados na inspeção. A CLI valida o YAML inteiro antes de aplicar overrides. Quando o projeto ou `--profiles` informa uma lista explícita, a inspeção usa essa lista sem abrir os manifests de detecção. Ao trocar apenas um caminho ou campo de papel, os demais herdam dos defaults.

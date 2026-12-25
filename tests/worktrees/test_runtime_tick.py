@@ -4,6 +4,7 @@ import json
 import os
 import plistlib
 import shutil
+import signal
 from datetime import timedelta
 from shlex import quote as shlex_quote
 import stat
@@ -306,6 +307,112 @@ class TickTests(WorktreeCase):
             self.kill_held_cycle(tick, self.dev / ".git/flexus-state/current.json")
             tick.wait()
             tick.stdout.close()
+
+    def test_an_exhausted_quota_holds_the_other_executions_of_the_same_account(self):
+        self.simulate_clock()
+        other = self.consumer()
+        self.hold_in(other)
+        with self.background(other, "--harness", "claude-code", "--auto-resume", "2") as (running, log):
+            self.until(lambda: (self.root / "prompts.jsonl").exists(), "a sessão não foi aberta")
+            self.wait_for_quota("--tasks", "T001", "--auto-resume", "2")
+            renewal = self.execution()["wait"]["resumes_at"]
+            (self.root / "resume").touch()
+            self.assertEqual(running.wait(timeout=30), 3, log.read_text())
+        document = self.execution(other)
+        self.assertEqual((document["state"], document["wait"]["resumes_at"], document["cycle"]["auto_resume"]["used"]),
+                         ("waiting_quota", renewal, 0))
+        self.assertEqual(len(self.prompts()), 2)
+        new = self.consumer()
+        self.wait_for_quota("--project-dir", str(new), "--tasks", "T001")
+        self.assertIn("T001 | TODO", (new / BACKLOG).read_text())
+        self.assertEqual(len(self.prompts()), 2)
+        self.run_consumer(self.consumer(), code=0)
+        self.advance(minutes=62)
+        self.cli(self.runtime, "tick")
+        self.assertEqual([self.execution(root)["state"] for root in (self.dev, other, new)], ["finished"] * 3)
+
+    def test_tick_waits_again_when_another_project_emptied_the_account(self):
+        self.simulate_clock()
+        self.wait_for_quota()
+        self.advance(hours=2)
+        self.wait_for_quota("--project-dir", str(self.consumer()), "--tasks", "T001", "--auto-resume", "0")
+        sessions = len(self.prompts())
+        self.cli(self.runtime, "tick")
+        self.assertEqual((len(self.prompts()), self.execution()["cycle"]["auto_resume"]["used"]), (sessions, 0))
+        self.assertEqual([event["event"] for event in self.events()], ["wait"])
+
+    def forget_quota(self):
+        for record in (self.dev / ".git/flexus-limits").glob("quota-*.json"):
+            record.unlink()
+
+    def start_tick(self):
+        return subprocess.Popen(self.command(self.runtime, "tick"), cwd=self.root, env=self.env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def test_a_wait_that_ends_while_a_resumed_cycle_runs_is_served_by_the_same_tick(self):
+        self.write("runner/controller.py",
+                   (self.dev / "runner/controller.py").read_text() + "\nRESCAN_SECONDS = 1\n")
+        self.simulate_clock()
+        self.wait_for_quota("--tasks", "T001", at="T001 reviewer")
+        later = self.consumer()
+        self.advance(hours=2)
+        self.wait_for_quota("--project-dir", str(later), "--tasks", "T001")
+        self.forget_quota()
+        self.hold_in(self.dev)
+        with self.start_tick() as tick:
+            try:
+                self.until(lambda: len(self.prompts()) == 5, "o Flexus não foi retomado")
+                self.assertEqual(self.execution(later)["state"], "waiting_quota")
+                self.advance(hours=2)
+                self.until(lambda: self.execution(later)["state"] == "finished", "a espera vencida não foi atendida")
+                self.assertIsNone(tick.poll())
+            finally:
+                self.kill_held_cycle(tick, self.dev / ".git/flexus-state/current.json")
+
+    def test_tick_serves_more_projects_than_slots_within_the_maximum(self):
+        self.change_agent('if (fixture / "quota").exists()', """active = fixture / "active"
+active.mkdir(exist_ok=True)
+(active / str(os.getpid())).touch()
+with (fixture / "peak").open("a") as peak:
+    print(len(list(active.iterdir())), file=peak)
+time.sleep(0.3)
+(active / str(os.getpid())).unlink()
+if (fixture / "quota").exists()""")
+        self.simulate_clock()
+        roots = [self.waiting_consumer() for _ in range(4)]
+        self.advance(hours=2)
+        (self.root / "peak").unlink()
+        self.cli(self.runtime, "tick")
+        self.assertEqual([self.execution(root)["state"] for root in roots], ["finished"] * 4)
+        self.assertEqual(max(map(int, (self.root / "peak").read_text().split())), 2)
+
+    def test_a_signal_on_tick_ends_every_cycle_it_opened_and_opens_no_other(self):
+        self.simulate_clock()
+        first, second, third = (self.waiting_consumer() for _ in range(3))
+        self.advance(hours=2)
+        ordered = sorted((first, second, third), key=str)
+        saved = {root: (root / ".git/flexus-state/current.json").read_bytes() for root in ordered}
+        self.hold_in(*ordered)
+        for kind in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=kind):
+                sessions = len(self.prompts())
+                with self.start_tick() as tick:
+                    try:
+                        self.until(lambda: len(self.prompts()) == sessions + 2 and all(
+                            self.execution(root)["task"].get("process") for root in ordered[:2]),
+                            "os dois ciclos não abriram sessão")
+                        processes = [self.execution(root)["task"]["process"] for root in ordered[:2]]
+                        tick.send_signal(kind)
+                        self.assertEqual(tick.wait(timeout=20), 130)
+                    finally:
+                        if tick.poll() is None:
+                            os.killpg(tick.pid, signal.SIGKILL)
+                self.assertEqual([self.execution(root)["state"] for root in ordered],
+                                 ["interrupted", "interrupted", "waiting_quota"])
+                self.assertEqual([process_identity(process["pid"]) for process in processes], [None, None])
+                self.assertEqual(len(self.prompts()), sessions + 2)
+                for root in ordered:
+                    (root / ".git/flexus-state/current.json").write_bytes(saved[root])
 
     def test_a_broken_project_does_not_keep_the_others_waiting(self):
         self.simulate_clock()

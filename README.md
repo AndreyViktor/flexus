@@ -57,6 +57,8 @@ python3 -m venv .venv
 .venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001 --recoveries 1
 ```
 
+Projects run at the same time within machine limits: by default two executions and one round of gates, and an exhausted quota holds every execution of the same account. `limits --executions N --gates N --excess wait|refuse` shows or changes them.
+
 Other commands: `pause`, `cancel`, `run --resume`, `tick` and `schedule` (unattended resume), `promote`, `rollback` and `experiment`. See the [dogfooding guide](docs/DOGFOODING.md) for options, exit codes and authorizations.
 
 ## Roadmap

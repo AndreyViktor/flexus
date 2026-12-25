@@ -10,6 +10,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Etapas.** RED em `tests/worktrees/test_runtime_tick.py`: dois projetos com a cota vencida e o primeiro com a sessão presa. GREEN: `runner/limits.py` com as vagas de gates e de execuções, a configuração da máquina e o registro da cota esgotada; `runner/controller.py` com os sinais, os workers e o laço do `tick`, extraídos de `scripts/flexus-worktree.py`; conferência da cota antes de cada sessão e na decisão do `tick`; evento `gate_wait`; comando `limits`. ADR 0036, guias e evidência.
 
+**Implementação.** Feita pelo developer, com os critérios comprovados nas [evidências](evidence/T078.md). Próximo passo: gates do Runner e revisão.
+
 **Gates.** `worktrees-*`, `runner` e `providers`, além dos demais obrigatórios do runtime.
 
 **Limites.** As definições de launchd e cron não mudam. Um consumidor fixado numa versão anterior conta no máximo de execuções, mas não espera vez de gates nem cota. Os testes usam harness simulado, sem custo.

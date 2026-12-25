@@ -21,7 +21,22 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 - **Versões anteriores.** Uma versão validada antes do lock por projeto executa e retoma pelo próprio código, por `runner/runtime_compat.py`. Uma instalação existente não exige passo manual.
 - **Limite do rollback.** O controlador de uma versão anterior a essa mudança usa só o lock do Flexus e não vê o de um consumidor. Aguarde os ciclos de consumidores antes de um `rollback` para ela.
 
-A CPU e a cota continuam compartilhadas entre execuções simultâneas. [Decisão](adr/0035-runtime-por-versao.md).
+As execuções simultâneas dividem a CPU e a cota dentro dos [limites da máquina](#limites-da-máquina). [Decisão](adr/0035-runtime-por-versao.md).
+
+### Limites da máquina
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py limits
+python ../flexus-runtime/scripts/flexus-worktree.py limits --executions 3 --gates 1 --excess refuse
+```
+
+Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexus. [Configuração](CONFIGURATION.md#limites-da-máquina) e [decisão](adr/0036-limites-da-maquina.md).
+
+- **Execuções.** `run` e `experiment` além do máximo esperam, com mensagem e sem sessão, ou saem com o código 1 com `excess refuse`. `tick` nunca espera: o que não tem vaga fica para depois. `--dry-run`, `status`, `schedule`, `pause` e `cancel` não usam vaga.
+- **Gates.** Uma rodada espera a vez antes de rodar comandos, inclusive a do RED. A espera não entra na duração de nenhum gate e vira o evento `gate_wait`. Dê `timeout` aos gates: um que trave segura as rodadas dos outros projetos. `init` e `promote` não esperam.
+- **Cota.** Veja a [espera comum](#espera-de-cota-e-de-provedor).
+- **Fim abrupto.** A vaga é um lock do sistema, liberado quando o processo morre, sem limpeza manual. A vaga de execução fica com o worker se o controlador morrer. Um harness ou um gate órfão não a segura.
+- **Versões anteriores.** Um consumidor fixado numa versão anterior conta no máximo de execuções, mas não espera vez de gates nem cota. Atualize o campo `runtime` dele.
 
 ### Códigos de saída
 
@@ -99,6 +114,8 @@ O campo `wait` do [estado](#estado-da-execução) traz causa, provedor, horário
 python ../flexus-runtime/scripts/flexus-worktree.py run --resume --now
 ```
 
+**Espera comum.** A cota esgotada vale para as execuções da mesma conta, que é o harness com o diretório de configuração dele (`CLAUDE_CONFIG_DIR` ou `~/.claude`, `CODEX_HOME` ou `~/.codex`). Até a renovação, ou até o fim do intervalo estimado sem ela, outro projeto não abre sessão nesse harness: a execução dele grava a espera, sai com o código 3 e não gasta retomada. Outro harness não é afetado. O projeto que esgotou a cota segue a própria espera, e `run --resume --now` ignora a comum na primeira sessão. Uma sessão que termina sem erro apesar do registro o remove.
+
 A espera não consome recuperação e não conta como parada que exige uma pessoa. O papel continua com o mesmo provedor e modelo. Se a cota acabar no planner antes do primeiro commit, a tarefa fica em `TODO`: use `--resume`, porque um `run` novo abre outra tentativa sem olhar a espera. [Decisão](adr/0016-espera-de-cota-e-provedor.md).
 
 **Uso excedente pago.** Quando o harness informa que a sessão usou créditos além da assinatura, o ciclo aceita o resultado dela e para antes da seguinte, inclusive em outra tarefa. `--allow-overage` autoriza esse custo na execução inteira, e uma [retomada](#retomada) exige repetir a opção. Só o Claude Code informa esse uso.
@@ -112,7 +129,9 @@ python ../flexus-runtime/scripts/flexus-worktree.py tick
 
 `--auto-resume N` autoriza até N retomadas automáticas no ciclo inteiro, de 0 a 20. Sem a opção, vale [`auto_resume`](CONFIGURATION.md#configuração-mínima) de `flexus.yaml`, com padrão 5, e 0 desliga. `run` mostra o limite em vigor, inclusive com `--dry-run`. `experiment` nunca retoma. O padrão vem da versão que executa o ciclo: um consumidor fixado numa versão anterior continua com 0 até atualizar o campo `runtime`. Cada uma abre ao menos uma sessão comum, com o custo dela. `tick` lê o estado e o relógio, sem LLM, e continua a execução se a espera venceu e ainda há autorização. Pode ser chamado a qualquer intervalo, por uma pessoa ou por um agendador. Aceita só `--project-dir`, que limita a verificação a um projeto.
 
-**Vários projetos.** `tick` sem `--project-dir` atende o Flexus e depois, um por vez e por ordem de caminho, cada projeto registrado. `run` e `tick` registram o consumidor em `.git/flexus-projects` do Flexus quando a execução dele tem retomada autorizada e não terminou, e removem o registro quando ela termina, é cancelada ou não tem autorização. Nada é escrito no consumidor. Uma execução anterior à T084 não está registrada: `tick --project-dir` ou `run --resume` a atende e registra. Um projeto ausente ou movido continua registrado, porque pode ser um volume desmontado, e cada `tick` mostra o erro com o caminho e o arquivo do registro, que uma pessoa pode apagar. Um ciclo retomado longo atrasa os projetos seguintes.
+**Vários projetos.** `tick` sem `--project-dir` abre o Flexus e cada projeto registrado, por ordem de caminho, sem esperar o ciclo de um para abrir o próximo, dentro do máximo de [execuções simultâneas](#limites-da-máquina). `run` e `tick` registram o consumidor em `.git/flexus-projects` do Flexus quando a execução dele tem retomada autorizada e não terminou, e removem o registro quando ela termina, é cancelada ou não tem autorização. Nada é escrito no consumidor. Uma execução anterior à T084 não está registrada: `tick --project-dir` ou `run --resume` a atende e registra. Um projeto ausente ou movido continua registrado, porque pode ser um volume desmontado, e cada `tick` mostra o erro com o caminho e o arquivo do registro, que uma pessoa pode apagar.
+
+Enquanto houver ciclo aberto por ele, o `tick` continua ativo: tenta de novo quem ficou sem vaga e, a cada 5 minutos, relê os registros e atende as esperas que venceram. Sem ciclo aberto, ele termina, e o que ficou sem vaga é informado e fica para o próximo. A saída de todos os ciclos se mistura, e o `tick` mostra o projeto ao abrir e ao encerrar cada um. SIGINT ou SIGTERM no `tick` encerra todos os ciclos que ele abriu, com o estado preservado, e não abre outro. Um projeto que falhou não é tentado de novo pelo mesmo `tick`.
 
 | Espera | Vence |
 | --- | --- |
@@ -122,15 +141,15 @@ python ../flexus-runtime/scripts/flexus-worktree.py tick
 
 | Código de `tick` | Significado |
 | --- | --- |
-| 0 | Nada a continuar, espera não vencida, limite atingido ou lock do projeto ocupado. Também quando o ciclo retomado termina sem pendências. |
+| 0 | Nada a continuar, espera não vencida, limite atingido, lock do projeto ocupado ou falta de vaga. Também quando o ciclo retomado termina sem pendências. |
 | 1 | Retomada recusada pelas mesmas conferências de `run --resume`, ou erro do ciclo retomado. |
 | 2, 3, 130 | Os do ciclo retomado, como em [`run`](#códigos-de-saída). |
 
-Com projetos registrados, o código resume todos: 130 se um sinal interrompeu `tick`, que então não abre o próximo; senão 1 se algum falhou, 3 se algum voltou a esperar, 2 se algum terminou com pendências e 0 nos demais casos.
+Com projetos registrados, o código resume todos: 130 se um sinal interrompeu `tick`, que então não abre outro; senão 1 se algum falhou, 3 se algum voltou a esperar, 2 se algum terminou com pendências e 0 nos demais casos.
 
 Só `waiting_quota` e `waiting_provider` são continuados. Pausa, cancelamento, interrupção, parada por erro, queda do Runner e uso excedente pago sempre exigem uma pessoa. `tick` aplica antes um pedido pendente de pausa ou cancelamento e nunca usa `--now`, `--confirm-partial`, `--allow-overage` ou `--logs`.
 
-O consumo fica em `cycle.auto_resume` do [estado](#estado-da-execução) e é gravado antes da sessão. Uma recusa anterior a isso não consome. Atingido o limite, continue com `run --resume`, que não consome nem renova a autorização.
+O consumo fica em `cycle.auto_resume` do [estado](#estado-da-execução) e é gravado antes da sessão. Uma recusa anterior a isso não consome, e a cota esgotada por outro projeto adia a retomada com o evento `wait`, também sem consumir. Atingido o limite, continue com `run --resume`, que não consome nem renova a autorização.
 
 **Eventos.** `.git/flexus-runs/events.jsonl` recebe uma linha quando a decisão muda: `wait`, `resume`, `limit` ou `refused`. Cada linha traz horário, tarefa, tentativa, etapa, estado, causa, vencimento (`due`), consumo e limite, sem texto de erros. Chamadas repetidas sem mudança não gravam. Sem autorização, não há evento. Se o arquivo não puder ser gravado ou for um link, nenhuma sessão abre.
 
@@ -178,7 +197,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/NOME.plist
 launchctl print gui/$(id -u)/NOME
 ```
 
-**Remover do launchd.** `bootout` também encerra um `tick` em andamento. Use `pause` antes, se houver sessão aberta.
+**Remover do launchd.** `bootout` também encerra um `tick` em andamento e todos os ciclos que ele abriu. Use `pause` antes, se houver sessão aberta.
 
 ```sh
 launchctl bootout gui/$(id -u)/NOME
@@ -236,13 +255,14 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 Cada ciclo que abre ou adota uma tarefa grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Antes de a primeira tarefa abrir, os eventos ficam em memória, então um comando recusado não grava nada, e os gates do commit inicial só aparecem com a tarefa. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
 
-Todos os eventos têm `version` (`0.10.0`; `load_events` também lê as anteriores: `0.9.0`, cujo `review` não tem `handoff_version`, `0.8.0`, sem `escalation`, `0.7.0`, cujo `task_start` não tem `workflow`, `0.6.0`, cujo `task_end` não tem `acceptance_pending`, e anteriores, que também não têm os eventos `wait`, `wait_end`, `resume`, `pause`, `cancel` e `configuration`: `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+Todos os eventos têm `version` (`0.11.0`; `load_events` também lê as anteriores: `0.10.0`, sem `gate_wait`, `0.9.0`, cujo `review` não tem `handoff_version`, `0.8.0`, sem `escalation`, `0.7.0`, cujo `task_start` não tem `workflow`, `0.6.0`, cujo `task_end` não tem `acceptance_pending`, e anteriores, que também não têm os eventos `wait`, `wait_end`, `resume`, `pause`, `cancel` e `configuration`: `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
 
 | Evento | Campos próprios |
 | --- | --- |
 | `task_start` | `purpose` (finalidade do ciclo), `task_attempt` (tentativa do estado), `previous_attempt`, `previous_state` e `reason` da tentativa anterior da mesma tarefa, e `quality_failure`, pela [classificação do motivo](#finalidade-e-motivo-do-cancelamento). Emitido ao abrir ou adotar a tarefa. Sem tentativa anterior, ou se ela não foi cancelada com motivo, `reason` e `quality_failure` ficam `null`. `comparable` é `false` quando o ciclo tem `previous_attempts`, e o relatório o mostra por sessão e por grupo |
 | `session` | nenhum: uma sessão abriu |
 | `gate` | `commit`, `gate`, `gate_stage`, `scope`, `required`, `status`, `duration_seconds` (`null` fora da etapa ou na execução reaproveitada), `excused`, `waiver_expires`, `same_as` (gate cuja execução foi reaproveitada), `definition` (hash do gate e do runtime), `reused_from` (commit do `PASS` reaproveitado, com `duration_seconds` `null`), `started_at` e `finished_at` (UTC, como `at`, `null` quando o gate não rodou) |
+| `gate_wait` | `gate_stage`, `commit`, `started_at` e `duration_seconds` da espera pela vez de uma rodada de gates. Só quando houve espera |
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
 | `recovery` | `cause`, `used`, `limit`, da sessão recusada |
 | `correction` | `round`, `findings` (quantidade), `review` (handoff do parecer) |

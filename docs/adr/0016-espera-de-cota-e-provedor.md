@@ -13,6 +13,8 @@ O estado 0.1.0 ganha o campo opcional `wait`, com causa, provedor, horário de r
 
 A espera não consome recuperação e não conta como parada que exige uma pessoa. Se ela não puder ser gravada, o ciclo termina em erro, com o código 1. O Runner mantém provedor e modelo: a retomada continua recusando agentes diferentes dos registrados.
 
+Desde T078, a cota esgotada também vale para as outras execuções da mesma conta, até a renovação. [ADR 0036](0036-limites-da-maquina.md).
+
 ## Alternativas e consequências
 
 O código 2 já indica pendências do backlog, e reutilizá-lo impediria distinguir os dois casos. Esperar dentro do processo manteria o lock ocupado por horas. Trocar de modelo ou de provedor mudaria custo e qualidade sem autorização.

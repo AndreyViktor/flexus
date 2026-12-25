@@ -13,6 +13,8 @@ O comando `tick` continua, sem LLM e sem uma pessoa, a execução cuja espera ve
 - **Concorrência.** A decisão ocorre com o lock e depois de aplicar um pedido pendente. Quem não obtém o lock termina com 0.
 - **Eventos.** Um arquivo por projeto, só com valores estruturados, gravado quando a decisão muda. O evento de retomada precede a adoção, e a falha em gravá-lo impede a sessão.
 
+Desde T078, o `tick` geral não atende mais um projeto por vez: o [ADR 0036](0036-limites-da-maquina.md) substitui essa parte.
+
 ## Alternativas e consequências
 
 Um processo residente que esperasse a renovação manteria o lock e não sobreviveria a uma reinicialização. Uma sonda de cota gastaria uma sessão sem avançar a tarefa.

@@ -393,6 +393,26 @@ class WorktreeCase(unittest.TestCase):
                 if controller.poll() is None:
                     self.kill_held_cycle(controller, state_path)
 
+    @contextmanager
+    def background(self, root, *extra):
+        """Start the cycle of a consumer in its own process group and never leave it behind. Yield it and its log."""
+        command = self.command(self.runtime, "run", "--project-dir", str(root), "--harness", "codex",
+                               "--tasks", "T001", *extra)
+        log = self.root / f"{root.name}.log"
+        with log.open("w") as output, subprocess.Popen(command, cwd=self.root, env=self.env, stdout=output,
+                                                      stderr=subprocess.STDOUT, start_new_session=True) as controller:
+            try:
+                yield controller, log
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, root / ".git/flexus-state/current.json")
+
+    def until(self, condition, message, seconds=20):
+        deadline = time.monotonic() + seconds
+        while not condition():
+            self.assertLess(time.monotonic(), deadline, message)
+            time.sleep(0.02)
+
     def release_held(self, *controllers):
         (self.root / "hold").unlink()
         (self.root / "resume").touch()

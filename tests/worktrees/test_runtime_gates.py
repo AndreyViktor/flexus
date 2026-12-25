@@ -1,6 +1,9 @@
 """Gates of the cycle, recoveries, raw output and the evidence they require."""
 import json
 from datetime import date, timedelta
+import os
+import signal
+import time
 import unittest
 
 from runner import telemetry
@@ -181,6 +184,77 @@ class CycleGateTests(WorktreeCase):
         starts = [json.loads(line) for path in (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
                   for line in path.read_text(encoding="utf-8").splitlines() if '"task_start"' in line]
         self.assertIn(False, [start["comparable"] for start in starts])
+
+    def timed_consumers(self, count):
+        """Consumers whose gate records its rounds and holds those of the projects listed in gate-hold."""
+        self.rounds, hold = self.root / "rounds", self.root / "gate-hold"
+        hold.write_text("")
+        code = (f"import os, time; from pathlib import Path; hold = Path({str(hold)!r}); "
+                f"log = Path({str(self.rounds)!r}); log.open('a').write(f'start {{os.getcwd()}}\\n'); "
+                "[time.sleep(0.05) for _ in range(600) if os.getcwd() in hold.read_text().splitlines()]; "
+                f"log.open('a').write(f'end {{os.getcwd()}}\\n'); {GATE}")
+        self.init()
+        return [self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}])) for _ in range(count)]
+
+    def started(self):
+        return self.rounds.read_text().splitlines() if self.rounds.exists() else []
+
+    def waits(self, root):
+        return [event for path in (root / ".git/flexus-runs").glob("*.events.ndjson")
+                for event in telemetry.load_events(path) if event["event"] == "gate_wait"]
+
+    def test_rounds_of_gates_of_different_executions_take_turns(self):
+        first, second = self.timed_consumers(2)
+        (self.root / "gate-hold").write_text(str(first))
+        with self.background(first) as (holder, _):
+            self.until(lambda: f"start {first}" in self.started(), "o gate do primeiro não começou")
+            with self.background(second) as (waiter, log):
+                self.until(lambda: "Aguardando vez" in log.read_text(), "o segundo não esperou a vez")
+                self.assertNotIn(f"start {second}", self.started())
+                time.sleep(1)
+                (self.root / "gate-hold").write_text("")
+                self.assertEqual((holder.wait(timeout=30), waiter.wait(timeout=30)), (0, 0), log.read_text())
+        lines = self.started()
+        for start, end in zip(lines[::2], lines[1::2]):
+            self.assertEqual(start.replace("start", "end", 1), end, lines)
+        waited = self.waits(second)[0]
+        self.assertGreaterEqual(waited["duration_seconds"], 1)
+        events, = (second / ".git/flexus-runs").glob("*.events.ndjson")
+        first_gate = next(event for event in telemetry.load_events(events)
+                          if event["event"] == "gate" and event["gate"] == "stable")
+        self.assertLess(first_gate["duration_seconds"], waited["duration_seconds"])
+
+    def test_a_higher_limit_runs_rounds_together_and_a_lone_execution_records_no_wait(self):
+        first, second = self.timed_consumers(2)
+        self.cli(self.runtime, "limits", "--gates", "2")
+        (self.root / "gate-hold").write_text(f"{first}\n{second}")
+        with self.background(first) as (one, _), self.background(second) as (two, _):
+            self.until(lambda: {f"start {first}", f"start {second}"} <= set(self.started()),
+                       "as rodadas não se cruzaram")
+            self.assertFalse([line for line in self.started() if line.startswith("end")])
+            (self.root / "gate-hold").write_text("")
+            self.assertEqual((one.wait(timeout=30), two.wait(timeout=30)), (0, 0))
+        self.assertEqual(self.waits(first) + self.waits(second), [])
+
+    def test_an_abrupt_end_frees_the_turn_of_gates(self):
+        first, second, third = self.timed_consumers(3)
+        hold = self.root / "gate-hold"
+        hold.write_text(str(first))
+        try:
+            with self.background(first) as (holder, _):
+                self.until(lambda: f"start {first}" in self.started(), "o gate do primeiro não começou")
+                with self.background(second) as (waiter, log):
+                    self.until(lambda: "Aguardando vez" in log.read_text(), "o segundo não esperou a vez")
+                    os.killpg(waiter.pid, signal.SIGKILL)
+                    waiter.wait()
+                # The process of the gate has its own session and outlives the Runner that held the turn.
+                os.killpg(holder.pid, signal.SIGKILL)
+                holder.wait()
+                self.assertNotIn(f"end {first}", self.started())
+                self.run_consumer(third, code=0)
+                self.assertNotIn(f"end {first}", self.started())
+        finally:
+            hold.write_text("")
 
 
 if __name__ == "__main__":
