@@ -12,7 +12,7 @@ import time
 from typing import Callable
 
 from runner import executions, installations, limits, projects
-from runner.runtimes import Busy, exclusive, select, worker_command
+from runner.runtimes import Busy, exclusive, select, single_cycle, worker_command
 
 # Seconds after which a tick with resumed cycles still open looks again for waits that are over. It stays below the
 # interval of the scheduler, which starts no other tick while this one runs.
@@ -52,6 +52,32 @@ class Worker:
     resources: contextlib.ExitStack
 
 
+def _admit(resources: contextlib.ExitStack, target, occupy: Callable[..., int],
+           stopped: Callable[[], bool], *, wait: bool) -> tuple[int, int]:
+    """Take the lock of a principal checkout and a slot, and never hold the lock while waiting for the slot.
+
+    The executions in worktrees hold slots and need this lock to integrate, so holding it would block both forever.
+    """
+    resources.enter_context(single_cycle(target.home, target.root))
+    held = resources.enter_context(contextlib.ExitStack())
+    lease = held.enter_context(exclusive(target.home, target.root))
+    try:
+        return lease, occupy(wait=False)
+    except limits.Full:
+        if not wait:
+            raise
+    held.close()
+    slot = occupy(wait=True)
+    # An integration or an operation of a person may hold the lock for a moment.
+    while True:
+        try:
+            return held.enter_context(exclusive(target.home, target.root)), slot
+        except Busy:
+            if stopped():
+                raise KeyboardInterrupt
+            time.sleep(limits.POLL)
+
+
 def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait: bool,
           announce: Callable[[], None] = lambda: None) -> Worker:
     """Open the worker of one project, with its lock, a slot of the machine and on its version.
@@ -63,7 +89,7 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
     dry_run = getattr(args, "dry_run", False)
     isolated = getattr(args, "worktree", False) and not dry_run
 
-    def occupy() -> int:
+    def occupy(*, wait: bool = wait) -> int:
         slot, _ = limits.occupy(worktrees.common, limits.EXECUTIONS, wait=wait, stopped=lambda: signals.received)
         resources.callback(os.close, slot)
         return slot
@@ -86,15 +112,18 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
                              execution=record.id, origin=record.project)
             passed = (lease, slot)
         else:
-            lease = resources.enter_context(exclusive(target.home, target.root))
-            passed = (lease,)
-            if not dry_run:
+            if dry_run:
+                resources.enter_context(single_cycle(target.home, target.root))
+                lease = resources.enter_context(exclusive(target.home, target.root))
+                passed = (lease,)
+            else:
+                # The worker keeps the slot if the controller dies. It does not need to know it, so any version counts.
+                passed = _admit(resources, target, occupy, lambda: signals.received, wait=wait)
+                lease = passed[0]
                 if args.command != "experiment":
                     sweep()
                 if target.execution and not target.root.is_dir():
                     raise RuntimeError(f"A execução {target.execution} não tem mais o worktree {target.root}.")
-                # The worker keeps the slot if the controller dies. It does not need to know it, so any version counts.
-                passed = (lease, occupy())
             revision = (worktrees.active() if args.command == "experiment"
                         else select(worktrees, target, args.command == "tick" or args.resume))
         # Recorded before the installation, so that a removal sees the use or the worktree is created again.

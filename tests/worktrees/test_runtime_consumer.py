@@ -316,6 +316,40 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual(self.git(root, "status", "--porcelain"), "")
         self.assertFalse(any(path.exists() for path in worktrees.values()))
 
+    def test_a_run_of_the_principal_checkout_that_waits_for_a_slot_does_not_block_the_integration(self):
+        self.init()
+        self.cli(self.runtime, "limits", "--executions", "1")
+        root = self.consumer()
+        (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T003 | TODO | — | three | evidence |\n",
+                                    encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas independentes")
+        worktree = root.parent / f"{root.name}-T001-1"
+        record = root / ".git/flexus-executions/T001-1/flexus-state/current.json"
+        self.hold_in(worktree)
+        command = self.command(self.runtime, "run", "--project-dir", str(root), "--harness", "codex")
+        logs = [self.root / "worktree.log", self.root / "principal.log"]
+        with ExitStack() as stack:
+            def start(log, *extra):
+                output = stack.enter_context(log.open("w"))
+                controller = subprocess.Popen([*command, *extra], cwd=self.root, env=self.env, stdout=output,
+                                              stderr=subprocess.STDOUT, start_new_session=True)
+                stack.callback(lambda: controller.poll() is None and self.kill_held_cycle(controller, record))
+                return controller
+
+            isolated = start(logs[0], "--tasks", "T001", "--worktree")
+            self.until(lambda: (self.root / "prompts.jsonl").exists(), "a sessão do worktree não abriu")
+            principal = start(logs[1], "--tasks", "T003")
+            self.until(lambda: "Aguardando vez" in logs[1].read_text(), "o principal não esperou a vaga")
+            # A second cycle of the checkout is refused while the first one still waits.
+            self.assertIn(f"projeto {root}.",
+                          self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex",
+                                   "--tasks", "T003", code=1))
+            self.release_held(isolated, principal)
+        backlog = (root / BACKLOG).read_text(encoding="utf-8")
+        for task in ("T001", "T003"):
+            self.assertIn(f"| {task} | DONE |", backlog)
+        self.assertEqual(self.git(root, "status", "--porcelain"), "")
+
     def test_a_commit_that_was_never_validated_is_refused_without_a_worktree(self):
         self.init()
         self.write("docs/note.md", "next\n")

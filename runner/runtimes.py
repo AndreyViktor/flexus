@@ -8,6 +8,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import fcntl
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -40,6 +41,20 @@ def exclusive(common: Path, project: Path):
     with lock_path(common).open("a") as lock:
         acquire(lock.fileno(), project)
         yield lock.fileno()
+
+
+@contextmanager
+def single_cycle(common: Path, project: Path):
+    """One cycle of a checkout at a time, also while it waits without the lock of the project.
+
+    The lock is on the directory itself, so that no file is added.
+    """
+    descriptor = os.open(common, os.O_RDONLY)
+    try:
+        acquire(descriptor, project)
+        yield
+    finally:
+        os.close(descriptor)
 
 
 def worktree_path(stable: Path, revision: str) -> Path:
