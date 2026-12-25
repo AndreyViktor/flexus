@@ -1,0 +1,106 @@
+{
+  "version": "0.4.0",
+  "task": "T080",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Bloqueia o R1: um run comum no checkout principal, à espera de vaga, e as execuções em worktree, à espera do lock dele, param para sempre com os limites padrão. Reproduzi pela CLI, e o mesmo roteiro termina no commit inicial da tarefa. O resto resistiu às sondas: sessão de correção e revisão da correção interrompidas e retomadas, duas recusas seguidas, interrupção depois delas, achado medium antes de um conflito com linha nova da origem, texto livre de PROGRESS em conflito, tarefa com [FLUXO] criada na origem durante o ciclo e flexus.yaml com outro reviewer na origem seguido de SIGKILL e retomada. Pular os gates da integração ou a nova conferência da ponta derruba a suíte; dois outros desligamentos passam e estão no R2.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_runtime_consumer.py (duas tarefas pela CLI) e test_second_integration_waits_for_the_turn_before_it_updates. Com os gates da integração desligados numa cópia, cinco casos falham. O impasse do R1 está em C6."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_tracking.py, mais sonda com achado da tarefa e linha nova da origem em docs/FINDINGS.md: os dois ficaram, com o ID da nova revisão."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_integration.py: conflito, mudanças que só falham juntas e limite esgotado. Sondas: duas recusas seguidas e pedido de correção na revisão da correção terminam DONE na origem."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_interruption_at_any_point_keeps_the_source_checked_and_resumes_without_review e o caso de SIGKILL em test_runtime_interruption.py. Sondas de interrupção na sessão de correção, na revisão dela e depois de duas recusas também concluem."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_runtime_promotion.py e test_commit_made_during_the_gates_of_the_integration_is_updated_and_checked_again, que falha sem a nova conferência da ponta em _advance."
+    },
+    {
+      "criterion": "C6",
+      "status": "not_proven",
+      "evidence": "Alterações locais, origem sem checkout e pendências estão provadas. Falta o lock principal ocupado: com o ciclo do principal à espera de vaga, a tarefa não entra nem para com motivo (R1), e nenhum teste cobre essa espera, como a evidência admite."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "ADR 0039, workflow e dogfooding conferidos com o código, e nenhum documento operacional diz mais que a integração é manual. A correção do R1 deve atualizar a ordem de locks do ADR 0036 ou do 0039."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "regression",
+      "origin": "planning",
+      "criterion": "C6",
+      "file": "runner/integration.py",
+      "problem": "Impasse entre a vaga de execução e o lock do checkout principal. runner/controller.py toma o lock do principal e só depois espera a vaga. A integração faz o inverso: a execução em worktree já tem a vaga e espera esse lock, em integrate e em _advance. Na sonda pela CLI com o máximo padrão de 2, T001 e T003 em worktree e depois run --tasks T005 no principal: T005 ficou em Aguardando vez, T001 em aguardando o ciclo do checkout principal e T003 em aguardando a vez de outra execução. Os três seguiam parados 60 s depois, sem condição que os solte. Com máximo 1, basta uma execução em worktree. No commit a6491dd o mesmo roteiro termina com os três em 0.",
+      "correction": "Nenhum processo segura o lock do principal enquanto espera vaga, ou a integração não o espera nesse caso. A forma menor parece ser o controlador obter a vaga antes do lock, ou soltar o lock enquanto espera. Preservar a recusa imediata de um segundo ciclo no mesmo checkout, o tick sem espera e a passagem dos dois descritores ao worker. Teste pela CLI: máximo de execuções ocupado por worktrees, run no principal à espera, e todas terminam, com a tarefa na origem. Registrar a ordem de locks no ADR, porque o 0036 fixa lock do projeto antes da vaga.",
+      "consequence": "Quem usa run no checkout principal com as vagas ocupadas por execuções em worktree do mesmo projeto fica com todos os ciclos parados sem fim, inclusive à noite, e com as vagas da máquina presas para os outros projetos. Nenhuma tarefa aprovada entra até uma pessoa interromper um deles.",
+      "cause": {
+        "description": "o plano fixou a ordem execução, vez e lock principal sem contar a vaga da máquina, que o ADR 0036 põe depois do lock do projeto",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C6",
+      "file": "tests/runner/test_integration.py",
+      "problem": "Duas proteções da integração podem ser desligadas sem que os 13 testes do módulo falhem. Sem a chamada verify(tip, head) em integrate, o backlog que vai entrar não é mais comparado com o da ponta da origem. Com self.measured igual ao commit inicial em Flow.__init__, o que veio da origem volta a contar como mudança da tarefa no perfil mínimo por caminho, na espera humana e no resumo do diff. O plano lista os dois casos em edge_cases, e o código atual os trata.",
+      "correction": "Um caso em que a pessoa registra um aceite ou cria tarefa com [FLUXO] na origem e outro em que a verificação do backlog recusa antes do avanço. Um caso com minimum_profiles em que só a origem alterou o caminho protegido, depois de uma integração recusada.",
+      "cause": {
+        "description": "os testes cobrem o commit externo só em arquivos comuns",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/context.py",
+      "problem": "Com --context-builder, depois de uma integração recusada, o pacote do reviewer continua a trazer git diff do commit inicial da tarefa até o atual como diferença da tarefa. Ele inclui o que veio da origem, enquanto os fatos do prompt medem contra a origem integrada. Mudanças de outras tarefas ocupam o limite do pacote e parecem ser desta.",
+      "correction": "Usar no diff do pacote a mesma origem de Flow.measured, ou rotular a linha como diferença que inclui a origem.",
+      "cause": {
+        "description": "context.build recebe só o commit inicial, e a medida nova ficou em Flow",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "A origem intacta era o comportamento de T079. O caso passa a exigir as duas tarefas DONE na main, árvore limpa e worktrees removidos; as demais asserções ficam."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de SIGKILL durante os gates da integração. Nenhum caso existente mudou."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "Troca a igualdade com o commit promovido por ancestral, conteúdo do commit da pessoa, tarefa DONE e árvore limpa. É o que C5 pede e não aceita perda do commit."
+    }
+  ]
+}
