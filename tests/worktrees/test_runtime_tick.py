@@ -312,8 +312,11 @@ class TickTests(WorktreeCase):
         self.simulate_clock()
         other = self.consumer()
         self.hold_in(other)
+        # The record of a prompt comes before the session reads the quota file, so wait until it is held.
+        self.change_agent("    for attempt in range(1200):",
+                          '    (fixture / "held").touch()\n    for attempt in range(1200):')
         with self.background(other, "--harness", "claude-code", "--auto-resume", "2") as (running, log):
-            self.until(lambda: (self.root / "prompts.jsonl").exists(), "a sessão não foi aberta")
+            self.until((self.root / "held").exists, "a sessão não foi aberta")
             self.wait_for_quota("--tasks", "T001", "--auto-resume", "2")
             renewal = self.execution()["wait"]["resumes_at"]
             (self.root / "resume").touch()
