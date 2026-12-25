@@ -1,0 +1,136 @@
+{
+  "version": "0.4.0",
+  "task": "T080",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "O R1 está resolvido. O roteiro do impasse, com máximo 2, T001 e T003 em worktree e T005 no principal, terminou com os três em 0 e tudo DONE na origem. O teste novo trava com o controlador anterior e falha sem o lock que recusa o segundo ciclo. Sondei também interrupção durante a espera, controlador morto com o worker vivo, dry-run e pause na espera e run --resume em espera. Numa cópia, desligar os gates da integração, a nova conferência da ponta, a vez ou a recusa de marcadores derruba test_integration.py. As suítes de limites, integração, documentos, controle, tick, sinais e gates passaram nela. R2 e R3 seguem abertos; R4 e R5 são novos e não bloqueiam: a tarefa fica retomável no R4, e o R5 é só cobertura.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees e test_second_integration_waits_for_the_turn_before_it_updates, que falha sem a vez. Sem os gates da integração, quatro casos de test_integration.py falham."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_tracking.py, executado nesta revisão, e linhas vizinhas de três tarefas integradas na sonda pela CLI."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_conflict_returns_to_the_developer_and_a_new_review, que falha sem a recusa de marcadores, test_changes_that_only_fail_together_return_to_the_developer, que falha sem os gates, e test_rejection_without_a_correction_left_stops_with_the_source_intact."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_interruption_at_any_point_keeps_the_source_checked_and_resumes_without_review, que falha sem os gates, e test_cycle_killed_during_the_gates_of_the_integration_resumes_without_a_new_session, com SIGKILL pela CLI."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_commit_made_during_the_gates_of_the_integration_is_updated_and_checked_again, que falha sem a nova conferência da ponta, e a mudança em test_runtime_promotion.py."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "test_a_run_of_the_principal_checkout_that_waits_for_a_slot_does_not_block_the_integration, a sonda do roteiro do R1 com máximo 2 e os casos de alteração local, origem sem checkout, execução pendente e linha mudada em test_integration.py."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "ADR 0039, ADR 0036, workflow e dogfooding conferidos com o código. A nova ordem de locks e o run --resume em espera estão registrados."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C6",
+      "file": "tests/runner/test_integration.py",
+      "problem": "Duas proteções da integração podem ser desligadas sem que os 13 testes do módulo falhem. Sem a chamada verify(tip, head) em integrate, o backlog que vai entrar não é mais comparado com o da ponta da origem. Com self.measured igual ao commit inicial em Flow.__init__, o que veio da origem volta a contar como mudança da tarefa no perfil mínimo por caminho, na espera humana e no resumo do diff. O plano lista os dois casos em edge_cases, e o código atual os trata.",
+      "correction": "Um caso em que a pessoa registra um aceite ou cria tarefa com [FLUXO] na origem e outro em que a verificação do backlog recusa antes do avanço. Um caso com minimum_profiles em que só a origem alterou o caminho protegido, depois de uma integração recusada.",
+      "cause": {
+        "description": "os testes cobrem o commit externo só em arquivos comuns",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/context.py",
+      "problem": "Com --context-builder, depois de uma integração recusada, o pacote do reviewer continua a trazer git diff do commit inicial da tarefa até o atual como diferença da tarefa. Ele inclui o que veio da origem, enquanto os fatos do prompt medem contra a origem integrada. Mudanças de outras tarefas ocupam o limite do pacote e parecem ser desta.",
+      "correction": "Usar no diff do pacote a mesma origem de Flow.measured, ou rotular a linha como diferença que inclui a origem.",
+      "cause": {
+        "description": "context.build recebe só o commit inicial, e a medida nova ficou em Flow",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "runner/integration.py",
+      "problem": "Um run --resume do checkout principal à espera de vaga deixa a integração de uma execução em worktree pendente, embora haja um processo vivo que vai concluir a execução principal. Na sonda pela CLI, com máximo 1, T003 aprovada em worktree saiu com código 1 e exigiu uma pessoa, e o resume do principal terminou logo depois. A recusa de _require_principal existe para a execução que nenhum processo continua. Nada se perde, a retomada de T003 integrou sem sessão nova, e o guia registra o caso.",
+      "correction": "Distinguir a execução principal que um controlador vivo espera continuar, por exemplo pelo lock do diretório do Git, e decidir se a integração espera ou entra nesse caso, sem recriar o impasse da vaga. Teste pela CLI com run --resume em espera.",
+      "cause": {
+        "description": "a integração só enxerga o lock do projeto, que o ciclo em espera deixou de segurar",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C6",
+      "file": "tests/worktrees/test_runtime_consumer.py",
+      "problem": "A espera pelo lock do projeto depois de obter a vaga, em _admit, não tem teste. Com ela trocada por falha imediata, o caso novo do R1 e o módulo test_runtime_gates.py passam. Sem essa espera, um ciclo do principal que obtém a vaga enquanto outra integração avança sairia com runtime ocupado. O código atual trata o caso: numa sonda com o lock preso por 1 s, ele esperou e o obteve, e uma interrupção durante a espera soltou os dois locks.",
+      "correction": "Um caso com o lock do projeto preso no instante em que a vaga é obtida, que espere e siga, e outro com interrupção durante essa espera, sem lock restante.",
+      "cause": {
+        "description": "o caso novo usa uma só execução em worktree, que já soltou o lock quando libera a vaga",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "O controlador não segura o lock do projeto enquanto espera vaga. O roteiro do impasse termina, um segundo ciclo continua recusado de imediato, e o teste novo trava com o controlador anterior."
+    },
+    {
+      "finding": "R2",
+      "status": "persists",
+      "reason": "Os testes de integração não mudaram. Desligar verify ou medir contra o commit inicial ainda deixa os 13 casos passarem."
+    },
+    {
+      "finding": "R3",
+      "status": "persists",
+      "reason": "runner/context.py não mudou: o diff do pacote ainda parte do commit inicial da tarefa."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "O tester trocou a origem intacta, comportamento de T079, por tarefas DONE na main, árvore limpa e worktrees removidos. O developer só acrescentou o caso do R1, sem mudar os demais."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de SIGKILL durante os gates da integração."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "Troca a igualdade com o commit promovido por ancestral, conteúdo da pessoa, tarefa DONE e árvore limpa, que é o que C5 pede."
+    }
+  ]
+}
