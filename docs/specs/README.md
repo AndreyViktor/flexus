@@ -1,4 +1,4 @@
-# Especificações das fases G a L
+# Especificações das fases G a N
 
 Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exemplo `#t013`.
 
@@ -11,6 +11,7 @@ Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exe
 | K | Eficiência do ciclo | [fase-k-eficiencia.md](fase-k-eficiencia.md) |
 | L | Painel local | [fase-l-painel.md](fase-l-painel.md) |
 | M | Execução simultânea | [fase-m-simultaneidade.md](fase-m-simultaneidade.md) |
+| N | Isolamento, instalação única e portabilidade | [fase-n-instalacao.md](fase-n-instalacao.md) |
 
 ## Onde fica cada informação
 

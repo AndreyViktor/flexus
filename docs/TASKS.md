@@ -118,3 +118,18 @@ Execução simultânea de projetos e de tarefas do mesmo projeto. Pedido de uma 
 | T080 | DONE | T079 | M · integração em série | Cada tarefa aprovada entra na branch principal uma por vez, com os gates aprovados sobre o resultado integrado. [Especificação](specs/fase-m-simultaneidade.md#t080). [Evidências](evidence/T080.md) |
 | T081 | TODO | T078,T080 | M · seleção de tarefas sem correlação | `run --parallel N` executa juntas só as tarefas sem dependência nem arquivos em comum nos planos. As demais continuam em série. [Especificação](specs/fase-m-simultaneidade.md#t081). |
 | T082 | TODO | T081 | M · execuções simultâneas no painel | Mostra e controla cada execução separadamente. [Especificação](specs/fase-m-simultaneidade.md#t082). |
+
+## Fase N
+
+Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pessoa em 2026-12-25.
+
+| ID | Estado | Depende de | Entrega | Descrição |
+| --- | --- | --- | --- | --- |
+| T085 | TODO | T078 | N · projetos sem interferência | A cota esgotada de um projeto deixa de parar os outros, e sai o máximo padrão de 2 execuções. Em 2026-12-25 um projeto parou por causa do modelo pedido por outro. [Especificação](specs/fase-n-instalacao.md#t085). |
+| T086 | TODO | T078 | N · modelo fora do plano | Falta de crédito para um modelo para só a tarefa e pede a troca, em vez de virar espera de cota. `frontier` passa a ser o Opus 5.6, porque o Fable não está no plano. [Especificação](specs/fase-n-instalacao.md#t086). |
+| T087 | TODO | T085 | N · pasta de dados do Flexus | Versões do runtime e worktrees saem da pasta de projetos para uma pasta por usuário. Hoje cada promoção cria uma pasta ao lado dos projetos. [Especificação](specs/fase-n-instalacao.md#t087). |
+| T088 | TODO | T087 | N · comando `flexus` e versão mínima | Uma instalação por máquina, com versão numerada, e cada projeto declara a mínima que exige. Hoje cada projeto depende do caminho de um clone e de um commit. [Especificação](specs/fase-n-instalacao.md#t088). |
+| T089 | TODO | T088 | N · painel único | `flexus panel` reaproveita o painel aberto, troca o desatualizado, encontra os projetos e encerra sem deixar processo órfão. [Especificação](specs/fase-n-instalacao.md#t089). |
+| T090 | TODO | T064 | N · detalhes de cada etapa no custo | O custo por tarefa mostra modelo, esforço, tempo, tokens, contexto, retrabalho e comparação com o usual de cada etapa. Hoje mostra só o papel e o valor. [Especificação](specs/fase-n-instalacao.md#t090). |
+| T091 | TODO | T088 | N · Windows pelo WSL2 | Suíte em Linux, diagnóstico do ambiente e guia para quem usa Windows. O Windows nativo fica fora porque o sandbox do Claude Code não funciona nele. [Especificação](specs/fase-n-instalacao.md#t091). |
+| T092 | TODO | T090 | N · diagramas no painel | [AGUARDA_HUMANO] Uma pessoa entrega o desenho aprovado. Mostra workflows e tarefas como diagramas, com as anteriores e as próximas em Status. [Especificação](specs/fase-n-instalacao.md#t092). |

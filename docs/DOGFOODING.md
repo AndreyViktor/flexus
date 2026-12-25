@@ -424,7 +424,7 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 - **Quem acessa.** O painel só atende este computador e recusa outros sites. Ele não separa os usuários da máquina: qualquer processo local lê os dados e, com `--allow-actions` ou `--enable-chat`, usa essas funções. Não ligue as opções em uma máquina compartilhada.
 - **Skills do assistente.** Ficam em `panel/skills/`, uma por arquivo, com título, descrição, palavras que a selecionam, modelo e esforço recomendados.
 
-Veja o [ADR 0032](adr/0032-painel-local.md).
+Veja o [ADR 0032](adr/0032-painel-local.md) e o [guia do painel](PAINEL.md), com objetivo, telas, estados e dados para quem vai redesenhá-lo.
 
 ## Estado da execução
 
