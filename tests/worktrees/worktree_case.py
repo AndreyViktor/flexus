@@ -186,7 +186,8 @@ class WorktreeCase(unittest.TestCase):
     """Development checkout, simulated harness and the helpers that more than one subject uses."""
 
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="flexus-worktrees-")
+        # The cron line of a consumer repeats this path and has a limit of 999 bytes. Keep the name short.
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         self.dev = self.root / "flexus dev"
