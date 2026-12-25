@@ -1,0 +1,36 @@
+{
+  "version": "0.4.0",
+  "task": "T079",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-consumer",
+    "test": "test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees",
+    "cause": "AssertionError: 2 is not None : usage: flexus-worktree.py [-h]"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": ["ConsumerTests.test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees"],
+      "criteria": ["C1", "C2"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["consumer", "hold_in", "kill_held_cycle", "until", "release_held", "prompts", "execution"]
+    }
+  ],
+  "limitations": [
+    "Harness simulado com sessões presas: não prova que as CLIs reais fazem commit de dentro de um worktree ligado, risco registrado pelo planejador.",
+    "Cobre C1 (estados, refs, cwd e identificadores separados) e a parte de C2 do checkout principal (HEAD, status, base da branch). Não cobre a promoção durante a execução do Flexus.",
+    "Não cobre C3 (--execution em pause, cancel, run --resume, status e tick), C4 (recusa de tarefa em uso), C5 (remoção e preservação do worktree), C6 (formato literal do estado atual) nem C7 e C8.",
+    "Não cobre a numeração de tentativa depois de execução cancelada nem a reserva concorrente da mesma tarefa, que dependem de tests/runner/test_executions.py ainda não criado.",
+    "O nome do worktree <raiz>-<tarefa>-1 e o diretório .git/flexus-executions/<tarefa>-1/flexus-state/current.json seguem a decisão do planejador. O teste fixa a primeira tentativa, sem cobrir tentativas seguintes."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "acrescenta o caso RED de duas tarefas simultâneas com run --worktree (C1 e C2) e as importações ExitStack e subprocess que ele usa"
+    }
+  ]
+}

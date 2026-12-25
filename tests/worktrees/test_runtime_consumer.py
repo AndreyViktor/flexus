@@ -1,7 +1,9 @@
 """Cycles that target a consumer checkout."""
+from contextlib import ExitStack
 import datetime
 import json
 import re
+import subprocess
 import unittest
 
 from worktree_case import BACKLOG, GATE, ROLES, RULES, WorktreeCase
@@ -259,6 +261,60 @@ class ConsumerTests(WorktreeCase):
         output = self.cli(self.runtime, "run", "--project-dir", str(old), "--harness", "codex", "--tasks", "T002", code=1)
         self.assertIn(str(self.version_runtime(self.first)), output)
         self.assertEqual(len(self.prompts()), sessions)
+
+    def test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees(self):
+        self.init()
+        root = self.consumer()
+        (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T003 | TODO | — | three | evidence |\n",
+                                    encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas independentes")
+        head = self.git(root, "rev-parse", "HEAD")
+        tasks = ("T001", "T003")
+        worktrees = {task: root.parent / f"{root.name}-{task}-1" for task in tasks}
+        records = {task: root / ".git/flexus-executions" / f"{task}-1" for task in tasks}
+        self.hold_in(*worktrees.values())
+        def stop(controller, state_path):
+            # A controller that already exited is not signalled: macOS refuses a signal to a zombie group.
+            if controller.poll() is None:
+                self.kill_held_cycle(controller, state_path)
+
+        with ExitStack() as stack:
+            controllers = {}
+            for task in tasks:
+                log = stack.enter_context((self.root / f"{root.name}-{task}.log").open("w"))
+                command = self.command(self.runtime, "run", "--project-dir", str(root), "--harness", "codex",
+                                       "--tasks", task, "--worktree")
+                controllers[task] = subprocess.Popen(command, cwd=self.root, env=self.env, stdout=log,
+                                                     stderr=subprocess.STDOUT, start_new_session=True)
+                stack.callback(stop, controllers[task], records[task] / "flexus-state/current.json")
+
+            def opened():
+                for task, controller in controllers.items():
+                    self.assertIsNone(controller.poll(), (self.root / f"{root.name}-{task}.log").read_text())
+                return ((self.root / "prompts.jsonl").exists()
+                        and {record["cwd"] for record in self.prompts()} >= {str(path) for path in worktrees.values()})
+
+            self.until(opened, "as duas sessões não abriram")
+            # The principal checkout stays as it was while both sessions are held.
+            self.assertEqual(self.git(root, "rev-parse", "HEAD"), head)
+            self.assertEqual(self.git(root, "status", "--porcelain"), "")
+            self.assertEqual(sorted(path.name for path in (root / ".git/flexus-executions").iterdir()),
+                             [f"{task}-1" for task in tasks])
+            for task in tasks:
+                document = json.loads((records[task] / "flexus-state/current.json").read_text(encoding="utf-8"))
+                self.assertEqual(document["task"]["id"], task)
+                self.assertEqual(self.git(root, "rev-parse", f"flexus/{task}-1"), head)
+            refs = self.git(root, "for-each-ref", "--format=%(refname)", "refs/flexus/").split()
+            self.assertTrue(refs)
+            for ref in refs:
+                self.assertTrue(any(ref.startswith(f"refs/flexus/executions/{task}-1/") for task in tasks), ref)
+            self.release_held(*controllers.values())
+        for task in tasks:
+            self.assertIn(f"| {task} | DONE |", (worktrees[task] / BACKLOG).read_text(encoding="utf-8"))
+            cwds = {record["cwd"] for record in self.prompts() if re.search(rf"^Tarefa: {task}$", record["prompt"], re.M)}
+            self.assertEqual(cwds, {str(worktrees[task])})
+        self.assertEqual(self.git(root, "rev-parse", "HEAD"), head)
+        self.assertEqual(self.git(root, "status", "--porcelain"), "")
 
     def test_a_commit_that_was_never_validated_is_refused_without_a_worktree(self):
         self.init()
