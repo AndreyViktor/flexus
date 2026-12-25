@@ -203,6 +203,29 @@ class ControlTests(WorktreeCase):
             self.assertEqual(files(), before)
         self.assertIn("O Runner registrado não está ativo", self.cli(self.runtime, "status"))
 
+    def test_status_lists_installed_versions_and_the_projects_that_use_them(self):
+        self.init()
+        old = self.consumer()
+        second = self.promote_next()
+        new = self.consumer(runtime=second)
+        self.hold_in(old, new)
+        uses = ((self.first, old, self.version_runtime(self.first)), (second, new, self.version_runtime(second)))
+        with self.held_consumer(old) as first_cycle, self.held_consumer(new) as second_cycle:
+            before = (self.state_files(old), self.state_files(new), len(self.prompts()))
+            output = self.cli(self.dev, "status")
+            self.assertEqual((self.state_files(old), self.state_files(new), len(self.prompts())), before)
+            for revision, root, version in uses:
+                self.assertTrue(str(version) in output, "a versão instalada não aparece em status")
+                projects = [line for line in output.splitlines() if str(root) in line]
+                self.assertTrue(projects, "o projeto em execução não aparece em status")
+                self.assertIn(revision[:12], projects[0])
+            self.release_held(first_cycle, second_cycle)
+        # Without running projects the versions stay installed, and no project is listed.
+        output = self.cli(self.dev, "status")
+        for _, root, version in uses:
+            self.assertTrue(str(version) in output, "a versão deixou de aparecer depois do fim dos ciclos")
+            self.assertFalse(str(root) in output, "um projeto encerrado continua em status")
+
     def validated_status(self, text):
         """Every JSON document of status follows the versioned schema."""
         document = json.loads(text)

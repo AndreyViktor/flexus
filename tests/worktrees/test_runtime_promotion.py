@@ -304,6 +304,75 @@ class PromotionTests(WorktreeCase):
                 self.assertIn(f"Runtime: {self.first}", record["prompt"])
         self.cli(self.runtime, "run", "--project-dir", str(self.consumer()), "--harness", "codex", "--tasks", "T001")
 
+    def worktrees(self):
+        return self.git(self.dev, "worktree", "list", "--porcelain")
+
+    def test_remove_takes_an_unused_version_and_its_consumer_recreates_it(self):
+        self.init()
+        root = self.consumer()
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001")
+        self.promote_next()
+        version = self.version_runtime(self.first)
+        self.assertTrue(version.exists())
+        self.assertIn(str(version), self.worktrees())
+        self.cli(self.runtime, "remove", self.first)
+        self.assertFalse(version.exists())
+        self.assertNotIn(str(version), self.worktrees())
+        # Removal leaves the validated ref, so the version can be installed again.
+        self.assertIn(self.first, self.git(self.dev, "for-each-ref", "--format=%(objectname)", "refs/flexus/validated"))
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T002")
+        self.assertTrue(version.exists())
+        self.assertIn(f"Runtime: {self.first}", self.prompts()[-1]["prompt"])
+
+    def test_remove_refuses_the_active_version_and_keeps_both_worktrees(self):
+        self.init()
+        second = self.promote_next()
+        root = self.consumer(runtime=second)
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001")
+        own = self.version_runtime(second)
+        self.assertTrue(own.exists())
+        before = self.worktrees()
+        self.cli(self.runtime, "remove", second, code=1)
+        self.assertTrue(self.runtime.exists())
+        self.assertTrue(own.exists())
+        self.assertEqual(self.worktrees(), before)
+
+    def test_remove_refuses_a_version_in_use_by_a_running_project_and_names_its_path(self):
+        self.init()
+        root = self.consumer()
+        self.hold_in(root)
+        version = self.version_runtime(self.first)
+        with self.held_consumer(root) as controller:
+            self.promote_next()
+            output = self.cli(self.runtime, "remove", self.first, code=1)
+            self.assertIn(str(root), output)
+            self.assertTrue(version.exists())
+            self.assertIn(str(version), self.worktrees())
+            self.release_held(controller)
+        self.assertIn("| T001 | DONE |", (root / BACKLOG).read_text())
+
+    def test_remove_refuses_a_paused_version_until_its_execution_is_cancelled(self):
+        self.init()
+        root = self.consumer()
+        project = ("--project-dir", str(root))
+        self.hold_in(root)
+        version = self.version_runtime(self.first)
+        with self.held_consumer(root) as controller:
+            self.assertIn("antes da próxima sessão", self.cli(self.runtime, "pause", *project))
+            (self.root / "hold").unlink()
+            (self.root / "resume").touch()
+            self.assertEqual(controller.wait(timeout=30), 130)
+            (self.root / "resume").unlink()
+        self.assertEqual(self.execution(root)["state"], "paused")
+        output = self.cli(self.runtime, "remove", self.first, code=1)
+        self.assertIn(str(root), output)
+        self.assertTrue(version.exists())
+        self.assertIn(str(version), self.worktrees())
+        self.cli(self.runtime, "cancel", "--reason", "scope", *project)
+        self.cli(self.runtime, "remove", self.first)
+        self.assertFalse(version.exists())
+        self.assertNotIn(str(version), self.worktrees())
+
 
 
 if __name__ == "__main__":

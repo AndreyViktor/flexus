@@ -1,0 +1,66 @@
+{
+  "version": "0.4.0",
+  "task": "T083",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-control",
+    "test": "test_status_lists_installed_versions_and_the_projects_that_use_them",
+    "cause": "AssertionError: False is not true : a versão instalada não aparece em status"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": ["ControlTests.test_status_lists_installed_versions_and_the_projects_that_use_them"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": ["PromotionTests.test_remove_takes_an_unused_version_and_its_consumer_recreates_it"],
+      "criteria": ["C2"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": ["PromotionTests.test_remove_refuses_the_active_version_and_keeps_both_worktrees"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": ["PromotionTests.test_remove_refuses_a_version_in_use_by_a_running_project_and_names_its_path"],
+      "criteria": ["C4"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": ["PromotionTests.test_remove_refuses_a_paused_version_until_its_execution_is_cancelled"],
+      "criteria": ["C5"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.consumer", "WorktreeCase.hold_in", "WorktreeCase.held_consumer", "WorktreeCase.promote_next", "WorktreeCase.version_runtime"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": ["PromotionTests.worktrees"]
+    }
+  ],
+  "limitations": [
+    "O C1 confere que o caminho de cada versão instalada e o caminho de cada projeto em execução aparecem em status, com a versão do projeto na mesma linha. Não fixa o texto nem a ordem das linhas.",
+    "Os casos de C2 a C5 falham hoje porque o comando remove não existe, com código 2 do argparse. Eles conferem código, disco e git worktree list, mas não o texto da mensagem de sucesso nem a ordem entre a recusa e a remoção.",
+    "Não há teste para versão não instalada, commit inexistente, worktree alterado à mão ou apagado só no disco, nem para projeto registrado movido ou apagado.",
+    "Não há RED para o registro de uso em tests/runner/test_installations.py: runner/installations.py ainda não existe, e importá-lo falharia sem relação com o comportamento. Os casos de borda do registro ficam por escrever.",
+    "C5 cobre só a execução pausada sem retomada automática. A parada retomável e a retomada automática não são exercitadas.",
+    "Não há caso de remove concorrente com a abertura de um ciclo, nem de controlador morto com worker vivo. O sem tomar lock de status é coberto apenas pelo tempo limite da consulta, sem lock de outra execução.",
+    "Os testes usam repositórios temporários e harness simulado. Não tocam nem verificam os worktrees flexus-runtime-* reais da máquina."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "acrescenta o caso de C1 ao arquivo existente; nenhum caso anterior foi alterado"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "acrescenta os casos de C2 a C5 e o auxiliar worktrees ao arquivo existente; nenhum caso anterior foi alterado"
+    }
+  ]
+}
