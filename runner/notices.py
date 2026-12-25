@@ -44,10 +44,11 @@ class Policy:
 
 def _inside(path: Path, roots: Sequence[Path]) -> bool:
     """Whether the path, after its links, is one of the roots or is under one. The file system decides what is equal."""
-    resolved = path.resolve()
+    # An argument is not always a path, such as the script of sh -c. These calls accept a name that is too long.
+    resolved = Path(os.path.realpath(path))
     for candidate in (resolved, *resolved.parents):
         for root in roots:
-            if candidate == root.resolve() or (candidate.exists() and root.exists() and candidate.samefile(root)):
+            if candidate == root.resolve() or (os.path.exists(candidate) and root.exists() and candidate.samefile(root)):
                 return True
     return False
 

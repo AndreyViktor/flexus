@@ -108,6 +108,11 @@ class PolicyTests(NoticeCase):
         self.assertIsNone(self.load())
         self.assertIn("o arquivo resolve para dentro", self.errors.getvalue())
 
+    def test_an_inline_script_longer_than_a_file_name_is_accepted(self):
+        self.policy(["/bin/sh", "-c", ": " + "x" * 300])
+        self.assertIsNotNone(self.load())
+        self.assertEqual(self.errors.getvalue(), "")
+
 
 class EventTests(NoticeCase):
     CASES = {
