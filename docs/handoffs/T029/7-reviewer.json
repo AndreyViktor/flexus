@@ -1,0 +1,137 @@
+{
+  "version": "0.4.0",
+  "task": "T029",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Um teste de C2 não exercita o que a evidência diz (R1): a sessão simulada cai antes de falar. Corrigi a fixture numa cópia e o comportamento está certo, por isso o achado não bloqueia. Também conferi fora da suíte: SIGINT durante os avisos end e human encerra o comando em 0,3 s, com o estado já gravado, e run --resume conclui a tarefa com aceite pendente; script no projeto, no Git comum e no runtime é recusado pelo ciclo real. Desliguei sete partes do código: duas fizeram testes falhar, quatro geraram R2, e a condição de --dry-run em Notices se mostrou redundante, sem efeito. Uma oitava, avisar antes de gravar o evento, não terminou. R3 é a credencial que a linha do comando pode expor. Nada foi conferido com launchd, cron ou canal externo.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_notices.py: test_each_event_is_sent_only_to_who_subscribed, com os cinco eventos com e sem inscrição, e test_without_a_file_or_events_nothing_is_on. tests/worktrees: o RED, test_without_a_policy_nothing_is_sent_or_recorded e test_quota_wait_resumption_and_limit_reach_the_command_once, no ciclo real."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_notices.py: test_the_notice_holds_only_the_declared_fields_and_is_masked, que falhou quando retirei a máscara e quando acrescentei um campo. Sonda da revisão, no lugar do teste de R1: com o token em self.env, o agente falou nas três sessões, o ciclo parou no gate do developer e o aviso trouxe só role developer e cause delivery, sem o token nem o texto do agente."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_notices.py: FailureTests, com falha, comando ausente e grupo encerrado no limite, cada um no registro. tests/worktrees/test_runtime_interruption.py: test_failing_channel_does_not_change_the_cycle, com código 0, estado finished e a linha failed. A demora só foi testada na unidade; o envio é o mesmo no ciclo."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_interruption.py: test_delivery_cannot_define_or_change_the_command, em que a troca aconteceu e o comando novo não rodou. tests/runner/test_notices.py: test_neither_the_policy_nor_its_command_may_be_in_the_project. Sonda da revisão: o ciclo real recusou um script no projeto, no .git e no runtime."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/worktrees/test_runtime_interruption.py",
+      "problem": "test_stop_notice_holds_no_text_of_agents não prova a ausência do texto do agente nem do segredo. Ele grava FLEXUS_FAKE_TOKEN em os.environ depois de setUp copiar o ambiente para self.env, então o agente simulado cai com KeyError no planner, antes de escrever a mensagem, e nenhum gate roda. O aviso observado tinha role technical_planner e cause unknown. A evidência de C2 cita esse teste. O token também fica no ambiente dos testes seguintes. Com a fixture corrigida, o comportamento passou.",
+      "correction": "Gravar o token em self.env, como o teste de estado do mesmo arquivo, e exigir role developer e cause delivery no aviso, para provar que o agente falou e a parada veio do gate. Retirar o import de os e ajustar a evidência.",
+      "cause": {
+        "description": "o teste altera os.environ, e self.cli usa a cópia feita em setUp",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C4",
+      "file": "tests/worktrees/test_runtime_interruption.py",
+      "problem": "Quatro comportamentos corretos não têm teste. Numa cópia, test_notices, test_schedule, test_runtime_interruption e o caso de avisos do tick passaram com cada um desligado: os diretórios protegidos que run_cycle passa a load, a retomada manual sem aviso, o encerramento do comando numa interrupção e o samefile de _inside. O primeiro é a proteção de C4: com load(()), um script dentro do projeto seria aceito como comando sem nenhum teste falhar.",
+      "correction": "Acrescentar um caso do ciclo real com o script no projeto, no Git comum e no runtime, recusado com AVISO, um de run --resume inscrito em resume sem aviso e um de SIGINT com o comando preso. Testar o samefile com a caixa trocada onde o sistema de arquivos a ignora.",
+      "cause": {
+        "description": "os testes de política chamam load direto, e os do ciclo usam só comandos fora do projeto",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "security",
+      "origin": "planning",
+      "criterion": null,
+      "file": "scripts/flexus-worktree.py",
+      "problem": "run e tick imprimem o comando inteiro ao começar, e a saída do tick agendado fica em tick.log. Uma credencial posta num argumento aparece em claro quando não tem um formato que mask conhece. Na sonda, a URL https://api.telegram.org/bot<token>/sendMessage, com token fictício, saiu inteira. Chamar curl direto em command é aceito, e o guia não avisa do risco. O arquivo de log é privado, mas o texto se repete a cada execução.",
+      "correction": "Mostrar os eventos e só o executável, sem os argumentos, com um teste, e avisar no guia que a credencial fica no script ou num arquivo dele, não em command.",
+      "cause": {
+        "description": "Policy.__str__ junta todos os argumentos, e MaskedStream só troca formatos conhecidos e variáveis sensíveis do ambiente",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "runner/notices.py",
+      "problem": "Um command com um caractere que não se codifica em UTF-8, como \\ud800 no JSON, passa pela validação e derruba o comando ao ser impresso: ERRO de codec e código 1, antes de qualquer sessão. O guia diz que um arquivo inválido só desliga as notificações e o ciclo segue. É raro, porque exige esse escape no arquivo da própria pessoa.",
+      "correction": "Recusar em _read um texto que não se codifica em UTF-8, com o mesmo AVISO, e acrescentar o caso ao teste do arquivo inválido.",
+      "cause": {
+        "description": "_read só recusa o caractere nulo, e a linha Notificações é impressa fora do tratamento de erro",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C1",
+      "file": "docs/DOGFOODING.md",
+      "problem": "experiment também usa run_cycle e avisa, com project igual ao nome do repositório descartável, mas o guia só cita run e tick. Quem assina end ou stop recebe um aviso por execução do experimento sem saber de onde veio.",
+      "correction": "Dizer no guia que experiment avisa e o que aparece em project, ou não ligar os avisos quando há experiment, com um teste.",
+      "cause": {
+        "description": "run_cycle cria Notices sem olhar experiment; lido no código, sem executar um experimento",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "note",
+      "category": "unproven_acceptance",
+      "origin": "planning",
+      "criterion": "C1",
+      "file": "runner/notices.py",
+      "problem": "Uma parada por provider não tem evento na política: só avisa human se o tick atingir o limite. Sem agendador, a pessoa não sabe dessa parada. É decisão do plano, e o guia a declara na linha de stop.",
+      "correction": "Nada a fazer nesta tarefa.",
+      "cause": {
+        "description": "o requisito lista só a espera de cota, e o plano deixou a de provedor de fora",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_schedule.py",
+      "approved": true,
+      "reason": "Só acrescenta test_only_a_new_decision_is_notified, que prova um aviso por decisão nova e o de uma recusa. Os casos anteriores não mudaram."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "O tester acrescentou o RED, e o developer, quatro casos e um import. Nenhum caso anterior nem o RED mudou. Um dos casos novos é fraco e está em R1."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Só acrescenta subscribe e o caso de cota, retomada e limite, com um aviso de cada mesmo com o tick repetido. Os casos anteriores não mudaram."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "O tester isolou o HOME, para nenhum teste ler a política real, e o developer encurtou o prefixo da pasta temporária por causa do limite da linha do cron. Nenhuma asserção mudou."
+    }
+  ]
+}
