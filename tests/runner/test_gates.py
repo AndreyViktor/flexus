@@ -608,5 +608,27 @@ with open({str(self.log)!r}, "a") as log:
                                 os.kill(int(path.read_text()), 9)
 
 
+    def test_opened_and_ended_tell_the_round_while_it_runs(self):
+        # T072 C1 and C2: the reused gate is not announced, and each end comes in the order in which it happens.
+        self.commit()
+        self.catalog(self.gate("slow", "import time; time.sleep(1)"), self.gate("reused", "raise SystemExit(1)"),
+                     self.gate("quick", "raise SystemExit(1)"))
+        catalog = gates.read_catalog((self.root / CATALOG).read_text(), CATALOG, gates.PROJECT)
+        self.commit()
+        self.log.write_text("")
+        opened, ended = [], []
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog,
+                          reuse=lambda gate: "a" * 40 if gate.id == "reused" else None, opened=opened.append,
+                          ended=lambda name, status, seconds: ended.append((name, status)))
+            self.assertEqual(opened, [["slow", "quick"]])
+            self.assertEqual(ended, [("quick", gates.FAIL), ("slow", gates.PASS)])
+            gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog,
+                          reuse=lambda gate: "a" * 40, opened=opened.append)
+            self.assertEqual(len(opened), 1)
+            gates.confirm_failure(gates.Context(self.root, "HEAD", frozenset()), "task", catalog, "quick", (),
+                                  opened=opened.append)
+        self.assertEqual(opened[-1], ["quick"])
+
 if __name__ == "__main__":
     unittest.main()

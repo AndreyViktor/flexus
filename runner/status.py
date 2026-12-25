@@ -15,7 +15,7 @@ from runner import state, telemetry
 from runner.report import TOKENS
 from runner.report_sections import ABSENT, MEASURED, REPORTED, _value
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 # Minutes without activity of a running cycle after which the status warns.
 IDLE_MINUTES = 10
 ROLES = ("technical_planner", "tester", "developer", "reviewer")
@@ -92,6 +92,26 @@ def _tokens(records: list[dict]) -> dict:
     return values
 
 
+def open_round(events: list[dict]) -> dict | None:
+    """The round of gates still running, from the events of a task, oldest first. Also read by the panel.
+
+    A round is open while its opening is followed only by provisional results: any other event ends it. The caller
+    knows whether the cycle still runs.
+    """
+    finished = []
+    for event in reversed(events):
+        if event["event"] == "gate_provisional":
+            finished.insert(0, {"gate": event["gate"], "status": event["status"]})
+            continue
+        if event["event"] != "gates_open":
+            return None
+        ran = {item["gate"] for item in finished}
+        return {"stage": event["gate_stage"], "commit": event["commit"], "red": event["red"],
+                "opened_at": event["at"], "pending": [name for name in event["gates"] if name not in ran],
+                "provisional": finished}
+    return None
+
+
 def snapshot(inputs: dict, now: datetime.datetime) -> dict:
     """Describe the execution at the given moment. The same inputs and moment give the same document."""
     document = inputs["execution"]
@@ -121,6 +141,9 @@ def snapshot(inputs: dict, now: datetime.datetime) -> dict:
     wait = document.get("wait")
     elapsed = int((now - _moment(task["started_at"])).total_seconds())
     activity = _activity(document, events, inputs["usage"], cycles)
+    running = document["state"] == "running" and inputs["active"] is not False
+    if current := open_round(events) if running else None:
+        current["open_seconds"] = max(int((now - _moment(current["opened_at"])).total_seconds()), 0)
     result["execution"] = {
         "state": document["state"], "cause": document["cause"], "updated_at": document["updated_at"],
         "task": task["id"], "attempt": task["attempt"], "stage": stage, "role": role,
@@ -128,6 +151,7 @@ def snapshot(inputs: dict, now: datetime.datetime) -> dict:
         "started_at": task["started_at"], "elapsed_seconds": _value(max(elapsed, 0), MEASURED),
         "tokens": _tokens(records), "partial": any(record.get("partial") for record in records),
         "gates": [gates[name] for name in sorted(gates)],
+        "round": current,
         "recoveries": {"used": limit - task["recoveries_left"], "left": task["recoveries_left"], "limit": limit},
         "stages": {"done": done, "remaining": list(ROLES[ROLES.index(role):]) if role else []},
         "wait": dict(wait) if wait else None,
@@ -171,6 +195,12 @@ def text(snapshot: dict) -> str:
         lines.append(f"Tokens da tentativa: {tokens}{' (parcial)' if execution['partial'] else ''}")
         gates = " · ".join(f"{gate['gate']} {gate['status']}" for gate in execution["gates"])
         lines.append(f"Gates: {gates or 'nenhum registrado'}")
+        if current := execution["round"]:
+            name = "Confirmação do RED" if current["red"] else f"Rodada de gates {current['stage']}"
+            missing = ", ".join(current["pending"]) or "nenhum, falta conferir o projeto"
+            done = " · ".join(f"{gate['gate']} {gate['status']}" for gate in current["provisional"])
+            lines.append(f"{name} em {current['commit'][:12]}, aberta há {current['open_seconds'] // 60} min · "
+                         f"faltam: {missing}{f' · provisórios: {done}' if done else ''}")
         recoveries = execution["recoveries"]
         lines.append(f"Recuperações: usadas {recoveries['used']} · restantes {recoveries['left']} · "
                      f"limite {recoveries['limit']}")

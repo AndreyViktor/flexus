@@ -13,7 +13,7 @@ from runner import state, telemetry
 from runner.state import Execution
 from runner.telemetry import Telemetry
 
-SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.1.0.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.2.0.schema.json"
 ROLES = (PLANNER, TESTER, DEVELOPER, REVIEWER)
 MARKER = "marcador-do-agente-123"
 # The recorded state needs the facts of the cycle and the agent of each role, as in test_state.
@@ -153,3 +153,35 @@ class StatusTests(DeliveryCase):
         with self.assertRaises((RuntimeError, KeyboardInterrupt)):
             self.run_task(**{PLANNER: [lambda: self.state("IN_PROGRESS")]})
         self.assertIn("Causa: delivery", status.text(self.observe(status, datetime.now(timezone.utc))))
+
+    def test_an_open_round_shows_what_is_missing_until_another_event(self):
+        # T072 C3
+        status = self.module()
+        seen = {}
+
+        def planner_session():
+            if not seen:
+                seen["inputs"], seen["now"] = self.started(status, 0)
+
+        self.before_action = planner_session
+        self.run_task()
+        inputs = seen["inputs"]
+        last = inputs["events"][-1]
+        opening = {**last, "event": "gates_open", "at": seen["now"].strftime(state.MOMENT), "gate_stage": "task",
+                   "commit": "a" * 40, "red": False, "gates": ["unit", "lint"]}
+        done = {**opening, "event": "gate_provisional", "gate": "lint", "status": "FAIL"}
+        inputs["events"] += [opening, done]
+        inputs["active"] = True
+        now = seen["now"] + timedelta(seconds=130)
+        snapshot = status.snapshot(inputs, now)
+        self.schema().validate(snapshot)
+        self.assertEqual(snapshot["execution"]["round"], {
+            "stage": "task", "commit": "a" * 40, "red": False, "opened_at": opening["at"], "open_seconds": 130,
+            "pending": ["unit"], "provisional": [{"gate": "lint", "status": "FAIL"}]})
+        self.assertIn("Rodada de gates task em aaaaaaaaaaaa, aberta há 2 min · faltam: unit · provisórios: lint FAIL",
+                      status.text(snapshot))
+        self.assertEqual(snapshot["execution"]["gates"], [])
+        # A Runner that is gone and a later event both leave no round.
+        self.assertIsNone(status.snapshot({**inputs, "active": False}, now)["execution"]["round"])
+        inputs["events"].append(last)
+        self.assertIsNone(status.snapshot(inputs, now)["execution"]["round"])

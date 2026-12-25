@@ -59,6 +59,10 @@ EVENT_HISTORY = {
     "escalation": {"0.9.0": ("original", "used", "reason", "count")},
     # A round of gates waited for the turn of the machine. Only a round that waited records it.
     "gate_wait": {"0.11.0": ("gate_stage", "commit", "started_at", "duration_seconds")},
+    # A round of gates opened, with the gates that will run. The result of each one is provisional until the round is
+    # found to have left the project unchanged: only the gate event counts.
+    "gates_open": {"0.12.0": ("gate_stage", "commit", "red", "gates")},
+    "gate_provisional": {"0.12.0": ("gate_stage", "commit", "gate", "status", "duration_seconds")},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c

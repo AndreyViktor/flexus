@@ -3,9 +3,11 @@ import json
 from datetime import date, timedelta
 import os
 import signal
+import subprocess
 import time
 import unittest
 
+from panel.source import Source
 from runner import telemetry
 
 from worktree_case import BACKLOG, CATALOG, GATE, ROLES, WorktreeCase
@@ -279,6 +281,70 @@ class CycleGateTests(WorktreeCase):
             hold.unlink()
             self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
 
+
+    def rounds_of(self, root):
+        return [event for path in (root / ".git/flexus-runs").glob("*.events.ndjson")
+                for event in telemetry.load_events(path)]
+
+    def held_consumer_gates(self, extra=""):
+        """A consumer with a quick gate and another held while the planner handoff exists and the hold remains."""
+        self.init()
+        self.hold = self.root / "gate-hold"
+        self.hold.write_text("")
+        code = (f"import time; from pathlib import Path; hold = Path({str(self.hold)!r}); "
+                f"handoff = Path('docs/handoffs/T001/1-technical_planner.json')\n"
+                "while hold.exists() and handoff.exists(): time.sleep(0.05)\n" + extra + GATE)
+        return self.consumer(catalog=json.dumps([{"id": "held", "python": ["-c", code]},
+                                                  {"id": "quick", "python": ["-c", "pass"]}]))
+
+    def test_status_and_panel_show_what_is_missing_in_a_held_round(self):
+        # T072 C2 and C3
+        consumer = self.held_consumer_gates()
+
+        def opened():
+            events = self.rounds_of(consumer)
+            return events and events[-1]["event"] == "gate_provisional" and any(
+                event["event"] == "gates_open" for event in events)
+
+        with self.background(consumer) as (controller, log):
+            self.until(lambda: (consumer / "docs/handoffs/T001/1-technical_planner.json").exists() and opened(),
+                       "o gate rápido não terminou com o outro preso")
+            events = self.rounds_of(consumer)
+            opening = max(i for i, event in enumerate(events) if event["event"] == "gates_open")
+            self.assertEqual([(event["event"], event["gate"]) for event in events[opening + 1:]],
+                             [("gate_provisional", "quick")])
+            line = "faltam: held · provisórios: quick PASS"
+            self.assertIn(line, self.cli(self.runtime, "status", "--project-dir", str(consumer)))
+            follow = self.root / "follow.log"
+            with follow.open("w") as output, subprocess.Popen(
+                    self.command(self.runtime, "status", "--follow", "--project-dir", str(consumer)), cwd=self.root,
+                    env=self.env, stdout=output, stderr=subprocess.STDOUT) as watcher:
+                try:
+                    self.until(lambda: line in follow.read_text(), "o acompanhamento não mostrou a rodada")
+                finally:
+                    watcher.kill()
+            status = json.loads(self.cli(self.runtime, "status", "--json", "--project-dir", str(consumer)))
+            shown, = Source(consumer).status()["cycles"]
+            for found in (status["execution"]["round"], shown["round"]):
+                self.assertEqual((found["pending"], found["opened_at"]), (["held"], events[opening]["at"]))
+            self.hold.unlink()
+            self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
+        self.assertNotIn("faltam:", self.cli(self.runtime, "status", "--project-dir", str(consumer)))
+
+    def test_a_round_that_changes_the_project_leaves_no_result(self):
+        # T072 C2
+        consumer = self.held_consumer_gates(
+            "handoff.exists() and Path('docs/TASKS.md').open('a').write('x')\n")
+        self.hold.unlink()
+        self.run_consumer(consumer)
+        events = self.rounds_of(consumer)
+        opening = max(i for i, event in enumerate(events) if event["event"] == "gates_open")
+        after = [event["event"] for event in events[opening + 1:]]
+        self.assertEqual(after.count("gate_provisional"), 2, after)
+        self.assertNotIn("gate", after)
+        self.assertNotIn("faltam:", self.cli(self.runtime, "status", "--project-dir", str(consumer)))
+        shown, = Source(consumer).status()["cycles"]
+        self.assertIsNone(shown["round"])
 
 if __name__ == "__main__":
     unittest.main()

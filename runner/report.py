@@ -409,7 +409,9 @@ def _key(value) -> str:
 def build(inputs: dict) -> dict:
     """Pure: the same inputs, in any order, give the same document."""
     records = sorted(inputs["records"], key=_canonical)
-    events = sorted(inputs["events"], key=lambda event: (event["cycle"], event["at"], _canonical(event)))
+    # The progress of a round measures nothing, and would move the end of a cycle without task_end.
+    events = sorted((event for event in inputs["events"] if event["event"] not in telemetry.ROUND),
+                    key=lambda event: (event["cycle"], event["at"], _canonical(event)))
     opened_by = _starts(records, events)
     sessions = sorted(_sessions(records, events, inputs["prices"], opened_by), key=lambda s: (
         s["task"] or "", s["cycle"] or "", s["started_at"] or "", s["role"] or "", _canonical(s)))

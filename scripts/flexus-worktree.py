@@ -225,13 +225,14 @@ def gate_context(root: Path, trusted: str | None, previous: str | None) -> gates
 def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
               *, trusted: str | None = None, previous: str | None = None,
               capture: gates.Capture | None = None, report: Callable | None = None,
-              reuse: Callable | None = None, turn: gates.Turn | None = None) -> None:
+              reuse: Callable | None = None, turn: gates.Turn | None = None,
+              opened: Callable | None = None, ended: Callable | None = None) -> None:
     from runner import gates
 
     require_commit(root, revision)
     context = gate_context(root, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
-    gates.conclude(gates.execute(context, stage, selected, capture, report, reuse, turn), stage)
+    gates.conclude(gates.execute(context, stage, selected, capture, report, reuse, turn, opened, ended), stage)
     require_commit(root, revision)
 
 
@@ -473,13 +474,19 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         return lambda: limits.gate_turn(worktrees.common,
                                         lambda since, seconds: records.gate_wait(stage, commit, since, seconds))
 
+    def round_progress(stage: str, commit: str) -> dict:
+        """Callbacks that record a round of gates while it runs."""
+        return {"opened": lambda names: records.gates_open(stage, commit, False, names),
+                "ended": lambda name, status, seconds: records.gate_provisional(stage, commit, name, status, seconds)}
+
     def confirm_red(red: dict) -> None:
         worktrees.require_active(revision)
         head = git(target.root, "rev-parse", "HEAD")
         gates.confirm_failure(gate_context(target.root, target.base, verified_head), "task", pinned,
                               red["gate"], (red["test"], red["cause"]), records.log,
                               lambda result, confirmed: records.red("task", head, result, confirmed),
-                              gate_turn("task", head))
+                              gate_turn("task", head),
+                              lambda names: records.gates_open("task", head, True, names))
         worktrees.require_active(revision)
 
     def report_gate(commit: str, stage: str = "task"):
@@ -516,7 +523,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         if head != verified_head:
             run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
                       capture=records.log, report=report_gate(head), reuse=reuse_pass(root),
-                      turn=gate_turn("task", head))
+                      turn=gate_turn("task", head), **round_progress("task", head))
             worktrees.require_active(revision)
             verified_head = head
 
@@ -531,7 +538,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         require_commit(root, head)
         if head != verified_feature:
             run_gates(root, head, "feature", pinned, trusted=target.base, previous=target.base,
-                      capture=records.log, report=report_gate(head, "feature"), turn=gate_turn("feature", head))
+                      capture=records.log, report=report_gate(head, "feature"), turn=gate_turn("feature", head),
+                      **round_progress("feature", head))
             worktrees.require_active(revision)
             verified_feature = head
 
@@ -630,7 +638,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
         run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
-                  capture=records.log, report=report_gate(target.base), turn=gate_turn("task", target.base))
+                  capture=records.log, report=report_gate(target.base), turn=gate_turn("task", target.base),
+                  **round_progress("task", target.base))
 
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
@@ -1041,7 +1050,7 @@ def main() -> int:
     query = commands.add_parser(
         "status", help="mostra o runtime e o andamento da execução registrada, mesmo durante um ciclo, sem gravar")
     add_project_option(query)
-    query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.1.0")
+    query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.2.0")
     query.add_argument("--follow", action="store_true",
                        help="reimprime o andamento quando ele muda e termina com 0 no fim do ciclo")
     query.add_argument("--interval", type=interval, default=5, metavar="SEGUNDOS",

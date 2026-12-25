@@ -31,7 +31,9 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.11.0"
+EVENT_VERSION = "0.12.0"
+# Events of a round of gates while it runs. They only tell its progress, so the measures leave them out.
+ROUND = ("gates_open", "gate_provisional")
 # Events of the lifecycle of a cycle, from 0.7.0.
 LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
 # Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
@@ -400,6 +402,14 @@ class Telemetry:
     def gate_wait(self, stage: str, commit: str, started_at: str, seconds: float) -> None:
         """A round of gates waited for its turn. The wait is not part of the duration of any gate."""
         self._event("gate_wait", gate_stage=stage, commit=commit, started_at=started_at,
+                    duration_seconds=round(seconds, 3))
+
+    def gates_open(self, stage: str, commit: str, red: bool, gates: list[str]) -> None:
+        self._event("gates_open", gate_stage=stage, commit=commit, red=red, gates=gates)
+
+    def gate_provisional(self, stage: str, commit: str, gate: str, status: str, seconds: float) -> None:
+        """A gate of the open round finished. The project is checked only after the whole round."""
+        self._event("gate_provisional", gate_stage=stage, commit=commit, gate=gate, status=status,
                     duration_seconds=round(seconds, 3))
 
     def red(self, stage: str, commit: str, result, confirmed: bool) -> None:

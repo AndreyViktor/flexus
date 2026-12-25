@@ -7,6 +7,7 @@ from statistics import median
 
 from panel.records import middle
 from panel.timeline import interval, seconds
+from runner.telemetry import ROUND
 
 # A round of the project runs every gate. The confirmation of the RED runs one or a few.
 FULL_ROUND = 4
@@ -57,7 +58,7 @@ def rounds(events: list[dict]) -> dict:
     most of that time holds the round.
     """
     together, found = [], []
-    for event in [*events, None]:
+    for event in [*(event for event in events if event["event"] not in ROUND), None]:
         gate = event is not None and event["event"] == "gate"
         if gate and (not together or event["cycle"] == together[0]["cycle"]):
             together.append(event)

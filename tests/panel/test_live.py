@@ -221,5 +221,26 @@ class AttentionTest(unittest.TestCase):
                           ("human", "T002", "Autorizar o custo.", "")])
 
 
+
+class RoundTest(unittest.TestCase):
+    EVENTS = [*OPEN, event("gates_open", 3, gate_stage="task", commit="a" * 40, red=False, gates=["unit", "lint"]),
+              event("gate_provisional", 9, gate="lint", status="FAIL")]
+
+    def test_only_a_cycle_that_may_run_has_a_round(self):
+        # T072 C3
+        found = cycle(self.EVENTS)
+        self.assertEqual((found["round"]["pending"], found["round"]["opened_at"]), (["unit"], at(3)))
+        self.assertEqual(found["gates"], [])
+        self.assertIsNone(cycle(self.EVENTS, alive=False)["round"])
+        self.assertIsNone(cycle([*self.EVENTS, event("cycle_end", 10, result="stopped", cause="human")])["round"])
+
+    def test_the_progress_of_a_round_changes_no_measure(self):
+        # T072 C4: a Runner that died during a round.
+        first = [{**item, "cycle": FIRST} for item in self.EVENTS]
+        opened = [{**item, "cycle": NEXT} for item in (
+            {**START, "at": at(140)}, event("session", 140, role=DEVELOPER, session=2))]
+        now, _ = live.cycles([*first, *opened], [], lambda _: True)
+        self.assertEqual((now["counted_from"], now["waited"]), (at(139), 8340.0))
+
 if __name__ == "__main__":
     unittest.main()

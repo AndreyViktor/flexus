@@ -5,6 +5,7 @@ import datetime
 
 from panel.records import total
 from runner.state import MOMENT
+from runner.telemetry import ROUND
 
 # What each event adds to the line. Sessions and gates have their own rows.
 DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "findings"),
@@ -57,7 +58,8 @@ def _steps(events: list[dict], rows: list[dict]) -> list[dict]:
     # A session older than the events has only its time.
     steps = [_session(row) for row in timed if row["number"] not in opened]
     together: list[dict] = []
-    for event in [*events, None]:
+    # The progress of a round has no step of its own and does not separate the results around it.
+    for event in [*(event for event in events if event["event"] not in ROUND), None]:
         if together and (event is None or event["event"] != "gate"):
             steps.append(_gates(together))
             together = []

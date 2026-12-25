@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Flexus status 0.1.0",
+  "title": "Flexus status 0.2.0",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,7 +14,7 @@
   ],
   "properties": {
     "version": {
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "at": {
       "$ref": "#/$defs/moment"
@@ -175,6 +175,7 @@
         "tokens",
         "partial",
         "gates",
+        "round",
         "recoveries",
         "stages",
         "wait",
@@ -314,6 +315,36 @@
         },
         "partial": {
           "type": "boolean"
+        },
+        "round": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["stage", "commit", "red", "opened_at", "open_seconds", "pending", "provisional"],
+              "properties": {
+                "stage": {"enum": ["task", "feature", "release"]},
+                "commit": {"$ref": "#/$defs/commit"},
+                "red": {"type": "boolean"},
+                "opened_at": {"$ref": "#/$defs/moment"},
+                "open_seconds": {"type": "integer", "minimum": 0},
+                "pending": {"type": "array", "items": {"type": "string"}},
+                "provisional": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["gate", "status"],
+                    "properties": {
+                      "gate": {"type": "string"},
+                      "status": {"enum": ["PASS", "FAIL", "BLOCKED"]}
+                    }
+                  }
+                }
+              }
+            },
+            {"type": "null"}
+          ]
         },
         "gates": {
           "type": "array",

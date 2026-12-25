@@ -11,8 +11,8 @@ from typing import Callable
 from panel.records import EXPERIMENT, total, usual
 from runner import state
 from runner.state import parse_moment
-from runner.status import IDLE_MINUTES
-from runner.telemetry import FAILED, FINISHED
+from runner.status import IDLE_MINUTES, open_round
+from runner.telemetry import FAILED, FINISHED, ROUND
 
 RECENT = 12
 # A step is slow only well beyond the longest one in the records, and never before the idle time of the status.
@@ -156,7 +156,9 @@ def _delivery(by_cycle: dict[str, list[dict]], name: str, start: dict) -> dict[s
 
 def _worked(stretches: dict[str, list[dict]], rows: list[dict]) -> float:
     """Seconds of work in the earlier cycles, until the last event or the end of the last session, as in the report."""
-    return sum(_seconds(stretch[0]["at"], max([stretch[-1]["at"], *filter(None, (
+    last = {cycle: next(event["at"] for event in reversed(stretch) if event["event"] not in ROUND)
+            for cycle, stretch in stretches.items()}
+    return sum(_seconds(stretch[0]["at"], max([last[cycle], *filter(None, (
         _finish(row) for row in rows if row["cycle"] == cycle))])) for cycle, stretch in stretches.items())
 
 
@@ -191,10 +193,11 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
         worked = _worked({cycle: delivery[cycle] for cycle in past}, earlier)
         asked = next((ASKED[event["event"]] for event in reversed(since) if event["event"] in ASKED), None)
         gates = {event["gate"]: event["status"] for event in history if event["event"] == "gate"}
+        now_in = (asked or end["result"]) if end else standing(name, active)
         found.append({
             "cycle": name, "task": task, "purpose": start.get("purpose") if start else None,
             "workflow": start.get("workflow") if start else None,
-            "state": (asked or end["result"]) if end else standing(name, active),
+            "state": now_in,
             "cause": end["cause"] if end else None, "started_at": members[0]["at"],
             "ended_at": end["at"] if end else None,
             # The time of the delivery leaves out what passed between its cycles.
@@ -203,6 +206,8 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
             # The consumption of an open session is written between events.
             "last_activity": max(members[-1]["at"], written.get(name, "")),
             "gates": [{"gate": gate, "status": gates[gate]} for gate in sorted(gates)],
+            # Only a cycle that may still run has a round open.
+            "round": open_round(since) if now_in in (RUNNING, UNKNOWN) else None,
             "corrections": sum(event["event"] == "correction" for event in history),
             "recoveries": sum(event["event"] == "recovery" for event in history),
             "sessions": [*earlier, *own], "phase": None if end else _phase(since, own, known),

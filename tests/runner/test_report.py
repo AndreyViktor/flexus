@@ -675,5 +675,18 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(report.markdown(first), report.markdown(second))
 
 
+
+class RoundTests(unittest.TestCase):
+    def test_the_progress_of_a_round_changes_nothing(self):
+        # T072 C4: with and without task_end.
+        records = [record("T900", "developer", 1)]
+        start = event("task_start", "2026-01-01T00:00:00Z", task_attempt=1, purpose="implementation")
+        progress = [event("gates_open", "2026-01-01T00:05:00Z", gate_stage="task", gates=["unit"]),
+                    event("gate_provisional", "2026-01-01T00:09:00Z", gate="unit", status="PASS")]
+        for events in ([start], [start, event("task_end", "2026-01-01T00:01:00Z")]):
+            with self.subTest(events=len(events)):
+                self.assertEqual(report.build(inputs(records, [*events, *progress])),
+                                 report.build(inputs(records, events)))
+
 if __name__ == "__main__":
     unittest.main()

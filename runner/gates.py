@@ -385,12 +385,16 @@ class Run:
 
 def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
             report: Callable[[Result], None] | None = None,
-            reuse: Callable[[Gate], str | None] | None = None, turn: Turn | None = None) -> list[Result]:
+            reuse: Callable[[Gate], str | None] | None = None, turn: Turn | None = None,
+            opened: Callable[[list[str]], None] | None = None,
+            ended: Callable[[str, str, float], None] | None = None) -> list[Result]:
     """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
 
     Command gates run at the same time, up to catalog.parallel. Outputs, report and terminal follow the catalog order,
     after the tree is found unchanged by the whole round. Reuse returns, for a gate with a command, the commit of a
     PASS still valid for HEAD, or None to run it. Turn is held while commands run, before their time counts.
+    Opened receives the gates about to run, and ended the status and the seconds of each one as it finishes. What ended
+    receives is provisional: a round that changed the project is discarded as a whole.
     """
     decided: list[Result | None] = []
     first: dict[tuple, int] = {}
@@ -416,11 +420,15 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
     def end(run: Run, status: str, reason: str) -> None:
         run.status, run.reason = status, reason
         run.duration, run.finished = time.monotonic() - run.started, time.time()
+        if ended:
+            ended(run.gate.id, status, run.duration)
 
     commands = turn is not None and any(run.gate.command for run in runs.values())
     with turn() if commands else nullcontext():
         before = snapshot(context.root)
         try:
+            if opened and runs:
+                opened([run.gate.id for run in runs.values()])
             for run in runs.values():
                 if run.gate.verifier:
                     begin(run)
@@ -553,10 +561,11 @@ def reusable(root: Path, gate: Gate, signature: str, events: Sequence[dict], tas
 
 def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],
                     capture: Capture | None = None, report: Callable[[Result, bool], None] | None = None,
-                    turn: Turn | None = None) -> None:
+                    turn: Turn | None = None, opened: Callable[[list[str]], None] | None = None) -> None:
     """Prove that a mandatory project gate fails with every expected text in its output.
 
-    Report receives the result and whether it confirmed RED, after the project is found unchanged.
+    Opened receives the gate about to run. Report receives the result and whether it confirmed RED, after the project is
+    found unchanged.
     """
     gate = next((gate for gate in catalog.gates if gate.id == gate_id and gate.scope == PROJECT and gate.required
                  and gate.command and gate.id not in catalog.waivers
@@ -567,6 +576,8 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
     print(f"RED · gate {gate.id}", flush=True)
     with turn() if turn else nullcontext():
         before = snapshot(context.root)
+        if opened:
+            opened([gate.id])
         started = time.monotonic()
         status, reason, text = captured(lambda output: run_command(gate, context.root, output))
         duration = time.monotonic() - started

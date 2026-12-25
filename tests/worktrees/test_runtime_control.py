@@ -16,7 +16,7 @@ from runner.state import process_identity
 
 from worktree_case import BACKLOG, ROLES, WorktreeCase
 
-SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.1.0.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.2.0.schema.json"
 
 
 def reap(process):

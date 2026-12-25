@@ -7,7 +7,7 @@
 - `runner.report` já calcula consumo, custo e qualidade por tarefa, papel e modelo. `status` mostra a execução registrada pela CLI.
 - `status` lê `.git/flexus-state/current.json` e não mostra as execuções do experimento. Os eventos de `.git/flexus-runs` mostram.
 - O fim de um ciclo só registra `finished` ou `stopped`. Espera, pausa e cancelamento estão no estado.
-- O Runner grava os gates de uma rodada juntos, no fim dela.
+- O Runner grava os resultados de uma rodada juntos, no fim dela. Desde T072, a abertura e o fim de cada gate aparecem antes, como andamento provisório.
 - O [PRD](../PRD.md) excluiu interface gráfica da primeira entrega. Em 2026-12-23, uma pessoa pediu o painel como ampliação posterior.
 
 ## Limites da fase

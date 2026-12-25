@@ -59,6 +59,15 @@ function gates(cycle) {
     failed.length > 0 && `falhou: ${failed.join(", ")}`];
 }
 
+/** The round of gates still running. What already finished counts only after the project is checked. */
+function running({ red, opened_at: opened, pending, provisional }) {
+  const name = red ? "Confirmação do RED" : "Rodada de gates";
+  const missing = pending.length ? `Faltam: ${pending.join(", ")}.` : "Falta conferir o projeto.";
+  const results = provisional.map(item => `${item.gate} ${item.status}`).join(", ");
+  return [el("p", {}, since(opened, time => `${name} aberta há ${time}. ${missing}`)),
+    results && empty(`Resultados provisórios, ainda sem a conferência do projeto: ${results}.`)];
+}
+
 const button = (label, listener) => el("button", { class: "button", type: "button", on: { click: listener } }, label);
 
 /** Pause and cancellation of one task. An execution that already stopped can only be cancelled. */
@@ -130,7 +139,8 @@ function shown(found, cycle, page) {
     phase && phase.kind === "session" && el("p", { class: "soft" },
       since(cycle.last_activity, time => `Última resposta do modelo há ${time}.`)),
     phase && ["session", "checks"].includes(phase.kind) && pace(phase),
-    phase && phase.kind === "checks" && empty("O Runner grava o resultado dos gates só no fim da rodada."),
+    cycle.round ? running(cycle.round)
+      : phase && phase.kind === "checks" && empty("O Runner grava o resultado dos gates só no fim da rodada."),
     stats(lasted == null ? ["Tempo até agora", since(cycle.counted_from, time => time), typical]
       : ["Duração", say.duration(lasted), typical],
       [cycle.state === "finished" ? "Custo" : "Custo até agora", say.usd(costs.length ? say.total(costs) : null),
