@@ -16,8 +16,7 @@ import re
 import shutil
 import subprocess
 
-from runner import state
-from runner.gates import git
+from runner import gates, state
 from runner.runtimes import Busy, exclusive, lock_path
 
 DIRECTORY = "flexus-executions"
@@ -27,6 +26,10 @@ VERSION = "0.1.0"
 PRINCIPAL = "principal"
 REFS = "refs/flexus/executions"
 TASK = re.compile(r"T[0-9]+")
+
+
+def git(root: Path, *args: str) -> str:
+    return gates.git(root, *args).strip()
 
 
 @dataclass(frozen=True)
