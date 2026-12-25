@@ -12,6 +12,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner` e `worktrees-*`, além dos demais obrigatórios do runtime.
 
+**Implementação.** Concluída pelo developer, com as [evidências](evidence/T079.md). Falta a revisão.
+
 **Limites.** Sem `--worktree`, nada muda. Até T080, uma pessoa integra a branch. O worktree parte de um checkout limpo, sem arquivos ignorados. Os testes usam harness simulado, sem custo.
 
 **Bloqueios.** Nenhum.

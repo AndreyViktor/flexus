@@ -59,6 +59,24 @@ Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexu
 - **Fim abrupto.** A vaga é um lock do sistema, liberado quando o processo morre, sem limpeza manual. A vaga de execução fica com o worker se o controlador morrer. Um harness ou um gate órfão não a segura.
 - **Versões anteriores.** Um consumidor fixado numa versão anterior conta no máximo de execuções, mas não espera vez de gates nem cota. Atualize o campo `runtime` dele.
 
+### Execuções simultâneas no mesmo projeto
+
+`run --worktree` executa uma tarefa em worktree e branch próprios, ao lado de outras execuções do mesmo repositório. Vale para o Flexus e para um consumidor, com `--project-dir`.
+
+```sh
+.venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py run --worktree --tasks T101 --harness codex
+.venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py run --worktree --tasks T102 --harness codex
+```
+
+- **Exigências.** Exatamente uma tarefa em `--tasks`, sem `--resume`, e o checkout principal numa branch. Alterações locais nele não impedem o início, porque só o commit conta. A versão do runtime precisa ter `runner/executions.py`.
+- **Início.** O ciclo mostra o identificador, como `T101-1`, e cria o worktree `<raiz>-T101-1` com a branch `flexus/T101-1` do HEAD atual. O checkout principal não muda, e uma promoção durante o ciclo não o afeta. Cada execução ocupa uma vaga dos [limites da máquina](#limites-da-máquina).
+- **Seleção.** `pause`, `cancel`, `run --resume`, `tick` e `status` aceitam `--execution ID`, com `principal` para o checkout principal. Sem a opção, agem na única execução não encerrada. Com mais de uma, saem com 1, sem efeito, e listam os identificadores. `--project-dir` no worktree de uma execução equivale a escolhê-la. O `tick` geral atende todas as que têm retomada automática autorizada.
+- **Tarefa única.** Uma tarefa aberta ou na fila de outra execução, ou concluída numa branch ainda não integrada, é recusada antes de qualquer sessão, também com `--dry-run`.
+- **Fim.** O worktree e a branch de uma execução encerrada são removidos quando a ponta da branch já está na branch de origem e a árvore está limpa. Caso contrário ficam, com o caminho, a branch e os commits informados. Uma execução retomável sempre mantém o worktree. A varredura roda no fim da execução, no início de `run` e `tick` do projeto e depois de `cancel`; `status` não remove.
+- **Integração.** É manual até T080: `git merge flexus/T101-1` na branch de origem, resolvendo os conflitos de `docs/TASKS.md` e `docs/PROGRESS.md`. O comando seguinte remove o worktree. Depois de squash ou rebase, remova o worktree e a branch à mão, o que também libera a tarefa.
+
+**Limites.** O worktree é um checkout limpo: dependências ignoradas pelo Git, como `.venv` e `node_modules`, não existem nele, e os gates precisam funcionar assim. Um agendador com `tick --project-dir` falha enquanto o projeto tiver mais de uma execução não encerrada; o `tick` geral não tem esse limite. O painel não escolhe a execução e, com mais de uma, o controle por ele é recusado. Um runtime anterior não enxerga essas execuções: encerre-as antes de um rollback. Os testes usam harness simulado, então confira na primeira execução real que a CLI do harness faz commit de dentro do worktree.
+
 ### Códigos de saída
 
 | Código de `run` | Significado |

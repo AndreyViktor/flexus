@@ -1,0 +1,168 @@
+{
+  "version": "0.4.0",
+  "task": "T079",
+  "role": "developer",
+  "summary": "run --worktree executa uma tarefa em worktree e branch próprios, com estado, pedido, lock e refs separados; --execution escolhe a execução; o worktree só é removido quando nada se perde.",
+  "evidence": [
+    "docs/evidence/T079.md",
+    "docs/adr/0038-varias-execucoes-por-projeto.md"
+  ],
+  "decisions": [
+    "A seleção automática recusa a primeira tarefa elegível presa a outra execução, em vez de saltar para a próxima.",
+    "Uma execução sem estado só prende a tarefa enquanto um processo tem o lock dela.",
+    "--worktree --dry-run não reserva nem cria worktree e confere a tarefa contra todas as execuções."
+  ],
+  "deviations": [
+    {
+      "reason": "O log da retomada agendada compara com o último evento da mesma tarefa e tentativa; com duas execuções alternadas, a última linha repetiria os avisos a cada tick.",
+      "paths": [
+        "runner/telemetry.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/executions.py",
+      "symbols": [
+        "Record",
+        "Claims",
+        "reserve",
+        "holder",
+        "close",
+        "sweep",
+        "choose"
+      ]
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "start",
+        "_forwarded",
+        "register",
+        "tick_every_project"
+      ]
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.begin",
+        "Execution.require_free"
+      ]
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run"
+      ]
+    },
+    {
+      "path": "runner/refs.py",
+      "symbols": [
+        "cycle_ref"
+      ]
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "check_record"
+      ]
+    },
+    {
+      "path": "runner/installations.py",
+      "symbols": [
+        "forget",
+        "_home"
+      ]
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": [
+        "select",
+        "worker_command"
+      ]
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "collect"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "Events._last"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "Target",
+        "execution_target",
+        "locate_target",
+        "chosen_target",
+        "run_target",
+        "close_executions"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_executions.py",
+      "symbols": [
+        "ExecutionTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "symbols": [
+        "test_state_and_refs_written_before_the_executions_are_resumed_as_they_are"
+      ]
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "symbols": [
+        "InstallationTests.test_a_resumable_execution_in_a_worktree_keeps_its_version_in_use"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "ControlTests.test_commands_choose_between_two_executions_of_one_project"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "TickTests.test_tick_asks_which_execution_and_the_general_one_resumes_each"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "PromotionTests.test_promotion_during_an_execution_in_a_worktree_does_not_change_its_version"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "só acrescenta o caso de C6, com estado e refs literais do formato anterior; nenhum caso ou asserção anterior mudou"
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "reason": "só acrescenta o caso de versão em uso por execução retomável em worktree; nenhum caso ou asserção anterior mudou"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "só acrescenta o caso de C3 e C5 com duas execuções; nenhum caso ou asserção anterior mudou"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "só acrescenta o caso de C3 no tick; nenhum caso ou asserção anterior mudou"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "só acrescenta o caso de C2 durante uma promoção; nenhum caso ou asserção anterior mudou"
+    }
+  ]
+}
