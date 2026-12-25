@@ -1,0 +1,33 @@
+{
+  "version": "0.4.0",
+  "task": "T029",
+  "role": "developer",
+  "summary": "Notificações por comando local definido no HOME, com os eventos stop, human, quota, resume e end, falha registrada sem mudar o ciclo, guias, ADR 0037 e evidência. Na retomada, a conferência de caminhos deixou de recusar um script inline longo.",
+  "evidence": ["docs/evidence/T029.md"],
+  "decisions": [
+    "Os três campos da política são obrigatórios; events vazio desliga sem aviso",
+    "A recusa de caminhos usa o arquivo resolvido e samefile, para não depender da caixa das letras no macOS",
+    "Um argumento longo demais para ser nome de arquivo, como o script de sh -c, não invalida a política",
+    "Um comando que termina com sucesso pode deixar um filho rodando; o grupo só é encerrado no limite de tempo ou numa interrupção",
+    "A linha do registro leva version 0.1.0, como o aviso",
+    "Uma decisão do tick avisa com cycle null, porque não abre ciclo"
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/notices.py", "symbols": ["EVENTS", "CONFIG", "TIMEOUT", "Policy", "load", "Notices"]},
+    {"path": "runner/telemetry.py", "symbols": ["Telemetry.__init__", "Telemetry._event", "Events"]},
+    {"path": "runner/cycle.py", "symbols": ["Schedule.decide", "Schedule._record", "Schedule.refuse"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["run_cycle"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_notices.py", "symbols": ["PolicyTests", "EventTests", "FailureTests"]},
+    {"path": "tests/runner/test_schedule.py", "symbols": ["EventTests.test_only_a_new_decision_is_notified"]},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "symbols": ["InterruptionTests.test_without_a_policy_nothing_is_sent_or_recorded", "InterruptionTests.test_stop_notice_holds_no_text_of_agents", "InterruptionTests.test_failing_channel_does_not_change_the_cycle", "InterruptionTests.test_delivery_cannot_define_or_change_the_command"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.test_quota_wait_resumption_and_limit_reach_the_command_once"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_schedule.py", "reason": "acrescenta o caso em que notify recebe só a decisão nova; os casos anteriores não mudam"},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "reason": "acrescenta os ciclos simulados de C1 a C4 e o import de os; os casos anteriores não mudam"},
+    {"path": "tests/worktrees/test_runtime_tick.py", "reason": "acrescenta a espera de cota, a retomada e o limite chegando ao comando; os casos anteriores não mudam"}
+  ]
+}
