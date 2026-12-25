@@ -1,0 +1,35 @@
+{
+  "version": "0.4.0",
+  "task": "T080",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-consumer",
+    "test": "test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees",
+    "cause": "AssertionError: '| T001 | DONE |' not found in '| T001 | TODO | — | one | evidence |"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": ["ConsumerTests.test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.hold_in", "WorktreeCase.release_held"]
+    }
+  ],
+  "limitations": [
+    "O RED falha na primeira asserção nova, com a main sem T001 e T003 DONE. As asserções seguintes (status limpo, worktrees removidos, HEAD da main) só rodam depois da integração e ainda não são provadas.",
+    "Não prova a serialização da vez, a interrupção, a devolução ao developer nem o commit externo durante os gates: são C3 a C6, cujos testes em tests/runner/test_integration.py e tests/worktrees/* ficam para o developer conforme o plano.",
+    "Não prova a mescla de TASKS, PROGRESS e FINDINGS por linha e seção (C2): essa prova cabe às funções puras de tests/runner/test_tracking.py.",
+    "Usa execução simulada do harness Codex, sem sessão real; a evidência é determinística e não mede o tempo da integração."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "Troca o fim do teste de duas tarefas: a main deixa de ser exigida intacta e passa a exigir T001 e T003 DONE nela, com árvore limpa e worktrees removidos (C1)."
+    }
+  ]
+}

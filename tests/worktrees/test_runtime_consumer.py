@@ -310,11 +310,11 @@ class ConsumerTests(WorktreeCase):
                 self.assertTrue(any(ref.startswith(f"refs/flexus/executions/{task}-1/") for task in tasks), ref)
             self.release_held(*controllers.values())
         for task in tasks:
-            self.assertIn(f"| {task} | DONE |", (worktrees[task] / BACKLOG).read_text(encoding="utf-8"))
+            self.assertIn(f"| {task} | DONE |", (root / BACKLOG).read_text(encoding="utf-8"))
             cwds = {record["cwd"] for record in self.prompts() if re.search(rf"^Tarefa: {task}$", record["prompt"], re.M)}
             self.assertEqual(cwds, {str(worktrees[task])})
-        self.assertEqual(self.git(root, "rev-parse", "HEAD"), head)
         self.assertEqual(self.git(root, "status", "--porcelain"), "")
+        self.assertFalse(any(path.exists() for path in worktrees.values()))
 
     def test_a_commit_that_was_never_validated_is_refused_without_a_worktree(self):
         self.init()
