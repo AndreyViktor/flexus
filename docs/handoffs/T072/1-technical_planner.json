@@ -1,0 +1,270 @@
+{
+  "version": "0.4.0",
+  "task": "T072",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O Runner registra a abertura da rodada de gates, com etapa, commit e os gates que vão rodar, sem os reaproveitados. A confirmação do RED também é registrada na abertura.",
+      "verification": "tests/worktrees/test_runtime_gates.py: ciclo simulado com o gate preso depois da primeira sessão. Com o gate ainda preso, load_events do arquivo do ciclo traz gates_open com etapa, commit e gates, e outro com red true durante a confirmação do RED. tests/runner/test_gates.py: com reuse devolvendo um commit, o gate reaproveitado fica fora da lista de execute."
+    },
+    {
+      "id": "C2",
+      "criterion": "O fim de cada gate fica visível durante a rodada, identificado como provisório. O evento gate continua gravado só depois da conferência, e uma rodada que altera o projeto não grava nenhum gate e tem o provisório descartado.",
+      "verification": "tests/worktrees/test_runtime_gates.py: com um gate preso e outro já terminado, há gate_provisional do segundo e nenhum gate da rodada. Num ciclo cujo gate altera o projeto, há gate_provisional e nenhum gate da rodada, e status e painel não mostram rodada nem resultado provisório."
+    },
+    {
+      "id": "C3",
+      "criterion": "status, status --follow e o painel mostram os gates que faltam e há quanto tempo a rodada está aberta.",
+      "verification": "tests/worktrees/test_runtime_gates.py: na mesma rodada presa, a saída de status, a de status --follow e panel.source.Source(root).status() trazem o mesmo gate faltando e a abertura. tests/runner/test_status.py confere o texto, os segundos e o schema 0.2.0; tests/panel/test_live.py confere o campo round do ciclo."
+    },
+    {
+      "id": "C4",
+      "criterion": "O relatório não muda, e os registros anteriores continuam lidos.",
+      "verification": "tests/runner/test_report.py: report.build com e sem os eventos novos, num ciclo encerrado e num sem fim, dá o mesmo documento. tests/runner/test_versions.py: load_events lê as fixtures de 0.1.0 a 0.12.0 e recusa os eventos novos com versão 0.11.0."
+    }
+  ],
+  "steps": [
+    "RED: em tests/worktrees/test_runtime_gates.py, prender o gate de um consumidor depois da sessão do planner, reaproveitando timed_consumers, background e until, e exigir o evento de abertura no arquivo do ciclo ainda com o gate preso.",
+    "Declarar gates_open (gate_stage, commit, red, gates) e gate_provisional (gate_stage, commit, gate, status, duration_seconds) em EVENT_HISTORY na versão 0.12.0, subir EVENT_VERSION e criar a fixture 0.12.0 a partir da 0.11.0 com os dois eventos.",
+    "Em runner/gates.py, dar a execute dois callbacks opcionais, opened(gates) e ended(gate, status, segundos), e a confirm_failure o opened. A abertura sai com a vez já tomada e depois do snapshot; o fim sai em end, para verificador e comando, na ordem em que terminam.",
+    "Em runner/telemetry.py, acrescentar Telemetry.gates_open e Telemetry.gate_provisional, que usam _event, e a tupla ROUND com os dois nomes. Em scripts/flexus-worktree.py, ligar os callbacks nas quatro chamadas: check_with_gates, check_feature, check_base e confirm_red.",
+    "Em runner/report.py, tirar os eventos de ROUND na entrada de build, num só ponto.",
+    "Em runner/status.py, criar open_round(events), usada também pelo painel, incluir execution.round em snapshot e uma linha em text. Subir VERSION para 0.2.0 e trocar o schema.",
+    "Em panel/live.py, incluir round em cada ciclo aberto, com open_round. Em panel/static/sections/status.js, mostrar os gates que faltam, o tempo desde a abertura com since e os resultados marcados como provisórios.",
+    "Atualizar docs/DOGFOODING.md, docs/GATES.md e o ponto de partida da fase L, e registrar docs/evidence/T072.md com os limites."
+  ],
+  "files": [
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "execute",
+        "confirm_failure"
+      ],
+      "reason": "avisa a abertura da rodada e o fim de cada gate"
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "declara os dois eventos em 0.12.0"
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.gate_wait"
+      ],
+      "reason": "grava os dois eventos e dá nome ao conjunto deles"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_gates",
+        "confirm_red",
+        "check_with_gates",
+        "check_feature",
+        "check_base",
+        "main"
+      ],
+      "reason": "liga os callbacks à telemetria e corrige a ajuda de status --json"
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "build"
+      ],
+      "reason": "ignora os eventos da rodada aberta, que mudariam o fim de um ciclo sem task_end em _time"
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "VERSION",
+        "snapshot",
+        "text"
+      ],
+      "reason": "lê e mostra a rodada aberta"
+    },
+    {
+      "path": "schemas/status-0.1.0.schema.json",
+      "symbols": [],
+      "reason": "sai, substituído pelo 0.2.0: nenhum documento de status fica gravado"
+    },
+    {
+      "path": "schemas/status-0.2.0.schema.json",
+      "symbols": [],
+      "reason": "contrato com execution.round",
+      "new": true
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "cycles",
+        "_worked"
+      ],
+      "reason": "entrega a rodada aberta ao painel e mantém o tempo igual ao do relatório"
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "shown",
+        "gates"
+      ],
+      "reason": "mostra a rodada no lugar do aviso de que os gates só aparecem no fim"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.timed_consumers"
+      ],
+      "reason": "RED de C1 e leitura durante a rodada de C2 e C3"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "symbols": [
+        "GateTests.test_tampering_by_a_later_gate_discards_an_earlier_one"
+      ],
+      "reason": "callbacks de execute e confirm_failure: reaproveitado, ordem e rodada descartada"
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "symbols": [
+        "SCHEMA",
+        "StatusTests"
+      ],
+      "reason": "open_round, texto e schema 0.2.0"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [
+        "event"
+      ],
+      "reason": "relatório igual com e sem os eventos novos"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED",
+        "HistoryTests",
+        "FixturePresenceTests"
+      ],
+      "reason": "a versão atual sobe, e a versão seguinte simulada passa a 0.13.0"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "EventTests.test_task_start_is_a_0_3_0_event"
+      ],
+      "reason": "fixa a versão atual e os eventos que faltam em cada anterior"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.12.0.ndjson",
+      "symbols": [],
+      "reason": "fixture exigida de cada versão",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_live.py",
+      "symbols": [
+        "PhaseTest"
+      ],
+      "reason": "campo round do ciclo aberto, encerrado e perdido"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "SCHEMA"
+      ],
+      "reason": "aponta para o schema 0.2.0"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Eventos do ciclo"
+      ],
+      "reason": "eventos, versão, linha de status e schema"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [
+        "Execução em paralelo"
+      ],
+      "reason": "diz o que é informado antes da conferência"
+    },
+    {
+      "path": "docs/specs/fase-l-painel.md",
+      "symbols": [
+        "Ponto de partida"
+      ],
+      "reason": "a frase sobre os gates gravados juntos deixa de descrever o andamento"
+    },
+    {
+      "path": "docs/evidence/T072.md",
+      "symbols": [],
+      "reason": "evidência por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/telemetry.py: Telemetry.gate_wait e a entrada gate_wait de runner/versions.py mostram como acrescentar um evento novo com a versão",
+    "scripts/flexus-worktree.py: gate_turn e report_gate montam callbacks com etapa e commit, sem que runner/gates.py conheça a telemetria",
+    "runner/status.py: IDLE_MINUTES já é importado por panel/live.py, então open_round pode ser compartilhada do mesmo modo",
+    "panel/static/parts.js: since conta o tempo no navegador a partir de um horário do servidor",
+    "tests/worktrees/test_runtime_gates.py: timed_consumers, started e until prendem e soltam um gate sem tempo fixo"
+  ],
+  "constraints": [
+    "O evento gate mantém nome, chaves, ordem do catálogo e o momento depois da conferência: relatório, reaproveitamento e fatos do prompt dependem dele",
+    "Nenhum evento novo traz saída, motivo ou mensagem de gate, só id, status, etapa, commit e tempo",
+    "A falha provisória não encerra a rodada nem muda a ordem ou o paralelismo",
+    "panel/ continua fora do runtime: runner/ não o importa",
+    "Runner e gates continuam sem gravar nada na árvore do projeto durante a rodada"
+  ],
+  "dependencies": [
+    "T057 e T071, concluídas",
+    "O efeito no ciclo real só existe depois de uma pessoa promover o runtime"
+  ],
+  "decisions": [
+    "Uma rodada está aberta quando gates_open é o último evento da tarefa além dos gate_provisional. Qualquer outro evento a encerra, inclusive gate, red e interruption, então não há evento de fim",
+    "O provisório é descartado na leitura: o arquivo de eventos só cresce, e a linha gravada fica nele sem valer como resultado",
+    "Sem ciclo ativo não há rodada aberta: status mostra null com o estado fora de running ou o Runner registrado inativo, e o painel, com o ciclo encerrado ou perdido",
+    "A abertura é gravada depois de a rodada tomar a vez, para que a espera de gate_wait não conte como tempo da rodada",
+    "gates lista o que roda de fato: ficam fora os reaproveitados, os não aplicáveis e os que compartilham a execução de outro. Sem nada a rodar, não há abertura",
+    "execution.round tem stage, commit, red, opened_at, open_seconds, pending (ids na ordem da abertura) e provisional (gate e status), ou null",
+    "status sobe para 0.2.0 porque o schema 0.1.0 recusa campo novo. O arquivo antigo sai, porque ninguém grava nem relê esse documento",
+    "Sem ADR: a mudança acrescenta eventos e um campo pelo mecanismo de versões que já existe"
+  ],
+  "test_strategy": [
+    "Declarar o RED no gate worktrees-gates, com o teste que lê a abertura durante a rodada e uma mensagem de asserção própria",
+    "Prender o gate só depois da sessão do planner, por exemplo pela existência do handoff dela: a rodada do commit inicial acontece antes de a tarefa abrir e seus eventos ficam em memória",
+    "Testar open_round com listas de eventos em memória e os callbacks com o catálogo de tests/runner/test_gates.py",
+    "Conferir a página do painel à mão com um ciclo simulado e registrar isso na evidência, porque o JavaScript não tem teste automatizado"
+  ],
+  "edge_cases": [
+    "Runner encerrado por SIGKILL no meio da rodada: gates_open fica sem fim e não pode aparecer como rodada aberta",
+    "Retomada depois dessa queda: o task_start do novo ciclo encerra a rodada do anterior",
+    "Rodada com gate reprovado e outros ainda rodando: mostra o FAIL provisório e os que faltam",
+    "Gate que não inicia ou excede o limite de tempo: também gera o provisório, com BLOCKED ou FAIL",
+    "Falha ao gravar o evento durante a rodada: os processos dos gates precisam ser encerrados, como em qualquer exceção de execute",
+    "Ciclo de um runtime anterior, sem os eventos: status e painel continuam como hoje, inclusive o aviso de que os resultados só saem no fim",
+    "Ciclo sem task_end cujo último evento é da rodada: total do relatório e tempo do painel não mudam"
+  ],
+  "invariants": [
+    "task_passes e reusable só consideram o evento gate, nunca o provisório",
+    "A linha Gates de status e os gates do painel continuam com os últimos resultados conferidos",
+    "status e painel não gravam, não disputam lock e não leem logs",
+    "Os fatos do prompt de cada papel continuam só com os eventos gate"
+  ],
+  "out_of_scope": [
+    "Saída dos gates durante a rodada e parada antecipada por falha",
+    "Mostrar a rodada do commit inicial ou a repetida antes da adoção da retomada, porque a tarefa ainda não abriu",
+    "Saída da CLI runner.gates, da promoção e do terminal de run",
+    "Espera pela vez, que já tem gate_wait",
+    "Estimativa de tempo restante por gate"
+  ],
+  "risks": [
+    "Um runtime ou painel anterior recusa os arquivos com eventos 0.12.0, como já ocorreu em cada versão nova. Reinicie o painel depois da promoção",
+    "O teste com o gate preso depende de processos reais: use espera por condição, nunca por tempo fixo"
+  ]
+}
