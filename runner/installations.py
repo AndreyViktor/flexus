@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import sys
 
-from runner import projects, state
+from runner import executions, projects, state
 from runner.gates import git
 from runner.runtimes import Busy, exclusive, is_version_worktree, versions_lock, worktree_path
 
@@ -111,13 +111,21 @@ def known(worktrees) -> list[Project]:
     return [*found.values(), *unreadable]
 
 
-def _common(worktrees, root: Path) -> Path:
+def forget(common: Path, root: Path) -> None:
+    """Drop the records of a worktree that is gone, which would otherwise keep tick and remove from working."""
+    for directory in (DIRECTORY, projects.DIRECTORY):
+        projects.record_path(common / directory, root).unlink(missing_ok=True)
+
+
+def _home(worktrees, root: Path) -> Path:
+    """Directory with the state and the lock of the execution that runs in the root."""
     if root == worktrees.development:
         return worktrees.common
     # A directory inside another repository would answer with the records of that one.
     if not root.samefile(git(root, "rev-parse", "--show-toplevel").strip()):
         raise RuntimeError(f"{root} deixou de ser a raiz de um repositório Git")
-    return Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    return executions.home(common, root)
 
 
 def _execution(project_common: Path) -> dict | None:
@@ -141,7 +149,7 @@ def usage(worktrees) -> tuple[list[Use], list[str]]:
             if project.use and state.recorded_process_active(project.use["process"]):
                 running = project.use["runtime"]
                 uses.append(Use(project.root, running))
-            document = _execution(_common(worktrees, project.root))
+            document = _execution(_home(worktrees, project.root))
             if document is None or document["state"] in state.ENDED:
                 continue
             revision = document["cycle"]["runtime"]
@@ -181,7 +189,7 @@ def _require_unused(worktrees, project: Project, revision: str) -> None:
     problem = project.problem
     if not problem:
         try:
-            common = _common(worktrees, project.root)
+            common = _home(worktrees, project.root)
             try:
                 with exclusive(common, project.root):
                     running, document = False, _execution(common)

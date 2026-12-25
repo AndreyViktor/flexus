@@ -201,7 +201,7 @@ class Delivery:
 
     def confirm(self, task: Task, document: dict) -> bool:
         """Check the reported end of a task. An approval without final verification needs another review."""
-        resumption = check_record(self.root, task.id, document)
+        resumption = check_record(self.root, task.id, document, self.execution.refs)
         resumption = replace(resumption, commits=open_commits(self.root, task.id, resumption))
         flow = Flow(self, task, resumption, preview=True)
         stage = document["task"]["stage"]
@@ -215,13 +215,13 @@ class Delivery:
         if not (stage == DONE and current and current.state == "DONE" and resumption.approved_review):
             raise refused(task.id, f"o registro traz a etapa {stage}, mas o backlog e os handoffs aceitos não a "
                                    "confirmam")
-        if not ref_at(self.root, completed_ref(task.id), resumption.last):
+        if not ref_at(self.root, completed_ref(task.id, self.execution.refs), resumption.last):
             return False
         flow.run()
         return True
 
     def _recorded(self, task: Task, document: dict) -> Resumption:
-        resumption = check_record(self.root, task.id, document)
+        resumption = check_record(self.root, task.id, document, self.execution.refs)
         if resumption.approved_review:
             # The recorded review ended the open role. Refuse later commits before making that reviewer pending again.
             open_commits(self.root, task.id, resumption)
@@ -527,7 +527,8 @@ class Flow:
         # Written before the state, so no record names an acceptance without its ref. The approval that concludes counts
         # only with the ref written after the final verification.
         if self.delivery.execution.directory and not concludes(roles, role, handoff, first):
-            git(self.root, "update-ref", accepted_ref(self.task.id, own), head)
+            git(self.root, "update-ref",
+                accepted_ref(self.task.id, own, self.delivery.execution.refs), head)
         self.delivery.execution.accept(own, head, following, **fields)
         if role in REVIEWERS:
             self.delivery.records.review(self.workflow["corrections"] - self.corrections_left + 1, handoff["verdict"],

@@ -108,7 +108,7 @@ def select(worktrees, target, resume: bool) -> str:
         return isinstance(revision, str) and COMMIT.fullmatch(revision) is not None and worktrees.approved(revision)
 
     if resume:
-        recorded = _recorded(target.common)
+        recorded = _recorded(target.home)
         # Without a validated version, the worker of the active one refuses or finds nothing to continue.
         return recorded if validated(recorded) else worktrees.active()
     if not target.consumer:
@@ -123,11 +123,12 @@ def select(worktrees, target, resume: bool) -> str:
 def worker_command(worktrees, target, revision: str, lease_command: list[str]) -> tuple[list[str], Path]:
     """Command and directory of the child process that runs the cycle on the chosen version."""
     stable = worktrees.runtime
-    # A consumer never runs from the stable worktree, which a promotion moves during the cycle.
-    path = stable if not target.consumer and revision == worktrees.active() else install(worktrees, revision)
+    # A consumer and an execution in a worktree never run from the stable worktree, which a promotion moves.
+    pinned = target.consumer or target.execution
+    path = stable if not pinned and revision == worktrees.active() else install(worktrees, revision)
     python = [sys.executable, "-I", "-B"]
     entry = path / "scripts/flexus-worktree.py"
     if path == stable or git(worktrees.development, "ls-tree", revision, "--", "runner/runtimes.py"):
         return [*python, str(entry), *lease_command], path
     compat = Path(__file__).with_name("runtime_compat.py")
-    return [*python, str(compat), str(path), str(lock_path(target.common)), *lease_command], path
+    return [*python, str(compat), str(path), str(lock_path(target.home)), *lease_command], path

@@ -5,6 +5,7 @@ closed lists, never text of a session.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import ctypes
 import datetime
@@ -144,7 +145,10 @@ class Execution:
 
     def __init__(self, directory: Path | None = None, cycle: dict | None = None, agents: dict | None = None,
                  adopting: Callable[[], None] | None = None, *,
-                 settled: Callable[[str, str, dict], None] | None = None):
+                 settled: Callable[[str, str, dict], None] | None = None, claims=None):
+        # executions.Claims of this execution, which names its refs and keeps a task out of two executions.
+        self.claims = claims
+        self.refs = claims.refs if claims else None
         self.directory = directory
         self.adopting = adopting
         self.settled = settled
@@ -168,10 +172,22 @@ class Execution:
         # Until the new state is on disk, the closing of the context must not touch the one just archived.
         self.document = None
         try:
-            attempt = self._archive(task_id)
+            self._prepare()
         except OSError as exc:
             raise StateError(f"Falha ao arquivar o estado da execução em {self.directory}: {exc.strerror}.") from exc
-        previous = self._previous(task_id, attempt)
+        with self.claims.claim(task_id) if self.claims else contextlib.nullcontext(1) as lowest:
+            self._record_attempt(task_id, base, stage, lowest, selection=selection, queue=queue, limit=limit,
+                                 started=started, corrections=corrections, workflow=workflow, agents=agents)
+
+    def _record_attempt(self, task_id: str, base: str, stage: str, lowest: int, *, selection, queue, limit, started,
+                        corrections, workflow, agents) -> None:
+        try:
+            own = self._archive(task_id)
+        except OSError as exc:
+            raise StateError(f"Falha ao arquivar o estado da execução em {self.directory}: {exc.strerror}.") from exc
+        previous = self._previous(task_id, own)
+        # Other executions of the repository may have taken numbers, and the pair of task and attempt never repeats.
+        attempt = max(own, lowest)
         moment = now()
         document = {
             "version": VERSION, "state": "running", "cause": None, "updated_at": moment, "runner": self._runner(),
@@ -189,6 +205,11 @@ class Execution:
             document["task"]["previous"] = previous
         self._write(document)
         self.document = document
+
+    def require_free(self, tasks: list[str]) -> None:
+        """Refuse a task that another execution of the repository keeps."""
+        if self.claims:
+            self.claims.require_free(tasks)
 
     def load(self) -> dict | None:
         """Read the current state without creating or changing anything."""

@@ -14,8 +14,9 @@ from providers import HarnessError
 from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, Waiting, cause_of
 from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_profiles, validate_trivial)
-from runner.delivery import (BACKLOG, CYCLE_REF, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
+from runner.delivery import (BACKLOG, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              discard_confirmations, ref_at, task_base_ref)
+from runner.refs import cycle_ref
 from runner.roles import changes
 from flexus_config import workflows as profiles
 from runner import state
@@ -253,7 +254,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                                f"{document['cause'] or INTERRUPTED}. Continue com run --resume.") from exc
         if states.get(task_id) == "DONE":
             recorded = document["task"]
-            if recorded["stage"] != DONE or not ref_at(root, completed_ref(task_id), recorded["approved_commit"]):
+            if recorded["stage"] != DONE or not ref_at(root, completed_ref(task_id, execution.refs), recorded["approved_commit"]):
                 print(f"Aviso: {task_id} está DONE no backlog sem revisão aceita pelo Runner: o ciclo parou na etapa "
                       f"{recorded['stage']}. run --resume abre outra revisão.", flush=True)
         return tasks
@@ -314,12 +315,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         tasks = effective(opening_backlog())
         if selected is not None:
             validate_selection(tasks, selected)
+            execution.require_free(selected[:maximum])
             print(f"Sequência selecionada: {', '.join(selected[:maximum])}")
             by_id = {task.id: task for task in tasks}
             for task_id in selected[:maximum]:
                 print("\n".join(described(by_id[task_id])))
             return 0
         task = eligible_task(tasks)
+        execution.require_free([task.id] if task else [])
         print(f"Próxima tarefa elegível: {task.id}" if task else "Nenhuma tarefa elegível.")
         if task:
             print("\n".join(described(task)))
@@ -377,7 +380,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             print(f"{task_id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
             return
         if execution.document:
-            git(root, "update-ref", completed_ref(task_id), after)
+            git(root, "update-ref", completed_ref(task_id, execution.refs), after)
         execution.conclude(DONE, after)
         records.task_end(telemetry.DONE, after, acceptance_pending=current.acceptance == PENDING)
         print(f"{task_id}: DONE, commit local {after[:8]} verificado. Contexto encerrado.", flush=True)
@@ -412,6 +415,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             finish(resumed.id, initial, record["base"], resume)
     elif selected is not None:
         validate_selection(effective(tasks), selected)
+        execution.require_free(selected)
     if not resume:
         check_profiles(candidates(tasks, selected))
     if check_base and not resume:
@@ -424,6 +428,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             task = eligible_task(ready)
             if task is None:
                 break
+            execution.require_free([task.id])
         else:
             if not queue:
                 break
@@ -444,9 +449,9 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if execution.directory:
             # Written before the state, so a record of this task finds here the commits that it cannot choose.
             if index == 1:
-                git(root, "update-ref", CYCLE_REF, before)
-            git(root, "update-ref", task_base_ref(task.id), before)
-            discard_confirmations(root, task.id)
+                git(root, "update-ref", cycle_ref(execution.refs), before)
+            git(root, "update-ref", task_base_ref(task.id, execution.refs), before)
+            discard_confirmations(root, task.id, execution.refs)
         name, origin, reason = profiles.selected(task)
         profile = workflows[name]
         workflow = profiles.record(name, profile, origin, reason)

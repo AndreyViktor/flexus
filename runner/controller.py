@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 import subprocess
@@ -11,7 +11,7 @@ import sys
 import time
 from typing import Callable
 
-from runner import installations, limits, projects
+from runner import executions, installations, limits, projects
 from runner.runtimes import Busy, exclusive, select, worker_command
 
 # Seconds after which a tick with resumed cycles still open looks again for waits that are over. It stays below the
@@ -56,29 +56,57 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
           announce: Callable[[], None] = lambda: None) -> Worker:
     """Open the worker of one project, with its lock, a slot of the machine and on its version.
 
-    Without wait, a full machine raises Full. A dry run uses no slot.
+    Without wait, a full machine raises Full. A dry run uses no slot. With --worktree, the execution is reserved
+    first and the worker runs it, while the principal checkout is only read.
     """
     resources = contextlib.ExitStack()
+    dry_run = getattr(args, "dry_run", False)
+    isolated = getattr(args, "worktree", False) and not dry_run
+
+    def occupy() -> int:
+        slot, _ = limits.occupy(worktrees.common, limits.EXECUTIONS, wait=wait, stopped=lambda: signals.received)
+        resources.callback(os.close, slot)
+        return slot
+
+    def sweep() -> None:
+        for root in executions.sweep(target.common):
+            installations.forget(worktrees.common, root)
+
     try:
-        lease = resources.enter_context(exclusive(target.common, target.root))
-        passed = (lease,)
-        if not getattr(args, "dry_run", False):
-            slot, _ = limits.occupy(worktrees.common, limits.EXECUTIONS, wait=wait,
-                                    stopped=lambda: signals.received)
-            resources.callback(os.close, slot)
-            # The worker keeps the slot if the controller dies. It does not need to know it, so any version counts.
+        if isolated:
+            revision = select(worktrees, target, False)
+            if not executions.supported(worktrees.development, revision):
+                raise RuntimeError(f"A versão {revision[:12]} não executa em worktree. Use uma versão mais nova.")
+            sweep()
+            # Before the reservation, so that a full machine leaves no worktree behind.
+            slot = occupy()
+            record, lease = resources.enter_context(
+                executions.reserve(target.common, target.root, args.tasks[0]))
+            target = replace(target, root=record.worktree, base=record.base, home=record.directory,
+                             execution=record.id, origin=record.project)
             passed = (lease, slot)
-        revision = (worktrees.active() if args.command == "experiment"
-                    else select(worktrees, target, args.command == "tick" or args.resume))
+        else:
+            lease = resources.enter_context(exclusive(target.home, target.root))
+            passed = (lease,)
+            if not dry_run:
+                if args.command != "experiment":
+                    sweep()
+                if target.execution and not target.root.is_dir():
+                    raise RuntimeError(f"A execução {target.execution} não tem mais o worktree {target.root}.")
+                # The worker keeps the slot if the controller dies. It does not need to know it, so any version counts.
+                passed = (lease, occupy())
+            revision = (worktrees.active() if args.command == "experiment"
+                        else select(worktrees, target, args.command == "tick" or args.resume))
         # Recorded before the installation, so that a removal sees the use or the worktree is created again.
-        resources.enter_context(installations.using(worktrees.common, target.root, target.common, revision))
+        resources.enter_context(installations.using(worktrees.common, target.root, target.home, revision))
         # The child starts in the runtime, so a relative path is resolved here and repeated last.
-        project = ["--project-dir", str(target.root)] if target.consumer else []
+        project = ["--project-dir", str(target.project)] if target.consumer else []
+        chosen = ["--execution", target.execution] if target.execution else []
         scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []
         command, directory = worker_command(
             worktrees, target, revision,
             ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
-             *sys.argv[2:], *project, *scheduled])
+             *_forwarded(sys.argv[2:]), *project, *chosen, *scheduled])
         announce()
         process = subprocess.Popen(command, cwd=directory, pass_fds=passed)
     except BaseException:
@@ -88,13 +116,23 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
     return Worker(target, process, resources)
 
 
+def _forwarded(arguments: list[str]) -> list[str]:
+    """Drop --execution, which the controller resolved. An earlier version does not know the option."""
+    kept, skip = [], False
+    for argument in arguments:
+        if not skip and not argument.startswith("--exec"):
+            kept.append(argument)
+        skip = not skip and argument.startswith("--exec") and "=" not in argument
+    return kept
+
+
 def finish(worktrees, args: argparse.Namespace, worker: Worker, signals: Signals) -> int:
     """Wait for the worker and release what it held."""
     with worker.resources:
         code = worker.process.wait()
         signals.workers.remove(worker.process)
         target = worker.target
-        if target.consumer and (args.command == "tick" or args.command == "run" and not args.dry_run):
+        if (target.consumer or target.execution) and (args.command == "tick" or args.command == "run" and not args.dry_run):
             register(worktrees, target)
     return code
 
@@ -107,7 +145,7 @@ def launch(worktrees, args: argparse.Namespace, target, signals: Signals) -> int
 def register(worktrees, target) -> None:
     """Keep the list of tick up to date. A failure does not change the result of the cycle."""
     try:
-        projects.settle(worktrees.common, target.root, target.common)
+        projects.settle(worktrees.common, target.root, target.home)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"AVISO: o registro de {target.root} para o tick não foi atualizado: {exc}", file=sys.stderr)
 
@@ -139,6 +177,9 @@ def tick_every_project(worktrees, args: argparse.Namespace, signals: Signals,
             if signals.received:
                 break
             record, root, problem = item
+            # Its execution was closed by the sweep of an earlier item.
+            if record and not record.exists():
+                continue
             if problem:
                 print(f"ERRO: registro de projeto ilegível em {record}: {problem}", file=sys.stderr, flush=True)
                 codes.append(1)

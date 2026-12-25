@@ -108,6 +108,19 @@ class Target:
     common: Path
     base: str
     consumer: bool = False
+    # Directory with the state and the lock: the shared Git directory, or that of an execution in a worktree.
+    home: Path | None = None
+    # Identifier and principal checkout of an execution in a worktree.
+    execution: str | None = None
+    origin: Path | None = None
+
+    def __post_init__(self) -> None:
+        if self.home is None:
+            object.__setattr__(self, "home", self.common)
+
+    @property
+    def project(self) -> Path:
+        return self.origin or self.root
 
 
 def require_commit(root: Path, revision: str) -> None:
@@ -351,17 +364,19 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     An experiment target is a disposable repository: its agents come from the development configuration and its
     sessions are recorded in the telemetry of the development. Observe receives the name of the telemetry cycle.
     """
-    from runner import runtimes
+    from runner import executions, runtimes
 
-    if args.project_dir:
-        target = locate_consumer(worktrees, args.project_dir)
-    elif experiment:
+    if experiment:
         target = experiment
+    elif args.project_dir or args.execution:
+        target = locate_target(worktrees, args.project_dir, args.execution)
+        if not target.consumer:
+            target = replace(target, base=revision)
     else:
         target = Target(worktrees.development, worktrees.common, revision)
     # The controller passes its open file description, retaining the same lock in this process.
     # An experiment holds the lock of Flexus, not one of its disposable repository.
-    lock_stat = runtimes.lock_path(worktrees.common if experiment else target.common).stat()
+    lock_stat = runtimes.lock_path(worktrees.common if experiment else target.home).stat()
     inherited_stat = os.fstat(args.lease)
     if (lock_stat.st_dev, lock_stat.st_ino) != (inherited_stat.st_dev, inherited_stat.st_ino):
         raise RuntimeError("A execução requer o lock do controlador.")
@@ -390,16 +405,19 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     from runner import attempts, cycle, gates, limits, notices, state, telemetry
 
     # Read once, before any session, from a place that no delivery writes.
-    policy = notices.load((target.root, target.common, worktrees.development, worktrees.common, worktrees.runtime,
+    policy = notices.load((target.root, target.project, target.common, worktrees.development, worktrees.common, worktrees.runtime,
                            Path(__file__).resolve().parents[1]))
     print(f"Notificações: {policy or 'desligadas'}.", flush=True)
     directory = (worktrees.common if experiment else target.common) / telemetry.DIRECTORY
-    notifier = (notices.Notices(policy, directory, target.root.name, scheduled=schedule is not None)
+    notifier = (notices.Notices(policy, directory, target.project.name, scheduled=schedule is not None)
                 if policy and not args.dry_run else None)
     # One per process, created before the pending request so that its application is recorded too.
     records = (telemetry.Telemetry(directory, observer=notifier and notifier.observe)
                if not args.dry_run else telemetry.Telemetry())
-    recorded_state = state.Execution(target.common / state.DIRECTORY, settled=records.request)
+    # A preview of --worktree belongs to no execution yet, so every one of them may keep its task.
+    claims = executions.Claims(target.common, None if args.worktree and args.dry_run
+                               else target.execution or executions.PRINCIPAL)
+    recorded_state = state.Execution(target.home / state.DIRECTORY, settled=records.request)
     if not args.dry_run:
         recorded_state.apply_request()
     elif request := recorded_state.requested():
@@ -574,7 +592,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         print(f"Ciclo registrado: {', '.join(selected) if selected else 'ordem do backlog'} · limite {maximum} · "
               f"recuperações {recoveries}", flush=True)
     delivery = None
-    execution = state.Execution(target.common / state.DIRECTORY)
+    execution = state.Execution(target.home / state.DIRECTORY, claims=claims)
     workflows = None
     if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
@@ -616,8 +634,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 facts["previous_attempts"] = True
             if automatic := resumption_limit(args, document, settings):
                 facts["auto_resume"] = {"limit": automatic, "used": 0}
-        execution = state.Execution(target.common / state.DIRECTORY, facts, described,
-                                    schedule.adopt if schedule else None, settled=records.request)
+        execution = state.Execution(target.home / state.DIRECTORY, facts, described,
+                                    schedule.adopt if schedule else None, settled=records.request, claims=claims)
         if not args.dry_run:
             if logs:
                 records.logging()
@@ -777,11 +795,61 @@ def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace
             experiment.discard(root)
 
 
-def locate_target(worktrees: Worktrees, root: Path | None) -> Target:
-    """Locate the project of a command that only deals with the recorded execution."""
+def execution_target(worktrees: Worktrees, record: executions.Record) -> Target:
+    common = record.directory.parent.parent
+    return Target(record.worktree, common, record.base, not common.samefile(worktrees.common), record.directory,
+                  record.id, record.project)
+
+
+def locate_target(worktrees: Worktrees, root: Path | None, execution: str | None = None) -> Target:
+    """Locate the project and execution of a command. The worktree of an execution stands for that execution."""
+    from runner import executions
+
+    common = worktrees.common
     if root:
-        return locate_consumer(worktrees, root.resolve())
+        root = root.resolve()
+        if root.is_dir():
+            common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+            if found := executions.at(common, root):
+                if execution not in (None, found.id):
+                    raise RuntimeError(f"{root} é o worktree da execução {found.id}, e não de {execution}.")
+                return execution_target(worktrees, found)
+    if execution and execution != executions.PRINCIPAL:
+        if root:
+            common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        return execution_target(worktrees, executions.find(common, execution))
+    if root:
+        return locate_consumer(worktrees, root)
     return Target(worktrees.development, worktrees.common, git(worktrees.development, "rev-parse", "HEAD"))
+
+
+def chosen_target(worktrees: Worktrees, args: argparse.Namespace) -> Target:
+    """The execution asked for, or the only one of the project that has not ended."""
+    from runner import executions
+
+    root = args.project_dir
+    target = locate_target(worktrees, root)
+    # The worktree of an execution already names it.
+    name = args.execution if target.execution else executions.choose(target.common, args.execution)
+    return locate_target(worktrees, root, name)
+
+
+def run_target(worktrees: Worktrees, args: argparse.Namespace) -> Target:
+    """Project of run, tick or experiment. A new cycle starts on the principal checkout, even with --worktree."""
+    if args.command == "tick" or args.command == "run" and args.resume:
+        if getattr(args, "worktree", False):
+            raise RuntimeError("--worktree começa um ciclo novo e não vale com --resume.")
+        return chosen_target(worktrees, args)
+    if getattr(args, "execution", None):
+        raise RuntimeError("--execution exige --resume.")
+    if getattr(args, "worktree", False) and len(args.tasks or ()) != 1:
+        raise RuntimeError("--worktree exige exatamente uma tarefa em --tasks.")
+    if not getattr(args, "project_dir", None):
+        return Target(worktrees.development, worktrees.common, "")
+    target = locate_target(worktrees, args.project_dir)
+    if target.execution:
+        raise RuntimeError(f"{target.root} é o worktree da execução {target.execution}. Continue com run --resume.")
+    return target
 
 
 def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
@@ -859,7 +927,7 @@ def show_execution(worktrees: Worktrees, target: Target, args: argparse.Namespac
     runtime = {"commit": worktrees.active() if worktrees.runtime.exists() else None}
 
     def read() -> dict:
-        found = status.snapshot(status.collect(target.common), datetime.datetime.now(datetime.timezone.utc))
+        found = status.snapshot(status.collect(target.common, target.home), datetime.datetime.now(datetime.timezone.utc))
         return {**found, "runtime": runtime}
 
     key = None
@@ -888,6 +956,9 @@ def show_decisions(target: Target, document: dict) -> None:
     from runner.telemetry import mask
 
     task = document["task"]
+    if not target.root.is_dir():
+        print(f"O worktree {target.root} já foi removido, sem trabalho a revisar.")
+        return
     try:
         found = {item.id: item.state for item in parse_tasks(git(target.root, "show", f"HEAD:{BACKLOG}"))}
         backlog = found.get(task["id"], "ausente")
@@ -910,7 +981,7 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
     from runner.runtimes import Busy, exclusive
 
     records = telemetry.Telemetry(target.common / telemetry.DIRECTORY)
-    execution = state.Execution(target.common / state.DIRECTORY, settled=records.request)
+    execution = state.Execution(target.home / state.DIRECTORY, settled=records.request)
     label = {state.PAUSE: "Pausa", state.CANCEL: "Cancelamento"}[action]
     wanted = state.REQUESTED[action]
 
@@ -937,7 +1008,7 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
     # Closes the file of the events that this command writes.
     with records:
         try:
-            with exclusive(target.common, target.root):
+            with exclusive(target.home, target.root):
                 return conclude(False)
         except Busy:
             pass
@@ -956,7 +1027,7 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
         while True:
             try:
                 # The cycle may also have ended between the first attempt and the request.
-                with exclusive(target.common, target.root):
+                with exclusive(target.home, target.root):
                     return conclude(True)
             except Busy:
                 if time.monotonic() >= deadline:
@@ -986,6 +1057,19 @@ def interval(text: str) -> float:
     return seconds
 
 
+def close_executions(worktrees: Worktrees, target: Target) -> None:
+    """Remove what a cancellation left without work."""
+    from runner import executions, installations
+
+    for root in executions.sweep(target.common):
+        installations.forget(worktrees.common, root)
+
+
+def add_execution_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--execution", metavar="ID",
+                        help="execução do projeto, como T079-2 ou principal. Padrão: a única não encerrada")
+
+
 def add_project_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--project-dir", type=Path, metavar="CAMINHO",
                         help="raiz Git do consumidor. Padrão: o próprio Flexus")
@@ -998,6 +1082,10 @@ def add_harness_option(parser: argparse.ArgumentParser) -> None:
 
 def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]) -> None:
     add_project_option(parser)
+    add_execution_option(parser)
+    parser.add_argument("--worktree", action="store_true",
+                        help="executa a única tarefa de --tasks num worktree e numa branch próprios, ao lado de outras "
+                             "execuções do projeto")
     parser.add_argument("--purpose", choices=purposes,
                         help="finalidade do ciclo, registrada no estado e nos eventos. Padrão: implementation")
     parser.add_argument("--context-builder", action="store_true",
@@ -1057,6 +1145,7 @@ def main() -> int:
     query = commands.add_parser(
         "status", help="mostra o runtime e o andamento da execução registrada, mesmo durante um ciclo, sem gravar")
     add_project_option(query)
+    add_execution_option(query)
     query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.2.0")
     query.add_argument("--follow", action="store_true",
                        help="reimprime o andamento quando ele muda e termina com 0 no fim do ciclo")
@@ -1064,10 +1153,12 @@ def main() -> int:
                        help="intervalo entre as leituras de --follow. Padrão: 5, mínimo 1")
     pause = commands.add_parser("pause", help="pausa a execução antes da próxima sessão")
     add_project_option(pause)
+    add_execution_option(pause)
     pause.add_argument("--now", action="store_true", help="encerra a sessão atual e preserva o trabalho parcial")
     cancel = commands.add_parser(
         "cancel", help="encerra a execução registrada e preserva commits, refs, backlog e alterações locais")
     add_project_option(cancel)
+    add_execution_option(cancel)
     cancel.add_argument("--reason", required=True, choices=tuple(REASONS),
                         help="motivo do cancelamento. Somente quality conta como falha de qualidade")
     commands.add_parser("init", help="valida e instala o primeiro runtime").add_argument("ref", nargs="?", default="HEAD")
@@ -1077,9 +1168,11 @@ def main() -> int:
         "remove", help="remove o worktree de uma versão instalada e sem uso. O commit continua validado"
     ).add_argument("ref", metavar="COMMIT")
     add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"), PURPOSES)
-    add_project_option(commands.add_parser(
+    scheduled = commands.add_parser(
         "tick", help="continua as execuções com espera vencida e retomada automática autorizada, do Flexus e dos "
-                     "projetos registrados. Para agendadores"))
+                     "projetos registrados. Para agendadores")
+    add_project_option(scheduled)
+    add_execution_option(scheduled)
     planned = commands.add_parser(
         "schedule", help="imprime a definição de launchd ou cron que chama tick, ou verifica o ambiente dela. Não instala")
     planned.add_argument("action", choices=("launchd", "cron", "check"))
@@ -1154,7 +1247,7 @@ def main() -> int:
             # A query must not refresh the index of a checkout that a session may be using.
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
             if args.command == "status":
-                target = locate_target(worktrees, args.project_dir)
+                target = chosen_target(worktrees, args)
                 return show_execution(worktrees, target, args)
             if source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
@@ -1162,8 +1255,11 @@ def main() -> int:
                 return schedule(worktrees, args)
             if args.command == "limits":
                 return show_limits(worktrees, args)
-            control(worktrees, locate_target(worktrees, args.project_dir), args.command,
-                    args.command == "cancel" or args.now, getattr(args, "reason", None))
+            target = chosen_target(worktrees, args)
+            control(worktrees, target, args.command, args.command == "cancel" or args.now,
+                    getattr(args, "reason", None))
+            if args.command == "cancel":
+                close_executions(worktrees, target)
             return 0
         if args.command in ("run", "tick", "experiment"):
             if source != worktrees.runtime:
@@ -1171,12 +1267,10 @@ def main() -> int:
             signals = controller.Signals()
             for kind in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(kind, signals)
-            if args.command == "tick" and not args.project_dir:
+            if args.command == "tick" and not args.project_dir and not args.execution:
                 return controller.tick_every_project(worktrees, args, signals,
                                                      lambda root: locate_target(worktrees, root))
-            target = (locate_target(worktrees, args.project_dir) if getattr(args, "project_dir", None)
-                      else Target(worktrees.development, worktrees.common, ""))
-            return controller.launch(worktrees, args, target, signals)
+            return controller.launch(worktrees, args, run_target(worktrees, args), signals)
         if args.command == "remove":
             from runner import installations
 

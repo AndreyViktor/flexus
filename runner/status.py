@@ -42,13 +42,13 @@ def _readable(load: Callable[[Path], list], path: Path) -> list:
         return []
 
 
-def collect(common: Path) -> dict:
-    """Read the state, the request and the records of the shared Git directory. Nothing is written.
+def collect(common: Path, home: Path | None = None) -> dict:
+    """Read the state and the request of an execution and the records of the shared Git directory. Nothing is written.
 
     An unreadable state raises state.StateError, as the other commands refuse it.
     """
     common = Path(common)
-    execution = state.Execution(common / state.DIRECTORY)
+    execution = state.Execution(Path(home or common) / state.DIRECTORY)
     document, request = execution.load(), execution.requested()
     active = None
     if document and document["state"] == "running":

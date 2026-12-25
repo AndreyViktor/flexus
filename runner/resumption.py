@@ -17,7 +17,7 @@ from runner.backlog import BASELINE
 from runner.handoffs import read_handoff
 from runner.outcomes import refused
 from runner.prompt import listed
-from runner.refs import CYCLE_REF, accepted_ref, ancestor, confirmations, ref_at, task_base_ref
+from runner.refs import accepted_ref, ancestor, confirmations, cycle_ref, ref_at, task_base_ref
 from runner.roles import (DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND_REVIEWER, TESTER, changes, handoff_number, handoff_path,
                           outside_role)
 from runner.state import DONE, VERIFICATION
@@ -201,8 +201,11 @@ def transition(role: str, handoff: dict, own: str, head: str, corrections_left: 
         "correction": own, "corrections_left": max(corrections_left - 1, 0)}
 
 
-def check_record(root: Path, task_id: str, document: dict) -> Resumption:
-    """Compare the recorded stages with Git. Nothing is written, and the record never replaces what Git shows."""
+def check_record(root: Path, task_id: str, document: dict, refs: str | None = None) -> Resumption:
+    """Compare the recorded stages with Git. Nothing is written, and the record never replaces what Git shows.
+
+    Refs is the prefix of the execution, chosen by the caller and never read from the record.
+    """
     record = document["task"]
     head = git(root, "rev-parse", "HEAD")
     if not ancestor(root, document["cycle"]["base"], record["base"]):
@@ -211,19 +214,19 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
         raise refused(task_id, "o HEAD não descende do commit inicial da tarefa")
     # The record cannot choose these commits. A consumer takes its gates and local rules from the first one, and no
     # role scope applies to what comes before the second one.
-    for name, ref, commit in (("do ciclo", CYCLE_REF, document["cycle"]["base"]),
-                              ("da tarefa", task_base_ref(task_id), record["base"])):
+    for name, ref, commit in (("do ciclo", cycle_ref(refs), document["cycle"]["base"]),
+                              ("da tarefa", task_base_ref(task_id, refs), record["base"])):
         if not ref_at(root, ref, commit):
             raise refused(task_id, f"o commit inicial {name} no estado difere do que o Runner guardou em {ref}")
     stages = record["roles"]
     pending = stages[-1] if stages and stages[-1]["commit"] is None else None
-    confirmed = confirmations(root, task_id)
+    confirmed = confirmations(root, task_id, refs)
     # The ref of an acceptance is written before the state. A Runner stopped between both leaves the record one write
     # behind, with the last session accepted at HEAD, and the ref completes it.
     completed = None
     if pending:
         path = handoff_path(task_id, record["sessions"], pending["role"])
-        if confirmed.get(accepted_ref(task_id, path)) == head:
+        if confirmed.get(accepted_ref(task_id, path, refs)) == head:
             completed = {**pending, "handoff": path, "commit": head}
             stages, pending = [*stages[:-1], completed], None
     last, number, accepted, corrections = record["base"], 0, [], 0
@@ -262,7 +265,7 @@ def check_record(root: Path, task_id: str, document: dict) -> Resumption:
             raise refused(task_id, f"a etapa aceita de {role} alterou arquivos fora do papel: {listed(outside)}")
         # The record alone accepts nothing. The approval that concludes needs no ref of its own, because it counts only
         # with the one of the final verification and is otherwise reviewed again.
-        if not concluding and confirmed.pop(accepted_ref(task_id, path), None) != commit:
+        if not concluding and confirmed.pop(accepted_ref(task_id, path, refs), None) != commit:
             raise refused(task_id, f"o Runner não confirma o aceite de {role} em {commit[:12]}")
         accepted.append((stage, handoff))
         last, number = commit, found

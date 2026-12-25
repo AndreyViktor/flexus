@@ -527,7 +527,7 @@ class Events:
                     raise OSError(0, "não é um arquivo regular")
                 os.fchmod(descriptor, 0o600)
                 content = file.readall()
-                if not self.repeats and self._last(content) == event:
+                if not self.repeats and self._last(content, event) == event:
                     return False
                 # A write cut by a crash must not swallow this event too.
                 start = b"\n" if content and not content.endswith(b"\n") else b""
@@ -538,13 +538,17 @@ class Events:
             raise RuntimeError(f"Falha ao registrar o evento em {self.path}: {exc.strerror}.") from exc
 
     @staticmethod
-    def _last(content: bytes) -> dict | None:
+    def _last(content: bytes, event: dict) -> dict | None:
+        """The last event of the same attempt, since other executions of the project write between two of them."""
         try:
-            last = json.loads(content.splitlines()[-1])
-            del last["at"]
-            return last
-        except (IndexError, KeyError, TypeError, ValueError):
-            return None
+            for line in reversed(content.splitlines()):
+                last = json.loads(line)
+                del last["at"]
+                if (last.get("task"), last.get("attempt")) == (event.get("task"), event.get("attempt")):
+                    return last
+        except (AttributeError, KeyError, TypeError, ValueError):
+            pass
+        return None
 
 
 def recoveries(records: Sequence[Record]) -> int:
