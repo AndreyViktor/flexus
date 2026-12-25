@@ -144,3 +144,59 @@ class InterruptionTests(WorktreeCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def policy(self, events, command):
+        path = self.user / ".config/flexus/notifications.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"version": "0.1.0", "command": command, "events": events}), encoding="utf-8")
+
+    def notices(self, name="avisos.ndjson"):
+        path = self.root / name
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+    def copy_to(self, name="avisos.ndjson"):
+        return ["/bin/sh", "-c", 'cat >> "$0"', str(self.root / name)]
+
+    def test_without_a_policy_nothing_is_sent_or_recorded(self):
+        self.init()
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.assertIn("Notificações: desligadas.", output)
+        self.assertFalse((self.dev / ".git/flexus-runs/notifications.ndjson").exists())
+
+    def test_stop_notice_holds_no_text_of_agents(self):
+        secret = [MASCARADO]"FLEXUS_FAKE_TOKEN"] = "segredo-ficticio-123"
+        self.init()
+        self.policy(["stop"], self.copy_to())
+        (self.root / "speak").touch()
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        [notice] = self.notices()
+        self.assertEqual((json.loads(notice)["event"], json.loads(notice)["task"]), ("stop", "T001"))
+        for absent in (secret, "DO-AGENTE"):
+            self.assertNotIn(absent, notice)
+
+    def test_failing_channel_does_not_change_the_cycle(self):
+        self.init()
+        self.policy(["end"], ["/bin/sh", "-c", "exit 1"])
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.assertIn("AVISO: a notificação end falhou: código 1.", output)
+        self.assertEqual((self.execution()["state"], self.execution()["task"]["stage"]), ("finished", "done"))
+        self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
+        self.assertEqual(self.git(self.dev, "status", "--porcelain"), "")
+        [line] = (self.dev / ".git/flexus-runs/notifications.ndjson").read_text().splitlines()
+        self.assertEqual((json.loads(line)["result"], json.loads(line)["code"]), ("failed", 1))
+
+    def test_delivery_cannot_define_or_change_the_command(self):
+        # The session writes a policy in the project and replaces the one of the HOME while the cycle runs.
+        replaced = json.dumps({"version": "0.1.0", "command": self.copy_to("trocado"), "events": ["end"]})
+        self.change_agent("backlog = Path(\"docs/TASKS.md\")\n",
+                          "backlog = Path(\"docs/TASKS.md\")\n"
+                          f"(Path.home() / '.config/flexus/notifications.json').write_text({replaced!r})\n"
+                          "for planted in ('.git/notifications.json', '.git/flexus-state/notifications.json'):\n"
+                          "    Path(planted).parent.mkdir(exist_ok=True)\n"
+                          f"    Path(planted).write_text({replaced!r})\n")
+        self.init()
+        self.policy(["end"], self.copy_to())
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.assertEqual((len(self.notices()), self.notices("trocado")), (1, []))
+        self.assertIn("trocado", (self.user / ".config/flexus/notifications.json").read_text())

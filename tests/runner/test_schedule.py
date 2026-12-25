@@ -128,6 +128,18 @@ class EventTests(unittest.TestCase):
             {**common, "event": LIMIT, "at": at(minutes=30), "due": at(minutes=30), "used": 1}])
         self.assertEqual((self.path.stat().st_mode & 0o777, self.directory.stat().st_mode & 0o777), (0o600, 0o700))
 
+    def test_only_a_new_decision_is_notified(self):
+        received = []
+        for document, minutes in ((waiting(limit=1, used=1), 20), (waiting(limit=1, used=1), 35)):
+            with patch.object(state, "now", lambda: at(minutes=minutes)):
+                Schedule().decide(document, self.events, notify=received.append)
+        self.assertEqual([(item["event"], item["task"]) for item in received], [(LIMIT, "T001")])
+        refused = Schedule()
+        with patch.object(state, "now", lambda: at(hours=1)):
+            refused.decide(waiting(), self.events, notify=received.append)
+            refused.refuse(HarnessError("x", "configuration"))
+        self.assertEqual([item["event"] for item in received], [LIMIT, REFUSED])
+
     def test_refusal_keeps_the_cause_without_the_message(self):
         for error in (HarnessError("token=segredo-simulado", "configuration"), HarnessError("outro", "configuration"),
                       RuntimeError("token=segredo-simulado")):

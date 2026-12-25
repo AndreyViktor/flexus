@@ -120,15 +120,22 @@ class Schedule:
     def __init__(self) -> None:
         self.events: Events | None = None
         self.pending: dict | None = None
+        self.notify: Callable[[dict], None] | None = None
 
-    def decide(self, document: dict | None, events: Events, held: str | None = None) -> dict | None:
-        self.events = events
+    def decide(self, document: dict | None, events: Events, held: str | None = None,
+               notify: Callable[[dict], None] | None = None) -> dict | None:
+        """Notify receives each decision of this command that is new in the log."""
+        self.events, self.notify = events, notify
         event = scheduled_event(document, state.now(), held)
         if event and event["event"] == RESUME:
             self.pending = event
         elif event:
-            events.append(event, state.now())
+            self._record(event)
         return event
+
+    def _record(self, event: dict) -> None:
+        if self.events.append(event, state.now()) and self.notify:
+            self.notify(event)
 
     def adopt(self) -> None:
         event, self.pending = self.pending, None
@@ -142,7 +149,7 @@ class Schedule:
                 # Another project emptied the account while the evidence was repeated: a wait, not a refusal.
                 event.update(event=WAIT, due=error.resumes_at)
             self.pending = None
-            self.events.append(event, state.now())
+            self._record(event)
 
 
 def interrupted_execution(execution: Execution) -> dict | None:

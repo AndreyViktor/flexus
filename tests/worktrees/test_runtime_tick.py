@@ -84,6 +84,29 @@ class TickTests(WorktreeCase):
         self.cli(self.runtime, "tick")
         self.assertEqual(self.footprint(), before)
 
+    def subscribe(self):
+        sink = self.root / "avisos.ndjson"
+        policy = self.user / ".config/flexus/notifications.json"
+        policy.parent.mkdir(parents=True)
+        policy.write_text(json.dumps({"version": "0.1.0", "command": ["/bin/sh", "-c", 'cat >> "$0"', str(sink)],
+                                      "events": ["quota", "resume", "human"]}), encoding="utf-8")
+        return lambda: [(notice["event"], notice["reason"], notice["resumes_at"] is not None)
+                        for notice in map(json.loads, sink.read_text().splitlines() if sink.exists() else [])]
+
+    def test_quota_wait_resumption_and_limit_reach_the_command_once(self):
+        self.simulate_clock()
+        received = self.subscribe()
+        self.wait_for_quota(at="T001 developer")
+        self.assertEqual(received(), [("quota", None, True)])
+        self.advance(minutes=62)
+        (self.root / "quota").write_text("T001 reviewer")
+        self.cli(self.runtime, "tick", code=3)
+        self.assertEqual(received()[1:], [("resume", None, False), ("quota", None, True)])
+        self.advance(minutes=62)
+        for _ in range(2):
+            self.cli(self.runtime, "tick")
+        self.assertEqual(received()[3:], [("human", "limit", False)])
+
     def test_tick_opens_nothing_without_a_wait_that_is_over_and_authorized(self):
         self.simulate_clock()
         self.wait_for_quota()

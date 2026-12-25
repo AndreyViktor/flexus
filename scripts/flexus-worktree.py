@@ -387,10 +387,17 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
 
-    from runner import attempts, cycle, gates, limits, state, telemetry
+    from runner import attempts, cycle, gates, limits, notices, state, telemetry
 
+    # Read once, before any session, from a place that no delivery writes.
+    policy = notices.load((target.root, target.common, worktrees.development, worktrees.common, worktrees.runtime,
+                           Path(__file__).resolve().parents[1]))
+    print(f"Notificações: {policy or 'desligadas'}.", flush=True)
+    directory = (worktrees.common if experiment else target.common) / telemetry.DIRECTORY
+    notifier = (notices.Notices(policy, directory, target.root.name, scheduled=schedule is not None)
+                if policy and not args.dry_run else None)
     # One per process, created before the pending request so that its application is recorded too.
-    records = (telemetry.Telemetry((worktrees.common if experiment else target.common) / telemetry.DIRECTORY)
+    records = (telemetry.Telemetry(directory, observer=notifier and notifier.observe)
                if not args.dry_run else telemetry.Telemetry())
     recorded_state = state.Execution(target.common / state.DIRECTORY, settled=records.request)
     if not args.dry_run:
@@ -402,7 +409,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         # Only after the pending request. A later one is attended before the session.
         recorded = recorded_state.load()
         event = schedule.decide(recorded, telemetry.Events(target.common / telemetry.DIRECTORY),
-                                quota_end(quota, recorded))
+                                quota_end(quota, recorded), notifier and notifier.decided)
         print(describe_schedule(event), flush=True)
         if not event or event["event"] != cycle.RESUME:
             return 0

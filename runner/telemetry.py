@@ -13,7 +13,7 @@ import re
 import stat
 import subprocess
 import sys
-from typing import IO, Sequence
+from typing import IO, Callable, Sequence
 
 from providers.contract import PROVIDER, QUOTA, Metrics, Waiting, cause_of
 from runner import prices as price_table
@@ -287,7 +287,10 @@ def _moment(seconds: float | None) -> str | None:
 class Telemetry:
     """Sessions of one cycle. Without a directory, nothing is written to disk."""
 
-    def __init__(self, directory: Path | None = None, logs: bool = False, prices: dict | None = None):
+    def __init__(self, directory: Path | None = None, logs: bool = False, prices: dict | None = None,
+                 observer: Callable[[dict], None] | None = None):
+        # Receives each event of the cycle after it was written.
+        self.observer = observer
         self.directory = directory
         self.prices = prices if prices is not None else price_table.load_table()
         self.name = f"{datetime.datetime.now():%Y%m%dT%H%M%S}-{os.getpid()}"
@@ -442,6 +445,8 @@ class Telemetry:
                             "cycle": self.name, **values})
         if self._open_task:
             self._flush()
+        if self.observer:
+            self.observer(self.events[-1])
 
     def _flush(self) -> None:
         if self.directory:
@@ -497,13 +502,20 @@ class Telemetry:
 
 
 class Events:
-    """Transitions of the scheduled resumption of one project. The caller holds the lock of the cycle."""
+    """A private log of one project, by default the transitions of the scheduled resumption.
 
-    def __init__(self, directory: Path):
-        self.path = directory / EVENTS
+    The caller holds the lock of the cycle.
+    """
 
-    def append(self, event: dict, at: str) -> None:
-        """Write the event unless it repeats the last one. The time alone does not make a new event."""
+    def __init__(self, directory: Path, name: str = EVENTS, *, repeats: bool = False):
+        self.path = directory / name
+        self.repeats = repeats
+
+    def append(self, event: dict, at: str) -> bool:
+        """Write the event and tell whether it did. Without repeats, one equal to the last is not written again.
+
+        The time alone does not make a new event.
+        """
         try:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             if self.path.parent.is_symlink():
@@ -515,12 +527,13 @@ class Events:
                     raise OSError(0, "não é um arquivo regular")
                 os.fchmod(descriptor, 0o600)
                 content = file.readall()
-                if self._last(content) == event:
-                    return
+                if not self.repeats and self._last(content) == event:
+                    return False
                 # A write cut by a crash must not swallow this event too.
                 start = b"\n" if content and not content.endswith(b"\n") else b""
                 file.write(start + json.dumps({"at": at, **event}).encode() + b"\n")
                 os.fsync(descriptor)
+                return True
         except OSError as exc:
             raise RuntimeError(f"Falha ao registrar o evento em {self.path}: {exc.strerror}.") from exc
 
