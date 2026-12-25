@@ -313,8 +313,26 @@ def describe_schedule(event: dict | None) -> str:
     }[event["event"]]
 
 
+def configuration_revision(root: Path, document: dict, refs: str | None, head: str) -> str:
+    """Commit whose configuration a resumed cycle reads: without what an integration brought from the source branch.
+
+    That is HEAD, or the parent of the first update and, after it, the last commit that only changes the agents.
+    """
+    from runner.refs import update_commits
+    from runner.resumption import config_commit
+
+    task = document["task"]
+    updates = update_commits(root, task["id"], refs)
+    chain = git(root, "rev-list", "--first-parent", "--reverse", f"{task['base']}..{head}").split()
+    first = next((index for index, commit in enumerate(chain) if commit in updates), None)
+    if first is None:
+        return head
+    configured = [commit for commit in chain[first:] if config_commit(root, task["id"], commit)]
+    return configured[-1] if configured else git(root, "rev-parse", f"{chain[first]}^1")
+
+
 def accept_configuration(root: Path, document: dict, described: dict,
-                         authorized: bool) -> tuple[list[str], list[str]] | None:
+                         authorized: bool, refs: str | None = None) -> tuple[list[str], list[str]] | None:
     """Compare the agents with the record and, when authorized, adopt the configuration commits made after the stop.
 
     The document is updated in memory only, so the first write of the resumption records the change with the rest.
@@ -323,7 +341,7 @@ def accept_configuration(root: Path, document: dict, described: dict,
     from runner.resumption import configuration_commits
 
     record = document["task"]
-    commits = configuration_commits(root, record["id"], document)
+    commits = configuration_commits(root, record["id"], document, refs)
     # A record from before the second review has no agent for it, and its task never opens one.
     described = {role: agent for role, agent in described.items() if role in record["agents"]}
     changed = [role for role in described if described[role] != record["agents"][role]]
@@ -441,13 +459,24 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     if experiment:
         require_commit(target.root, target.base)
 
+    # Only a cycle of an execution in a worktree integrates its task into the source branch.
+    isolated = None
+    if target.execution and target.execution != executions.PRINCIPAL:
+        from runner import integration as integrations
+
+        integrations.require_git()
+        isolated = executions.find(target.common, target.execution)
+
     document = None
     prepare_resume = None
     if args.resume:
         document = cycle.recorded_execution(recorded_state, early=args.now)
         target = resumed_target(target, revision, document)
         state.require_idle(document, "Retomada recusada")
+        if isolated and not args.dry_run:
+            integrations.complete(target.root, document, claims.refs)
         head = git(target.root, "rev-parse", "HEAD")
+        configured = configuration_revision(target.root, document, claims.refs, head) if isolated else head
 
         def prepare_resume(role: str | None) -> None:
             resumed_target(target, revision, document)
@@ -456,7 +485,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             attempts.preserve(target.root, head, document, execution, role=role, confirmed=args.confirm_partial,
                               dry_run=args.dry_run)
             if not args.dry_run:
-                restored = resolve_config(target.root)
+                # After an integration, the files of the worktree also hold what the source branch brought.
+                restored = resolve_config(target.root, **({} if configured == head else {
+                    "committed_config": tracked(target.root, configured, "flexus.yaml") or "{}",
+                    "profile_override": []}))
                 if resolve_agents(restored, harness, recorded_profile) != agents:
                     raise RuntimeError("Retomada recusada: os agentes mudaram durante a preparação do checkout.")
     pinned = catalog(worktrees, revision, target if target.consumer else None)
@@ -531,12 +563,15 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         names = {event.get("cycle") for event in records.events}
         return [*(event for event in earlier if event.get("cycle") not in names), *records.events]
 
-    def reuse_pass(root: Path):
+    def reuse_pass(root: Path, only: str | None = None):
+        """Only restricts the reuse to the passes of one commit."""
         # On a resume, the gates repeated before the session run before the recorded attempt is adopted.
         task = (execution.document or document or {}).get("task") or {}
         if not task.get("id"):
             return None
         events = gates.task_passes(recorded_events(), task["id"], task.get("attempt"))
+        if only:
+            events = [event for event in events if event.get("commit") == only]
         return lambda gate: gates.reusable(root, gate, gates.definition(gate, revision), events, task["id"])
 
     def check_with_gates(root: Path) -> None:
@@ -546,8 +581,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         head = git(root, "rev-parse", "HEAD")
         require_commit(root, head)
         if head != verified_head:
+            # An update of the source branch joins two changes, so only a PASS of this same commit counts for it.
+            merged = len(git(root, "rev-list", "--parents", "-n", "1", head).split()) > 2
             run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
-                      capture=records.log, report=report_gate(head), reuse=reuse_pass(root),
+                      capture=records.log, report=report_gate(head), reuse=reuse_pass(root, head if merged else None),
                       turn=gate_turn("task", head), **round_progress("task", head))
             worktrees.require_active(revision)
             verified_head = head
@@ -596,7 +633,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     workflows = None
     if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
-        committed_config = tracked(target.root, head, "flexus.yaml") if document else None
+        committed_config = tracked(target.root, configured, "flexus.yaml") if document else None
         if document and committed_config is None:
             ignored = attempts.paths(attempts.git(target.root, "ls-files", "--others", "--ignored",
                                                  "--exclude-standard", "-z", "--", "flexus.yaml"))
@@ -615,7 +652,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             print(f"Papel {role}: {agent}", flush=True)
         described = {role: agent.described() for role, agent in agents.items()}
         if document:
-            accepted = accept_configuration(target.root, document, described, args.accept_config)
+            accepted = accept_configuration(target.root, document, described, args.accept_config, claims.refs)
             if accepted:
                 records.configuration(*accepted)
             facts = {**state.fixed_cycle(document), "authorizations": authorizations}
@@ -666,11 +703,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                   capture=records.log, report=report_gate(target.base), turn=gate_turn("task", target.base),
                   **round_progress("task", target.base))
 
+    integration = (integrations.Integration(isolated, target.common, execution, check_with_gates)
+                   if isolated else None)
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,
                            check_base=check_base if target.consumer or experiment else None, prepare_resume=prepare_resume,
-                           records=records, workflows=workflows)
+                           records=records, workflows=workflows, integration=integration)
     worktrees.require_active(revision)
     return result
 

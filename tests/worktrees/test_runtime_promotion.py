@@ -155,7 +155,11 @@ class PromotionTests(WorktreeCase):
         self.assertIn("T001: DONE", log.read_text())
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), promoted)
         self.assertTrue(all(f"Runtime: {self.first}" in record["prompt"] for record in self.prompts()))
-        self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), promoted)
+        # The commit made during the session stays in the source branch, under the update that brought the task.
+        self.git(self.dev, "merge-base", "--is-ancestor", promoted, "HEAD")
+        self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text(encoding="utf-8"))
+        self.assertEqual((self.dev / "docs/note.md").read_text(), "segunda versão\n")
+        self.assertEqual(self.git(self.dev, "status", "--porcelain"), "")
 
     def test_promotion_uses_release_stage_and_keeps_stricter_definition(self):
         self.init()

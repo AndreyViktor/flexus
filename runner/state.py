@@ -337,6 +337,14 @@ class Execution:
             self.document.pop("wait", None)
             self._update(stage=following, **fields)
 
+    def reject(self, integration: dict) -> None:
+        """Record a rejected integration, with the developer pending and one correction less, in a single write."""
+        if self.document:
+            task = self.document["task"]
+            self.document.pop("wait", None)
+            self._update(integrations=[*task.get("integrations", []), integration], stage="developer",
+                         correction=integration["review"], corrections_left=task["corrections_left"] - 1)
+
     def recover(self, left: int, role: str | None = None) -> None:
         """Record a recovery and, for a role, one more delivery failure of it in the task, in a single write."""
         if self.document:

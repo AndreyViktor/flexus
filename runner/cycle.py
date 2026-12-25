@@ -15,7 +15,8 @@ from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, Wa
 from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_profiles, validate_trivial)
 from runner.delivery import (BACKLOG, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
-                             discard_confirmations, ref_at, task_base_ref)
+                             NoProgress, discard_confirmations, ref_at, task_base_ref)
+from runner.integration import Integration, Rejection
 from runner.refs import cycle_ref
 from runner.roles import changes
 from flexus_config import workflows as profiles
@@ -184,6 +185,15 @@ def unmet(task: Task, by_id: dict[str, Task]) -> list[str]:
     return [dep for dep in task.dependencies if dep not in by_id or by_id[dep].state != "DONE"]
 
 
+def check_backlog(known: list[Task], updated: list[Task], task_id: str, done: bool) -> None:
+    """Refuse what only a person changes in the backlog, comparing with the one that the change started from."""
+    validate_acceptance(known, updated)
+    validate_trivial(known, updated)
+    validate_profiles(known, updated)
+    if done:
+        validate_split(known, updated, task_id)
+
+
 def pending_entries(task: Task) -> list[str]:
     """What the cycle reports about a task that it ended."""
     if task.state == "BLOCKED":
@@ -217,12 +227,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         execution: Execution | None = None, resume: dict | None = None,
         check_base: Callable[[], None] | None = None,
         prepare_resume: Callable[[str | None], None] | None = None,
-        records: telemetry.Telemetry | None = None, workflows: dict | None = None) -> int:
+        records: telemetry.Telemetry | None = None, workflows: dict | None = None,
+        integration: Integration | None = None) -> int:
     """check_clean_git also applies the gates to a HEAD that has not passed them yet.
 
     Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
     Check_base judges the initial commit of a new cycle, after its backlog is accepted and before any session.
     Workflows are the effective profiles of the configuration, or the defaults when absent.
+    Integration is that of an execution in a worktree, whose task enters the source branch before it is DONE.
     """
     workflows = workflows if workflows is not None else profiles.defaults()
     for name, profile in workflows.items():
@@ -285,19 +297,22 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     record = resume["task"] if resume else None
     role = None
     preview = []
+    approved = None
     if resume:
         initial = backlog_at(root, record["base"])
         resumed = next((task for task in initial if task.id == record["id"]), None)
         if resumed is None:
             raise RuntimeError(f"Retomada recusada: {record['id']} não existe no backlog do commit inicial da tarefa.")
         concluded = record["stage"] in (DONE, HUMAN_WAIT) and delivery.confirm(resumed, resume)
+        if integration:
+            approved = delivery.integration_pending(resumed, resume)
         if prepare_resume is not None:
             committed = backlog_at(root, "HEAD")
             check_pending_tasks([task for task in committed if task.id != resumed.id])
             current = {task.id: task for task in effective(committed)}
             if resumed.id not in current or unmet(current[resumed.id], current):
                 raise RuntimeError(f"Retomada recusada: {resumed.id} não está elegível no HEAD.")
-        if not concluded and (prepare_resume is not None or dry_run):
+        if not concluded and not approved and (prepare_resume is not None or dry_run):
             role, preview = delivery.preview(resumed, resume)
 
     if dry_run:
@@ -308,6 +323,9 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             print(f"{resumed.id}: encerrada antes da interrupção. A retomada segue a fila "
                   f"({'pela ordem do backlog' if queue is None else ', '.join(queue) or 'vazia'}), com "
                   f"{resume['cycle']['started']} de {maximum} tarefa(s) do limite já abertas.")
+            return 0
+        if approved:
+            print(f"{resumed.id}: aprovada em {approved[:8]}, com a integração pendente. Nenhuma sessão nova.")
             return 0
         if resume:
             print("\n".join(preview))
@@ -359,41 +377,79 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         after = git(root, "rev-parse", "HEAD")
         verify_delivery(root, task_id, before, after)
         check_clean_git(root)
-        validate_acceptance(known, updated)
-        validate_trivial(known, updated)
-        validate_profiles(known, updated)
-        if current.state == "DONE":
-            validate_split(known, updated, task_id)
+        check_backlog(known, updated, task_id, current.state == "DONE")
         return current, after
 
-    def finish(task_id: str, known: list[Task], before: str, document: dict | None = None) -> None:
-        current, after = verified_result(task_id, known, before)
+    def finish(task: Task, known: list[Task], before: str, document: dict | None = None,
+               verified: tuple[Task, str] | None = None) -> None:
+        """Verify and, in a worktree, integrate. A rejected integration delivers a correction and verifies it again."""
+        task_id = task.id
+        current, after = verified or verified_result(task_id, known, before)
+        while True:
+            if current.state == "BLOCKED":
+                waiting.extend(pending_entries(current))
+                recommended.extend(recommendation(root, task_id, before, after))
+                if document and not execution.document:
+                    execution.adopt(document)
+                    records.begin(task_id, execution.document, document)
+                    execution.wait()
+                execution.conclude(HUMAN_WAIT, after)
+                records.task_end(telemetry.HUMAN_WAIT, after)
+                print(f"{task_id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
+                return
+            if execution.document:
+                git(root, "update-ref", completed_ref(task_id, execution.refs), after)
+            final = after
+            if not integration or not execution.document:
+                break
+            result = integrate(task_id)
+            if not isinstance(result, Rejection):
+                final = result
+                break
+            correct(task, result)
+            # The update brought what a person changed in the source, so the correction is judged against it.
+            current, after = verified_result(task_id, backlog_at(root, result.source), before)
         waiting.extend(pending_entries(current))
         recommended.extend(recommendation(root, task_id, before, after))
-        if current.state == "BLOCKED":
-            if document and not execution.document:
-                execution.adopt(document)
-                records.begin(task_id, execution.document, document)
-                execution.wait()
-            execution.conclude(HUMAN_WAIT, after)
-            records.task_end(telemetry.HUMAN_WAIT, after)
-            print(f"{task_id}: aguardando intervenção humana; commit {after[:8]} verificado.", flush=True)
-            return
-        if execution.document:
-            git(root, "update-ref", completed_ref(task_id, execution.refs), after)
-        execution.conclude(DONE, after)
-        records.task_end(telemetry.DONE, after, acceptance_pending=current.acceptance == PENDING)
-        print(f"{task_id}: DONE, commit local {after[:8]} verificado. Contexto encerrado.", flush=True)
+        execution.conclude(DONE, final)
+        records.task_end(telemetry.DONE, final, acceptance_pending=current.acceptance == PENDING)
+        entered = f" e integrado em {integration.source}" if integration else ""
+        print(f"{task_id}: DONE, commit local {final[:8]} verificado{entered}. Contexto encerrado.", flush=True)
+
+    def integrate(task_id: str) -> str | Rejection:
+        def verify(source: str, head: str) -> None:
+            updated = parse_tasks(git(root, "show", f"{head}:{BACKLOG}"))
+            check_records(updated, task_file.parent)
+            check_backlog(backlog_at(root, source), updated, task_id, True)
+
+        return integration.integrate(execution.document["task"]["roles"][-1]["handoff"], verify)
+
+    def correct(task: Task, rejection: Rejection) -> None:
+        """Spend a correction on a rejected integration and reopen the delivery from the record of the execution."""
+        recorded = execution.document["task"]
+        left = recorded["corrections_left"]
+        if not left:
+            cause = f"conflitos em {', '.join(rejection.conflicts)}" if rejection.conflicts else "gates reprovados"
+            raise NoProgress(f"{task.id}: integração recusada ({cause}) sem correção disponível. A branch "
+                             f"{integration.source} não mudou. Parado.")
+        total = recorded.get("workflow", {}).get("corrections", MAX_CORRECTIONS)
+        integration.reject(rejection)
+        records.correction(total - left + 1, 0, rejection.review)
+        delivery.failed_tests = rejection.failed
+        print(f"{task.id}: integração recusada; correção dirigida ao developer.", flush=True)
+        delivery.resume(task, execution.load())
 
     concluded_head = None
     if resume:
         cycle = resume["cycle"]
         index, queue = cycle["started"], list(cycle["queue"] or ())
         cycle_backlog = backlog_at(root, cycle["base"])
-        waiting = earlier_entries(cycle_backlog, tasks, None if concluded else resumed.id)
+        # A worktree also reads what other executions brought to the source branch, which is not of this cycle.
+        own = [task for task in tasks if not integration or task.id == resumed.id]
+        waiting = [] if approved else earlier_entries(cycle_backlog, own, None if concluded else resumed.id)
         # The recommendations of the tasks that the interrupted cycle ended, rebuilt from Git like the waits.
         states = {task.id: task.state for task in cycle_backlog}
-        for task in tasks:
+        for task in own:
             if (task.id != resumed.id or concluded) and task.state in ("DONE", "BLOCKED") \
                     and task.state != states.get(task.id):
                 recommended.extend(recommendation(root, task.id, cycle["base"], git(root, "rev-parse", "HEAD")))
@@ -409,10 +465,16 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             else:
                 concluded_head = git(root, "rev-parse", "HEAD")
             print(f"{resumed.id}: encerrada antes da interrupção.", flush=True)
+        elif approved:
+            print(f"\n[{index}/{maximum}] {resumed.id} · integração pendente", flush=True)
+            execution.adopt(resume)
+            records.begin(resumed.id, execution.document, resume)
+            current = next(task for task in backlog_at(root, approved) if task.id == resumed.id)
+            finish(resumed, initial, record["base"], resume, (current, approved))
         else:
             print(f"\n[{index}/{maximum}] {resumed.id} · retomada", flush=True)
             delivery.resume(resumed, resume)
-            finish(resumed.id, initial, record["base"], resume)
+            finish(resumed, initial, record["base"], resume)
     elif selected is not None:
         validate_selection(effective(tasks), selected)
         execution.require_free(selected)
@@ -464,7 +526,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                         corrections=profile["corrections"], workflow=workflow, agents=agents)
         records.begin(task.id, execution.document, workflow=workflow)
         delivery(task)
-        finish(task.id, tasks, before)
+        finish(task, tasks, before)
     if concluded_head is not None:
         execution.finish_concluded(resume, concluded_head)
     if waiting or skipped or recommended:

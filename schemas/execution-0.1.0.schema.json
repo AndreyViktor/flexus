@@ -353,6 +353,20 @@
           "type": "integer",
           "minimum": 0
         },
+        "integrations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["review", "source", "commit", "conflicts"],
+            "properties": {
+              "review": {"$ref": "#/$defs/handoff"},
+              "source": {"$ref": "#/$defs/commit"},
+              "commit": {"$ref": "#/$defs/commit"},
+              "conflicts": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 4096}}
+            }
+          }
+        },
         "failures": {
           "type": "object",
           "additionalProperties": false,

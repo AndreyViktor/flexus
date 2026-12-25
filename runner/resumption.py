@@ -17,7 +17,8 @@ from runner.backlog import BASELINE
 from runner.handoffs import read_handoff
 from runner.outcomes import refused
 from runner.prompt import listed
-from runner.refs import accepted_ref, ancestor, confirmations, cycle_ref, ref_at, task_base_ref
+from runner.refs import (accepted_ref, ancestor, confirmations, cycle_ref, integration_ref, ref_at, task_base_ref,
+                         update_commits)
 from runner.roles import (DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND_REVIEWER, TESTER, changes, handoff_number, handoff_path,
                           outside_role)
 from runner.state import DONE, VERIFICATION
@@ -92,15 +93,18 @@ def recorded_configurations(document: dict) -> set[str]:
     return {commit for item in document["task"].get("configurations", []) for commit in item["commits"]}
 
 
-def configuration_commits(root: Path, task_id: str, document: dict) -> tuple[str, ...]:
+def configuration_commits(root: Path, task_id: str, document: dict, refs: str | None = None) -> tuple[str, ...]:
     """Return the configuration commits made after the stop that the record does not hold yet.
 
     Git proves each one again: a recorded commit that is not a configuration commit, a session commit that changes the
     agents and a new configuration commit followed by a session commit are refused.
     """
     recorded = recorded_configurations(document)
-    commits = git(root, "log", "--no-show-signature", "--reverse", "--format=%H",
-                  f"{document['task']['base']}..HEAD").split()
+    # An update brings the commits of the source branch, which belong to no session of this task.
+    updates = update_commits(root, task_id, refs)
+    commits = [commit for commit in git(root, "log", "--no-show-signature", "--reverse", "--format=%H",
+                                        *(["--first-parent"] if updates else []),
+                                        f"{document['task']['base']}..HEAD").split() if commit not in updates]
     missing = recorded.difference(commits)
     if missing:
         raise refused(task_id, f"commits de configuração registrados fora da tarefa: {', '.join(sorted(missing))}")
@@ -144,12 +148,22 @@ class Resumption:
         return roles[-1] if roles and roles[-1]["commit"] is None else None
 
     @property
+    def rejected(self) -> bool:
+        """The last accepted stage is an approval that could not be integrated, so a correction follows."""
+        return bool(self.accepted) and self.accepted[-1][0]["handoff"] in rejections(self.document)
+
+    @property
     def approved_review(self) -> bool:
         """The last accepted stage is the approval that concludes the round."""
-        if not self.accepted:
+        if not self.accepted or self.rejected:
             return False
         stage, handoff = self.accepted[-1]
         return concludes(recorded_roles(self.document), stage["role"], handoff, round_first(self.accepted[:-1]))
+
+
+def rejections(document: dict) -> dict[str, dict]:
+    """Each recorded rejection of an integration, by the handoff of the approval that it rejected."""
+    return {item["review"]: item for item in document["task"].get("integrations", ())}
 
 
 def recorded_roles(document: dict) -> tuple[str, ...]:
@@ -232,6 +246,7 @@ def check_record(root: Path, task_id: str, document: dict, refs: str | None = No
     last, number, accepted, corrections = record["base"], 0, [], 0
     recorded = recorded_configurations(document)
     roles = recorded_roles(document)
+    rejected = rejections(document)
     for stage in stages[:-1] if pending else stages:
         role, commit, path = stage["role"], stage["commit"], stage["handoff"]
         if commit is None or path is None:
@@ -255,7 +270,12 @@ def check_record(root: Path, task_id: str, document: dict, refs: str | None = No
         first = round_first(accepted)
         concluding = concludes(roles, role, handoff, first)
         corrections += requests_correction(roles, role, handoff, first)
-        if concluding and (stage is not stages[-1] or record["stage"] not in (VERIFICATION, DONE)):
+        rejection = rejected.pop(path, None)
+        if rejection:
+            if not concluding:
+                raise refused(task_id, f"integração recusada registrada para {path}, que não aprovou a tarefa")
+            corrections += 1
+        elif concluding and (stage is not stages[-1] or record["stage"] not in (VERIFICATION, DONE)):
             raise refused(task_id, "parecer aprovado fora da etapa de verificação ou conclusão")
         changed = changes(root, last, commit)
         if CONFIG in changed and _only_configurations(root, last, commit, recorded):
@@ -269,6 +289,17 @@ def check_record(root: Path, task_id: str, document: dict, refs: str | None = No
             raise refused(task_id, f"o Runner não confirma o aceite de {role} em {commit[:12]}")
         accepted.append((stage, handoff))
         last, number = commit, found
+        if rejection:
+            # The record alone rejects nothing, and the next stage starts from the update.
+            update = rejection["commit"]
+            if not (ref_at(root, integration_ref(task_id, path, refs), update) and ancestor(root, commit, update)):
+                raise refused(task_id, f"o Runner não confirma a integração recusada em {update[:12]}")
+            if not ancestor(root, update, head):
+                raise refused(task_id, f"a atualização {update[:12]} não está na branch; run --resume sem --dry-run "
+                                       "a aplica")
+            last = update
+    if rejected:
+        raise refused(task_id, f"integração recusada sem a aprovação aceita: {', '.join(rejected)}")
     if pending and pending["base"] != last:
         raise refused(task_id, f"os intervalos das etapas não se encadeiam em {pending['role']}")
     if corrections > MAX_CORRECTIONS:
@@ -288,12 +319,14 @@ def _only_configurations(root: Path, start: str, end: str, recorded: set[str]) -
     return set(git(root, "log", "--format=%H", f"{start}..{end}", "--", CONFIG).split()) <= recorded
 
 
-def open_commits(root: Path, task_id: str, resumption: Resumption) -> tuple[str, ...]:
+def open_commits(root: Path, task_id: str, resumption: Resumption, refs: str | None = None) -> tuple[str, ...]:
     """Return the commits that no session got accepted, when the open role can start from them."""
     recorded = recorded_configurations(resumption.document)
     # A recorded configuration commit belongs to no role. configuration_commits proved it before.
+    updates = update_commits(root, task_id, refs)
     lines = [line for line in git(root, "log", "--no-show-signature", "--reverse", "--format=%H %s",
-                                  f"{resumption.last}..HEAD").splitlines() if line.partition(" ")[0] not in recorded]
+                                  f"{resumption.last}..HEAD", *(f"^{source}" for source in updates.values())
+                                  ).splitlines() if line.partition(" ")[0] not in recorded | updates.keys()]
     if not lines:
         return ()
     pending = resumption.pending
@@ -324,6 +357,8 @@ RED_EVIDENCE, GATE_EVIDENCE = "o RED do tester", "os gates da etapa task"
 
 def repeated_evidence(role: str, resumption: Resumption) -> str | None:
     """Choose what runs again before the session. The approved commit of the record never waives it."""
+    if role == DEVELOPER and resumption.rejected:
+        return None  # The gates or the conflicts of the update are what the developer corrects.
     if resumption.commits and role in (TESTER, DEVELOPER):
         return None  # RED or the gates still judge what these commits deliver.
     if not resumption.commits and resumption.accepted and resumption.accepted[-1][0]["role"] == TESTER:

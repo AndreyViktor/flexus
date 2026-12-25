@@ -38,6 +38,40 @@ def ref_at(root: Path, ref: str, commit: str) -> bool:
     return git(root, "for-each-ref", "--format=%(objectname) %(refname)", ref) == f"{commit} {ref}"
 
 
+def integration_prefix(task_id: str, prefix: str | None = None) -> str:
+    """Name the refs of the updates that the Runner made to integrate a task."""
+    return f"{prefix or ROOT}/integration/{task_id}/"
+
+
+def integration_ref(task_id: str, review: str, prefix: str | None = None) -> str:
+    """Name the ref of the update of an approval, by the handoff of the review that gave it."""
+    return integration_prefix(task_id, prefix) + Path(review).stem
+
+
+def update_title(task_id: str) -> str:
+    """Start of the title of the commit that updates the branch of an execution with its source branch."""
+    return f"chore({task_id}): atualizar a branch com "
+
+
+def update_commits(root: Path, task_id: str, prefix: str | None = None) -> dict[str, str]:
+    """Map each update that a ref of the Runner confirms to the commit of the source that it brought.
+
+    An update made on top of another one, because the source moved, is confirmed by the ref of the later one.
+    """
+    found: dict[str, str] = {}
+    refs = git(root, "for-each-ref", "--format=%(objectname)", integration_prefix(task_id, prefix)).split()
+    for commit in refs:
+        while True:
+            parents, _, title = git(root, "log", "-1", "--no-show-signature", "--format=%P%x00%s",
+                                    commit).partition("\0")
+            parents = parents.split()
+            if len(parents) != 2 or not title.startswith(update_title(task_id)):
+                break
+            found[commit] = parents[1]
+            commit = parents[0]
+    return found
+
+
 def accepted_prefix(task_id: str, prefix: str | None = None) -> str:
     """Name the refs of the handoffs that the Runner accepted in the current attempt of a task."""
     return f"{prefix or ROOT}/accepted/{task_id}/"

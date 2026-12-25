@@ -12,6 +12,7 @@ import itertools
 import os
 from pathlib import Path
 import re
+import subprocess
 from typing import Callable, Sequence
 
 from flexus_config.configuration import ConfigError
@@ -28,11 +29,13 @@ from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAut
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
-from runner.refs import CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, ref_at, task_base_ref
+from runner.refs import (CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, ref_at, task_base_ref,
+                         update_commits)
 from flexus_config import workflows as profiles
 from flexus_config.workflows import MAX_RECOVERIES
 from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
-                               check_record, concludes, open_commits, project_config, repeated_evidence, transition)
+                               check_record, concludes, open_commits, project_config, rejections, repeated_evidence,
+                               transition)
 from runner.roles import (BACKLOG, DEVELOPER, FINDINGS, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, ROLES, SECOND_REVIEWER, TESTER,
                           TEST_FILE, TRACKING,
                           altered_tests, changes, existing_tests, handoff_number, handoff_path, in_scope)
@@ -91,6 +94,8 @@ class Delivery:
         self.allow_overage = allow_overage
         self.records = records or telemetry.Telemetry()
         self.execution = execution or Execution()
+        # What the gates that rejected the last integration named, for the developer who corrects it.
+        self.failed_tests: str | None = None
         # A resumed cycle starts from what was recorded before the interruption.
         self.overage = self.execution.cycle.get("overage", False)
 
@@ -202,7 +207,7 @@ class Delivery:
     def confirm(self, task: Task, document: dict) -> bool:
         """Check the reported end of a task. An approval without final verification needs another review."""
         resumption = check_record(self.root, task.id, document, self.execution.refs)
-        resumption = replace(resumption, commits=open_commits(self.root, task.id, resumption))
+        resumption = replace(resumption, commits=open_commits(self.root, task.id, resumption, self.execution.refs))
         flow = Flow(self, task, resumption, preview=True)
         stage = document["task"]["stage"]
         if stage == HUMAN_WAIT:
@@ -220,17 +225,36 @@ class Delivery:
         flow.run()
         return True
 
+    def integration_pending(self, task: Task, document: dict) -> str | None:
+        """Return the approved commit of a verified task that did not reach the source branch, or None.
+
+        HEAD may hold, on top of it, updates that the Runner made to integrate it.
+        """
+        if document["task"]["stage"] != VERIFICATION:
+            return None
+        refs = self.execution.refs
+        resumption = check_record(self.root, task.id, document, refs)
+        if not (resumption.approved_review and ref_at(self.root, completed_ref(task.id, refs), resumption.last)):
+            return None
+        updates = update_commits(self.root, task.id, refs)
+        commit = git(self.root, "rev-parse", "HEAD")
+        while commit != resumption.last and commit in updates:
+            commit = git(self.root, "rev-parse", f"{commit}^1")
+        if commit != resumption.last:
+            raise refused(task.id, f"há commits sem papel aberto desde {resumption.last[:12]}")
+        return resumption.last
+
     def _recorded(self, task: Task, document: dict) -> Resumption:
         resumption = check_record(self.root, task.id, document, self.execution.refs)
         if resumption.approved_review:
             # The recorded review ended the open role. Refuse later commits before making that reviewer pending again.
-            open_commits(self.root, task.id, resumption)
+            open_commits(self.root, task.id, resumption, self.execution.refs)
             review, _ = resumption.accepted[-1]
             record = document["task"]
             roles = [*record["roles"][:-1], {**review, "commit": None, "handoff": None}]
             record = {**record, "stage": VERIFICATION, "roles": roles, "approved_commit": review["base"]}
             resumption = Resumption({**document, "task": record}, resumption.accepted[:-1], review["base"])
-        return replace(resumption, commits=open_commits(self.root, task.id, resumption))
+        return replace(resumption, commits=open_commits(self.root, task.id, resumption, self.execution.refs))
 
     def _wait(self, task: Task) -> None:
         self.execution.wait()
@@ -273,6 +297,11 @@ class Flow:
         self.exception: str | None = None
         # With a second review, the handoff of the first review of the current round.
         self.round_first: dict | None = None
+        # Rejected integrations, by the approval. The change of the task is measured against the last source merged,
+        # so that what came from the source branch never counts as its own.
+        self.rejections = rejections(resumption.document) if resumption else {}
+        self.integrations = list(self.rejections.values())
+        self.measured = self.integrations[-1]["source"] if self.integrations else self.base
 
     def _workflow(self, record: dict | None) -> dict:
         """The profile recorded by the task, checked against the backlog and the floor, or the one that it selects."""
@@ -334,8 +363,11 @@ class Flow:
                 reviews.append((role, review, self.stages[-1]["handoff"]))
                 if role == REVIEWER:
                     self.round_first = review
+            rejection = None
             if concludes(self.workflow["roles"], *reviews[-1][:2], self.round_first):
-                return
+                rejection = self.rejections.get(reviews[-1][2])
+                if not rejection:
+                    return
             previous = {role: ({item["id"]: item.get("severity") for item in review["findings"]}, path)
                         for role, review, path in reviews if review.get("findings")}
             # The developer learns only of what blocks; the rest returns to the review that found it.
@@ -345,6 +377,10 @@ class Flow:
             findings = [f"{path}#{item['id']}" if second else item["id"]
                         for _, review, path in requested for item in blocking(review)]
             reviewed = ", ".join(path for _, _, path in requested)
+            if rejection:
+                # The integration already recorded this correction.
+                correction = self._integration_correction(rejection)
+                continue
             if self.corrections_left:
                 self.delivery.records.correction(corrections - self.corrections_left + 1, len(findings),
                                                  self.stages[-1]["handoff"])
@@ -353,6 +389,20 @@ class Flow:
                 correction.append(SECOND_DONE_NOTE)
         raise NoProgress(f"{self.task.id}: revisão não aprovada após {corrections} correções. Parado."
                          + (f" {SECOND_DONE_NOTE}." if second_approved(*reviews[-1][:2]) else ""))
+
+    def _integration_correction(self, rejection: dict) -> list[str]:
+        """What the developer is told when the approval could not be integrated."""
+        lines = [f"Correção dirigida: integração recusada depois de {rejection['review']}",
+                 f"Origem integrada: {rejection['source']} · atualização {rejection['commit']}"]
+        if rejection["conflicts"]:
+            lines.append(f"Conflitos a resolver nesse commit, com os marcadores do Git quando houver: "
+                         f"{listed(rejection['conflicts'])}. Mantenha o que os dois lados pretendem.")
+        else:
+            lines.append("Os gates da etapa task reprovaram nesse commit. Corrija a mudança sobre a origem.")
+            if self.delivery.failed_tests and rejection == self.integrations[-1]:
+                lines.append(f"Testes que falharam: {self.delivery.failed_tests}")
+        return [*lines, "Backlog em DONE pela aprovação recusada: volte a tarefa para IN_PROGRESS",
+                "Não há achados a responder: não inclua resolutions."]
 
     def _prepare(self) -> bool:
         """Plan and prove RED. Return whether RED was waived."""
@@ -483,16 +533,19 @@ class Flow:
             raise refused(self.task.id, f"a etapa {stage} exige BLOCKED com [AGUARDA_HUMANO] no backlog")
         approved_second = bool(resumption.accepted) and second_approved(
             resumption.accepted[-1][0]["role"], resumption.accepted[-1][1])
-        expected = ["IN_PROGRESS", *(["DONE"] if role in REVIEWERS or approved_second else []),
+        expected = ["IN_PROGRESS", *(["DONE"] if role in REVIEWERS or approved_second or resumption.rejected else []),
                     *([] if resumption.accepted else ["TODO"])]
         if state not in expected:
             raise refused(self.task.id, f"a tarefa está {state} no backlog, e a retomada exige {' ou '.join(expected)}")
         if self.preview:
             raise _Reached(role)
         self.delivery.authorize(self.task.id, role)
-        evidence = repeated_evidence(role, resumption)
-        print(f"{self.task.id}: retomada em {role} · causa {resumption.cause} · antes da sessão repete "
-              f"{evidence or 'nada'}", flush=True)
+        # A rejected integration reopens the delivery of a cycle that was never interrupted.
+        live = self.delivery.execution.document is not None
+        evidence = None if live else repeated_evidence(role, resumption)
+        if not live:
+            print(f"{self.task.id}: retomada em {role} · causa {resumption.cause} · antes da sessão repete "
+                  f"{evidence or 'nada'}", flush=True)
         if evidence == RED_EVIDENCE:
             self.delivery.confirm_red(resumption.accepted[-1][1]["red"])
         elif evidence == GATE_EVIDENCE:
@@ -502,20 +555,23 @@ class Flow:
         # The repeated evidence may take long, and a resumption of tick must not spend a unit on an empty account.
         if self.delivery.scheduled and not self.delivery.ignore_quota:
             self.delivery.check_quota(self.task.id, role, self.agent(role)[0].harness)
-        self.delivery.execution.adopt(resumption.document)
-        self.delivery.records.begin(self.task.id, self.delivery.execution.document, resumption.document)
+        if not live:
+            self.delivery.execution.adopt(resumption.document)
+            self.delivery.records.begin(self.task.id, self.delivery.execution.document, resumption.document)
         # Configuration commits on top of the last accepted stage belong to no role, so the next stage chains to it.
         start = pending["base"] if pending else resumption.last
         notes = [f"Retomada do ciclo: {resumption.cause}",
                  f"Commits não aceitos: {', '.join(resumption.commits) or 'nenhum'}",
                  f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
+        if live:
+            notes = []
         snapshot = resumption.document["task"].get("snapshot")
         if snapshot and snapshot["role"] == role:
             for item in [*snapshot.get("earlier", []), snapshot]:
                 notes.append(f"Trabalho parcial para consulta: {item['ref']}")
-        if state == "DONE" and role == DEVELOPER:
+        if state == "DONE" and role == DEVELOPER and not resumption.rejected:
             notes.append(SECOND_DONE_NOTE)
-        elif state == "DONE":
+        elif state == "DONE" and role != DEVELOPER:
             notes.append("Backlog em DONE por revisão não aceita: ao pedir correção, volte a tarefa para IN_PROGRESS")
         return start, notes
 
@@ -721,7 +777,7 @@ class Flow:
         current = next((task for task in tasks if task.id == self.task.id), None)
         if current and current.state == "BLOCKED" and current.human_wait:
             # No review follows, so the next attempt must not inherit a weaker test.
-            altered = existing_tests(changes(self.root, self.base, git(self.root, "rev-parse", "HEAD")))
+            altered = existing_tests(changes(self.root, self.measured, git(self.root, "rev-parse", "HEAD")))
             if altered:
                 raise DeliveryError(f"{self.task.id}: espera humana com testes existentes alterados sem revisão: "
                                     f"{', '.join(sorted(altered))}. Parado.")
@@ -738,7 +794,7 @@ class Flow:
         if not rules:
             return
         level = profiles.level(self.workflow["name"])
-        changed = changes(self.root, self.base, git(self.root, "rev-parse", "HEAD"))
+        changed = changes(self.root, self.measured, git(self.root, "rev-parse", "HEAD"))
         above = sorted({rule["profile"] for rule in rules for path in changed
                         if profiles.level(rule["profile"]) > level and fnmatchcase(path, rule["path"])},
                        key=profiles.level)
@@ -782,12 +838,15 @@ class Flow:
             lines.append(f"Etapa aceita: {stage['role']} · {stage['handoff']} · {stage['base']}..{stage['commit']} · "
                          + (", ".join(f"{status} {path}" for path, status in sorted(changed.items())) or "nenhum"))
         added = removed = files = 0
-        for row in git(self.root, "diff", "--numstat", "--no-renames", self.base, head).splitlines():
+        for row in git(self.root, "diff", "--numstat", "--no-renames", self.measured, head).splitlines():
             plus, minus, _ = row.split("\t", 2)
             files += 1
             added += int(plus) if plus.isdigit() else 0
             removed += int(minus) if minus.isdigit() else 0
-        lines += [f"Diferença desde o commit inicial: {files} arquivo(s) · +{added} · -{removed}", self.red]
+        since = f"da tarefa sobre a origem {self.measured}" if self.integrations else "desde o commit inicial"
+        lines += [f"Diferença {since}: {files} arquivo(s) · +{added} · -{removed}", self.red]
+        lines += [f"Integração recusada: {item['review']} · origem {item['source']} · atualização {item['commit']} · "
+                  f"conflitos: {listed(item['conflicts'])}" for item in self.integrations]
         ran = [event for event in self.delivery.records.events
                if event["event"] == "gate" and event.get("task") == self.task.id]
         lines += [f"Gate executado: {event['commit']} · {event['gate']} · {event['status']} · "
@@ -854,11 +913,23 @@ class Flow:
         if sorted(answered) != sorted(findings):
             raise RecoverableError(f"{own}: responda exatamente aos achados da revisão "
                                    f"({', '.join(findings) or 'nenhum'}).")
+        marked = self._marked()
+        if marked:
+            raise RecoverableError(f"{own}: restam marcadores de conflito em {', '.join(marked)}.")
         missing = [path for path in developed["evidence"] if not versionable(self.root, path)]
         if missing:
             raise RecoverableError(f"{own}: evidência não encontrada: {', '.join(missing)}.")
         self.delivery.check_gates(self.root)
         self._check_feature()
+
+    def _marked(self) -> list[str]:
+        """Paths of the conflicts of the integrations that still hold a marker of Git."""
+        paths = dict.fromkeys(path for item in self.integrations for path in item["conflicts"])
+        if not paths:
+            return []
+        found = subprocess.run(["git", "grep", "-I", "-l", "-z", "-E", "^(<{7}|>{7}) ", "HEAD", "--",
+                                *(f":(literal){path}" for path in paths)], cwd=self.root, capture_output=True)
+        return [name.partition(":")[2] for name in found.stdout.decode("utf-8", errors="replace").split("\0") if name]
 
     def _check_feature(self) -> None:
         """The feature stage runs after the task stage, before any review, when the profile requires it."""
