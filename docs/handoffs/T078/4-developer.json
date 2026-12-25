@@ -1,0 +1,181 @@
+{
+  "version": "0.4.0",
+  "task": "T078",
+  "role": "developer",
+  "summary": "Entrega do 3-developer mais a correção da falha do gate worktrees-tick: o teste da cota comum gravava o arquivo de cota antes de a primeira sessão o ler, e ela podia consumir a cota destinada à segunda. Agora o teste espera a sessão ficar presa. O produto não mudou nesta sessão. O módulo test_runtime_tick passa com 32 casos.",
+  "evidence": [
+    "docs/evidence/T078.md"
+  ],
+  "decisions": [
+    "O controlador toma o lock, a vaga de execução e só então escolhe a versão, na ordem do plano",
+    "SILENT_WAITS passou de runner/cycle.py para runner/limits.py, que runner/delivery.py pode importar sem ciclo; cycle continua exportando o nome",
+    "A vez prevista pela cota comum vence dois minutos após o fim do registro, como a renovação do próprio projeto",
+    "Um projeto que falhou num tick não é reaberto nas novas passagens do mesmo tick, para não repetir o erro a cada 5 minutos",
+    "Um arquivo de limites ilegível recusa a execução; um registro de cota ilegível só avisa"
+  ],
+  "deviations": [
+    {
+      "reason": "o painel exige um passo para cada evento registrado, e o teste existente dele falhava com gate_wait",
+      "paths": [
+        "panel/timeline.py",
+        "panel/static/sections/tasks.js"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/limits.py",
+      "symbols": [
+        "settings",
+        "configure",
+        "occupy",
+        "gate_turn",
+        "Quota"
+      ]
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "Signals",
+        "start",
+        "finish",
+        "launch",
+        "register",
+        "tick_every_project"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_gates",
+        "run_cycle",
+        "quota_end",
+        "show_limits",
+        "main"
+      ]
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "execute",
+        "confirm_failure",
+        "Turn"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.check_quota",
+        "Flow._stage",
+        "Flow._reopen",
+        "Flow._session"
+      ]
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "scheduled_event",
+        "Schedule.decide",
+        "Schedule.refuse"
+      ]
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "Harness.account"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.gate_wait"
+      ]
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ]
+    },
+    {
+      "path": "panel/timeline.py",
+      "symbols": [
+        "DETAILS"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_limits.py",
+      "symbols": [
+        "LimitTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "symbols": [
+        "DecisionTests.test_quota_of_another_project_postpones_the_resumption_without_spending_it"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.test_rounds_of_gates_of_different_executions_take_turns",
+        "CycleGateTests.test_a_higher_limit_runs_rounds_together_and_a_lone_execution_records_no_wait",
+        "CycleGateTests.test_an_abrupt_end_frees_the_turn_of_gates"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "symbols": [
+        "SignalTests.test_executions_beyond_the_maximum_wait_or_are_refused",
+        "SignalTests.test_an_abrupt_end_frees_the_slot_of_the_execution"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "TickTests.test_an_exhausted_quota_holds_the_other_executions_of_the_same_account",
+        "TickTests.test_tick_waits_again_when_another_project_emptied_the_account",
+        "TickTests.test_a_wait_that_ends_while_a_resumed_cycle_runs_is_served_by_the_same_tick",
+        "TickTests.test_tick_serves_more_projects_than_slots_within_the_maximum",
+        "TickTests.test_a_signal_on_tick_ends_every_cycle_it_opened_and_opens_no_other"
+      ]
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.11.0.ndjson",
+      "symbols": []
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "a versão atual dos eventos passa a 0.11.0, e as versões anteriores também não têm gate_wait"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "acrescenta a coluna 0.11.0 e o evento gate_wait; os casos de versão futura passam a usar 0.12.0"
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "reason": "acrescenta o caso da decisão do tick com a cota de outro projeto em vigor, sem mudar os existentes"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta os casos de C1 e de C4 durante o gate, sem mudar os existentes"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "reason": "acrescenta os casos de C3 e de C4 na vaga de execução, sem mudar os existentes"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "acrescenta os casos de C2, C5 e C6 e o import de signal; o caso da cota comum, criado pelo developer, passa a esperar a sessão presa antes de esgotar a cota; o RED do tester e os demais casos não mudam"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "acrescenta os helpers background e until, usados por três módulos"
+    }
+  ]
+}
