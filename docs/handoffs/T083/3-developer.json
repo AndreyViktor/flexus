@@ -1,0 +1,30 @@
+{
+  "version": "0.4.0",
+  "task": "T083",
+  "role": "developer",
+  "summary": "status lista as versões instaladas, quem as usa e os projetos em execução. remove COMMIT apaga o worktree de uma versão sem uso e recusa a ativa, em execução ou retomável. Limites na evidência.",
+  "evidence": ["docs/evidence/T083.md"],
+  "decisions": [
+    "Uso registrado por projeto em .git/flexus-uses, como o plano decidiu. O Flexus é sempre conferido, com ou sem registro",
+    "Com o lock do projeto tomado, remove recusa pelo registro ou pelo estado na versão, o que também cobre um controlador sem registro que já gravou estado",
+    "status agrupa os worktrees por commit: a versão ativa aparece com o worktree estável e, se existir, o da versão"
+  ],
+  "deviations": [
+    {"reason": "a gravação atômica e o nome do registro por projeto passaram a ser funções de projects, reusadas pelo registro de uso", "paths": ["runner/projects.py"]},
+    {"reason": "o lock de instalação virou versions_lock, usado por install e remove", "paths": ["runner/runtimes.py"]}
+  ],
+  "components": [
+    {"path": "runner/installations.py", "symbols": ["using", "installed", "known", "usage", "remove"]},
+    {"path": "runner/controller.py", "symbols": ["start"]},
+    {"path": "runner/projects.py", "symbols": ["record_path", "write_record"]},
+    {"path": "runner/runtimes.py", "symbols": ["versions_lock"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["show_versions", "main"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_installations.py", "symbols": ["InstallationTests"]}
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_control.py", "reason": "o caso de C1 espera o ID das duas sessões antes de retratar o estado: o harness o grava depois de o processo abrir, e a comparação falhava sem status ter gravado nada"},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "reason": "o caso de C5 passa a promover uma segunda versão depois da pausa, como o plano pede. Sem isso a versão pausada era a ativa, e o remove final não poderia passar"}
+  ]
+}
