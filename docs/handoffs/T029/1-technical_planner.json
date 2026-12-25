@@ -1,0 +1,212 @@
+{
+  "version": "0.4.0",
+  "task": "T029",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "A política escolhe entre parada excepcional (stop), ação humana necessária (human), espera de cota (quota), retomada automática (resume) e fim do ciclo (end). Sem política, nada é notificado.",
+      "verification": "tests/runner/test_notices.py: cada um dos cinco eventos com e sem inscrição, com um comando real que grava o que recebeu; sem arquivo e com events vazio, nenhum comando roda. tests/worktrees/test_runtime_interruption.py: ciclo simulado inscrito em end chama o comando uma vez, e sem arquivo não chama nem grava registro. tests/worktrees/test_runtime_tick.py: espera de cota, retomada por tick e limite atingido chegam ao comando."
+    },
+    {
+      "id": "C2",
+      "criterion": "O aviso leva apenas campos estruturados e mascarados, sem texto de agente, de gate ou de erro.",
+      "verification": "tests/runner/test_notices.py: as chaves do JSON recebido são exatamente as declaradas, e um segredo fictício do ambiente posto no nome do projeto sai mascarado. tests/worktrees/test_runtime_interruption.py: com a fixture speak e uma parada por gate, o aviso recebido não contém MENSAGEM-DO-AGENTE nem FLEXUS_FAKE_TOKEN."
+    },
+    {
+      "id": "C3",
+      "criterion": "Falha ou demora do canal não altera o resultado do ciclo e fica registrada.",
+      "verification": "tests/runner/test_notices.py: comando que sai com 1, que não existe e que excede o limite (TIMEOUT reduzido por patch, com um processo filho) retornam sem exceção, encerram o grupo do comando e gravam failed ou timeout em notifications.ndjson; falha ao gravar o registro só avisa. tests/worktrees/test_runtime_interruption.py: com o canal falhando, código de saída, estado e backlog do ciclo são os de um ciclo sem canal."
+    },
+    {
+      "id": "C4",
+      "criterion": "Uma entrega não consegue definir nem trocar o comando executado.",
+      "verification": "tests/worktrees/test_runtime_interruption.py: sessão simulada grava arquivos de política no projeto e troca, durante o ciclo, o arquivo do HOME por outro comando; só o comando lido no início roda. tests/runner/test_notices.py: comando relativo, e executável, argumento ou arquivo de política que resolve, inclusive por link, para dentro do projeto, do Git comum ou do Flexus são recusados com aviso; o PATH do comando não traz diretório do PATH do Runner."
+    }
+  ],
+  "steps": [
+    "RED: em tests/worktrees/test_runtime_interruption.py, gravar a política no HOME da fixture com um comando que copia a entrada padrão para um arquivo, rodar um ciclo que termina e exigir o aviso end, com uma mensagem de asserção própria. Antes, isolar o HOME de WorktreeCase.env.",
+    "Criar runner/notices.py com EVENTS, CONFIG, TIMEOUT, load(protected) e a classe Notices, com observe(event) para eventos da telemetria, decided(document, event) para decisões do tick e um envio único, que executa, limita, registra e nunca propaga falha do canal.",
+    "Em runner/telemetry.py, dar a Telemetry um observer opcional, chamado em _event só depois de o evento ser gravado. Dar a Events o nome do arquivo e a opção de aceitar linha repetida, e fazer append dizer se gravou.",
+    "Em runner/cycle.py, Schedule.decide recebe um notify opcional e o chama em decide e refuse só quando Events.append gravou uma decisão nova.",
+    "Em scripts/flexus-worktree.py, run_cycle carrega a política uma vez, logo depois de definir o target e antes do pedido pendente, liga Notices à telemetria e ao Schedule e imprime se as notificações estão ligadas, com eventos e comando.",
+    "Atualizar docs/CONFIGURATION.md (arquivo, campos, exemplo) e docs/DOGFOODING.md (quando cada evento sai, falhas, registro), criar o ADR 0037, fechar a decisão em aberto na especificação da fase H e registrar docs/evidence/T029.md com os limites."
+  ],
+  "files": [
+    {
+      "path": "runner/notices.py",
+      "symbols": [
+        "EVENTS",
+        "CONFIG",
+        "TIMEOUT",
+        "load",
+        "Notices"
+      ],
+      "reason": "política, mapa dos eventos e envio, isolados do ciclo",
+      "new": true
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "Telemetry.__init__",
+        "Telemetry._event",
+        "Events"
+      ],
+      "reason": "observador dos eventos gravados e reuso da gravação segura para o registro dos avisos"
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "Schedule.decide",
+        "Schedule.refuse"
+      ],
+      "reason": "limite atingido e retomada recusada acontecem sem abrir ciclo, fora da telemetria"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle"
+      ],
+      "reason": "carrega a política no início e liga os avisos"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "WorktreeCase.setUp",
+        "AGENT"
+      ],
+      "reason": "HOME isolado, para nenhum teste ler a política real da pessoa, e sessão que tenta trocar o comando"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [
+        "InterruptionTests"
+      ],
+      "reason": "RED de C1 e ciclo simulado de C2, C3 e C4"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "TickTests"
+      ],
+      "reason": "quota, resume e limite pelo tick"
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "symbols": [],
+      "reason": "política, mapa, máscara, falha e limite de tempo",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "symbols": [
+        "Schedule"
+      ],
+      "reason": "notify só na decisão nova"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [
+        "Limites da máquina"
+      ],
+      "reason": "nova seção Notificações, depois desta"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Métricas e logs",
+        "Eventos do ciclo"
+      ],
+      "reason": "operação dos avisos e o arquivo notifications.ndjson"
+    },
+    {
+      "path": "docs/adr/0037-notificacoes-locais.md",
+      "symbols": [],
+      "reason": "decisão de segurança: onde fica o comando e por quê",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0037"
+    },
+    {
+      "path": "docs/specs/fase-h-telemetria.md",
+      "symbols": [
+        "Decisões em aberto"
+      ],
+      "reason": "a decisão do canal passa a decidida"
+    },
+    {
+      "path": "docs/evidence/T029.md",
+      "symbols": [],
+      "reason": "evidência por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/limits.py: settings valida versão, campos e valores de um JSON da máquina, com erro que diz o caminho",
+    "runner/scheduler.py: sign mostra Popen com start_new_session, wait limitado e encerramento do grupo em qualquer exceção; SYSTEM_PATH é o PATH fixo a reutilizar",
+    "runner/gates.py: stop encerra o grupo com SIGKILL e trata o PermissionError do macOS",
+    "runner/telemetry.py: Events.append grava sem seguir link, com modo 0600, e ignora a repetição; mask cobre segredos do ambiente",
+    "runner/telemetry.py: interventions e PROVIDER_WAITS já separam parada, espera do provedor, pausa e cancelamento",
+    "tests/worktrees/test_runtime_tick.py: simulate_clock, wait_for_quota e advance cobrem espera e retomada sem esperar"
+  ],
+  "constraints": [
+    "Nenhuma opção em flexus.yaml, em variável de ambiente ou em .git: a sandbox das sessões deixa gravar no projeto, inclusive em .git, e o agendador declara só PATH e HOME",
+    "O comando roda sem shell, com cwd em /, ambiente só com HOME e o PATH fixo, stdin com o JSON e saídas descartadas",
+    "O comando não herda o lock nem a vaga: não use pass_fds e mantenha close_fds",
+    "Nenhum evento novo na telemetria: versão 0.12.0, relatório, status e painel ficam como estão",
+    "Nos guias, use caminhos fictícios"
+  ],
+  "dependencies": [
+    "T044, concluída",
+    "O efeito no ciclo real só existe depois de uma pessoa promover o runtime e criar o arquivo no HOME dela"
+  ],
+  "decisions": [
+    "A política fica em ~/.config/flexus/notifications.json, com version 0.1.0, command (lista, executável absoluto) e events. Vale para todos os projetos. Campo ou evento desconhecido invalida o arquivo",
+    "Arquivo ausente ou events vazio desliga. Arquivo inválido ou comando recusado desliga com AVISO no terminal e o ciclo segue, porque o canal nunca muda o resultado",
+    "stop: cycle_end stopped com causa fora de quota, provider e interrupted, num ciclo sem pause nem cancel. Interrupção, pausa e cancelamento são atos da pessoa",
+    "human: task_end human_wait, task_end done com acceptance_pending, decisão limit do tick e retomada recusada. A recusa só avisa com o estado registrado em running (queda do Runner) ou em espera, porque as outras paradas já foram avisadas ou pedidas",
+    "quota: cycle_end stopped com causa quota, com o resumes_at guardado do evento wait. Espera de provedor não tem evento na política. resume: evento resume num ciclo do tick, não numa retomada manual. end: cycle_end finished, com o código 0 ou 2",
+    "O aviso de quota sai no cycle_end, e não no wait, para que o fim do ciclo já esteja gravado durante a espera do canal",
+    "Aviso: version, event, reason, at, project (só o nome do diretório), cycle, task, role, cause, resumes_at e code, com null no que não se aplica. reason vem de lista fechada: human_wait, acceptance, limit ou refused. mask se aplica a cada texto, antes do JSON",
+    "Envio síncrono com TIMEOUT fixo de 10 s, sem repetição. Depois dele o grupo é encerrado",
+    "Cada envio grava uma linha em .git/flexus-runs/notifications.ndjson do projeto, ao lado dos registros do ciclo, com version, at, evento, ciclo, tarefa, result (sent, failed ou timeout) e código, sem saída do comando. O nome fica fora dos padrões *.jsonl e *.events.ndjson",
+    "Sem tarefa aberta ou adotada não há aviso, como nos eventos do ciclo: o erro sai logo para quem rodou o comando. A exceção é a decisão do tick"
+  ],
+  "test_strategy": [
+    "RED no gate worktrees-interruption, porque um módulo novo em tests/worktrees não seria rodado por nenhum gate do catálogo",
+    "Testes de unidade em tests/runner, com HOME por patch, eventos em memória e comandos sh reais num diretório temporário fora do projeto",
+    "Provar o fim do grupo com o PID do filho gravado pelo comando e espera por condição",
+    "Os testes de tests/worktrees copiam os arquivos listados no HEAD: faça commit de runner/notices.py antes de rodá-los"
+  ],
+  "edge_cases": [
+    "Comando que não lê a entrada, ou que termina antes dela: BrokenPipe não é falha",
+    "Comando que deixa um filho com as saídas abertas: as saídas descartadas evitam a espera",
+    "SIGINT ou SIGTERM durante o aviso: o grupo do comando é encerrado e a interrupção segue como hoje",
+    "tick repetido a cada 15 minutos com o mesmo limite ou a mesma recusa: um aviso só",
+    "Dois avisos iguais no mesmo arquivo: os dois ficam registrados",
+    "Ciclo encerrado por SIGKILL: ninguém avisa na hora; o tick seguinte avisa human, se havia retomada autorizada",
+    "flexus-runs como link ou sem permissão: AVISO no terminal, sem mudar o resultado",
+    "--dry-run: mostra a política, não envia nem grava"
+  ],
+  "invariants": [
+    "Sem o arquivo de política, nenhum processo novo, nenhum arquivo novo e a mesma saída do ciclo, salvo a linha que diz que as notificações estão desligadas",
+    "Estado da execução e evento gravados antes de o comando rodar",
+    "O schema de flexus.yaml continua recusando campo desconhecido, então notifications nele é erro",
+    "Schedule continua gravando events.jsonl com as mesmas linhas"
+  ],
+  "out_of_scope": [
+    "Integrações prontas, fila, repetição de envio e avisos do init, promote e pause",
+    "Comando da CLI para gravar ou testar a política e limite de tempo configurável",
+    "Aviso de espera de provedor, de cada tarefa concluída ou de cada gate",
+    "Mostrar os avisos em status, relatório ou painel"
+  ],
+  "risks": [
+    "Os gates rodam código da entrega fora da sandbox, com os direitos da pessoa, e poderiam alterar o HOME para o ciclo seguinte. O limite já existe para qualquer arquivo dela; a leitura única protege só o ciclo em curso. Registre na evidência e no ADR",
+    "Um caminho do projeto dentro do texto de sh -c não é detectado: o guia pede um script fora do projeto",
+    "HOME novo em WorktreeCase.env afeta todos os testes de worktrees. Não use self.root/home, que test_schedule_writes_and_installs_nothing_while_a_cycle_holds_the_lock cria",
+    "Um consumidor fixado numa versão anterior não avisa até atualizar o campo runtime"
+  ]
+}
