@@ -1,0 +1,29 @@
+{
+  "version": "0.4.0",
+  "task": "T080",
+  "role": "developer",
+  "summary": "Correção do R1, retomada após a cota: o ciclo do checkout principal não segura o lock enquanto espera vaga, e as execuções em worktree integram e liberam as vagas. O código é o do commit 59e6102, conferido e testado nesta sessão sem mudança.",
+  "evidence": ["docs/evidence/T080.md", "docs/adr/0039-integracao-em-serie.md"],
+  "decisions": [
+    "Um flock no próprio diretório do Git, sem arquivo novo, mantém a recusa imediata de um segundo ciclo enquanto o lock do projeto está solto. O tick segue sem esperar e o worker recebe os mesmos dois descritores.",
+    "Depois de obter a vaga, o controlador espera o lock do projeto, que uma integração ou uma operação de pessoa pode segurar por um instante.",
+    "R2 (medium) e R3 (low) ficaram sem mudança, porque só achados high voltam ao developer."
+  ],
+  "deviations": [
+    {"reason": "A causa está na ordem de locks do controlador, fora dos arquivos do plano.", "paths": ["runner/controller.py", "runner/runtimes.py"]},
+    {"reason": "O ADR 0036 fixava o lock do projeto antes da vaga, e a revisão pede o registro da nova ordem.", "paths": ["docs/adr/0036-limites-da-maquina.md"]}
+  ],
+  "components": [
+    {"path": "runner/controller.py", "symbols": ["_admit", "start"]},
+    {"path": "runner/runtimes.py", "symbols": ["single_cycle"]}
+  ],
+  "tests_added": [
+    {"path": "tests/worktrees/test_runtime_consumer.py", "symbols": ["ConsumerTests.test_a_run_of_the_principal_checkout_that_waits_for_a_slot_does_not_block_the_integration"]}
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_consumer.py", "reason": "Só acrescenta o caso do R1: máximo de uma execução ocupado por um worktree, run no principal à espera, segundo ciclo recusado e as duas tarefas DONE na origem."}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "O controlador solta o lock do checkout principal enquanto espera a vaga e o retoma depois. O teste novo cobre o roteiro do impasse e passa. Ordem de locks registrada nos ADRs 0036 e 0039."}
+  ]
+}
