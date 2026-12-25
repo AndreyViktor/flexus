@@ -812,6 +812,29 @@ def show_runtime(worktrees: Worktrees) -> None:
         print(f"Commits validados:\n{versions}")
 
 
+def show_versions(worktrees: Worktrees) -> None:
+    """List the installed versions with their use, and the projects that are running. Nothing is locked or written."""
+    from runner import installations
+
+    if not worktrees.runtime.exists():
+        return
+    active = worktrees.active()
+    uses, problems = installations.usage(worktrees)
+    print("Versões instaladas:")
+    for revision, paths in installations.installed(worktrees).items():
+        notes = ["ativa"] if revision == active else []
+        notes += [f"em execução em {use.root}" if use.state is None else f"execução pendente ({use.state}) em {use.root}"
+                  for use in uses if use.revision == revision]
+        print(f"  {revision[:12]} · {', '.join(map(str, paths))} · {' · '.join(notes) or 'sem uso'}")
+    running = [use for use in uses if use.state is None]
+    if running:
+        print("Projetos em execução:")
+        for use in running:
+            print(f"  {use.root} · {use.revision[:12]}")
+    for problem in problems:
+        print(f"Aviso: uso de versão não conferido: {problem}", file=sys.stderr, flush=True)
+
+
 def show_execution(worktrees: Worktrees, target: Target, args: argparse.Namespace) -> int:
     """Describe the recorded execution. It takes no lock and writes nothing, so a cycle may be running."""
     import datetime
@@ -833,6 +856,7 @@ def show_execution(worktrees: Worktrees, target: Target, args: argparse.Namespac
             return render({**found, "at": None})
     else:
         show_runtime(worktrees)
+        show_versions(worktrees)
         render = status.text
     if args.follow:
         return status.follow(read, render, args.interval, key=key, write=lambda line: print(line, flush=True))
@@ -1033,6 +1057,9 @@ def main() -> int:
     commands.add_parser("init", help="valida e instala o primeiro runtime").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("promote", help="valida e ativa o HEAD de desenvolvimento").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("rollback", help="reativa um commit validado").add_argument("ref")
+    commands.add_parser(
+        "remove", help="remove o worktree de uma versão instalada e sem uso. O commit continua validado"
+    ).add_argument("ref", metavar="COMMIT")
     add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"), PURPOSES)
     add_project_option(commands.add_parser(
         "tick", help="continua as execuções com espera vencida e retomada automática autorizada, do Flexus e dos "
@@ -1134,6 +1161,17 @@ def main() -> int:
             target = (locate_target(worktrees, args.project_dir) if getattr(args, "project_dir", None)
                       else Target(worktrees.development, worktrees.common, ""))
             return controller.launch(worktrees, args, target, signals)
+        if args.command == "remove":
+            from runner import installations
+
+            if source != worktrees.runtime:
+                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+            # Without the lock of Flexus: each project, Flexus included, is checked under its own.
+            revision = worktrees.resolve(args.ref)
+            path = installations.remove(worktrees, revision)
+            print(f"Versão removida: {revision} · {path}. O commit continua validado, e a versão é reinstalada "
+                  "no próximo uso.")
+            return 0
         with exclusive(worktrees.common, worktrees.development):
             if args.command == "init":
                 if source != worktrees.development:

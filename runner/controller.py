@@ -11,7 +11,7 @@ import sys
 import time
 from typing import Callable
 
-from runner import limits, projects
+from runner import installations, limits, projects
 from runner.runtimes import Busy, exclusive, select, worker_command
 
 # Seconds after which a tick with resumed cycles still open looks again for waits that are over. It stays below the
@@ -48,7 +48,7 @@ class Signals:
 class Worker:
     target: object
     process: subprocess.Popen
-    # The lock of the project and the slot of the execution.
+    # The lock of the project, the slot of the execution and the record of the version in use.
     resources: contextlib.ExitStack
 
 
@@ -70,6 +70,8 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
             passed = (lease, slot)
         revision = (worktrees.active() if args.command == "experiment"
                     else select(worktrees, target, args.command == "tick" or args.resume))
+        # Recorded before the installation, so that a removal sees the use or the worktree is created again.
+        resources.enter_context(installations.using(worktrees.common, target.root, target.common, revision))
         # The child starts in the runtime, so a relative path is resolved here and repeated last.
         project = ["--project-dir", str(target.root)] if target.consumer else []
         scheduled = ["--resume", "--scheduled"] if args.command == "tick" else []

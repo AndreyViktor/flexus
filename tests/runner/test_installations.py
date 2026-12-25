@@ -1,0 +1,71 @@
+"""Edge cases of the record of the versions in use, without opening any cycle."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+from runner import installations, state
+
+REVISION = "a" * 40
+
+
+class InstallationTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        self.worktrees = SimpleNamespace(development=root / "dev", common=root / "dev/.git")
+        self.worktrees.common.mkdir(parents=True)
+        self.project = root / "consumer"
+        subprocess.run(["git", "init", "-q", str(self.project)], check=True)
+
+    def using(self):
+        return installations.using(self.worktrees.common, self.project, self.project / ".git", REVISION)
+
+    def records(self):
+        return list((self.worktrees.common / installations.DIRECTORY).glob("*.json"))
+
+    def test_record_lasts_as_long_as_the_use(self):
+        with self.using():
+            self.assertEqual(installations.usage(self.worktrees),
+                             ([installations.Use(self.project, REVISION)], []))
+        self.assertEqual(self.records(), [])
+
+    def test_unreadable_execution_keeps_the_record_without_the_process(self):
+        directory = self.project / ".git" / state.DIRECTORY
+        directory.mkdir(mode=0o700)
+        (directory / state.CURRENT).write_text("{")
+        with self.using():
+            pass
+        record, = self.records()
+        self.assertIsNone(json.loads(record.read_text())["process"])
+        uses, problems = installations.usage(self.worktrees)
+        self.assertEqual(uses, [])
+        self.assertIn(str(record), problems[0])
+
+    def test_dead_controller_is_not_running(self):
+        with self.using():
+            record, = self.records()
+            data = json.loads(record.read_text())
+            data["process"]["identity"] = "outra"
+            record.write_text(json.dumps(data))
+            self.assertEqual(installations.usage(self.worktrees), ([], []))
+
+    def test_unreadable_record_and_missing_project_are_reported_with_the_record(self):
+        directory = self.worktrees.common / installations.DIRECTORY
+        directory.mkdir()
+        (directory / "broken.json").write_text("{")
+        (directory / "gone.json").write_text(json.dumps(
+            {"version": installations.VERSION, "project": str(self.project / "gone"), "runtime": REVISION,
+             "process": None}))
+        uses, problems = installations.usage(self.worktrees)
+        self.assertEqual(uses, [])
+        self.assertEqual(len(problems), 2)
+        for name in ("broken.json", "gone.json"):
+            self.assertTrue(any(str(directory / name) in problem for problem in problems), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -50,12 +50,19 @@ def is_version_worktree(stable: Path, path: Path) -> bool:
     return path.parent == stable.parent and re.fullmatch(rf"{re.escape(stable.name)}-[0-9a-f]{{12}}", path.name) is not None
 
 
+@contextmanager
+def versions_lock(common: Path):
+    """Serialize the installation and the removal of version worktrees. It waits for the holder."""
+    with (common / VERSIONS_LOCK).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def install(worktrees, revision: str) -> Path:
     """Return the worktree of a validated version, created on first use. An invalid one is refused, never repaired."""
     path = worktree_path(worktrees.runtime, revision)
     # Two projects may ask for the same version at the same time.
-    with (worktrees.common / VERSIONS_LOCK).open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with versions_lock(worktrees.common):
         try:
             if not path.exists() and not path.is_symlink():
                 git(worktrees.development, "worktree", "add", "--detach", str(path), revision)

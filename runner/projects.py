@@ -21,7 +21,7 @@ def settle(common: Path, root: Path, project_common: Path) -> None:
 
     An unreadable execution raises and leaves the record as it was.
     """
-    record = common / DIRECTORY / f"{hashlib.sha256(os.fsencode(root)).hexdigest()}.json"
+    record = record_path(common / DIRECTORY, root)
     try:
         document = json.loads((project_common / state.DIRECTORY / state.CURRENT).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -29,10 +29,19 @@ def settle(common: Path, root: Path, project_common: Path) -> None:
     if document is None or document["state"] in state.ENDED or "auto_resume" not in document["cycle"]:
         record.unlink(missing_ok=True)
         return
+    write_record(record, {"version": VERSION, "project": str(root)})
+
+
+def record_path(directory: Path, root: Path) -> Path:
+    return directory / f"{hashlib.sha256(os.fsencode(root)).hexdigest()}.json"
+
+
+def write_record(record: Path, document: dict) -> None:
+    """Replace the record of a project at once, so that a reader never sees half of it."""
     record.parent.mkdir(mode=0o700, exist_ok=True)
     temporary = record.with_suffix(f".{os.getpid()}.tmp")
     try:
-        temporary.write_text(json.dumps({"version": VERSION, "project": str(root)}) + "\n", encoding="utf-8")
+        temporary.write_text(json.dumps(document) + "\n", encoding="utf-8")
         os.replace(temporary, record)
     finally:
         temporary.unlink(missing_ok=True)
