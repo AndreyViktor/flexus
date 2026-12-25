@@ -7,6 +7,7 @@ from panel_case import CYCLE, DEVELOPER, REVIEWER, at, event, gate, recorded_eve
 
 from panel.board import board
 from panel.timeline import DETAILS, history
+from runner import telemetry
 from runner.backlog import BASELINE, effective, parse_tasks
 
 BACKLOG = """
@@ -141,7 +142,8 @@ class HistoryTest(unittest.TestCase):
         events = recorded_events()
         for task in {item["task"] for item in events if item["task"]}:
             self.assertTrue(history(events, [], task))
-        self.assertEqual({item["event"] for item in events} - set(DETAILS), {"session", "gate"})
+        # The progress of a round has no step of its own.
+        self.assertEqual({item["event"] for item in events} - set(DETAILS), {"session", "gate", *telemetry.ROUND})
 
 
 if __name__ == "__main__":

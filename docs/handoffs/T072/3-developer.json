@@ -1,0 +1,178 @@
+{
+  "version": "0.4.0",
+  "task": "T072",
+  "role": "developer",
+  "summary": "O Runner registra a abertura de cada rodada de gates e o fim provisório de cada gate, e status, status --follow e o painel mostram o que falta e há quanto tempo a rodada está aberta.",
+  "evidence": [
+    "docs/evidence/T072.md"
+  ],
+  "decisions": [
+    "Eventos gates_open e gate_provisional na versão 0.12.0, fora do relatório, dos passos e das rodadas do painel",
+    "status 0.2.0 com execution.round",
+    "A rodada do commit inicial também registra a abertura, gravada quando a tarefa abre"
+  ],
+  "deviations": [
+    {
+      "reason": "Os eventos novos separariam rodadas vizinhas nos passos e no desempenho do painel",
+      "paths": [
+        "panel/timeline.py",
+        "panel/performance.py"
+      ]
+    },
+    {
+      "reason": "O teste dos passos do painel precisa saber que o andamento da rodada não tem passo próprio",
+      "paths": [
+        "tests/panel/test_board.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "execute",
+        "confirm_failure"
+      ]
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "ROUND",
+        "Telemetry.gates_open",
+        "Telemetry.gate_provisional"
+      ]
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "open_round",
+        "snapshot",
+        "text"
+      ]
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "build"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "round_progress",
+        "confirm_red",
+        "run_gates"
+      ]
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "cycles",
+        "_worked"
+      ]
+    },
+    {
+      "path": "panel/timeline.py",
+      "symbols": [
+        "_steps"
+      ]
+    },
+    {
+      "path": "panel/performance.py",
+      "symbols": [
+        "rounds"
+      ]
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "running"
+      ]
+    },
+    {
+      "path": "schemas/status-0.2.0.schema.json",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_gates.py",
+      "symbols": [
+        "GateTests.test_opened_and_ended_tell_the_round_while_it_runs"
+      ]
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "symbols": [
+        "StatusTests.test_an_open_round_shows_what_is_missing_until_another_event"
+      ]
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [
+        "RoundTests"
+      ]
+    },
+    {
+      "path": "tests/panel/test_live.py",
+      "symbols": [
+        "RoundTest"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.test_status_and_panel_show_what_is_missing_in_a_held_round",
+        "CycleGateTests.test_a_round_that_changes_the_project_leaves_no_result"
+      ]
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.12.0.ndjson",
+      "symbols": []
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "O RED não podia passar: o marcador era criado na rodada do commit inicial, antes de haver eventos no arquivo, e essa rodada também registra abertura. Agora exige o handoff e confere a última abertura, a do RED. Acrescenta os casos de C2 e C3."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "O schema de status passou a 0.2.0."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "Acrescenta o caso dos callbacks da rodada."
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "reason": "Schema 0.2.0 e o caso da rodada aberta."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "Acrescenta o relatório igual com e sem os eventos da rodada."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "A versão atual passa a 0.12.0, com dois eventos novos, e a seguinte simulada a 0.13.0."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "Fixa a versão 0.12.0 e os eventos que faltam nas anteriores."
+    },
+    {
+      "path": "tests/panel/test_live.py",
+      "reason": "Acrescenta a rodada aberta do ciclo e o tempo sem os eventos dela."
+    },
+    {
+      "path": "tests/panel/test_board.py",
+      "reason": "Os eventos da rodada não têm passo, como session e gate."
+    }
+  ]
+}

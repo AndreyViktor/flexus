@@ -103,7 +103,7 @@ Painel local. As tarefas entram depois do experimento e de T057, na [ordem de ex
 | T073 | DONE | T071 | L · ajustes do primeiro uso | Fixa a caixa do assistente, abre e fecha o detalhe do agente na própria página, troca o custo por dia por uma tendência que não depende da demanda e separa no menu o que é do projeto do que é do Flexus. [Especificação](specs/fase-l-painel.md#t073). [Evidências](evidence/T073.md). |
 | T061 | DONE | T042,T073 | L · perfis no painel | Mostra os fluxos `lightweight`, `standard` e `critical` com papéis, agentes e limites, o perfil usado em cada tarefa e o custo típico de cada um. Avisa quando o runtime atual ignora a marca da tarefa. [Especificação](specs/fase-l-painel.md#t061). [Evidências](evidence/T061.md). |
 | T075 | DONE | T061,T070 | L · agente por workflow no painel | Permite escolher modelo, versão e esforço de cada etapa em cada workflow, ou voltar ao agente de todos, e mostra o que muda em cada um. Sem isso, um modelo mais barato só na tarefa simples exige editar `flexus.yaml` à mão. [Especificação](specs/fase-l-painel.md#t075). [Evidências](evidence/T075.md). |
-| T072 | IN_PROGRESS | T057,T071 | L · gate em andamento | Mostra qual gate está rodando e qual já reprovou. Hoje uma rodada de 9 min só aparece no fim, porque o Runner grava os resultados juntos. [Especificação](specs/fase-l-painel.md#t072). |
+| T072 | IN_PROGRESS | T057,T071 | L · gate em andamento | Mostra qual gate está rodando e qual já reprovou. Hoje uma rodada de 9 min só aparece no fim, porque o Runner grava os resultados juntos. [Especificação](specs/fase-l-painel.md#t072). [Evidências](evidence/T072.md) |
 
 ## Fase M
 

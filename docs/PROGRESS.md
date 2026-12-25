@@ -15,3 +15,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Limites.** Só vale depois de promovido. A rodada do commit inicial e a repetida antes da retomada não aparecem enquanto rodam, porque a tarefa ainda não abriu.
 
 **Bloqueios.** Nenhum.
+
+**Entrega.** Implementada pelo developer, com as [evidências](evidence/T072.md). O teste RED foi corrigido, porque não podia passar. A página do painel não foi conferida num navegador.
+
+**Próximo passo.** Gates do Runner e revisão.

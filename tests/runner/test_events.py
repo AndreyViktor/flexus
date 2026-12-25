@@ -119,7 +119,7 @@ class EventTests(DeliveryCase):
         # and the progress of a round (0.12.0).
         self.assertEqual({version: telemetry.EVENT_EARLIER[version] for version in ("0.6.0", "0.5.0", "0.4.0", "0.3.0")},
                          dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"),
-                                       (*telemetry.LIFECYCLE, "escalation", *telemetry.ROUND, "gate_wait")))
+                                       (*telemetry.LIFECYCLE, "escalation", "gate_wait", *telemetry.ROUND)))
         self.assertIn("comparable", telemetry.EVENT_KEYS["task_start"])
 
     def test_task_start_records_comparable_and_0_5_0_remains_readable(self):

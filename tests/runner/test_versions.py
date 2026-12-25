@@ -108,10 +108,10 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(list(telemetry.EVENT_KEYS), list(EXPECTED))
         self.assertEqual(telemetry.EVENT_KEYS, {name: keys[-1] for name, keys in EXPECTED.items()})
         self.assertEqual(telemetry.LIFECYCLE, LIFECYCLE)
-        later = ("escalation", "gate_provisional", "gate_wait", "gates_open")
-        self.assertEqual(telemetry.EVENT_EARLIER, {"0.11.0": telemetry.ROUND[::-1],
-                                                   "0.10.0": ("gate_provisional", "gate_wait", "gates_open"),
-                                                   "0.9.0": ("gate_provisional", "gate_wait", "gates_open"),
+        later = ("escalation", "gate_wait", "gates_open", "gate_provisional")
+        self.assertEqual(telemetry.EVENT_EARLIER, {"0.11.0": telemetry.ROUND,
+                                                   "0.10.0": ("gate_wait", *telemetry.ROUND),
+                                                   "0.9.0": ("gate_wait", *telemetry.ROUND),
                                                    "0.8.0": later, "0.7.0": later,
                                                    **dict.fromkeys(("0.6.0", "0.5.0", "0.4.0", "0.3.0"),
                                                                    (*LIFECYCLE, *later)),
