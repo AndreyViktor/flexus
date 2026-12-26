@@ -616,6 +616,14 @@ O coletor só lê: o registro de `.git/flexus-experiment`, a lista de execuçõe
 
 **Cancelar.** Interrompa o comando com Ctrl+C ou SIGTERM. O controlador repassa o sinal, o ciclo para, o repositório descartável é removido e o registro guarda o estado `interrupted`. Uma execução interrompida não se retoma: o ADR manda repeti-la, respeitando o intervalo. `pause` e `cancel` atuam sobre o estado do projeto, não sobre o do repositório descartável.
 
+## Grupos do gate runner
+
+A suíte `tests/runner` roda em quatro gates que executam ao mesmo tempo, `runner-resume`, `runner-roles`, `runner-recovery` e `runner-cycle`, cada um com `python tests/run_group.py <grupo>`. `python -m unittest discover -s tests/runner -v` continua rodando tudo.
+
+- **Arquivos.** Os grupos são listas de nomes em [tests/run_group.py](../tests/run_group.py), lidas do checkout testado, e não do catálogo da versão ativa. Todo grupo confere a divisão antes de rodar e reprova, com o nome do arquivo, quando um `test*.py` está fora, repetido ou listado sem existir. Um arquivo novo entra no grupo mais curto.
+- **Ordem.** O executor inicia os comandos na ordem do [catálogo](../quality-gates/dogfood.json), até `parallel` ou o número de CPUs. Os gates mais longos vêm primeiro, para não esperarem vaga.
+- **Vigência.** O catálogo novo só vale depois da promoção. Até lá, o ciclo roda o gate `runner` inteiro. A rodada da própria promoção roda o `runner` e os grupos. Depois dela, um commit sem `tests/run_group.py`, como o de uma branch de execução antiga, reprova nos quatro grupos até ser atualizado.
+
 ## Promover e reativar
 
 Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.
