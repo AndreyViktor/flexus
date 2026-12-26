@@ -1,0 +1,306 @@
+{
+  "version": "0.4.0",
+  "task": "T089",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "flexus panel abre o painel existente em vez de iniciar outro, em sequência e ao mesmo tempo.",
+      "verification": "tests/panel/test_single_panel.py, com WorktreeCase: duas chamadas de panel em sequência imprimem o mesmo endereço, e o registro guarda o mesmo PID. Depois de panel --stop, duas chamadas simultâneas saem com 0, com o mesmo endereço e um só processo. A chamada termina e o painel continua respondendo."
+    },
+    {
+      "id": "C2",
+      "criterion": "Um painel com código anterior ao da versão instalada é trocado, no mesmo endereço.",
+      "verification": "Mesmo módulo: panel, promote_next e panel de novo. O endereço é igual, o PID antigo acabou, o novo é outro e version em /api/overview é o commit novo. Uma página aberta recarrega sozinha quando version muda: conferência no navegador, registrada na evidência."
+    },
+    {
+      "id": "C3",
+      "criterion": "flexus panel --stop encerra o painel e as sessões que ele abriu. O registro de um processo que já morreu não impede abrir outro.",
+      "verification": "Mesmo módulo, com um claude simulado que dorme: --stop durante uma conversa encerra o painel e a sessão. Com SIGKILL no painel durante uma conversa, a chamada seguinte abre outro e a sessão órfã acaba. --stop sem painel sai com 0. Unidade em tests/panel/test_agency.py: Chat recusa mensagem depois de close."
+    },
+    {
+      "id": "C4",
+      "criterion": "Só é encerrado um processo confirmado como painel do Flexus.",
+      "verification": "Mesmo módulo: registro de painel e de sessão com o PID de um sleep vivo e outra identidade. --stop e uma nova abertura saem com 0 e o sleep continua vivo. Unidade: StateError de process_identity, como em um processo de outro usuário, também não gera sinal."
+    },
+    {
+      "id": "C5",
+      "criterion": "Os projetos registrados na máquina aparecem sem opção, inclusive um criado com o painel aberto. Uma pessoa pode ocultar um projeto.",
+      "verification": "Mesmo módulo: com o painel aberto e sem projeto informado, um consumidor novo roda run e aparece em /api/overview e /api/projects sem reiniciar, inclusive depois de DONE. panel --hide PASTA o retira e a API dele devolve 404. Um novo run não o traz de volta, e --show traz. run --dry-run não registra, e run --worktree registra o projeto, e não o worktree. Unidade em tests/runner/test_installations.py: lembrar, ocultar, mostrar e pasta apagada. Página com nenhum, um e dois projetos conferida no navegador."
+    },
+    {
+      "id": "C6",
+      "criterion": "O painel atende só em 127.0.0.1, com ações e assistente desligados por padrão. Um painel aberto com menos permissões não ganha outras sem uma pessoa pedir.",
+      "verification": "Mesmo módulo: panel sem opção deixa actions e chat.enabled em false, inclusive na reabertura e na troca de versão. panel --allow-actions sobre um painel aberto troca o processo, no mesmo endereço, e liga só as ações. Os testes de Host, origem e token de tests/panel/test_server.py continuam aprovados."
+    },
+    {
+      "id": "C7",
+      "criterion": "ADR 0032, guia do painel e dogfooding descrevem o painel único.",
+      "verification": "Revisão: ADR 0032, docs/PAINEL.md, docs/DOGFOODING.md e docs/INSTALLATION.md trazem abrir, encerrar, ocultar, permissões, onde fica o registro e troca de versão. Cada opção citada existe em panel --help, e nenhum texto diz ainda que overview não muda ou que o painel fica fora da conferência de promoção."
+    }
+  ],
+  "steps": [
+    "RED no gate panel, em tests/panel/test_single_panel.py: classe sobre WorktreeCase, com tests/worktrees acrescentado a sys.path, faz init e chama cli(runtime, 'panel', '--port', '0') duas vezes, esperando 0 e o mesmo endereço. Hoje sai com 2, porque argparse não conhece panel. Registre a limpeza com --stop antes da primeira abertura.",
+    "Acrescentar panel a PACKAGES em runner/runtime_files.py. O script passa a importar o pacote, a conferência da promoção o cobre e a fixture o copia sozinha depois do commit.",
+    "runner/projects.py: registro permanente dos projetos, em flexus-panel/projects, e dos ocultos, em flexus-panel/hidden, com record_path e write_record. Funções para lembrar, ocultar, mostrar e listar os visíveis cujo diretório existe. flexus-uses e flexus-projects não servem: perdem o registro quando a execução termina.",
+    "runner/home.py: flexus-panel em _shared, para init e migrate o levarem para a pasta de dados com link, como os outros registros.",
+    "controller.start lembra target.project junto de installations.using, só no comando run sem --dry-run. Uma falha ao gravar vira AVISO e não muda o ciclo.",
+    "Criar panel/single.py com abrir, encerrar e servir. Tudo sob um flock de espera em flexus-panel. O registro panel.json guarda PID, identidade, porta, commit, pasta do código e permissões. Reusar state.process_identity e recorded_process_active, projects.write_record e runtimes.install.",
+    "Abrir: painel confirmado, com o commit ativo, a mesma pasta e as permissões pedidas é reaproveitado. Se algo diferir, encerra e inicia outro na porta registrada, com a união das permissões. Processo morto ou não confirmado: limpa a sessão registrada e inicia. O filho sobe com start_new_session, stdin nulo, saída num log de flexus-panel e cwd no código; ele abre a porta e só então grava o registro. O pai espera esse registro ou o fim do filho, e nesse caso mostra o erro do log e sai com 1.",
+    "Encerrar: SIGTERM no painel confirmado e espera acima de chat.CLOSING; se ele não sair, SIGKILL. Depois, encerra o grupo da sessão registrada, se a identidade conferir, e apaga os registros.",
+    "scripts/flexus-worktree.py: comando panel com --project-dir, --port, --allow-actions, --enable-chat, --stop, --hide e --show, só pelo worktree estável. Entrada privada _panel, lida como _cycle e aceita num worktree de versão, porque o painel roda do worktree de runtimes.install. --project-dir passa por locate_target e registra target.project. Sem a opção, uma instalação de desenvolvimento registra o próprio Flexus, e uma por pacote, com releases.SOURCE, não.",
+    "launcher/flexus_launcher.py: panel em PROJECT_COMMANDS e fora de NEED_PROJECT.",
+    "panel/__main__.py: Panel aceita uma função que lista os projetos e a versão. A lista é relida sob self.lock em overview e projects; um id nunca muda de projeto enquanto o processo vive. Extrair de main o trecho que serve e encerra, para main e _panel usarem o mesmo.",
+    "panel/chat.py: Chat avisa quando uma sessão começa e termina, para single gravar e apagar o registro dela, e recusa envio depois de close.",
+    "Página: app.js relê overview em cada leitura, atualiza a lista de projetos, troca de projeto quando o aberto some, mostra um estado vazio sem projetos e recarrega quando version muda. Trocar os textos que mandam rodar python -m panel ou olhar o terminal. Depois, documentos e docs/evidence/T089.md."
+  ],
+  "files": [
+    {
+      "path": "tests/panel/test_single_panel.py",
+      "symbols": [],
+      "reason": "RED e C1 a C6 com processos reais",
+      "new": true
+    },
+    {
+      "path": "panel/single.py",
+      "symbols": [],
+      "reason": "abrir, trocar, encerrar e servir o painel da máquina",
+      "new": true
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "Panel",
+        "main"
+      ],
+      "reason": "projetos lidos do registro, versão em overview e trecho de servir comum"
+    },
+    {
+      "path": "panel/chat.py",
+      "symbols": [
+        "Chat"
+      ],
+      "reason": "registro da sessão aberta e recusa depois de close"
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "start",
+        "read",
+        "frame",
+        "choose"
+      ],
+      "reason": "projetos que aparecem e somem, estado vazio e recarga na troca de versão"
+    },
+    {
+      "path": "panel/static/dom.js",
+      "symbols": [
+        "call"
+      ],
+      "reason": "mensagem de painel fechado com flexus panel"
+    },
+    {
+      "path": "panel/static/sections/assistant.js",
+      "symbols": [],
+      "reason": "comando para ligar o assistente"
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [],
+      "reason": "comando para ligar as ações"
+    },
+    {
+      "path": "panel/static/sections/projects.js",
+      "symbols": [
+        "draw"
+      ],
+      "reason": "projeto que some entre duas leituras e como ocultar"
+    },
+    {
+      "path": "runner/projects.py",
+      "symbols": [
+        "record_path",
+        "write_record",
+        "registered"
+      ],
+      "reason": "registro permanente e ocultos"
+    },
+    {
+      "path": "runner/home.py",
+      "symbols": [
+        "_shared"
+      ],
+      "reason": "flexus-panel na pasta de dados"
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "start"
+      ],
+      "reason": "lembrar o projeto que roda um ciclo"
+    },
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "PACKAGES"
+      ],
+      "reason": "panel passa a ser parte do runtime"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "main"
+      ],
+      "reason": "comando panel e entrada _panel"
+    },
+    {
+      "path": "launcher/flexus_launcher.py",
+      "symbols": [
+        "PROJECT_COMMANDS"
+      ],
+      "reason": "projeto da pasta atual em flexus panel"
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "symbols": [
+        "ServerTest"
+      ],
+      "reason": "lista que muda, projeto oculto e lista vazia"
+    },
+    {
+      "path": "tests/panel/test_agency.py",
+      "symbols": [
+        "ChatTest"
+      ],
+      "reason": "sessão registrada e envio depois de close"
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "symbols": [],
+      "reason": "lembrar, ocultar, mostrar e pasta apagada"
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "symbols": [
+        "migrated"
+      ],
+      "reason": "flexus-panel migrado com os outros registros"
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "symbols": [
+        "ArgumentTests"
+      ],
+      "reason": "panel com e sem projeto"
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "symbols": [
+        "declared_layout"
+      ],
+      "reason": "camada mínima com panel/__init__.py"
+    },
+    {
+      "path": "docs/adr/0032-painel-local.md",
+      "symbols": [],
+      "reason": "painel único, registro, permissões e entrada no runtime"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0032 diz que o painel fica fora do runtime"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "overview que muda, lista de projetos e estado vazio"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "painel local, pasta de dados e PACKAGES"
+    },
+    {
+      "path": "docs/INSTALLATION.md",
+      "symbols": [],
+      "reason": "flexus panel entre os comandos"
+    },
+    {
+      "path": "docs/evidence/T089.md",
+      "symbols": [],
+      "reason": "evidência por critério, com limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/state.py: process_identity distingue um PID reaproveitado pelo início do processo; recorded_process_active compara.",
+    "runner/projects.py: um arquivo por projeto, com nome pelo hash do caminho e troca atômica.",
+    "runner/runtimes.py: versions_lock mostra o flock que espera; install devolve o worktree de uma versão, que nenhum comando move.",
+    "scripts/flexus-worktree.py: _cycle e _adopt mostram a entrada privada fora do parser público.",
+    "tests/panel/test_server.py: test_answer_in_progress_ends_with_the_panel tem o claude simulado, a leitura do token e o envio de uma mensagem.",
+    "tests/worktrees/worktree_case.py: init, consumer, run_consumer, promote_next, until e o HOME isolado em self.env."
+  ],
+  "constraints": [
+    "Teste novo de ponta a ponta fica em tests/panel, que o gate panel descobre inteiro. Um módulo novo em tests/worktrees não rodaria neste ciclo, porque o catálogo é o da versão ativa.",
+    "A fixture copia os arquivos do commit HEAD: o que mudar em panel e runner só chega a ela depois de commitado.",
+    "A sandbox da sessão pode recusar bind em 127.0.0.1: neste plano, 11 testes de test_server.py falharam só por isso. Peça a escalada normal para rodar tests/panel; não mude os testes por causa disso.",
+    "Todo teste que abre um painel o encerra na limpeza, usa --port 0 e o HOME da fixture. Nenhum usa a porta 8790 nem abre o navegador da pessoa.",
+    "Python 3.9 e só a biblioteca padrão. O filho roda com -I -B: -m panel não funciona nesse modo, daí a entrada _panel.",
+    "Não rodar flexus panel com o HOME real durante a tarefa: esta máquina ainda usa o formato anterior, sem ~/.flexus.",
+    "O painel continua sem gravar nos projetos. Ele grava só em flexus-panel."
+  ],
+  "dependencies": [
+    "T088, DONE: comando flexus, launcher e runner/releases.py.",
+    "Nenhum pacote novo."
+  ],
+  "decisions": [
+    "flexus panel deixa o painel em segundo plano e termina. O endereço padrão continua 8790. --port só vale ao iniciar; com um painel aberto, ele é reaproveitado onde está.",
+    "Versão atual é a ativa, inclusive depois de rollback: compara o commit, e não o número, porque uma promoção intermediária não muda VERSION.",
+    "O painel roda do worktree da sua versão. No estável, uma promoção trocaria os arquivos da página sob um processo antigo. As ações continuam indo para o runtime estável.",
+    "Reabrir sem opções mantém as permissões do painel aberto e as mostra. Pedir uma a mais reinicia com a união. A troca de versão mantém as que uma pessoa já deu. Para reduzir, --stop e abrir de novo.",
+    "Projeto registrado é o que já rodou run ou recebeu flexus panel dentro dele. status e dry-run não gravam. Quem rodou só antes desta versão aparece no próximo run ou com flexus panel no projeto; o guia diz isso.",
+    "Oculto é um registro à parte, por caminho, e não um campo: um ciclo que registra ao mesmo tempo não o desfaz.",
+    "Ocultar é pela linha de comando. A página continua só de leitura.",
+    "O navegador só abre quando a saída é um terminal; o endereço é sempre impresso. Assim scripts e testes não abrem janelas.",
+    "python -m panel continua para desenvolver o painel, em primeiro plano, com os projetos informados e fora do registro.",
+    "O ADR 0032 é atualizado, e não substituído, como pede a especificação."
+  ],
+  "test_strategy": [
+    "Processos reais para abrir, trocar, encerrar e PID reaproveitado, com espera por condição (until), sem sleep fixo.",
+    "Agrupar os passos de C1 a C4 e C6 em poucos testes, porque cada init roda gates da fixture.",
+    "Permissões e projetos conferidos pela API, e não pela mensagem do terminal.",
+    "Lista de projetos e Chat por unidade, sem processo do painel.",
+    "PACKAGES muda a fixture: rodar tests/worktrees/test_runtime_promotion.py, o grupo cycle e tests/panel. Os demais ficam com o Runner.",
+    "A página não tem teste de navegador: conferir com python -m panel e registrar o que foi visto."
+  ],
+  "edge_cases": [
+    "Porta ocupada por outro programa: sai com 1, cita --port e não deixa registro nem processo.",
+    "Registro do painel ilegível: não sinalizar ninguém, avisar e iniciar outro.",
+    "Painel aberto antes de migrate --apply: o worktree da versão mudou de lugar com o mesmo commit. A pasta no registro difere, e a abertura troca o painel.",
+    "Mensagem do assistente que chega enquanto o painel fecha: sem a recusa, abriria uma sessão órfã.",
+    "Pasta de projeto apagada ou que deixou de ser repositório Git: fica fora da lista, sem derrubar o painel nem os outros projetos.",
+    "Dois projetos com o mesmo nome: o sufixo -2 continua no mesmo projeto enquanto o painel roda.",
+    "Projeto oculto que estava aberto na página: ela passa ao primeiro visível ou ao estado vazio.",
+    "--hide de um caminho não registrado: sai com 1 e não grava. Aceitar subpasta não é exigido.",
+    "Worktree de uma execução: --project-dir registra o projeto principal.",
+    "flexus panel --stop de dentro de um projeto não o registra."
+  ],
+  "invariants": [
+    "Atende só em 127.0.0.1, com as conferências de Host, origem e token.",
+    "Nenhum sinal a um processo cuja identidade não conferiu.",
+    "Nenhum ciclo espera o painel nem falha por causa dele.",
+    "O runtime estável e os worktrees de versão continuam limpos e sem bytecode.",
+    "python -m panel mantém as opções e o comportamento atuais."
+  ],
+  "out_of_scope": [
+    "Iniciar o painel com o computador ou depois de uma promoção.",
+    "Botão de ocultar, ações novas e mudança visual das telas.",
+    "Proteger flexus remove contra a versão usada por um painel antigo: a próxima abertura o troca.",
+    "WSL2, da T091, e várias execuções no painel, da T082."
+  ],
+  "risks": [
+    "O gate panel fica mais longo com processos reais e pode passar a ser o mais lento. Medir e registrar a duração.",
+    "Entre SIGKILL no painel e a próxima chamada, uma sessão do assistente pode continuar até o teto de US$ 1,00 por mensagem.",
+    "Com panel em PACKAGES, promover um commit sem painel passa a ser recusado. rollback continua valendo."
+  ]
+}
