@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import threading
+from typing import Callable
 
 from panel import chat, context, control
 from panel.source import Source
@@ -40,29 +41,55 @@ FAILURES = (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.S
 
 
 class Panel:
-    """Projects given in the command line and what the person allowed."""
+    """The projects, given once or listed again at each reading, and what the person allowed."""
 
-    def __init__(self, projects: list[Path], runtime: Path | None = None, actions: bool = False,
-                 assistant: chat.Chat | None = None):
+    def __init__(self, projects: list[Path] | Callable[[], list[Path]], runtime: Path | None = None,
+                 actions: bool = False, assistant: chat.Chat | None = None, version: str | None = None):
+        self.listing = projects if callable(projects) else None
         self.sources: dict[str, Source] = {}
-        for project in projects:
-            source = Source(project, runtime)
-            base = re.sub(r"[^a-z0-9]+", "-", source.project.name.lower()).strip("-") or "projeto"
-            name, number = base, 2
-            while name in self.sources:
-                name, number = f"{base}-{number}", number + 1
-            self.sources[name] = source
+        # A name stays with its project while the panel runs, also after it leaves the list.
+        self._named: dict[str, Source] = {}
         self.runtime = runtime
         self.actions = actions
         self.assistant = assistant
+        self.version = version
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
+        for project in [] if self.listing else projects:
+            self._add(Source(project, runtime))
+        self._list()
+
+    def _add(self, source: Source) -> str:
+        base = re.sub(r"[^a-z0-9]+", "-", source.project.name.lower()).strip("-") or "projeto"
+        name, number = base, 2
+        while name in self._named:
+            name, number = f"{base}-{number}", number + 1
+        self._named[name] = self.sources[name] = source
+        return name
+
+    def _list(self) -> None:
+        """Read the list again. A folder that cannot be opened stays out of it. The caller holds the lock."""
+        if not self.listing:
+            return
+        known = {source.project: name for name, source in self._named.items()}
+        self.sources = {}
+        for project in self.listing():
+            if name := known.get(project):
+                self.sources[name] = self._named[name]
+                continue
+            try:
+                self._add(Source(project, self.runtime))
+            except FAILURES:
+                continue
 
     def overview(self) -> dict:
-        """What does not change while the panel runs."""
+        """The projects of this moment and what does not change while the panel runs."""
         usable = [model for model in models(prices.load_table(), None) if model["harness"] == "claude-code"]
-        return {"projects": [{"id": name, "name": source.project.name, "path": str(source.project)}
-                             for name, source in self.sources.items()],
+        with self.lock:
+            self._list()
+            found = [{"id": name, "name": source.project.name, "path": str(source.project)}
+                     for name, source in self.sources.items()]
+        return {"projects": found, "version": self.version,
                 "actions": self.actions, "reasons": list(REASONS),
                 "chat": {"enabled": self.assistant is not None, "budget": chat.BUDGET_USD, "maximum": chat.MAXIMUM,
                          "models": [{key: model[key] for key in ("id", "efforts", "price")} for model in usable],
@@ -95,6 +122,7 @@ class Panel:
             return self.assistant.answer(match[1])
         with self.lock:
             if path == "/api/projects":
+                self._list()
                 return self.summaries()
             if (match := VIEW.fullmatch(path)) and (source := self._source(match[1])):
                 # A project without an experiment has an empty section, not an unknown address.
@@ -214,6 +242,23 @@ def _interrupt(*_) -> None:
     raise KeyboardInterrupt
 
 
+def serve(running: Server, assistant: chat.Chat | None, ready: Callable[[], None]) -> None:
+    """Serve until Ctrl-C or a signal, and end with the session of the assistant. Ready runs before the first request."""
+    # Closing the terminal or ending the process stops the panel as Ctrl-C does, unless nohup asked otherwise.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(number) is not signal.SIG_IGN:
+            signal.signal(number, _interrupt)
+    try:
+        ready()
+        running.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        running.server_close()
+        if assistant:
+            assistant.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m panel", description="Painel local do Flexus.")
     parser.add_argument("--project-dir", type=Path, action="append", metavar="CAMINHO",
@@ -236,19 +281,8 @@ def main(argv: list[str] | None = None) -> int:
     except FAILURES as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 1
-    # Closing the terminal or ending the process stops the panel as Ctrl-C does, unless nohup asked otherwise.
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        if signal.getsignal(number) is not signal.SIG_IGN:
-            signal.signal(number, _interrupt)
-    print(f"Painel em http://{ADDRESS}:{running.server_address[1]} (Ctrl-C encerra)", flush=True)
-    try:
-        running.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        running.server_close()
-        if assistant:
-            assistant.close()
+    serve(running, assistant, lambda: print(
+        f"Painel em http://{ADDRESS}:{running.server_address[1]} (Ctrl-C encerra)", flush=True))
     return 0
 
 

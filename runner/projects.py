@@ -14,6 +14,9 @@ from runner import state
 
 DIRECTORY = "flexus-projects"
 VERSION = "0.1.0"
+# Records of the panel of the machine, with the projects that it shows and those that a person hid.
+PANEL = "flexus-panel"
+KNOWN, HIDDEN = "projects", "hidden"
 
 
 def settle(common: Path, root: Path, project_common: Path) -> None:
@@ -60,3 +63,47 @@ def registered(common: Path) -> list[tuple[Path, Path | None, str | None]]:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             found.append((record, None, f"{type(exc).__name__}: {exc}"))
     return sorted(found, key=lambda item: (str(item[1] or ""), item[0].name))
+
+
+def _panel_record(common: Path, kind: str, root: Path) -> Path:
+    return record_path(common / PANEL / kind, root)
+
+
+def _keep(common: Path, kind: str, root: Path) -> None:
+    (common / PANEL).mkdir(mode=0o700, exist_ok=True)
+    write_record(_panel_record(common, kind, root), {"version": VERSION, "project": str(root)})
+
+
+def remember(common: Path, root: Path) -> None:
+    """Keep the project in the panel for good, unlike the records of tick and of the versions in use."""
+    _keep(common, KNOWN, root)
+
+
+def _require_known(common: Path, root: Path) -> None:
+    if not _panel_record(common, KNOWN, root).exists():
+        raise RuntimeError(f"O painel não conhece o projeto {root}.")
+
+
+def hide(common: Path, root: Path) -> None:
+    """A record apart from the project, so that a cycle that remembers it at the same time does not show it again."""
+    _require_known(common, root)
+    _keep(common, HIDDEN, root)
+
+
+def show(common: Path, root: Path) -> None:
+    _require_known(common, root)
+    _panel_record(common, HIDDEN, root).unlink(missing_ok=True)
+
+
+def visible(common: Path) -> list[Path]:
+    """Projects that the panel shows: remembered, not hidden and still a Git checkout."""
+    found = []
+    for record in (common / PANEL / KNOWN).glob("*.json"):
+        try:
+            root = Path(json.loads(record.read_text(encoding="utf-8"))["project"])
+            if (root.is_absolute() and (root / ".git").exists()
+                    and not _panel_record(common, HIDDEN, root).exists()):
+                found.append(root)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sorted(found)

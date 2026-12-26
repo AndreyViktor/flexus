@@ -150,6 +150,19 @@ class ServerTest(unittest.TestCase):
                 with self.assertRaises(ProcessLookupError):
                     os.kill(int(pid.read_text()), 0)
 
+    def test_listed_projects_change_without_a_restart_and_keep_their_names(self):
+        listed = []
+        panel = Panel(lambda: list(listed))
+        self.assertEqual(panel.overview()["projects"], [])
+        missing = self.project.parent / "sumiu"
+        listed += [self.project, missing]
+        self.assertEqual([item["id"] for item in panel.overview()["projects"]], ["projeto"])
+        listed[:] = [self.other]
+        self.assertEqual([item["id"] for item in panel.overview()["projects"]], ["projeto-2"])
+        self.assertIsNone(panel.get("/api/projects/projeto/status"))
+        listed.append(self.project)
+        self.assertEqual({item["id"] for item in panel.get("/api/projects")}, {"projeto", "projeto-2"})
+
     def test_actions_and_chat_are_off_by_default(self):
         for path in ("/api/action", "/api/chat", "/api/chat/stop"):
             self.assertEqual(self.post(path, {"project": "projeto", "action": "pause", "text": "oi"})[0], 409, path)

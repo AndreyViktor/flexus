@@ -150,10 +150,58 @@ function notify(before, now) {
   }
 }
 
+/** Put the list of projects in the menu and tell whether another project has to be opened. */
+function list(overview) {
+  const known = overview.projects;
+  const field = byId("project");
+  const open = state.project;
+  state.overview = overview;
+  if (!known.some(item => item.id === open)) {
+    const next = known.find(item => item.id === stored.get(PROJECT)) || known[0];
+    state.project = next ? next.id : null;
+  }
+  // The options are only rebuilt when they change, so that an open field stays open.
+  const options = JSON.stringify(known.map(item => [item.id, item.name]));
+  if (options !== field.dataset.options) {
+    field.dataset.options = options;
+    field.replaceChildren(...known.map(item => el("option", { value: item.id }, item.name)));
+  }
+  field.value = state.project || "";
+  field.hidden = known.length < 2;
+  byId("alone").textContent = known.length ? known[0].name : "Nenhum";
+  byId("alone").hidden = known.length > 1;
+  return open !== state.project;
+}
+
+/** There is nothing to read until the machine has a project. */
+function nothing() {
+  Object.assign(state, { status: null, found: null, detail: null, seen: null, menu: null });
+  for (const id of Object.keys(MENUS)) byId(id).replaceChildren();
+  byId("owner").textContent = "";
+  byId("title").textContent = "Nenhum projeto";
+  document.title = "Flexus";
+  byId("error").hidden = true;
+  view.replaceChildren(el("p", { class: "soft" },
+    "Rode flexus run ou flexus panel dentro de um projeto, e ele aparece aqui."));
+}
+
 /** Read the status, which feeds the menu, and the data of the section. Entering a section always draws it. */
 async function read(entering) {
   state.turn += 1;
-  const { turn, path, chosen, project } = state;
+  const { turn } = state;
+  let overview;
+  try {
+    overview = await call("/api/overview");
+  } catch (error) {
+    if (turn === state.turn) fail(error);
+    return;
+  }
+  if (turn !== state.turn) return;
+  // A panel of another version took this address. The page and its token come from it.
+  if (overview.version !== state.overview.version) return location.reload();
+  if (list(overview)) return move();
+  if (!state.project) return nothing();
+  const { path, chosen, project } = state;
   const place = `/api/projects/${project}/status`;
   // A detail that cannot be read says why in its own place, and the page goes on.
   const inside = chosen
@@ -178,6 +226,7 @@ async function read(entering) {
 }
 
 async function enter() {
+  if (!state.project) return nothing();
   const { path, chosen } = state;
   route();
   if (state.found && state.path === path && state.chosen === chosen) {
@@ -200,14 +249,20 @@ async function enter() {
   await read(true);
 }
 
-function choose(id) {
-  Object.assign(state, { project: id, status: null });
-  byId("project").value = id;
-  stored.set(PROJECT, id);
+/** Open the project of the state in the place where the person is. */
+function move() {
+  Object.assign(state, { status: null, found: null });
   // A session or a task of another project does not exist in this one.
   const inside = [status, tasks].includes(state.section) && state.argument.length > 0;
   if (inside || state.section === projects) location.hash = "#status";
   else enter();
+}
+
+function choose(id) {
+  state.project = id;
+  byId("project").value = id;
+  stored.set(PROJECT, id);
+  move();
 }
 
 function alerts() {
@@ -229,15 +284,9 @@ async function start() {
     setTimeout(start, VISIBLE);
     return;
   }
-  const known = state.overview.projects;
+  list(state.overview);
   const field = byId("project");
-  state.project = (known.find(item => item.id === stored.get(PROJECT)) || known[0]).id;
-  field.replaceChildren(...known.map(item => el("option", { value: item.id }, item.name)));
-  field.value = state.project;
   field.addEventListener("change", () => choose(field.value));
-  field.hidden = known.length < 2;
-  byId("alone").textContent = known[0].name;
-  byId("alone").hidden = known.length > 1;
   alerts();
   addEventListener("hashchange", enter);
   addEventListener("keydown", event => {

@@ -67,7 +67,7 @@ class HomeTests(unittest.TestCase):
             self.assertEqual(git(path, "rev-parse", "HEAD"), revision)
         self.assertEqual(home.previous(development).resolve(), folder / "runtime")
         self.assertEqual(limits.settings(common)["executions"], 3)
-        for name in ("flexus-limits", "flexus-projects", "flexus-uses"):
+        for name in ("flexus-limits", "flexus-projects", "flexus-uses", "flexus-panel"):
             self.assertEqual((common / name).resolve(), folder / name)
             self.assertEqual(stat.S_IMODE((folder / name).stat().st_mode), 0o700)
         self.assertEqual(home.record(common), home.Record(folder, True, True))

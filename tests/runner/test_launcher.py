@@ -23,7 +23,7 @@ class ArgumentTests(RepositoryCase):
         return flexus_launcher.arguments(self.folder, list(given))
 
     def test_project_of_the_current_folder_is_named_once(self):
-        for command in ("run", "status", "pause", "cancel", "schedule"):
+        for command in ("run", "status", "pause", "cancel", "schedule", "panel"):
             self.assertEqual(self.arguments(command), [command, "--project-dir", str(self.root)])
         for given in (("run", "--project-dir", "/x"), ("run", "--project-dir=/x"), ("run", "--help"), ("tick",),
                       ("limits",), ("--version",), ()):
@@ -40,7 +40,8 @@ class ArgumentTests(RepositoryCase):
             for command in ("run", "pause", "cancel", "schedule"):
                 with self.subTest(command=command), self.assertRaisesRegex(RuntimeError, "--project-dir"):
                     self.arguments(command)
-            self.assertEqual(self.arguments("status"), ["status"])
+            for command in ("status", "panel"):
+                self.assertEqual(self.arguments(command), [command])
 
     def test_outside_a_repository_the_command_fails_without_running(self):
         os.chdir(Path(self.root.anchor))

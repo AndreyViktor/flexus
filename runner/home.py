@@ -119,7 +119,7 @@ def _shared() -> tuple[str, ...]:
     """Directories of the Git directory of Flexus that every version and project use."""
     from runner import installations, limits, projects
 
-    return limits.DIRECTORY, projects.DIRECTORY, installations.DIRECTORY
+    return limits.DIRECTORY, projects.DIRECTORY, installations.DIRECTORY, projects.PANEL
 
 
 def _private(directory: Path) -> None:

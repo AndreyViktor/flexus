@@ -16,7 +16,7 @@ import sys
 BUNDLE = Path(__file__).resolve().parent / "flexus_data"
 SCRIPT = "scripts/flexus-worktree.py"
 # Commands about the project of the current folder. tick without a project covers all of them.
-PROJECT_COMMANDS = ("run", "status", "pause", "cancel", "schedule")
+PROJECT_COMMANDS = ("run", "status", "pause", "cancel", "schedule", "panel")
 # Outside a repository, these would act on the installation itself.
 NEED_PROJECT = ("run", "pause", "cancel", "schedule")
 

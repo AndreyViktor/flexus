@@ -6,7 +6,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from runner import executions, installations, state
+from runner import executions, installations, projects, state
 from test_state import AGENTS, CYCLE
 
 REVISION = "a" * 40
@@ -27,6 +27,22 @@ class InstallationTests(unittest.TestCase):
 
     def records(self):
         return list((self.worktrees.common / installations.DIRECTORY).glob("*.json"))
+
+    def test_panel_remembers_projects_until_a_person_hides_them(self):
+        common = self.worktrees.common
+        for command in (projects.hide, projects.show):
+            with self.assertRaisesRegex(RuntimeError, "não conhece"):
+                command(common, self.project)
+        self.assertEqual(projects.visible(common), [])
+        projects.remember(common, self.project)
+        self.assertEqual(projects.visible(common), [self.project])
+        projects.hide(common, self.project)
+        projects.remember(common, self.project)
+        self.assertEqual(projects.visible(common), [])
+        projects.show(common, self.project)
+        self.assertEqual(projects.visible(common), [self.project])
+        self.project.rename(self.project.with_name("outro"))
+        self.assertEqual(projects.visible(common), [])
 
     def test_record_lasts_as_long_as_the_use(self):
         with self.using():

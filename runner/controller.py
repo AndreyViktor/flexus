@@ -129,6 +129,8 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
                         else select(worktrees, target, args.command == "tick" or args.resume))
         # Recorded before the installation, so that a removal sees the use or the worktree is created again.
         resources.enter_context(installations.using(worktrees.common, target.root, target.home, revision))
+        if args.command == "run" and not dry_run:
+            remember(worktrees, target.project)
         # The child starts in the runtime, so a relative path is resolved here and repeated last.
         project = ["--project-dir", str(target.project)] if target.consumer else []
         chosen = ["--execution", target.execution] if target.execution else []
@@ -170,6 +172,14 @@ def finish(worktrees, args: argparse.Namespace, worker: Worker, signals: Signals
 def launch(worktrees, args: argparse.Namespace, target, signals: Signals) -> int:
     """Run the worker of one project to its end. Tick never waits for a slot."""
     return finish(worktrees, args, start(worktrees, args, target, signals, wait=args.command != "tick"), signals)
+
+
+def remember(worktrees, root: Path) -> None:
+    """Show the project in the panel of the machine. A failure does not change the cycle."""
+    try:
+        projects.remember(worktrees.common, root)
+    except OSError as exc:
+        print(f"AVISO: {root} não foi registrado no painel: {exc}", file=sys.stderr)
 
 
 def register(worktrees, target) -> None:

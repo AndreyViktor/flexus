@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import threading
+from typing import Callable
 import unicodedata
 import uuid
 
@@ -95,8 +96,13 @@ def _signal(process: subprocess.Popen, number: int) -> None:
 class Chat:
     """Answers in memory only. One message at a time, so a double click never pays twice."""
 
-    def __init__(self, program: str | None = None):
+    def __init__(self, program: str | None = None, opened: Callable[[int], None] | None = None,
+                 ended: Callable[[], None] | None = None):
+        """Opened receives the PID of each new session, and ended runs when it is over."""
         self.program = program or executable()
+        self.opened = opened
+        self.ended = ended
+        self._closed = False
         self._lock = threading.Lock()
         self._answers: dict[str, dict] = {}
         self._process: subprocess.Popen | None = None
@@ -117,14 +123,24 @@ class Chat:
         if not self.program:
             raise ValueError("Claude Code não encontrado.")
         with self._lock:
+            if self._closed:
+                raise ValueError("O painel está fechando.")
             if self._process:
                 raise ValueError("Já existe uma resposta em andamento.")
-            self._process = subprocess.Popen(
+            process = subprocess.Popen(
                 command(self.program, model, effort, known[skill]["instructions"], session), cwd=project,
                 env=ClaudeCode().environment(),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                 errors="replace", start_new_session=True)
-            process = self._process
+            try:
+                if self.opened:
+                    self.opened(process.pid)
+            except BaseException:
+                # A session that cannot be recorded could be left behind, so it does not stay open.
+                _signal(process, signal.SIGKILL)
+                process.communicate()
+                raise
+            self._process = process
         name = uuid.uuid4().hex
         answer = self._answers[name] = {"text": "", "state": "running", "cost": None, "session": session, "error": None,
                                         "skill": skill, "model": model, "effort": effort, "tool": None}
@@ -174,6 +190,8 @@ class Chat:
                 answer["state"] = "failed" if answer["error"] else "done"
             with self._lock:
                 self._process = None
+                if self.ended:
+                    self.ended()
 
     def answer(self, name: str) -> dict | None:
         found = self._answers.get(name)
@@ -193,7 +211,10 @@ class Chat:
 
     def close(self) -> None:
         """End with the panel: an answer that nobody will read must not go on using the quota."""
-        process = self._process
+        with self._lock:
+            # A message that arrives now would open a session after the panel is gone.
+            self._closed = True
+            process = self._process
         self.stop()
         if process:
             try:

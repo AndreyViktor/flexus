@@ -37,7 +37,7 @@ export async function call(path, body) {
   try {
     response = await fetch(path, options);
   } catch {
-    throw Error("O painel não responde. Veja se ele continua aberto no terminal.");
+    throw Error("O painel não responde. Abra-o de novo com flexus panel.");
   }
   const found = await response.json();
   if (!response.ok) throw Error(found.error || `O painel respondeu ${response.status}.`);

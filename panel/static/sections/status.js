@@ -115,7 +115,7 @@ function controls(found, cycle, page) {
   if (page.overview.actions) return buttons(cycle.task, page, true);
   return found.commands.pause && fold("controles", "Pausar pelo terminal", [
     empty("O ciclo termina a sessão atual e para antes da próxima. "
-      + "Para ter os botões aqui, inicie o painel com --allow-actions."), command(found.commands.pause)]);
+      + "Para ter os botões aqui, abra o painel com flexus panel --allow-actions."), command(found.commands.pause)]);
 }
 
 /** Whether the detail that the address asks for is of the delivery of this cycle. */

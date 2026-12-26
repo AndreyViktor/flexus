@@ -158,6 +158,20 @@ class ChatTest(unittest.TestCase):
         self.assertIsNone(self.chat._process)
         self.assertEqual(self.wait(self.send("oi"))["state"], "done")
 
+    def test_each_session_is_reported_and_none_opens_after_close(self):
+        seen = []
+        self.chat.opened, self.chat.ended = seen.append, lambda: seen.append("fim")
+        self.wait(self.send("oi"))
+        limit = time.monotonic() + 10
+        while len(seen) < 2 and time.monotonic() < limit:
+            time.sleep(0.02)
+        self.assertIsInstance(seen[0], int)
+        self.assertEqual(seen[1:], ["fim"])
+        self.chat.close()
+        with self.assertRaisesRegex(ValueError, "fechando"):
+            self.send("oi")
+        self.assertEqual(len(self.sent()), 1)
+
     def test_invalid_messages_call_nothing(self):
         valid = {"text": "oi", "skill": "debug", "model": "claude-haiku-5-5", "effort": "low", "session": None,
                  "data": None}

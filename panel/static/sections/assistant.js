@@ -257,8 +257,8 @@ export default {
     }
     if (!enabled) {
       return [el("div", { class: "talk" }, card("O assistente está desligado",
-        "Cada mensagem usa a sua cota do Claude Code, então ele só funciona quando você pede. Inicie o painel com:",
-        command("python -m panel --project-dir . --enable-chat")), catalog(skills))];
+        "Cada mensagem usa a sua cota do Claude Code, então ele só funciona quando você pede. Abra o painel com:",
+        command("flexus panel --enable-chat")), catalog(skills))];
     }
     const { node, show, end } = conversation(skills);
     const { form, show: settle, grow } = composer(page, end);

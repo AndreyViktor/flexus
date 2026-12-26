@@ -1043,6 +1043,41 @@ def show_execution(worktrees: Worktrees, target: Target, args: argparse.Namespac
     return 0
 
 
+def panel_command(worktrees: Worktrees, args: argparse.Namespace) -> int:
+    """Open, end or filter the panel of the machine. It takes no lock of a project and no slot."""
+    from runner import home, projects, releases, runtimes
+
+    if args.hide or args.show:
+        root = (args.hide or args.show).resolve()
+        (projects.hide if args.hide else projects.show)(worktrees.common, root)
+        print(f"Projeto {'oculto no' if args.hide else 'de volta ao'} painel: {root}")
+        return 0
+    from panel import single
+
+    if args.stop:
+        print("Painel encerrado." if single.stop(worktrees.common) else "Não há painel aberto.")
+        return 0
+    data = home.data(worktrees.common)
+    if args.project_dir:
+        projects.remember(worktrees.common, locate_target(worktrees, args.project_dir).project)
+    # The internal repository of a package installation is not a project of the person.
+    elif not (data and worktrees.development == data / releases.SOURCE):
+        projects.remember(worktrees.common, worktrees.development)
+    revision = worktrees.active()
+    found, reused = single.open_panel(worktrees.common, runtimes.install(worktrees, revision), revision, args.port,
+                                      args.allow_actions, args.enable_chat)
+    address = single.address(found)
+    print(f"Painel em {address} · {'já estava aberto' if reused else 'aberto agora'}")
+    print(f"Ações: {'ligadas' if found['actions'] else 'desligadas'} · "
+          f"Assistente: {'ligado' if found['chat'] else 'desligado'}. Encerre com panel --stop.")
+    # Scripts and tests read the address without opening a window.
+    if sys.stdout.isatty():
+        import webbrowser
+
+        webbrowser.open(address)
+    return 0
+
+
 def show_decisions(target: Target, document: dict) -> None:
     """After a cancellation, list what the cycle left for a person to review."""
     from runner.backlog import parse_tasks
@@ -1180,6 +1215,12 @@ def add_harness_option(parser: argparse.ArgumentParser) -> None:
                         help="harness de origem, codex ou claude-code, herdado por provider: default")
 
 
+def add_panel_permissions(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--allow-actions", action="store_true", help="permite pausar e cancelar pelo painel")
+    parser.add_argument("--enable-chat", action="store_true",
+                        help="permite enviar mensagens ao Claude Code, que consomem cota ou custo")
+
+
 def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]) -> None:
     add_project_option(parser)
     add_execution_option(parser)
@@ -1297,6 +1338,15 @@ def main() -> int:
         "experiment", help="executa uma tarefa do protocolo do experimento num repositório descartável. "
                            "Sem --authorize-cost, só mostra o plano")
     add_experiment_options(trial)
+    board = commands.add_parser(
+        "panel", help="abre o painel local desta máquina em segundo plano, ou reaproveita o que já está aberto")
+    add_project_option(board)
+    board.add_argument("--port", type=int, help="porta do painel ao iniciá-lo. Padrão: 8790")
+    add_panel_permissions(board)
+    only = board.add_mutually_exclusive_group()
+    only.add_argument("--stop", action="store_true", help="encerra o painel e as sessões que ele abriu")
+    only.add_argument("--hide", type=Path, metavar="CAMINHO", help="oculta um projeto do painel")
+    only.add_argument("--show", type=Path, metavar="CAMINHO", help="volta a mostrar um projeto oculto")
     machine = commands.add_parser(
         "limits", help="mostra ou altera os limites da máquina, comuns a todos os projetos e versões")
     machine.add_argument("--executions", type=maximum, metavar=f"N|{NO_MAXIMUM}",
@@ -1326,6 +1376,14 @@ def main() -> int:
         worker.add_argument("revision")
         args = worker.parse_args(sys.argv[2:])
         args.command = "_adopt"
+    elif sys.argv[1:2] == ["_panel"]:
+        # Private entry of the panel in the background, which runs from the worktree of its version.
+        worker = argparse.ArgumentParser()
+        worker.add_argument("revision")
+        worker.add_argument("port", type=int)
+        add_panel_permissions(worker)
+        args = worker.parse_args(sys.argv[2:])
+        args.command = "_panel"
     else:
         args = parser.parse_args()
     # SIGINT inherited as ignored, as in a launch in the background, would keep promote and the other commands
@@ -1336,7 +1394,7 @@ def main() -> int:
         from runner import home
 
         stable = home.stable(worktrees.development, worktrees.common)
-        if args.command != "_cycle" and is_version_worktree(stable, source):
+        if args.command not in ("_cycle", "_panel") and is_version_worktree(stable, source):
             raise RuntimeError(f"Use a CLI fixada em {stable / ENTRY}.")
         if args.command not in ("init", "migrate", "_adopt"):
             # An interrupted installation or migration would create state on the wrong side.
@@ -1384,6 +1442,17 @@ def main() -> int:
             except Waiting as exc:
                 print(f"ESPERA: {exc}", file=sys.stderr)
                 return WAITING_EXIT
+        if args.command in ("panel", "_panel"):
+            # The panel only reads the projects, whose index a session may be using.
+            os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+            if args.command == "_panel":
+                from panel import single
+
+                single.run(worktrees.common, stable, args.revision, args.port, args.allow_actions, args.enable_chat)
+                return 0
+            if source != worktrees.runtime:
+                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+            return panel_command(worktrees, args)
         if args.command == "experiment" and not args.authorize_cost:
             # Only the plan: no lock, no session and nothing written.
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
