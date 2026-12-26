@@ -222,10 +222,11 @@ class Claims:
 
 
 @contextmanager
-def reserve(common: Path, root: Path, task: str):
+def reserve(common: Path, root: Path, task: str, prefix: Path | None = None):
     """Create the execution of a task with its lock, worktree and branch, and close it at the end.
 
-    Yield the record and the descriptor of the lock. The principal checkout is only read.
+    Yield the record and the descriptor of the lock. The principal checkout is only read. The worktree is named
+    after the prefix, which is the root itself by default.
     """
     if not TASK.fullmatch(task):
         raise RuntimeError(f"Tarefa inválida: {task}.")
@@ -242,7 +243,8 @@ def reserve(common: Path, root: Path, task: str):
             if current and current["task"]["id"] == task:
                 used.append(current["task"]["attempt"])
             name = f"{task}-{max(used, default=0) + 1}"
-            record = Record(name, task, root, root.with_name(f"{root.name}-{name}"), f"flexus/{name}", source,
+            base_path = prefix or root
+            record = Record(name, task, root, base_path.with_name(f"{base_path.name}-{name}"), f"flexus/{name}", source,
                             base, common / DIRECTORY / name)
             if os.path.lexists(record.worktree) or _branch_tip(record):
                 raise RuntimeError(f"O destino {record.worktree} ou a branch {record.branch} já existe.")

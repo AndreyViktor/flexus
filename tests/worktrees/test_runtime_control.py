@@ -75,7 +75,7 @@ class ControlTests(WorktreeCase):
         head = self.git(root, "rev-parse", "HEAD")
         records = {task: root / ".git/flexus-executions" / f"{task}-1" / "flexus-state/current.json"
                    for task in ("T001", "T003")}
-        worktrees = {task: root.parent / f"{root.name}-{task}-1" for task in records}
+        worktrees = {task: self.task_worktree(root, f"{task}-1") for task in records}
 
         def command(*args, code=0):
             return self.cli(self.runtime, args[0], "--project-dir", str(root), *args[1:], code=code)

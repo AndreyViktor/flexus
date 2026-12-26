@@ -270,7 +270,7 @@ class ConsumerTests(WorktreeCase):
         self.git(root, "commit", "-qam", "tarefas independentes")
         head = self.git(root, "rev-parse", "HEAD")
         tasks = ("T001", "T003")
-        worktrees = {task: root.parent / f"{root.name}-{task}-1" for task in tasks}
+        worktrees = {task: self.task_worktree(root, f"{task}-1") for task in tasks}
         records = {task: root / ".git/flexus-executions" / f"{task}-1" for task in tasks}
         self.hold_in(*worktrees.values())
         def stop(controller, state_path):
@@ -323,7 +323,7 @@ class ConsumerTests(WorktreeCase):
         (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T003 | TODO | — | three | evidence |\n",
                                     encoding="utf-8")
         self.git(root, "commit", "-qam", "tarefas independentes")
-        worktree = root.parent / f"{root.name}-T001-1"
+        worktree = self.task_worktree(root, "T001-1")
         record = root / ".git/flexus-executions/T001-1/flexus-state/current.json"
         self.hold_in(worktree)
         command = self.command(self.runtime, "run", "--project-dir", str(root), "--harness", "codex")

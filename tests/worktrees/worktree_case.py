@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 
+from runner.home import task_prefix
 from runner.runtime_files import runtime_files
 from runner.state import process_identity
 
@@ -198,7 +199,8 @@ class WorktreeCase(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         self.dev = self.root / "flexus dev"
-        self.runtime = self.root / "flexus dev-runtime"
+        # The runtime of the earlier layout, beside the development. After init, it lives in the data folder.
+        self.previous = self.root / "flexus dev-runtime"
         self.dev.mkdir()
         self.git(self.dev, "init", "-b", "main")
         self.git(self.dev, "config", "user.name", "Flexus Test")
@@ -227,6 +229,8 @@ class WorktreeCase(unittest.TestCase):
         # The HOME of the person holds the notification policy, so no test may read or write the real one.
         self.user = self.root / "usuario"
         self.user.mkdir()
+        self.home = self.user / ".flexus"
+        self.runtime = self.home / "runtime"
         self.env = dict(os.environ, HOME=str(self.user), PATH=f"{self.root}{os.pathsep}{os.environ['PATH']}",
                         FLEXUS_WORKTREE_FIXTURE=str(self.root))
         self.first = self.commit("runtime inicial")
@@ -266,6 +270,16 @@ class WorktreeCase(unittest.TestCase):
     def init(self):
         output = self.cli(self.dev, "init", "stable-1")
         self.assertIn(self.first, output)
+
+    def install_previous(self, revision):
+        """Build by hand an installation of the earlier layout, with the runtime beside the development."""
+        self.git(self.dev, "update-ref", f"refs/flexus/validated/{revision}", revision)
+        self.git(self.dev, "worktree", "add", "--detach", str(self.previous), revision)
+
+    def task_worktree(self, root, execution):
+        """Where an execution of the project has its worktree."""
+        prefix = task_prefix(self.home, root)
+        return prefix.with_name(f"{prefix.name}-{execution}")
 
     def prompts(self):
         return [json.loads(line) for line in (self.root / "prompts.jsonl").read_text().splitlines()]

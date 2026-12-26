@@ -18,8 +18,7 @@ class PromotionTests(WorktreeCase):
 
     def test_migrate_apply_moves_the_previous_runtime_to_the_user_folder(self):
         # The layout of the previous version is built by hand, so that the case does not depend on init.
-        self.git(self.dev, "update-ref", f"refs/flexus/validated/{self.first}", self.first)
-        self.git(self.dev, "worktree", "add", "--detach", str(self.runtime), self.first)
+        self.install_previous(self.first)
         self.cli(self.dev, "migrate", "--apply")
         home = self.user / ".flexus"
         runtime = home / "runtime"
@@ -151,7 +150,7 @@ class PromotionTests(WorktreeCase):
 
     def test_promotion_during_an_execution_in_a_worktree_does_not_change_its_version(self):
         self.init()
-        worktree = self.dev.parent / f"{self.dev.name}-T001-1"
+        worktree = self.task_worktree(self.dev, "T001-1")
         self.hold_in(worktree)
         log = self.root / "worktree.log"
         command = self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--worktree")

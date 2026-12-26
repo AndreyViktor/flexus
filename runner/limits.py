@@ -127,6 +127,17 @@ def _take(common: Path, kind: str, limit: int | None) -> int | None:
         return descriptor
 
 
+@contextmanager
+def frozen(common: Path):
+    """Keep any execution from taking a slot meanwhile, and refuse while one is taken."""
+    with _mutex(common, EXECUTIONS):
+        for path in _directory(common).glob(f"{EXECUTIONS}-*.lock"):
+            if (probe := _locked(path)) is None:
+                raise Busy("Há uma execução ativa nesta máquina. Espere os ciclos terminarem ou pause-os.")
+            os.close(probe)
+        yield
+
+
 def occupy(common: Path, kind: str, *, wait: bool = True,
            stopped: Callable[[], bool] = lambda: False) -> tuple[int, tuple[str, float] | None]:
     """Take a slot, whose owner closes the descriptor. Also return when the wait began and its seconds, if any.

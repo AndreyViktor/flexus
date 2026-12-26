@@ -61,15 +61,19 @@ class Worktrees:
     def locate(cls, source: Path) -> Worktrees:
         fields = git(source, "worktree", "list", "--porcelain", "-z").split("\0")
         development = Path(fields[0].removeprefix("worktree ")).resolve()
-        runtime = development.with_name(f"{development.name}-runtime")
+        common = Path(git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        from runner import home
+
+        runtime = home.stable(development, common)
         if source not in (development, runtime):
             from runner.runtimes import is_version_worktree
 
+            # A migration interrupted halfway leaves worktrees on both sides.
+            home.data(common)
             if not is_version_worktree(runtime, source):
                 raise RuntimeError("Use o checkout principal do Flexus ou seu worktree de execução.")
             # The worker of a version treats its own worktree as the runtime.
             runtime = source
-        common = Path(git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"))
         return cls(development, runtime, common)
 
     @property
@@ -251,22 +255,47 @@ def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
     require_commit(root, revision)
 
 
-def activate(worktrees: Worktrees, revision: str, *, initialize: bool) -> None:
+def activate(worktrees: Worktrees, revision: str, *, data: Path | None = None) -> None:
+    """Data is the folder of a first installation. Without it, the installed runtime changes version."""
+    from runner import home
+
+    if (data or home.data(worktrees.common)) and not home.supported(worktrees.development, revision):
+        raise RuntimeError(f"A versão {revision[:12]} não conhece a pasta de dados e não pode ser ativada.")
     git(worktrees.development, "update-ref", f"{VALIDATED}/{revision}", revision)
-    if initialize:
+    if data:
+        # Recorded first, so that an interrupted init can be repeated on the same folder.
+        home.save(worktrees.common, home.Record(data, False, False))
+        home.prepare(worktrees.common, data)
+        worktrees = replace(worktrees, runtime=data / home.STABLE)
+    if data and not worktrees.runtime.exists():
         git(worktrees.development, "worktree", "add", "--detach", str(worktrees.runtime), revision)
     else:
         git(worktrees.runtime, "switch", "--detach", revision)
     worktrees.require_active(revision)
+    if data:
+        home.save(worktrees.common, home.Record(data, True, False))
     print(f"Runtime ativo: {revision} · {worktrees.runtime}")
 
 
-def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: bool) -> None:
+def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: bool,
+                          folder: Path | None = None) -> None:
+    from runner import home
+
     revision = worktrees.resolve(reference)
     require_commit(worktrees.development, revision)
+    data = None
     if initialize:
-        if worktrees.runtime.exists() or worktrees.runtime.is_symlink():
-            raise RuntimeError(f"O destino do runtime já existe: {worktrees.runtime}")
+        recorded = home.record(worktrees.common)
+        old = home.previous(worktrees.development)
+        if recorded and recorded.migrated and not recorded.complete:
+            raise home.incomplete(recorded)
+        if old.exists() or old.is_symlink():
+            hint = "" if recorded else ". Para movê-lo para a pasta de dados, use migrate"
+            raise RuntimeError(f"O destino do runtime já existe: {old}{hint}")
+        data = home.destination(worktrees.development, worktrees.common, folder)
+        target = data / home.STABLE
+        if (target.exists() or target.is_symlink()) and not (recorded and not recorded.complete):
+            raise RuntimeError(f"O destino do runtime já existe: {target}")
         active = None
     else:
         active = worktrees.active()
@@ -277,7 +306,7 @@ def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: b
     promote_gates(worktrees, revision, selected, active)
     if active:
         worktrees.require_active(active)
-    activate(worktrees, revision, initialize=initialize)
+    activate(worktrees, revision, data=data)
 
 
 def promote_gates(worktrees: Worktrees, revision: str, selected: gates.Catalog, active: str | None) -> None:
@@ -708,10 +737,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     automatic = resumption_limit(args, document, settings)
     print(f"Retomadas automáticas: {f'até {automatic} no ciclo' if automatic else 'desligadas'}.", flush=True)
     if automatic and not schedule:
-        from runner import scheduler
+        from runner import home, scheduler
 
         # The job belongs to the stable runtime. The worker of a consumer runs from the worktree of its version.
-        stable = worktrees.development.with_name(f"{worktrees.development.name}-runtime")
+        stable = home.stable(worktrees.development, worktrees.common)
         for line in scheduler.advice(worktrees.development, stable / ENTRY, harness):
             print(line, flush=True)
 
@@ -967,7 +996,10 @@ def show_versions(worktrees: Worktrees) -> None:
         notes = ["ativa"] if revision == active else []
         notes += [f"em execução em {use.root}" if use.state is None else f"execução pendente ({use.state}) em {use.root}"
                   for use in uses if use.revision == revision]
-        print(f"  {revision[:12]} · {', '.join(map(str, paths))} · {' · '.join(notes) or 'sem uso'}")
+        if not notes:
+            recorded = installations.records_use(worktrees.development, revision)
+            notes = ["sem uso" if recorded else "uso desconhecido"]
+        print(f"  {revision[:12]} · {', '.join(map(str, paths))} · {' · '.join(notes)}")
     running = [use for use in uses if use.state is None]
     if running:
         print("Projetos em execução:")
@@ -1225,12 +1257,20 @@ def main() -> int:
     add_execution_option(cancel)
     cancel.add_argument("--reason", required=True, choices=tuple(REASONS),
                         help="motivo do cancelamento. Somente quality conta como falha de qualidade")
-    commands.add_parser("init", help="valida e instala o primeiro runtime").add_argument("ref", nargs="?", default="HEAD")
+    first = commands.add_parser("init", help="valida e instala o primeiro runtime")
+    first.add_argument("ref", nargs="?", default="HEAD")
+    migration = commands.add_parser(
+        "migrate", help="mostra o que sai de perto do desenvolvimento para a pasta de dados. Com --apply, move")
+    migration.add_argument("--apply", action="store_true", help="move o que foi mostrado")
+    for command in (first, migration):
+        command.add_argument("--home", type=Path, metavar="CAMINHO", help="pasta de dados. Padrão: ~/.flexus")
     commands.add_parser("promote", help="valida e ativa o HEAD de desenvolvimento").add_argument("ref", nargs="?", default="HEAD")
     commands.add_parser("rollback", help="reativa um commit validado").add_argument("ref")
-    commands.add_parser(
-        "remove", help="remove o worktree de uma versão instalada e sem uso. O commit continua validado"
-    ).add_argument("ref", metavar="COMMIT")
+    removal = commands.add_parser(
+        "remove", help="remove o worktree de uma versão instalada e sem uso. O commit continua validado")
+    removal.add_argument("ref", metavar="COMMIT")
+    removal.add_argument("--confirm-unknown", action="store_true",
+                         help="remove uma versão anterior ao registro de uso, cujo uso não pode ser conferido")
     add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"), PURPOSES)
     scheduled = commands.add_parser(
         "tick", help="continua as execuções com espera vencida e retomada automática autorizada, do Flexus e dos "
@@ -1276,9 +1316,24 @@ def main() -> int:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         worktrees = Worktrees.locate(source)
-        stable = worktrees.development.with_name(f"{worktrees.development.name}-runtime")
+        from runner import home
+
+        stable = home.stable(worktrees.development, worktrees.common)
         if args.command != "_cycle" and is_version_worktree(stable, source):
             raise RuntimeError(f"Use a CLI fixada em {stable / ENTRY}.")
+        if args.command not in ("init", "migrate"):
+            # An interrupted installation or migration would create state on the wrong side.
+            home.data(worktrees.common)
+        if args.command == "migrate":
+            if source != worktrees.development:
+                raise RuntimeError("Migre pelo checkout de desenvolvimento.")
+            if not args.apply:
+                os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+                home.migrate(worktrees, args.home, False)
+                return 0
+            with exclusive(worktrees.common, worktrees.development):
+                home.migrate(worktrees, args.home, True)
+            return 0
         if args.command in ("_cycle", "_experiment"):
             if source != worktrees.runtime:
                 raise RuntimeError("A execução interna deve partir do worktree estável.")
@@ -1343,7 +1398,7 @@ def main() -> int:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
             # Without the lock of Flexus: each project, Flexus included, is checked under its own.
             revision = worktrees.resolve(args.ref)
-            path = installations.remove(worktrees, revision)
+            path = installations.remove(worktrees, revision, confirm_unknown=args.confirm_unknown)
             print(f"Versão removida: {revision} · {path}. O commit continua validado, e a versão é reinstalada "
                   "no próximo uso.")
             return 0
@@ -1351,7 +1406,7 @@ def main() -> int:
             if args.command == "init":
                 if source != worktrees.development:
                     raise RuntimeError("Inicialize o runtime pelo checkout de desenvolvimento.")
-                validate_and_activate(worktrees, args.ref, initialize=True)
+                validate_and_activate(worktrees, args.ref, initialize=True, folder=args.home)
             elif source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
             else:
@@ -1362,7 +1417,7 @@ def main() -> int:
                     revision = worktrees.resolve(args.ref)
                     if not worktrees.approved(revision):
                         raise RuntimeError("Rollback exige um commit anteriormente validado.")
-                    activate(worktrees, revision, initialize=False)
+                    activate(worktrees, revision)
         return 0
     except KeyboardInterrupt:
         print("Execução interrompida.", file=sys.stderr)

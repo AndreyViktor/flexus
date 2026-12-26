@@ -207,7 +207,7 @@ class InterruptionTests(WorktreeCase):
                 f"Path({str(gating)!r}).touch() if merged and Path({str(hold)!r}).exists() else None; "
                 f"[time.sleep(0.05) for _ in range(400) if merged and Path({str(hold)!r}).exists()]")
         root = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", held]}]))
-        worktree = root.parent / f"{root.name}-T001-1"
+        worktree = self.task_worktree(root, "T001-1")
         self.hold_in(worktree)
         hold.touch()
         path = root / ".git/flexus-executions/T001-1/flexus-state/current.json"

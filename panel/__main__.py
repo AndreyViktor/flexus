@@ -15,7 +15,7 @@ import threading
 from panel import chat, context, control
 from panel.source import Source
 from panel.workflows import models
-from runner import prices
+from runner import home, prices
 from runner.telemetry import REASONS, runs_directory
 
 ADDRESS = "127.0.0.1"
@@ -223,10 +223,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--enable-chat", action="store_true",
                         help="permite enviar mensagens ao Claude Code, que consomem cota ou custo")
     parser.add_argument("--runtime", type=Path, metavar="CAMINHO",
-                        help="runtime promovido (padrão: flexus-runtime ao lado do repositório)")
+                        help="runtime promovido (padrão: o da instalação deste repositório)")
     options = parser.parse_args(argv)
     try:
-        runtime = options.runtime or runs_directory(Path(__file__).parent).parents[2] / "flexus-runtime"
+        runtime = options.runtime
+        if not runtime:
+            common = runs_directory(Path(__file__).parent).parent
+            runtime = home.stable(common.parent, common)
         assistant = chat.Chat() if options.enable_chat else None
         running = server(Panel(options.project_dir or [Path(".")], runtime, options.allow_actions, assistant),
                          options.port)

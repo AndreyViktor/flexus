@@ -161,7 +161,12 @@ def usage(worktrees) -> tuple[list[Use], list[str]]:
     return sorted(uses, key=lambda use: str(use.root)), problems
 
 
-def remove(worktrees, revision: str) -> Path:
+def records_use(development: Path, revision: str) -> bool:
+    """Tell whether a version records which projects use it. The use of an earlier one cannot be checked."""
+    return bool(git(development, "ls-tree", revision, "--", "runner/installations.py").strip())
+
+
+def remove(worktrees, revision: str, *, confirm_unknown: bool = False) -> Path:
     """Remove the worktree of an installed version that nobody uses. The validated ref stays."""
     if revision == worktrees.active():
         raise RuntimeError(f"Remoção recusada: {revision[:12]} é a versão ativa.")
@@ -177,6 +182,9 @@ def remove(worktrees, revision: str) -> Path:
             raise RuntimeError(f"Remoção recusada: worktree da versão inválido em {path}: {error}") from None
         for project in known(worktrees):
             _require_unused(worktrees, project, revision)
+        if not confirm_unknown and not records_use(worktrees.development, revision):
+            raise RuntimeError(f"Remoção recusada: uso desconhecido, porque a versão {revision[:12]} é anterior ao "
+                               "registro de uso. Confira se nenhum projeto a usa e repita com --confirm-unknown.")
         git(worktrees.development, "worktree", "remove", str(path))
     return path
 
