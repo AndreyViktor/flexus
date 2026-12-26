@@ -1,0 +1,85 @@
+{
+  "version": "0.4.0",
+  "task": "T102",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. O developer deixou C4 parcial, então rodei três rodadas completas e seguidas de c7abee6 num clone, fora da sandbox porque o gate panel abre portas locais. Foram as únicas que rodei, e os 20 gates passaram em todas: 849, 833 e 725 s. Conferi também as tabelas da evidência com os registros brutos, refiz a comparação dos testes e fiz mutações no script: retirar cada conferência da divisão ou o código de falha reprova o módulo, mas descartar arquivos no carregamento não (R1). A máquina estava mais livre que nas medições do developer, em que quatro das sete rodadas reprovaram por prazos de tests/worktrees. Essa instabilidade é anterior à tarefa, atinge também o commit inicial e pode voltar sob carga (R2). O ganho só vale depois da promoção.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_runner_suite_runs_as_group_gates_in_task_stage e as durações de docs/evidence/T102.md, conferidas nos registros: razão de 1,17 entre as medianas. Nas três rodadas desta revisão, medianas de 436, 407, 382 e 380 s, razão de 1,15."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "compare_tests.py d3d0521 refeito: 620 testes antes e 620 na união dos grupos, sem perda, sobra ou repetição. RunGroupDivisionTests recusa arquivo fora, inexistente e repetido sem rodar teste, e cada mutação que retira uma dessas conferências reprova. Lacuna do carregamento em R1."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "docs/evidence/T102.md, conferida nos registros brutos: 1.688, 1.880 e 1.746 s antes, 805 a 1.224 s nas sete de depois, com a carga de cada uma. As três desta revisão levaram 849, 833 e 725 s."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Três rodadas completas e seguidas desta revisão em c7abee6, em 2026-12-26: 13:36 a 13:50, 13:50 a 14:04 e 14:04 a 14:16, com os 20 gates PASS e código 0 em todas. Carga de 1 min no início: 2,23, 4,59 e 2,69. Os quatro grupos também passaram nas sete rodadas do developer."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Gate runner inteiro, com o comando anterior, PASS em c7abee6 pelo Runner. O discover lista os mesmos 620 testes, e git diff não mostra mudança em tests/runner. Li as seções novas de docs/ENGINEERING-STANDARDS.md e docs/DOGFOODING.md, que conferem com o script e o catálogo."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "tests/config/test_run_group.py",
+      "problem": "Nenhum teste permanente nota um grupo que deixa de rodar os arquivos que lista. Com load() carregando só o primeiro arquivo de cada grupo, ou nenhum arquivo do grupo cycle, os 42 testes do gate config passam: os casos do script usam arquivos vazios, e o único com teste de verdade é o do grupo resume, que tem um arquivo só. Depois da promoção, sem o gate runner inteiro, uma regressão dessas deixaria até centenas de testes sem rodar, com os gates runner-* aprovados. O código atual está certo: compare_tests.py lista os mesmos 620 testes.",
+      "correction": "Um caso que grave um teste em cada arquivo copiado, rode os grupos do catálogo e confira que cada um dos arquivos rodou exatamente uma vez.",
+      "cause": {
+        "description": "A igualdade da lista de testes foi provada só pelo script da evidência, que nenhum gate executa.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "infrastructure",
+      "criterion": "C4",
+      "file": "tests/worktrees/worktree_case.py",
+      "problem": "Os testes de tests/worktrees têm limites fixos de 20 e 25 s e reprovam a rodada quando a máquina está carregada. Nas medições do developer isso ocorreu nas três rodadas do commit inicial e em quatro das sete com os grupos, quase sempre com subprocess.TimeoutExpired. O defeito é anterior à T102, mas uma rodada reprovada por ele gasta uma recuperação ou para o ciclo, e a promoção, que roda o runner inteiro junto com os grupos, terá mais carga.",
+      "correction": "Rever os limites de tempo de tests/worktrees para a carga de uma rodada completa, em tarefa própria. O caso mais repetido é test_tick_serves_more_projects_than_slots_within_the_maximum.",
+      "cause": {
+        "description": "Os limites não têm folga para vários gates pesados ao mesmo tempo. Os registros mostram os prazos esgotados, e a carga como origem é avaliação.",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "note",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C4",
+      "file": "docs/evidence/T102.md",
+      "problem": "A evidência e a seção do handoff do projeto registram C4 como parcial, o que era certo até as rodadas do developer. As três rodadas seguidas que fecham o critério são desta revisão e estão só neste handoff.",
+      "correction": "Nenhuma ação necessária. Quem ler a evidência encontra o resultado final de C4 neste handoff.",
+      "cause": {
+        "description": "O reviewer não altera a evidência.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_run_group.py",
+      "approved": true,
+      "reason": "No intervalo 4c32e54..c7abee6, o developer só acrescentou imports, listed_files e RunGroupDivisionTests. O teste do RED ficou igual."
+    }
+  ]
+}
