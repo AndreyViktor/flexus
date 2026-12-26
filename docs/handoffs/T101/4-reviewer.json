@@ -1,0 +1,119 @@
+{
+  "version": "0.4.0",
+  "task": "T101",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Num clone, troquei os documentos da lista por bytes que não são UTF-8 e rodei todas as suítes: todas passaram, com test_server.py à parte, fora da sandbox, porque abre portas locais. Sondei ciclos simulados novos: --worktree, código revertido, segundo ciclo com documento da lista e com evidência alterada, merge e registro cortado. Os 2.891 resultados de gates já gravados neste repositório são legíveis pela nova leitura, então nenhum registro antigo desliga a regra. Os achados são de casos raros (R1, R2), do alcance do teste da lista (R3) e de proteções sem teste (R4). O ganho num ciclo real continua sem medição, como diz docs/evidence/T101.md, e só aparece no segundo ciclo depois da promoção ou após uma nova promoção.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "RED e test_commits_outside_the_planning_documents_run_the_gate_again, mais os casos de unidade de test_reuse.py. Nas minhas sondas, --worktree reaproveitou do commit promovido, e mudar docs/evidence/T001.md fez o gate rodar. Exceção rara em R1."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Suítes config, providers, panel, os quatro grupos de runner e as nove de worktrees passaram num clone com todos os documentos da lista ilegíveis. Um gancho de auditoria de open em config, providers, panel, três grupos de runner e worktrees-promotion não registrou leitura deles. O teste permanente existe, com o alcance limitado de R3."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_planning_document_commit_reuses_the_promoted_pass e test_the_pass_of_another_task_and_cycle_is_reused. Sonda: depois do ciclo de T001, um commit em docs/ROADMAP.md e o ciclo de T002 reaproveitou do commit final de T001."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Casos de test_reuse.py para árvore, branch, Python, Git e Node, e test_missing_or_unreadable_records_and_another_node_run_everything. Na sonda, a árvore suja para o ciclo antes dos gates. A linha final cortada fica em R2."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_the_record_the_terminal_and_status_name_the_reused_commit e test_the_initial_gates_of_the_first_task_show_the_reused_commit, que reprova sem a comparação com o commit base. Vi a linha no terminal e em status na sonda."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "test_a_promotion_records_its_failures_and_never_reuses, que reprova se a falha não for gravada, test_a_consumer_never_reuses_at_the_start e os verificadores rodando no caso de C5. Li as mudanças em GATES.md, DOGFOODING.md e ENGINEERING-STANDARDS.md e conferi com o código."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "Um FAIL ou BLOCKED na conferência inicial não é gravado, porque a telemetria só escreve depois que uma tarefa abre. O último resultado fica escondido, e um PASS mais antigo volta a valer. Reproduzi com o HEAD num merge que só trazia documentos da lista: o gate rodou e reprovou, .git/flexus-runs nem foi criado, e o ciclo seguinte, depois de mais um commit em docs/ROADMAP.md, reaproveitou o PASS da promoção. Só ocorre quando a rodada roda apesar de existir um PASS para o mesmo conteúdo, como num merge ou com um registro ilegível, e com um gate instável. A promoção já grava as falhas.",
+      "correction": "Gravar os gates da conferência inicial também quando ela reprova, como em promote_gates, sem atrapalhar o relatório, com um teste do merge reprovado seguido de commit de documento.",
+      "cause": {
+        "description": "Telemetry._event só escreve com tarefa aberta, e run_cycle não chama save quando check_with_gates falha antes da primeira tarefa.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "runner/reuse.py",
+      "problem": "Uma última linha cortada é ignorada com aviso, e o PASS anterior a ela é reaproveitado. Reproduzi com um FAIL cortado no fim do registro da promoção: o ciclo avisou e reaproveitou. O aceite pede que um registro ilegível faça tudo rodar, e a docstring de recorded_gates diz que o resultado escondido poderia ser o último. Exige uma queda no meio da gravação. O limite está em docs/evidence/T101.md, mas docs/GATES.md não o cita.",
+      "correction": "Na conferência inicial, tratar a linha final cortada como registro ilegível, com teste. Os outros leitores podem continuar tolerando.",
+      "cause": {
+        "description": "recorded_gates usa load_events, que por meio de read_lines descarta a linha final incompleta sem informar quem chamou.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "tests/config/test_planning_documents.py",
+      "problem": "A busca estática não acusa formas comuns de leitura. Acrescentei a tests/config um módulo que lê do checkout docs/TASKS.md por uma função que recebe o nome, docs/PROGRESS.md por self.root, docs/ROADMAP.md por uma variável local igual a CHECKOUT, e docs/*.md por glob: o teste passou. Um teste futuro assim deixaria de rodar quando só o documento mudasse. A evidência cita glob, parâmetro e subprocesso, mas não a variável local nem o atributo. Hoje nenhum gate lê a lista, como provei à parte.",
+      "correction": "Cobrir variável local, atributo e função auxiliar na busca, ou trocar a análise por uma verificação em execução, como um gancho de auditoria de open nas suítes que rodam no próprio processo.",
+      "cause": {
+        "description": "reads só segue atribuições no nível do módulo e nomes simples, sem escopo de função, atributos nem parâmetros.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "tests/worktrees/test_runtime_gates.py",
+      "problem": "Proteções corretas não têm teste. Numa cópia, test_reuse.py passou sem a ordem por at, sem os pacotes instalados em environment e tratando como vazio um diretório de registros que não pode ser listado. Os sete ciclos simulados da T101 passaram sem a restrição do commit de merge e sem a exclusão de consumidores e experimentos em reuse_pass; no consumidor, quem garante a regra é check_base, que não recebe reuse. docs/GATES.md promete a regra do merge e a dos pacotes.",
+      "correction": "Casos para HEAD de merge no início do ciclo, dois registros sobrepostos cuja ordem de nome difere da de at, pacote diferente e diretório sem permissão de leitura.",
+      "cause": {
+        "description": "Os casos seguem as condições do aceite, e estas regras vieram da implementação ou de T049.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_reuse.py",
+      "approved": true,
+      "reason": "Só acrescenta casos e imports. Nenhuma asserção anterior mudou."
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "approved": true,
+      "reason": "Troca o caminho do schema para 0.3.0 e acrescenta um caso. Nenhuma asserção anterior mudou."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Muda só o caminho do schema, que passou para 0.3.0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "Nos dois intervalos só há linhas acrescentadas. O developer não alterou o caso do RED."
+    }
+  ]
+}
