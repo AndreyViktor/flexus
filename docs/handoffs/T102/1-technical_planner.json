@@ -1,0 +1,137 @@
+{
+  "version": "0.4.0",
+  "task": "T102",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O gate runner vira grupos independentes, com durações parecidas.",
+      "verification": "tests/config/test_run_group.py lê quality-gates/dogfood.json com runner.gates.read_catalog: há um gate obrigatório na etapa task para cada grupo de tests/run_group.py, com mais de um grupo, e nenhum gate roda tests/runner inteiro. A evidência traz a duração de cada grupo nas três rodadas, e o maior não passa de 1,3 vez o menor na mediana."
+    },
+    {
+      "id": "C2",
+      "criterion": "Cada teste roda exatamente uma vez, e um arquivo novo de tests/runner fora dos grupos reprova a rodada.",
+      "verification": "tests/config/test_run_group.py executa uma cópia do script num diretório temporário: com os arquivos certos sai com 0, e com um arquivo novo, um arquivo listado que não existe ou um repetido sai com código diferente de 0 e cita o nome, sem rodar teste. A evidência compara a lista de IDs de unittest do discover em tests/runner no commit inicial com a união dos grupos: mesma lista, sem repetição."
+    },
+    {
+      "id": "C3",
+      "criterion": "A rodada completa fica mais curta na mesma máquina, com três medições antes e três depois e a carga da máquina em cada uma. Sem ganho, a divisão não entra.",
+      "verification": "docs/evidence/T102.md com o tempo total, a duração de cada gate e a saída de uptime no início e no fim das seis rodadas. A mediana de depois é menor que a de antes. Se não for, a entrega para e o resultado é registrado."
+    },
+    {
+      "id": "C4",
+      "criterion": "Os grupos rodam ao mesmo tempo sem disputar arquivo, porta ou lock.",
+      "verification": "As três rodadas de depois são completas, seguidas e sem falha em nenhum gate, na evidência."
+    },
+    {
+      "id": "C5",
+      "criterion": "Os testes continuam em tests/runner, o comando anterior do gate continua encontrando todos, e os padrões locais e o dogfooding explicam os grupos.",
+      "verification": "O gate runner do catálogo da versão ativa, python -m unittest discover -s tests/runner -v, passa no commit final com a mesma contagem de testes. git diff --name-status não mostra arquivo de tests/runner movido ou removido. Leitura de docs/ENGINEERING-STANDARDS.md e docs/DOGFOODING.md na revisão."
+    }
+  ],
+  "steps": [
+    "RED no gate config: criar tests/config/test_run_group.py. O caso do RED lê o catálogo real e falha com AssertionError porque nenhum gate usa tests/run_group.py. O script ainda não existe: não o importe no topo do módulo, para a falha não virar ImportError.",
+    "Criar tests/run_group.py: os grupos com nomes de arquivo explícitos, uma função que compara os grupos com os arquivos test*.py de tests/runner, padrão do discover, e a execução de um grupo. Antes de rodar, todo grupo confere a divisão inteira e sai com erro citando os arquivos fora, repetidos ou inexistentes. Grupo desconhecido também sai com erro.",
+    "Execução de um grupo: trocar sys.path[0] pela raiz do repositório, juntar unittest.TestLoader().discover(tests/runner, pattern=nome) de cada arquivo e rodar com TextTestRunner(verbosity=2). Isso mantém o import de delivery_case e as linhas FAIL e ERROR que runner/gates.py FAILED_TEST lê. Um protótipo com essa forma passou nos quatro grupos.",
+    "Grupos, com os nomes sem test_ e .py. resume: resume. roles: escalation, escalation_records, escalation_resume, facts, handoffs, role_flow, role_scope, second_review, test_declaration, workflow_flow. recovery: causes, gates, recovery, requests, reuse, state, status, validity, waits. cycle: todos os outros.",
+    "quality-gates/dogfood.json: trocar runner por runner-resume, runner-roles, runner-recovery e runner-cycle, com python [\"tests/run_group.py\", \"<grupo>\"]. Ordenar pelos mais longos, porque o executor inicia na ordem do catálogo: worktrees-tick, worktrees-resumption, worktrees-consumer, os quatro grupos, worktrees-control, -promotion, -gates, -signals, -interruption, -usage, panel, providers, config, dependencies, progress.",
+    "Commit da implementação antes de medir. Rodar as seis rodadas em clones temporários, três do commit inicial d3d0521 e depois três seguidas do commit novo, com python -m runner.gates --stage task --base HEAD e uptime antes e depois de cada uma. Guardar a saída fora do Git.",
+    "Escrever docs/evidence/T102/compare_tests.py e docs/evidence/T102.md, atualizar os dois guias e ligar a evidência na linha do backlog."
+  ],
+  "files": [
+    {
+      "path": "tests/config/test_run_group.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C2",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [],
+      "reason": "grupos de tests/runner, conferência da divisão e execução de um grupo",
+      "new": true
+    },
+    {
+      "path": "quality-gates/dogfood.json",
+      "symbols": [
+        "gates"
+      ],
+      "reason": "quatro gates no lugar de runner, com os mais longos primeiro"
+    },
+    {
+      "path": "docs/ENGINEERING-STANDARDS.md",
+      "symbols": [],
+      "reason": "regra: arquivo novo em tests/runner entra em um grupo de tests/run_group.py"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "grupos do gate runner, ordem do catálogo e efeito só depois da promoção"
+    },
+    {
+      "path": "docs/evidence/T102.md",
+      "symbols": [],
+      "reason": "medições, lista de testes e limites",
+      "new": true
+    },
+    {
+      "path": "docs/evidence/T102/compare_tests.py",
+      "symbols": [],
+      "reason": "compara os IDs de teste antes e depois",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "docs/evidence/T052.md e docs/evidence/T052/compare_tests.py: divisão do gate worktrees, comparação da lista de testes e tabela de tempos",
+    "tests/runner/test_gates.py: test_dogfood_catalog_requires_the_progress_check_in_task lê o catálogo real com read_catalog",
+    "docs/evidence/T050.md: tabela de três rodadas completas com o comando usado"
+  ],
+  "constraints": [
+    "Os grupos ficam no script do checkout de desenvolvimento, e não nos argumentos do catálogo. O ciclo usa o catálogo da versão ativa: com os nomes nele, um arquivo novo só rodaria depois da promoção seguinte, mesmo já listado no desenvolvimento.",
+    "Não alterar runner/gates.py, o schema do catálogo, os testes de tests/runner nem o limite de uma rodada por vez.",
+    "A base de uma medição de depois precisa já ter o catálogo novo. Com a base antiga, Catalog.revised roda o runner inteiro junto com os grupos.",
+    "O gate panel abre portas locais e falha na sandbox da sessão com Operation not permitted. As seis rodadas precisam rodar nas mesmas condições, fora da sandbox, pela aprovação normal. Uma recusa encerra a sessão, com o que falta registrado.",
+    "Cada rodada leva cerca de 15 min, acima do limite de um comando em primeiro plano. Não edite o clone durante a rodada, porque uma alteração descarta os resultados.",
+    "Python 3.9: sem --durations no unittest, e um padrão do discover que não encontra arquivo passa com 0 testes. Por isso o script precisa recusar nome inexistente."
+  ],
+  "dependencies": [
+    "T050 está DONE. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "Quatro grupos por arquivo. test_resume.py sozinho levou 283 s dos 1.233 s somados por módulo, com quatro módulos por vez, então mais grupos não reduziriam o maior deles.",
+    "Medição por módulo, com quatro por vez, em segundos: resume 283, integration 115, second_review 83, handoffs 79, recovery 77, gates 75, role_flow 56, profile_selection 50, state 45, test_declaration 45, waits 40, findings 37, causes 32, status 27, ledger 23. Os demais ficaram abaixo de 20.",
+    "Protótipo na rodada completa: 422, 330, 366 e 357 s. Nele, os três arquivos escalation estavam com resume. Passá-los a roles, como no plano, deve aproximar os grupos. Essa composição final não foi medida.",
+    "Uma rodada de cada, na sandbox: 981 s no commit inicial, com runner em 981 s e worktrees-tick em 635 s, e 841 s no protótipo, com worktrees-tick em 840 s. É indício de ganho, não a prova de C3. O gate panel falhou nas duas pela sandbox, e os demais passaram.",
+    "A ordem do catálogo muda porque 13 comandos longos disputam 8 vagas. Na ordem atual, worktrees-tick esperaria uma vaga e terminaria depois. Isso é cálculo pela fila, e não medição.",
+    "A conferência da divisão roda em todo grupo, não só no teste de config. Assim ela vale em qualquer catálogo que use o script."
+  ],
+  "test_strategy": [
+    "Caso do RED sobre o catálogo real, no gate config, que é rápido e já existe na versão ativa.",
+    "Casos do script por subprocesso, sobre uma cópia em diretório temporário com arquivos de teste vazios de mesmo nome, para não tocar tests/runner.",
+    "Lista de IDs e tempos só na evidência. Um teste permanente de tempo seria instável."
+  ],
+  "edge_cases": [
+    "Arquivo novo em tests/runner sem grupo",
+    "Arquivo listado em dois grupos ou duas vezes no mesmo",
+    "Arquivo listado que foi renomeado ou removido",
+    "Grupo sem gate no catálogo, ou gate com grupo que não existe",
+    "Erro de importação num arquivo de teste: o grupo precisa falhar, como no discover",
+    "delivery_case.py não é teste e não conta como arquivo fora dos grupos"
+  ],
+  "invariants": [
+    "python -m unittest discover -s tests/runner -v encontra todos os testes",
+    "Todos os gates do projeto continuam obrigatórios, nas mesmas etapas de hoje",
+    "Nome e classe do teste que falha continuam na saída, no formato que a recuperação lê"
+  ],
+  "out_of_scope": [
+    "Dividir worktrees-tick, o novo gate mais longo. Mover os testes dele para outro arquivo os tiraria do ciclo até a próxima promoção, e T101, T087 e as seguintes rodam sem promoção. Fica como sugestão para uma pessoa.",
+    "Remover testes, reduzir cobertura e permitir duas rodadas simultâneas",
+    "Ordenar os gates por duração no executor e acrescentar parallel ao catálogo"
+  ],
+  "risks": [
+    "O ganho pode ficar pequeno perto da variação da máquina: nos ciclos de 2026-12-25 e 2026-12-26, o runner variou de 774 a 1.064 s. Se a mediana não cair, a divisão não entra.",
+    "O ganho só aparece nos ciclos depois da promoção. A própria promoção roda o runner inteiro e os grupos juntos, e fica mais lenta uma vez.",
+    "Depois da promoção, um commit anterior a T102, como uma branch de execução ainda aberta, não tem tests/run_group.py e reprova nos quatro grupos até ser atualizado.",
+    "Toda tarefa que criar um arquivo em tests/runner precisa alterar tests/run_group.py, que é um teste existente, e declará-lo em test_changes."
+  ]
+}
