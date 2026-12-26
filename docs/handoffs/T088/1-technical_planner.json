@@ -1,0 +1,303 @@
+{
+  "version": "0.4.0",
+  "task": "T088",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Uma pessoa instala o Flexus por um comando documentado, a partir de um pacote, sem clone ao lado do projeto, e flexus --version informa a versão numerada.",
+      "verification": "tests/worktrees/test_runtime_promotion.py: release gera o pacote da fixture; um venv novo o instala com pip --no-index --no-deps e outro HOME vazio. flexus --version sai com 0 e imprime 'flexus <VERSION>'. A instalação fica só em ~/.flexus, com modo 0700, e a lista de pastas ao lado do projeto não muda. Uma instalação interrompida antes do registro concluído e antes da tag termina na chamada seguinte."
+    },
+    {
+      "id": "C2",
+      "criterion": "flexus run, status, pause, cancel e os demais comandos funcionam de dentro de qualquer projeto, inclusive de uma subpasta, sem --project-dir.",
+      "verification": "No pacote instalado de C1, com um consumidor: run conclui T001; run, pause, run --resume, cancel, status e schedule valem para o projeto da pasta atual; tick, limits, rollback e remove respondem como a CLI do runtime. Unidade em tests/runner/test_launcher.py: opção já informada não é repetida, checkout do Flexus não recebe a opção e run, pause, cancel e schedule fora de um repositório saem com 1 sem executar."
+    },
+    {
+      "id": "C3",
+      "criterion": "O projeto declara em flexus.yaml a versão mínima, como flexus: '>=0.12', ou fixa uma, como '0.12.0'. Sem versão fixa, roda a mais nova instalada, que é a ativa, salvo rollback pedido por uma pessoa.",
+      "verification": "tests/worktrees/test_runtime_consumer.py: mínima atendida conclui na ativa e, depois de uma promoção, usa a nova; fixa roda na versão da tag, com outra ativa; sem campo, roda na ativa. Unidade em tests/runner/test_releases.py: 0.9 menor que 0.12, e formatos inválidos. tests/config/test_configuration.py: schema aceita e recusa cada formato."
+    },
+    {
+      "id": "C4",
+      "criterion": "Uma instalação antiga recusa, antes de abrir sessão, o projeto que exige versão mais nova e mostra o comando de atualização.",
+      "verification": "test_runtime_consumer.py: flexus: '>=99.0' e uma versão fixa não instalada saem com 1, inclusive em --dry-run, com a versão exigida, a instalada e 'uv tool install --force' com a tag exigida; prompts.jsonl não existe e nenhum worktree de versão é criado."
+    },
+    {
+      "id": "C5",
+      "criterion": "Atualizar não interrompe um ciclo, e a retomada usa a versão em que ele começou.",
+      "verification": "test_runtime_promotion.py, com o pacote instalado: um consumidor com sessão aberta e outro pausado; instalar um pacote com VERSION maior e chamar flexus status ativa a nova. O ciclo aberto termina DONE, o pausado retoma até DONE, os dois com 'Runtime: <commit antigo>' em todos os prompts, e um ciclo novo usa o commit novo."
+    },
+    {
+      "id": "C6",
+      "criterion": "Uma versão só é empacotada e recebe tag depois dos gates da promoção. O campo runtime com commit continua aceito, com aviso.",
+      "verification": "test_runtime_promotion.py: release de commit não promovido, inclusive um cuja promoção reprovou, sai com 1, sem pacote nem tag; o mesmo número em outro commit também. test_runtime_consumer.py: consumidor com runtime executa e a saída traz AVISO com o campo flexus; runtime e flexus juntos são recusados."
+    },
+    {
+      "id": "C7",
+      "criterion": "ADR, guia de instalação, guia de migração de um projeto e regra de numeração das versões.",
+      "verification": "Revisão: ADR 0043 em docs/DECISIONS.md; docs/INSTALLATION.md cobre instalar, atualizar, migrar um projeto e numerar; cada comando do guia existe em --help. Busca por 'runtime' em docs/CONFIGURATION.md, docs/DOGFOODING.md e docs/PILOT.md sem instrução que ainda diga que o campo é obrigatório."
+    }
+  ],
+  "steps": [
+    "RED no gate worktrees-consumer, em tests/worktrees/test_runtime_consumer.py: consumidor com files={'flexus.yaml': 'flexus: \">=0.12\"\\n'} deve concluir T001 com run_consumer(code=0). Hoje sai com 1 e 'O projeto declara o runtime ausente em flexus.yaml'. Não importe módulo novo no topo do arquivo.",
+    "Criar VERSION na raiz com 0.12.0 e incluir VERSION, launcher, pyproject.toml e requirements-config.txt em DATA de runner/runtime_files.py. A fixture passa a copiá-los sozinha depois do commit.",
+    "Criar runner/releases.py: ler o número de um commit por git show <commit>:VERSION; interpretar o campo flexus; comparar por números; escolher a versão; montar a mensagem de recusa com o comando de atualização; empacotar. Reusar runner.gates.git e versions.order.",
+    "Versão fixa: refs/tags/v<X.Y.Z> cujo commit esteja validado, ou a ativa quando o número dela for igual. Mínima: a ativa, se atender. Nenhum campo: a ativa. Versão sem VERSION não atende a mínima nenhuma.",
+    "runtimes._declared passa a devolver os dois campos e runtimes.select usa releases. O aviso do campo runtime sai em stderr, só em ciclo novo. check_consumer, em scripts/flexus-worktree.py, confere no worker o runtime declarado ou o requisito contra o número da versão em uso, também na retomada.",
+    "Schema: campo opcional flexus, texto '>=X.Y', '>=X.Y.Z' ou 'X.Y.Z', com fim por (?![\\\\s\\\\S]) como em runtime.",
+    "release COMMIT --output PASTA na CLI do runtime: exige refs/flexus/validated, VERSION e tag v<versão> ausente ou no mesmo commit; roda launcher/flexus_build.py do worktree da versão, obtido por runtimes.install; cria a tag local por update-ref; imprime o arquivo e o git push da tag como passo de uma pessoa.",
+    "launcher/flexus_build.py: backend PEP 517 só com a biblioteca padrão, declarado em pyproject.toml com requires vazio e backend-path. build_wheel recusa árvore suja e grava flexus_launcher.py, o pack do commit, commit e versão, METADATA com as dependências de requirements-config.txt e o comando flexus em entry_points.",
+    "Pack de um só commit: git rev-list --objects --no-walk COMMIT, com só o hash de cada linha, em git pack-objects --stdout. Na instalação: git index-pack --stdin, o commit em .git/shallow e checkout. Testado neste plano com o HEAD atual: 1,8 MB, mesmo hash, git status limpo e git worktree add funcionando.",
+    "launcher/flexus_launcher.py, só biblioteca padrão: se ~/.flexus/runtime pertence a um repositório fora de ~/.flexus/source, nada importa. Senão, com flock na pasta, e se a tag v<versão> do pacote faltar, cria ou atualiza ~/.flexus/source com o pack e chama _adopt pelo script de source. Depois, os.execv do Python atual, com -I -B, sobre ~/.flexus/runtime/scripts/flexus-worktree.py.",
+    "_adopt COMMIT em flexus-worktree.py, privado como _cycle: só quando o desenvolvimento é ~/.flexus/source, sob exclusive(common). Sem registro concluído, activate com data; com número maior que o da ativa, activate; senão, só valida o commit. A tag é gravada por último e marca a adoção concluída. O comando fica fora da conferência de home.data, como init.",
+    "O launcher acrescenta --project-dir com a raiz Git da pasta atual em run, status, pause, cancel e schedule, quando a opção não foi dada e o repositório não é o da instalação. tick continua valendo para todos os projetos. --version entra no parser do script e lê VERSION do próprio checkout.",
+    "panel/source.py deixa de avisar que falta o campo runtime, porque ele passou a ser opcional. Depois, ADR 0043, guias, README e docs/evidence/T088.md."
+  ],
+  "files": [
+    {
+      "path": "VERSION",
+      "symbols": [],
+      "reason": "número da versão, uma só fonte",
+      "new": true
+    },
+    {
+      "path": "pyproject.toml",
+      "symbols": [],
+      "reason": "backend próprio e nome do pacote",
+      "new": true
+    },
+    {
+      "path": "launcher/flexus_build.py",
+      "symbols": [],
+      "reason": "backend que empacota um commit",
+      "new": true
+    },
+    {
+      "path": "launcher/flexus_launcher.py",
+      "symbols": [],
+      "reason": "comando flexus: adota a versão do pacote e chama o runtime",
+      "new": true
+    },
+    {
+      "path": "runner/releases.py",
+      "symbols": [],
+      "reason": "número, requisito do projeto, recusa com atualização e pacote",
+      "new": true
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": [
+        "_declared",
+        "select"
+      ],
+      "reason": "escolha pela versão numerada e aviso do campo runtime"
+    },
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "DATA"
+      ],
+      "reason": "arquivos novos do runtime e do pacote"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "check_consumer",
+        "main"
+      ],
+      "reason": "--version, release, _adopt e conferência do requisito"
+    },
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [],
+      "reason": "campo flexus"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "configuration"
+      ],
+      "reason": "pin só quando o projeto declara runtime"
+    },
+    {
+      "path": "panel/static/sections/configuration.js",
+      "symbols": [
+        "pin"
+      ],
+      "reason": "retirar o aviso de campo ausente e nomear o campo flexus"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "test_consumer_must_pin_the_active_runtime"
+      ],
+      "reason": "RED, C3, C4 e parte de C6; o caso sem campo deixa de ser recusa"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "PromotionTests"
+      ],
+      "reason": "C1, C2, C5 e C6 com o pacote real num venv"
+    },
+    {
+      "path": "tests/runner/test_releases.py",
+      "symbols": [],
+      "reason": "comparação de versões, formatos e escolha",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "symbols": [],
+      "reason": "projeto da pasta atual e recusa fora de um repositório",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "symbols": [
+        "declared_layout"
+      ],
+      "reason": "camada mínima com os arquivos novos de DATA"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "releases e launcher no grupo cycle, sem o que todos os grupos reprovam"
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "symbols": [],
+      "reason": "formatos do campo flexus"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "symbols": [
+        "test_another_project_has_nothing_to_promote_and_fixes_its_version"
+      ],
+      "reason": "projeto sem runtime não tem pin"
+    },
+    {
+      "path": "docs/INSTALLATION.md",
+      "symbols": [],
+      "reason": "instalar, atualizar, migrar um projeto e numerar versões",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0043-comando-flexus-e-versao-minima.md",
+      "symbols": [],
+      "reason": "decisão",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0035-runtime-por-versao.md",
+      "symbols": [],
+      "reason": "nota de substituição em parte: a declaração do consumidor"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "índice com o ADR 0043"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "campo flexus e runtime como formato antigo"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "declaração do consumidor, release e ligação para o guia"
+    },
+    {
+      "path": "docs/PILOT.md",
+      "symbols": [],
+      "reason": "configuração proposta com o campo atual"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "instalação pelo pacote, em inglês"
+    },
+    {
+      "path": "docs/evidence/T088.md",
+      "symbols": [],
+      "reason": "evidência por critério, com limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/runtimes.py: single_cycle trava o próprio diretório com flock; serve ao launcher, que não pode importar runner.",
+    "scripts/flexus-worktree.py: activate com data já instala do zero, repete uma instalação interrompida e serve ao _adopt sem mudança.",
+    "scripts/flexus-worktree.py: _cycle e _experiment mostram como ler um comando privado fora do parser público.",
+    "runner/home.py: supported confere um arquivo no commit por ls-tree; use para saber se a versão pode ser empacotada.",
+    "runner/versions.py: order compara X.Y.Z por números.",
+    "tests/worktrees/worktree_case.py: held_consumer, promote_next, version_runtime e release_held cobrem ciclo aberto e versões.",
+    "tests/worktrees/test_runtime_promotion.py: test_migrate_shows_the_plan_moves_once_and_resumes_paused_executions mostra como pausar e retomar."
+  ],
+  "constraints": [
+    "Não publicar: nenhum push, tag remota ou envio a índice. release só cria a tag local e o arquivo, e nos testes só na fixture. Não criar tag neste repositório durante a tarefa.",
+    "Não rodar o launcher com o HOME real. Esta máquina ainda usa o formato anterior, sem ~/.flexus, e o launcher criaria uma segunda instalação.",
+    "Testes sem rede: pip com --no-index e --no-deps, e um arquivo .pth no venv aponta para as dependências já instaladas. PYTHONPATH não serve, porque o ciclo roda com -I.",
+    "O catálogo de gates do ciclo é o da versão ativa: teste novo de worktree entra em módulo existente de tests/worktrees, e o de runner, em tests/run_group.py.",
+    "A fixture copia os arquivos do commit HEAD: o que for novo em DATA só chega a ela depois de commitado.",
+    "Python 3.9: sem tomllib. O launcher e o backend usam só a biblioteca padrão e não gravam bytecode no runtime.",
+    "Um commit ausente do repositório de desenvolvimento nunca é importado nele: o arquivo shallow cortaria o histórico."
+  ],
+  "dependencies": [
+    "T087, DONE: pasta de dados, runner/home.py e activate com data.",
+    "Nenhum pacote novo. uv é só o instalador recomendado no guia; os testes usam venv e pip."
+  ],
+  "decisions": [
+    "O pacote leva um launcher pequeno e o commit inteiro, e não o código importável. O Runner lê instruções, catálogo e versões pelo Git, então ~/.flexus/source, um repositório interno, preserva tudo isso e o mesmo hash em toda máquina.",
+    "Instalação feita do checkout de desenvolvimento continua atualizada só por promote. Nela, o comando flexus apenas chama o runtime ativo.",
+    "Mais nova instalada é a ativa: promoção e atualização ativam a de número maior, e só um rollback, pedido por uma pessoa, a troca. Escolher a de número maior anularia o rollback e não desempataria promoções com o mesmo VERSION.",
+    "Uma versão numerada é a tag v<X.Y.Z> num commit validado. Promoções intermediárias não exigem número novo; release exige.",
+    "Numeração 0.MINOR.PATCH, a partir de 0.12.0: MINOR para comportamento ou contrato novo, começando em .0, e PATCH para correção. A mensagem de atualização usa a mínima completada com .0.",
+    "Comando de atualização: uv tool install --force 'git+https://github.com/AndreyViktor/flexus.git@v<versão>'. Numa instalação de desenvolvimento, a mensagem cita também promote.",
+    "Instalar um pacote mais antigo valida e registra a versão, para um projeto que a fixe, sem trocar a ativa.",
+    "Backend próprio em vez de setuptools: o pacote precisa do pack do Git, e requires vazio constrói sem rede.",
+    "runtime e flexus juntos são ambíguos e recusados. runtime sozinho segue como hoje, com aviso.",
+    "O launcher só conhece ~/.flexus. Uma instalação com init --home em outra pasta segue pela CLI do runtime, e o guia diz isso."
+  ],
+  "test_strategy": [
+    "Um teste de ponta a ponta instala o pacote real num venv, com Git real e harness simulado, e cobre C1 e C2. Outro cobre a atualização de C5. Reaproveitar o venv dentro de cada teste, porque criá-lo custa segundos.",
+    "Regras de versão e montagem do comando por unidade, sem venv.",
+    "Escolha da versão pelo Runtime que aparece no prompt da sessão, e não pela mensagem do terminal.",
+    "Rodar todos os módulos de tests/worktrees, tests/panel, tests/config e o grupo cycle, porque DATA muda a fixture e a seleção vale para todo consumidor.",
+    "Registrar na evidência o que só a rede prova: uv tool install a partir da tag no GitHub, depois da publicação autorizada."
+  ],
+  "edge_cases": [
+    "Duas primeiras chamadas de flexus ao mesmo tempo: uma instala, a outra espera o flock e segue.",
+    "~/.flexus existente sem runtime nem source, com conteúdo de outra origem: recusar sem gravar.",
+    "Mesmo número com outro commit no pacote: recusar com os dois commits.",
+    "Rollback depois de adotar o pacote: a chamada seguinte de flexus não reativa a versão do pacote.",
+    "Pasta atual dentro do worktree de uma execução: vale a execução, como locate_target já faz.",
+    "flexus: 0.12 sem aspas vira número no YAML: o schema recusa com o nome do campo.",
+    "tick numa instalação por pacote: o item do próprio Flexus não tem execução e sai com 0.",
+    "Projeto que aumentou a mínima com execução pausada: a retomada recusa pela versão registrada, sem trocar de versão.",
+    "git ausente no PATH: o launcher diz isso, sem traceback."
+  ],
+  "invariants": [
+    "Um ciclo termina na versão em que começou, e a retomada usa a registrada.",
+    "Um consumidor nunca roda do worktree estável, que a atualização move.",
+    "A CLI do runtime e o caminho antigo continuam com os mesmos comandos e códigos de saída.",
+    "Só commit validado executa, e só promote, init ou um pacote feito de commit validado validam.",
+    "O runtime continua limpo, destacado e sem bytecode."
+  ],
+  "out_of_scope": [
+    "flexus panel e painel único, da T089.",
+    "Publicar a tag ou o pacote, atualização automática e assinatura do pacote.",
+    "Trocar o comando ou o flexus.yaml de projetos reais e migrar esta máquina.",
+    "Diagnóstico do ambiente e WSL2, da T091.",
+    "Listar números de versão em status e no painel."
+  ],
+  "risks": [
+    "uv tool install --force pode recriar o ambiente Python durante um ciclo, e um gate python aberto nesse instante falharia. O teste usa pip no mesmo venv, com dependências iguais. Conferir com uv real antes de publicar e registrar o limite.",
+    "Quem ainda não migrou a instalação antiga e usar o pacote fica com duas instalações e limites separados. O guia manda rodar migrate --apply antes.",
+    "O pacote leva todos os arquivos rastreados do commit, como a tag no GitHub já faz, inclusive handoffs e evidências.",
+    "A tag garante os gates pelo comando release. Uma pessoa ainda pode criar e publicar uma tag à mão, o que o ADR deve dizer."
+  ]
+}
