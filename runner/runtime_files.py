@@ -9,7 +9,8 @@ from runner.gates import git
 # Packages with Python code. Each one needs __init__.py at its top.
 PACKAGES = ("runner", "providers", "flexus_config")
 # Data read by the runtime: a directory needs at least one tracked file, a file must be tracked itself.
-DATA = ("schemas", "defaults", "prices", "quality-gates/methodology.json")
+DATA = ("schemas", "defaults", "prices", "quality-gates/methodology.json", "VERSION", "launcher", "pyproject.toml",
+        "requirements-config.txt")
 
 
 def _entries(root: Path, revision: str) -> dict[str, str]:

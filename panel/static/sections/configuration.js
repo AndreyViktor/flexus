@@ -1,10 +1,10 @@
 // What this project decides, and what it leaves with the defaults of Flexus. Nothing is changed here.
 import { el } from "../dom.js";
 import * as say from "../format.js";
-import { card, command, empty, notice, table, wide } from "../parts.js";
+import { card, empty, notice, table, wide } from "../parts.js";
 
 const NAMES = {
-  runtime: "Runtime do projeto", workflow: "Workflow", profiles: "Perfis de stack", "paths.tasks": "Tarefas",
+  runtime: "Runtime do projeto", flexus: "Versão do Flexus", workflow: "Workflow", profiles: "Perfis de stack", "paths.tasks": "Tarefas",
   "paths.progress": "Progresso", "paths.architecture": "Arquitetura",
   "workflows.lightweight": "Ajustes no workflow Leve", "workflows.standard": "Ajustes no workflow Padrão",
   "workflows.critical": "Ajustes no workflow Crítico", minimum_profiles: "Workflow mínimo por caminho",
@@ -17,17 +17,12 @@ const FIELDS = {
 };
 const short = commit => commit.slice(0, 7);
 
-/** The Runner refuses a project that does not fix a validated version. Flexus itself has no such field. */
+/** The Runner refuses a project whose old runtime field is not a validated version. */
 function pin(found) {
   if (!found.pin || found.pin.accepted) return null;
   const { wanted, active } = found.pin;
-  if (wanted) {
-    return notice("warning", `O projeto pede o runtime ${short(wanted)}, que não é uma versão validada. O Runner `
-      + `recusa o ciclo até o projeto declarar uma, como a ativa, ${short(active)}.`);
-  }
-  return notice("warning", el("p", {}, "O projeto não diz qual versão do Flexus usa, e sem isso o Runner recusa o "
-    + `ciclo. ${found.file ? "Declare em flexus.yaml" : "Crie flexus.yaml com"} a versão ativa:`),
-  command(`runtime: ${active}`));
+  return notice("warning", `O projeto pede o runtime ${short(wanted)}, que não é uma versão validada. O Runner `
+    + `recusa o ciclo até o projeto trocar o campo runtime pelo campo flexus. A versão ativa é ${short(active)}.`);
 }
 
 function values(found) {

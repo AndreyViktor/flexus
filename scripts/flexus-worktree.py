@@ -165,13 +165,17 @@ def resumed_target(target: Target, revision: str, document: dict) -> Target:
     return replace(target, base=recorded["base"]) if target.consumer else target
 
 
-def check_consumer(revision: str, settings: dict) -> None:
+def check_consumer(worktrees: Worktrees, revision: str, settings: dict) -> None:
+    from runner import releases
     from runner.delivery import TRACKING
 
-    declared = settings.get("runtime")
-    if declared != revision:
-        raise RuntimeError(f"O projeto declara o runtime {declared or 'ausente'} em flexus.yaml, e o ciclo usa "
-                           f"{revision}. Atualize o campo runtime.")
+    declared, required = settings.get("runtime"), settings.get("flexus")
+    releases.check_fields(declared, required)
+    if declared not in (None, revision):
+        raise RuntimeError(f"O projeto declara o runtime {declared} em flexus.yaml, e o ciclo usa {revision}. Troque "
+                           "o campo runtime pelo campo flexus.")
+    if required is not None and not releases.satisfies(required, releases.number(worktrees.development, revision)):
+        raise releases.refusal(worktrees, required, revision)
     for document, expected in zip(("tasks", "progress"), TRACKING):
         if settings["paths"][document] != expected:
             raise RuntimeError(f"O ciclo ainda exige paths.{document} igual a {expected}.")
@@ -489,7 +493,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         cycle.refuse_paused(recorded_state)
     if args.project_dir:
         if not args.resume:
-            check_consumer(revision, resolve_config(target.root))
+            check_consumer(worktrees, revision, resolve_config(target.root))
         if not args.dry_run and not args.resume:
             require_commit(target.root, target.base)
     if experiment:
@@ -691,7 +695,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                                   committed_config=committed_config,
                                   profile_override=[] if document else None)
         if document and target.consumer:
-            check_consumer(revision, settings)
+            check_consumer(worktrees, revision, settings)
         workflows = settings["workflows"]
         # The record is compared with the agents of its own profile. A record from before T038 names none.
         recorded_profile = document["task"].get("workflow", {}).get("name") if document else None
@@ -1237,6 +1241,9 @@ def main() -> int:
     from runner.telemetry import PURPOSES, REASONS
 
     parser = argparse.ArgumentParser(description=__doc__)
+    number = source / "VERSION"
+    parser.add_argument("--version", action="version",
+                        version=f"flexus {number.read_text().strip() if number.is_file() else 'sem número'}")
     commands = parser.add_subparsers(dest="command", required=True)
     query = commands.add_parser(
         "status", help="mostra o runtime e o andamento da execução registrada, mesmo durante um ciclo, sem gravar")
@@ -1271,6 +1278,10 @@ def main() -> int:
     removal.add_argument("ref", metavar="COMMIT")
     removal.add_argument("--confirm-unknown", action="store_true",
                          help="remove uma versão anterior ao registro de uso, cujo uso não pode ser conferido")
+    packaging = commands.add_parser(
+        "release", help="empacota um commit promovido e cria a tag local da versão. Não publica")
+    packaging.add_argument("ref", metavar="COMMIT")
+    packaging.add_argument("--output", type=Path, required=True, metavar="PASTA", help="onde gravar o pacote")
     add_cycle_options(commands.add_parser("run", help="executa o backlog do Flexus ou do projeto indicado"), PURPOSES)
     scheduled = commands.add_parser(
         "tick", help="continua as execuções com espera vencida e retomada automática autorizada, do Flexus e dos "
@@ -1309,6 +1320,12 @@ def main() -> int:
         add_experiment_options(worker)
         args = worker.parse_args(sys.argv[2:])
         args.command = "_experiment"
+    elif sys.argv[1:2] == ["_adopt"]:
+        # Private entry of the launcher of the package.
+        worker = argparse.ArgumentParser()
+        worker.add_argument("revision")
+        args = worker.parse_args(sys.argv[2:])
+        args.command = "_adopt"
     else:
         args = parser.parse_args()
     # SIGINT inherited as ignored, as in a launch in the background, would keep promote and the other commands
@@ -1321,9 +1338,17 @@ def main() -> int:
         stable = home.stable(worktrees.development, worktrees.common)
         if args.command != "_cycle" and is_version_worktree(stable, source):
             raise RuntimeError(f"Use a CLI fixada em {stable / ENTRY}.")
-        if args.command not in ("init", "migrate"):
+        if args.command not in ("init", "migrate", "_adopt"):
             # An interrupted installation or migration would create state on the wrong side.
             home.data(worktrees.common)
+        if args.command == "_adopt":
+            from runner import releases
+
+            if source != worktrees.development:
+                raise RuntimeError("A adoção de um pacote parte do repositório interno.")
+            with exclusive(worktrees.common, worktrees.development):
+                releases.adopt(worktrees, args.revision, activate)
+            return 0
         if args.command == "migrate":
             if source != worktrees.development:
                 raise RuntimeError("Migre pelo checkout de desenvolvimento.")
@@ -1391,6 +1416,13 @@ def main() -> int:
                 return controller.tick_every_project(worktrees, args, signals,
                                                      lambda root: locate_target(worktrees, root))
             return controller.launch(worktrees, args, run_target(worktrees, args), signals)
+        if args.command == "release":
+            from runner import releases
+
+            if source != worktrees.runtime:
+                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+            releases.release(worktrees, args.ref, args.output)
+            return 0
         if args.command == "remove":
             from runner import installations
 

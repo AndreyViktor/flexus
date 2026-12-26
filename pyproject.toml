@@ -1,0 +1,5 @@
+# Pacote do comando flexus. O backend é do repositório e usa só a biblioteca padrão, então construir não usa a rede.
+[build-system]
+requires = []
+build-backend = "flexus_build"
+backend-path = ["launcher"]

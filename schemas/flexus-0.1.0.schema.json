@@ -36,6 +36,7 @@
       }
     },
     "runtime": { "type": "string", "pattern": "^[0-9a-f]{40}(?![\\s\\S])" },
+    "flexus": { "type": "string", "pattern": "^(>=[0-9]+\\.[0-9]+(\\.[0-9]+)?|[0-9]+\\.[0-9]+\\.[0-9]+)(?![\\s\\S])" },
     "paths": {
       "type": "object",
       "additionalProperties": false,

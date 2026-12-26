@@ -298,7 +298,7 @@ class Source:
         found, promoted = workflows.settings(self.project), self._runtime()
         wanted = next((item["value"] for item in found["values"] if item["name"] == "runtime"), None)
         return {"project": str(self.project), "head": head or None, "file": (self.project / "flexus.yaml").is_file(),
-                "pin": promoted and runtime.pin(promoted["path"], self.project, wanted),
+                "pin": runtime.pin(promoted["path"], self.project, wanted) if promoted and wanted else None,
                 "gates": self._gates(), **found}
 
     def flexus(self) -> dict:

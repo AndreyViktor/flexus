@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import json
 import os
+from pathlib import Path
 import re
 import runpy
 import stat
@@ -63,6 +64,130 @@ class PromotionTests(WorktreeCase):
         for path in (self.home, self.home / "worktrees", self.home / "flexus-limits", self.home / "flexus-projects",
                      self.home / "flexus-uses"):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700, path)
+
+    def packaged(self, revision, name):
+        """Release a promoted commit of the fixture and return its package."""
+        output = self.cli(self.runtime, "release", revision, "--output", str(self.root / name))
+        self.assertIn("git push origin v", output)
+        return Path(re.search(r"^Pacote: (.+)$", output, re.M)[1])
+
+    def machine(self):
+        """Another user, with a venv that has the dependencies of this one and no Flexus yet."""
+        user = self.root / "outra"
+        user.mkdir()
+        subprocess.run([sys.executable, "-m", "venv", str(self.root / "venv")], check=True, capture_output=True)
+        site = next((self.root / "venv/lib").glob("python*/site-packages"))
+        # The cycle runs with -I, which ignores PYTHONPATH.
+        (site / "dependencies.pth").write_text("".join(f"{path}\n" for path in sys.path
+                                                       if path.endswith("site-packages")))
+        self.env = dict(self.env, HOME=str(user))
+        return user / ".flexus"
+
+    def install_package(self, package):
+        subprocess.run([str(self.root / "venv/bin/python"), "-m", "pip", "install", "--no-index", "--no-deps",
+                        "--force-reinstall", str(package)], check=True, capture_output=True)
+
+    def flexus(self, folder, *args, code=0):
+        result = subprocess.run([str(self.root / "venv/bin/flexus"), *args], cwd=folder, env=self.env,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def test_package_installs_the_command_that_works_inside_any_project(self):
+        self.init()
+        package = self.packaged(self.first, "pacote")
+        self.assertEqual(self.git(self.dev, "rev-parse", "v0.12.0"), self.first)
+        data = self.machine()
+        self.install_package(package)
+        root = self.consumer(files={"flexus.yaml": 'flexus: ">=0.12"\n', "sub/keep": "x\n"})
+        beside = sorted(path.name for path in self.root.iterdir())
+        self.assertIn("flexus 0.12.0", self.flexus(root / "sub", "--version"))
+        self.assertEqual(sorted(path.name for path in self.root.iterdir()), beside)
+        self.assertEqual(stat.S_IMODE(data.stat().st_mode), 0o700)
+        self.assertEqual(self.git(data / "runtime", "rev-parse", "HEAD"), self.first)
+        self.assertEqual(self.git(data / "source", "status", "--porcelain"), "")
+        # An installation stopped before its end is concluded by the next call.
+        record = data / "source/.git/flexus-home.json"
+        record.write_text(json.dumps({**json.loads(record.read_text()), "complete": False}))
+        self.git(data / "source", "tag", "-d", "v0.12.0")
+        self.flexus(root, "--version")
+        self.assertTrue(json.loads(record.read_text())["complete"])
+        self.assertEqual(self.git(data / "source", "rev-parse", "v0.12.0"), self.first)
+
+        (self.root / "crash").write_text("T001 developer")
+        self.flexus(root / "sub", "run", "--harness", "codex", "--tasks", "T001", code=1)
+        (self.root / "crash").unlink()
+        self.assertIn("T001", self.flexus(root / "sub", "status"))
+        self.flexus(root / "sub", "pause")
+        self.assertIn("T001: DONE", self.flexus(root / "sub", "run", "--resume"))
+        self.assertIn("flexus-worktree.py", self.flexus(root, "schedule", "cron", "--harness", "codex"))
+        self.flexus(root, "tick")
+        self.flexus(root, "limits")
+        self.assertIn("é a versão ativa", self.flexus(root, "remove", self.first, code=1))
+        other = self.consumer(files={"flexus.yaml": 'flexus: "0.12.0"\n'})
+        (self.root / "crash").write_text("T001 developer")
+        self.flexus(other, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        self.flexus(other, "cancel", "--reason", "quality")
+        self.flexus(self.root, "run", code=1)
+
+    def test_update_by_package_keeps_open_and_paused_cycles_on_their_version(self):
+        self.init()
+        first = self.packaged(self.first, "primeiro")
+        self.write("VERSION", "0.13.0\n")
+        second = self.commit("chore(T001): próxima versão")
+        self.cli(self.runtime, "promote")
+        newer = self.packaged(second, "segundo")
+        data = self.machine()
+        self.install_package(first)
+        held, paused, later = (self.consumer(files={"flexus.yaml": None}) for _ in range(3))
+        (self.root / "crash").write_text("T001 developer")
+        self.flexus(paused, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        (self.root / "crash").unlink()
+        self.hold_in(held)
+        log = self.root / "held.log"
+        command = [str(self.root / "venv/bin/flexus"), "run", "--harness", "codex", "--tasks", "T001"]
+        with log.open("w") as output, subprocess.Popen(command, cwd=held, env=self.env, stdout=output,
+                                                      stderr=subprocess.STDOUT, start_new_session=True) as controller:
+            try:
+                self.until(lambda: any(record["cwd"] == str(held) for record in self.prompts()), "a sessão não abriu")
+                self.install_package(newer)
+                self.flexus(later, "status")
+                self.assertEqual(self.git(data / "runtime", "rev-parse", "HEAD"), second)
+                self.release_held(controller)
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, held / ".git/flexus-state/current.json")
+        self.assertIn("T001: DONE", log.read_text())
+        self.assertIn("T001: DONE", self.flexus(paused, "run", "--resume"))
+        self.assertIn("T001: DONE", self.flexus(later, "run", "--harness", "codex", "--tasks", "T001"))
+        for root, expected in ((held, self.first), (paused, self.first), (later, second)):
+            self.assertEqual({re.search(r"^Runtime: (\w+)$", record["prompt"], re.M)[1]
+                              for record in self.prompts() if record["cwd"] == str(root)}, {expected})
+        # An older package only validates its version, and a rollback holds on the next call.
+        self.install_package(first)
+        self.flexus(later, "status")
+        self.assertEqual(self.git(data / "runtime", "rev-parse", "HEAD"), second)
+        self.flexus(later, "rollback", self.first)
+        self.install_package(newer)
+        self.flexus(later, "status")
+        self.assertEqual(self.git(data / "runtime", "rev-parse", "HEAD"), self.first)
+
+    def test_only_a_promoted_commit_becomes_a_version_and_a_number_names_one_commit(self):
+        self.init()
+        self.write("fail", "x\n")
+        self.gates("candidate", "raise SystemExit(1)")
+        refused = self.commit("candidato reprovado")
+        self.cli(self.runtime, "promote", code=1)
+        output = str(self.root / "pacote")
+        self.assertIn("não passou nos gates", self.cli(self.runtime, "release", refused, "--output", output, code=1))
+        self.assertEqual(self.git(self.dev, "tag", "--list", "v*"), "")
+        self.assertFalse((self.root / "pacote").exists())
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
+        self.packaged(self.first, "pacote")
+        second = self.promote_next()
+        message = self.cli(self.runtime, "release", second, "--output", str(self.root / "outro"), code=1)
+        self.assertIn(self.first, message)
+        self.assertFalse((self.root / "outro").exists())
 
     def test_init_accepts_another_folder_and_refuses_a_foreign_one(self):
         foreign = self.root / "outra pasta"

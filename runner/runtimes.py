@@ -92,23 +92,23 @@ def install(worktrees, revision: str) -> Path:
     return path
 
 
-def _declared(root: Path):
-    """The runtime field of flexus.yaml alone: the schema of the active version may refuse fields of another one."""
+def _declared(root: Path) -> tuple:
+    """The runtime and flexus fields alone: the schema of the active version may refuse fields of another one."""
     import yaml
     from flexus_config.configuration import StrictLoader, resolve_config
 
     path = root / "flexus.yaml"
     if not path.exists():
-        return None
+        return None, None
     try:
         data = yaml.load(path.read_text(encoding="utf-8"), Loader=StrictLoader)
     except (OSError, UnicodeError, yaml.YAMLError):
         data = False
     if data is None or isinstance(data, dict):
-        return (data or {}).get("runtime")
+        return (data or {}).get("runtime"), (data or {}).get("flexus")
     # Refuses the file with the usual message.
     resolve_config(root)
-    return None
+    return None, None
 
 
 def _recorded(common: Path):
@@ -133,11 +133,22 @@ def select(worktrees, target, resume: bool) -> str:
         return recorded if validated(recorded) else worktrees.active()
     if not target.consumer:
         return worktrees.active()
-    declared = _declared(target.root)
+    from runner import releases
+
+    declared, required = _declared(target.root)
+    releases.check_fields(declared, required)
+    if required is not None:
+        if chosen := releases.choose(worktrees, required):
+            return chosen
+        raise releases.refusal(worktrees, required, worktrees.active())
+    if declared is None:
+        return worktrees.active()
     if validated(declared):
+        print("AVISO: o campo runtime de flexus.yaml é o formato antigo. Troque-o pelo campo flexus, com a versão "
+              "mínima ou fixa.", file=sys.stderr, flush=True)
         return declared
-    raise RuntimeError(f"O projeto declara o runtime {declared or 'ausente'} em flexus.yaml, que não é uma versão "
-                       f"validada. O ativo é {worktrees.active()}. Declare uma versão validada no campo runtime.")
+    raise RuntimeError(f"O projeto declara o runtime {declared} em flexus.yaml, que não é uma versão validada. O ativo "
+                       f"é {worktrees.active()}. Declare a versão no campo flexus.")
 
 
 def worker_command(worktrees, target, revision: str, lease_command: list[str]) -> tuple[list[str], Path]:

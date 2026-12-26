@@ -316,8 +316,10 @@ class OwnerTest(Case):
         self.assertEqual((found["ahead"], found["gates"]), (None, ["diff-check", "task-evidence"]))
         active = subprocess.run(["git", "-C", str(runtime), "rev-parse", "HEAD"], check=True, capture_output=True,
                                 text=True).stdout.strip()
-        for wanted, accepted in ((None, False), ("b" * 40, False), (active, True)):
-            (self.project / "flexus.yaml").write_text(f"runtime: {wanted}\n" if wanted else "project: p\n")
+        (self.project / "flexus.yaml").write_text("project: p\n")
+        self.assertIsNone(self.open(runtime).configuration()["pin"])
+        for wanted, accepted in (("b" * 40, False), (active, True)):
+            (self.project / "flexus.yaml").write_text(f"runtime: {wanted}\n")
             self.assertEqual(self.open(runtime).configuration()["pin"],
                              {"wanted": wanted, "active": active, "accepted": accepted})
         # A validated version that is not the active one is accepted too.

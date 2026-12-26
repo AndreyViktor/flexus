@@ -170,6 +170,18 @@ agents:
                 with self.assertRaisesRegex(ConfigError, "flexus.yaml.runtime"):
                     resolve_config(self.root)
 
+    def test_flexus_is_an_optional_minimum_or_fixed_version(self):
+        self.assertNotIn("flexus", resolve_config(self.root))
+        for value in (">=0.12", ">=0.12.1", "0.12.0"):
+            with self.subTest(value=value):
+                self.write("flexus.yaml", f'flexus: "{value}"')
+                self.assertEqual(resolve_config(self.root)["flexus"], value)
+        for value in ("0.12", '"0.12"', '">= 0.12"', '"v0.12.0"', '">=1"', '"0.12.0\\n"', "null", "[x]"):
+            with self.subTest(value=value):
+                self.write("flexus.yaml", f"flexus: {value}")
+                with self.assertRaisesRegex(ConfigError, "flexus.yaml.flexus"):
+                    resolve_config(self.root)
+
     def test_conflicting_or_invalid_yaml_is_rejected(self):
         for value in (
             "profiles: auto\nprofiles: [swift]\n",

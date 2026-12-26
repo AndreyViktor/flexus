@@ -116,16 +116,52 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 
-    def test_consumer_must_pin_the_active_runtime(self):
+    def test_consumer_with_an_unknown_runtime_is_refused(self):
         self.init()
-        for text, shown in ((None, "ausente"), (f'runtime: "{"0" * 40}"\n', "0" * 40)):
-            with self.subTest(shown=shown):
+        root = self.consumer(files={"flexus.yaml": f'runtime: "{"0" * 40}"\n'})
+        for extra in ((), ("--dry-run",)):
+            output = self.run_consumer(root, *extra)
+            self.assertIn("0" * 40, output)
+            self.assertIn(self.first, output)
+            self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_old_runtime_field_still_runs_with_a_warning_and_not_beside_the_new_one(self):
+        self.init()
+        root = self.consumer()
+        self.assertIn("AVISO: o campo runtime", self.run_consumer(root, code=0))
+        both = self.consumer(files={"flexus.yaml": f'runtime: "{self.first}"\nflexus: ">=0.12"\n'})
+        self.assertIn("runtime e flexus", self.run_consumer(both))
+
+    def runtimes_of_sessions(self, root):
+        """Versions named in the prompts of the sessions of one project."""
+        return {re.search(r"^Runtime: (\w+)$", record["prompt"], re.M)[1]
+                for record in self.prompts() if record["cwd"] == str(root)}
+
+    def test_minimum_and_absent_versions_run_on_the_active_one_and_a_fixed_one_on_its_tag(self):
+        self.init()
+        self.git(self.dev, "update-ref", "refs/tags/v0.12.0", self.first)
+        self.write("VERSION", "0.13.0\n")
+        second = self.commit("chore(T001): próxima versão")
+        self.cli(self.runtime, "promote")
+        for text, expected in (('flexus: ">=0.12"\n', second), ('flexus: "0.13.0"\n', second),
+                               ('flexus: "0.12.0"\n', self.first), (None, second)):
+            with self.subTest(text=text):
                 root = self.consumer(files={"flexus.yaml": text})
-                for extra in ((), ("--dry-run",)):
+                self.assertIn("T001: DONE", self.run_consumer(root, code=0))
+                self.assertEqual(self.runtimes_of_sessions(root), {expected})
+
+    def test_version_that_is_not_installed_is_refused_with_the_update_command(self):
+        self.init()
+        for required in (">=99.0", "0.11.0"):
+            root = self.consumer(files={"flexus.yaml": f'flexus: "{required}"\n'})
+            tag = "v99.0.0" if required == ">=99.0" else "v0.11.0"
+            for extra in ((), ("--dry-run",)):
+                with self.subTest(required=required, extra=extra):
                     output = self.run_consumer(root, *extra)
-                    self.assertIn(shown, output)
-                    self.assertIn(self.first, output)
-                    self.assertFalse((self.root / "prompts.jsonl").exists())
+                    for text in (required, "0.12.0", "uv tool install --force", f"@{tag}'", "promote"):
+                        self.assertIn(text, output)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+        self.assertEqual(list(self.home.glob("runtime-*")), [])
 
     def test_consumer_declares_a_minimum_flexus_version_and_runs_on_the_active_runtime(self):
         self.init()
