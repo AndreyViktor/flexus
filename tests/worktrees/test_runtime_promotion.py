@@ -93,6 +93,21 @@ class PromotionTests(WorktreeCase):
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    @contextmanager
+    def background_flexus(self, root):
+        """Run the cycle of a project by the installed command up to its held session."""
+        command = [str(self.root / "venv/bin/flexus"), "run", "--harness", "codex", "--tasks", "T001"]
+        log = self.root / f"{root.name}.log"
+        with log.open("w") as output, subprocess.Popen(command, cwd=root, env=self.env, stdout=output,
+                                                      stderr=subprocess.STDOUT, start_new_session=True) as controller:
+            try:
+                self.until(lambda: (self.root / "prompts.jsonl").exists()
+                           and any(record["cwd"] == str(root) for record in self.prompts()), "a sessão não abriu")
+                yield controller, log
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, root / ".git/flexus-state/current.json")
+
     def test_package_installs_the_command_that_works_inside_any_project(self):
         self.init()
         package = self.packaged(self.first, "pacote")
@@ -118,8 +133,16 @@ class PromotionTests(WorktreeCase):
         self.flexus(root / "sub", "run", "--harness", "codex", "--tasks", "T001", code=1)
         (self.root / "crash").unlink()
         self.assertIn("T001", self.flexus(root / "sub", "status"))
-        self.flexus(root / "sub", "pause")
         self.assertIn("T001: DONE", self.flexus(root / "sub", "run", "--resume"))
+        stopped = self.consumer()
+        self.hold_in(stopped)
+        with self.background_flexus(stopped) as (controller, log):
+            self.flexus(stopped, "pause")
+            (self.root / "hold").unlink()
+            (self.root / "resume").touch()
+            self.assertEqual(controller.wait(timeout=30), 130, log.read_text())
+        (self.root / "resume").unlink()
+        self.assertIn("T001: DONE", self.flexus(stopped, "run", "--resume"))
         self.assertIn("flexus-worktree.py", self.flexus(root, "schedule", "cron", "--harness", "codex"))
         self.flexus(root, "tick")
         self.flexus(root, "limits")
@@ -144,19 +167,11 @@ class PromotionTests(WorktreeCase):
         self.flexus(paused, "run", "--harness", "codex", "--tasks", "T001", code=1)
         (self.root / "crash").unlink()
         self.hold_in(held)
-        log = self.root / "held.log"
-        command = [str(self.root / "venv/bin/flexus"), "run", "--harness", "codex", "--tasks", "T001"]
-        with log.open("w") as output, subprocess.Popen(command, cwd=held, env=self.env, stdout=output,
-                                                      stderr=subprocess.STDOUT, start_new_session=True) as controller:
-            try:
-                self.until(lambda: any(record["cwd"] == str(held) for record in self.prompts()), "a sessão não abriu")
-                self.install_package(newer)
-                self.flexus(later, "status")
-                self.assertEqual(self.git(data / "runtime", "rev-parse", "HEAD"), second)
-                self.release_held(controller)
-            finally:
-                if controller.poll() is None:
-                    self.kill_held_cycle(controller, held / ".git/flexus-state/current.json")
+        with self.background_flexus(held) as (controller, log):
+            self.install_package(newer)
+            self.flexus(later, "status")
+            self.assertEqual(self.git(data / "runtime", "rev-parse", "HEAD"), second)
+            self.release_held(controller)
         self.assertIn("T001: DONE", log.read_text())
         self.assertIn("T001: DONE", self.flexus(paused, "run", "--resume"))
         self.assertIn("T001: DONE", self.flexus(later, "run", "--harness", "codex", "--tasks", "T001"))
@@ -603,9 +618,13 @@ class PromotionTests(WorktreeCase):
                                   text=True, encoding="utf-8").stdout
 
         current = runtime_files(ROOT, "HEAD")
+        # That version declared less than the current one, so its files come from its own commit.
+        declared = subprocess.run(["git", "ls-tree", "-r", "--name-only", earlier, "--", "runner", "providers",
+                                   "flexus_config", "schemas", "defaults", "prices", "quality-gates/methodology.json"],
+                                  cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
         instructions = runpy.run_path(str(ROOT / ENTRY))
         files = (str(ENTRY), str(LEGACY), *instructions["INSTRUCTIONS"],
-                 *instructions["ROLE_INSTRUCTIONS"].values(), *runtime_files(ROOT, earlier))
+                 *instructions["ROLE_INSTRUCTIONS"].values(), *declared)
         for path in set(current) - set(files):
             (self.dev / path).unlink()
         for path in set(files) - {str(RULES)}:

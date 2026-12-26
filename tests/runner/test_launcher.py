@@ -50,5 +50,32 @@ class ArgumentTests(RepositoryCase):
         execv.assert_not_called()
 
 
+class InstallTests(RepositoryCase):
+    """What the package refuses to touch, and the installation that only promote updates."""
+
+    def setUp(self):
+        super().setUp()
+        bundle = self.root / "bundle"
+        bundle.mkdir()
+        (bundle / "release.json").write_text('{"commit": "%s", "version": "0.12.0"}' % ("a" * 40))
+        patched = mock.patch.object(flexus_launcher, "BUNDLE", bundle)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.folder = self.root / "data"
+        self.folder.mkdir()
+
+    def test_folder_of_another_origin_is_refused_without_writing(self):
+        (self.folder / "other").write_text("x\n")
+        with self.assertRaisesRegex(RuntimeError, "não pertence"):
+            flexus_launcher.install(self.folder)
+        self.assertEqual([path.name for path in self.folder.iterdir()], ["other"])
+
+    def test_installation_of_a_development_checkout_is_left_to_promote(self):
+        self.declared_layout()
+        git(self.root, "worktree", "add", "-q", "--detach", str(self.folder / "runtime"))
+        self.assertEqual(flexus_launcher.install(self.folder), 0)
+        self.assertEqual([path.name for path in self.folder.iterdir()], ["runtime"])
+
+
 if __name__ == "__main__":
     unittest.main()
