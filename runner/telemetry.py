@@ -436,6 +436,11 @@ class Telemetry:
         self._event("task_end", result=result, commit=commit, acceptance_pending=acceptance_pending)
         self._ended = True
 
+    def save(self) -> None:
+        """Write the events kept while no task opened, as in a promotion. Without events, no file."""
+        if self.events:
+            self._flush()
+
     def finish(self, code: int) -> None:
         self._code = code
 

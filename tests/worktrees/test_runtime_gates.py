@@ -2,17 +2,23 @@
 import json
 from datetime import date, timedelta
 import os
+from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import time
 import unittest
+
+from jsonschema import Draft202012Validator
 
 from panel.source import Source
 from runner import telemetry
 from runner.status import open_round
 
 from worktree_case import BACKLOG, CATALOG, GATE, ROLES, WorktreeCase
+
+STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.3.0.schema.json"
 
 
 class CycleGateTests(WorktreeCase):
@@ -199,6 +205,126 @@ class CycleGateTests(WorktreeCase):
 
         before = output.split("] T001", 1)[0]
         self.assertEqual(re.findall(r"PASS reaproveitado de ([0-9a-f]{12})", before), [self.first[:12]])
+
+    def reused_before(self, output, task="T001"):
+        """Commits of the passes reused before the first task of the cycle opens."""
+        self.assertIn(f"] {task}", output)
+        return re.findall(r"PASS reaproveitado de ([0-9a-f]{12})", output.split(f"] {task}", 1)[0])
+
+    def initial_round(self):
+        """A cycle that stops at its first session, so only the gates of the initial commit ran."""
+        (self.root / "api-error").touch()
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        (self.root / "api-error").unlink()
+        return output
+
+    def restart(self):
+        """Drop the cycle and its records, keeping those of the promotion."""
+        self.fresh()
+        shutil.rmtree(self.dev / ".git/flexus-runs", ignore_errors=True)
+
+    def test_commits_outside_the_planning_documents_run_the_gate_again(self):
+        # T101 C1: code, test, configuration and catalog.
+        self.init()
+        cases = {"code": {"codigo.py": "x = 1\n"}, "test": {"tests/x": "x\n", "done/x": "x\n"},
+                 "configuration": {"flexus.yaml": "{}\n"}, "catalog": {CATALOG: (self.dev / CATALOG).read_text() + "\n"}}
+        for name, files in cases.items():
+            with self.subTest(name=name):
+                self.restart()
+                for path, text in files.items():
+                    self.write(path, text)
+                self.commit(f"chore(T101): {name}")
+                output = self.initial_round()
+                self.assertIn("] T001", output)
+                self.assertNotIn("PASS reaproveitado", output)
+
+    def test_the_record_the_terminal_and_status_name_the_reused_commit(self):
+        # T101 C5 and C6: verifiers always run.
+        self.init()
+        self.write("docs/ROADMAP.md", "roteiro\n")
+        self.commit("docs(T101): planejar")
+
+        output = self.initial_round()
+
+        self.assertEqual(self.reused_before(output), [self.first[:12]])
+        reused, = [event for event in self.rounds_of(self.dev) if event["event"] == "gate" and event["reused_from"]]
+        self.assertEqual((reused["gate"], reused["reused_from"], reused["duration_seconds"], reused["task"]),
+                         ("stable", self.first, None, None))
+        ran = {event["gate"] for event in self.rounds_of(self.dev)
+               if event["event"] == "gate" and event["duration_seconds"] is not None}
+        self.assertEqual(ran, {"diff-check", "task-evidence"})
+        self.assertIn(f"stable PASS reaproveitado de {self.first[:12]}", self.cli(self.runtime, "status"))
+        status = json.loads(self.cli(self.runtime, "status", "--json"))
+        Draft202012Validator(json.loads(STATUS_SCHEMA.read_text(encoding="utf-8"))).validate(status)
+        self.assertIn(("stable", self.first),
+                      [(gate["gate"], gate["reused_from"]) for gate in status["execution"]["gates"]])
+
+    def test_the_pass_of_another_task_and_cycle_is_reused(self):
+        # T101 C3
+        self.init()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        finished = self.git(self.dev, "rev-parse", "HEAD")
+
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002")
+
+        self.assertEqual(self.reused_before(output, "T002"), [finished[:12]])
+
+    def test_missing_or_unreadable_records_and_another_node_run_everything(self):
+        # T101 C4
+        version = self.root / "node-version"
+        version.write_text("v1")
+        self.scheduler("node", f"cat '{version}'")
+        self.init()
+        self.write("docs/ROADMAP.md", "roteiro\n")
+        self.commit("docs(T101): planejar")
+        head = self.git(self.dev, "rev-parse", "HEAD")
+        self.assertEqual(self.reused_before(self.initial_round()), [self.first[:12]])
+
+        def again():
+            self.restart()
+            self.git(self.dev, "reset", "-q", "--hard", head)
+
+        again()
+        version.write_text("v2")
+        self.assertEqual(self.reused_before(self.initial_round()), [])
+        version.write_text("v1")
+        again()
+        broken = self.dev / ".git/flexus-runs/20000101T000000-1.events.ndjson"
+        broken.parent.mkdir(exist_ok=True)
+        broken.write_text("{quebrado}\n")
+        output = self.initial_round()
+        self.assertEqual(self.reused_before(output), [])
+        self.assertIn(f"registro ilegível {broken.name}", output)
+        again()
+        shutil.rmtree(self.dev / ".git/flexus-promotions")
+        self.assertEqual(self.reused_before(self.initial_round()), [])
+
+    def test_a_promotion_records_its_failures_and_never_reuses(self):
+        # T101 C6
+        self.init()
+        self.write("docs/ROADMAP.md", "roteiro\n")
+        self.commit("docs(T101): planejar")
+        self.assertNotIn("PASS reaproveitado", self.cli(self.runtime, "promote"))
+        self.write("fail-gate", "x\n")
+        failing = self.commit("chore(T101): reprovar")
+        self.assertNotIn("PASS reaproveitado", self.cli(self.runtime, "promote", code=1))
+        results = [(event["commit"], event["status"])
+                   for path in sorted((self.dev / ".git/flexus-promotions").glob("*.events.ndjson"))
+                   for event in telemetry.load_events(path) if event["gate"] == "stable"]
+        self.assertIn((failing, "FAIL"), results)
+        self.assertEqual(len(results), 3)
+
+    def test_a_consumer_never_reuses_at_the_start(self):
+        # T101 C6
+        self.init()
+        consumer = self.consumer()
+        for title in ("primeiro", "segundo"):
+            (consumer / "docs/ROADMAP.md").write_text(f"{title}\n")
+            self.git(consumer, "add", ".")
+            self.git(consumer, "commit", "-qm", f"docs(T101): {title}")
+            output = self.cli(self.runtime, "run", "--project-dir", str(consumer), "--harness", "codex",
+                              "--tasks", "T001" if title == "primeiro" else "T002")
+            self.assertNotIn("PASS reaproveitado", output.split("] T00", 1)[0])
 
     def timed_consumers(self, count):
         """Consumers whose gate records its rounds and holds those of the projects listed in gate-hold."""

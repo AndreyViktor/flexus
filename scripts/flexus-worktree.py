@@ -274,10 +274,27 @@ def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: b
             raise RuntimeError("O candidato já é a versão ativa.")
     candidate = catalog(worktrees, revision)
     selected = catalog(worktrees, active).revised(candidate) if active else candidate
-    run_gates(worktrees.development, revision, "release", selected, trusted=active, previous=active)
+    promote_gates(worktrees, revision, selected, active)
     if active:
         worktrees.require_active(active)
     activate(worktrees, revision, initialize=initialize)
+
+
+def promote_gates(worktrees: Worktrees, revision: str, selected: gates.Catalog, active: str | None) -> None:
+    """Run the release stage and record its results, failed ones too, for the start of later cycles."""
+    from runner import gates, reuse, telemetry
+
+    environment = reuse.environment()
+    with telemetry.Telemetry(worktrees.common / reuse.PROMOTIONS) as records:
+        def report(result: gates.Result) -> None:
+            records.gate("release", revision, result, getattr(selected.waivers.get(result.gate.id), "expires", None),
+                         gates.definition(result.gate, revision, environment))
+
+        try:
+            run_gates(worktrees.development, revision, "release", selected, trusted=active, previous=active,
+                      report=report)
+        finally:
+            records.save()
 
 
 def run_scheduled(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
@@ -412,7 +429,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
     from flexus_config.configuration import resolve_config
 
-    from runner import attempts, cycle, gates, limits, notices, state, telemetry
+    from runner import attempts, cycle, gates, limits, notices, reuse, state, telemetry
 
     # Read once, before any session, from a place that no delivery writes.
     policy = notices.load((target.root, target.project, target.common, worktrees.development, worktrees.common, worktrees.runtime,
@@ -536,10 +553,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                               lambda names: records.gates_open("task", head, True, names))
         worktrees.require_active(revision)
 
-    def report_gate(commit: str, stage: str = "task"):
+    def report_gate(commit: str, environment: str, stage: str = "task"):
         return lambda result: records.gate(stage, commit, result, getattr(pinned.waivers.get(result.gate.id),
                                                                            "expires", None),
-                                           gates.definition(result.gate, revision))
+                                           gates.definition(result.gate, revision, environment))
 
     def recorded_events() -> list[dict]:
         """Events of this cycle and, on a resume, those of earlier cycles recorded in the repository."""
@@ -553,16 +570,25 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         names = {event.get("cycle") for event in records.events}
         return [*(event for event in earlier if event.get("cycle") not in names), *records.events]
 
-    def reuse_pass(root: Path, only: str | None = None):
+    def reuse_pass(root: Path, environment: str, only: str | None = None):
         """Only restricts the reuse to the passes of one commit."""
         # On a resume, the gates repeated before the session run before the recorded attempt is adopted.
         task = (execution.document or document or {}).get("task") or {}
-        if not task.get("id"):
+        if task.get("id"):
+            events = gates.task_passes(recorded_events(), task["id"], task.get("attempt"))
+            changeable = gates.tracking_files(task["id"])
+        elif args.resume or target.consumer or experiment:
             return None
-        events = gates.task_passes(recorded_events(), task["id"], task.get("attempt"))
+        else:
+            # A new cycle of Flexus, before its first task, may start from any earlier cycle or promotion.
+            events = reuse.recorded_gates(target.common, records.events)
+            changeable = reuse.PLANNING_FILES, reuse.PLANNING_DIRECTORIES
+        if events is None:
+            return None
         if only:
             events = [event for event in events if event.get("commit") == only]
-        return lambda gate: gates.reusable(root, gate, gates.definition(gate, revision), events, task["id"])
+        return lambda gate: gates.last_pass(root, gate, gates.definition(gate, revision, environment), events,
+                                            *changeable)
 
     def check_with_gates(root: Path) -> None:
         nonlocal verified_head
@@ -573,8 +599,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         if head != verified_head:
             # An update of the source branch joins two changes, so only a PASS of this same commit counts for it.
             merged = len(git(root, "rev-list", "--parents", "-n", "1", head).split()) > 2
+            environment = reuse.environment()
             run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
-                      capture=records.log, report=report_gate(head), reuse=reuse_pass(root, head if merged else None),
+                      capture=records.log, report=report_gate(head, environment),
+                      reuse=reuse_pass(root, environment, head if merged else None),
                       turn=gate_turn("task", head), **round_progress("task", head))
             worktrees.require_active(revision)
             verified_head = head
@@ -590,7 +618,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         require_commit(root, head)
         if head != verified_feature:
             run_gates(root, head, "feature", pinned, trusted=target.base, previous=target.base,
-                      capture=records.log, report=report_gate(head, "feature"), turn=gate_turn("feature", head),
+                      capture=records.log, report=report_gate(head, reuse.environment(), "feature"),
+                      turn=gate_turn("feature", head),
                       **round_progress("feature", head))
             worktrees.require_active(revision)
             verified_feature = head
@@ -689,7 +718,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     def check_base() -> None:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
         run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
-                  capture=records.log, report=report_gate(target.base), turn=gate_turn("task", target.base),
+                  capture=records.log, report=report_gate(target.base, reuse.environment()),
+                  turn=gate_turn("task", target.base),
                   **round_progress("task", target.base))
 
     integration = (integrations.Integration(isolated, target.common, execution, check_with_gates)
@@ -1180,7 +1210,7 @@ def main() -> int:
         "status", help="mostra o runtime e o andamento da execução registrada, mesmo durante um ciclo, sem gravar")
     add_project_option(query)
     add_execution_option(query)
-    query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.2.0")
+    query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.3.0")
     query.add_argument("--follow", action="store_true",
                        help="reimprime o andamento quando ele muda e termina com 0 no fim do ciclo")
     query.add_argument("--interval", type=interval, default=5, metavar="SEGUNDOS",

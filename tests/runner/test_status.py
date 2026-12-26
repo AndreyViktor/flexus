@@ -13,7 +13,7 @@ from runner import state, telemetry
 from runner.state import Execution
 from runner.telemetry import Telemetry
 
-SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.2.0.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.3.0.schema.json"
 ROLES = (PLANNER, TESTER, DEVELOPER, REVIEWER)
 MARKER = "marcador-do-agente-123"
 # The recorded state needs the facts of the cycle and the agent of each role, as in test_state.
@@ -153,6 +153,30 @@ class StatusTests(DeliveryCase):
         with self.assertRaises((RuntimeError, KeyboardInterrupt)):
             self.run_task(**{PLANNER: [lambda: self.state("IN_PROGRESS")]})
         self.assertIn("Causa: delivery", status.text(self.observe(status, datetime.now(timezone.utc))))
+
+    def test_the_initial_gates_of_the_first_task_show_the_reused_commit(self):
+        # T101 C5: the gates of the initial commit have no task, and count only while its commit is the base.
+        status = self.module()
+        seen = {}
+
+        def planner_session():
+            if not seen:
+                seen["inputs"], seen["now"] = self.started(status, 0)
+
+        self.before_action = planner_session
+        self.run_task()
+        inputs = seen["inputs"]
+        base = inputs["execution"]["task"]["base"]
+        initial = {**inputs["events"][-1], "event": "gate", "task": None, "gate": "unit", "status": "PASS",
+                   "commit": base, "reused_from": "c" * 40}
+        inputs["events"] = [initial, *inputs["events"]]
+        snapshot = status.snapshot(inputs, seen["now"])
+        self.schema().validate(snapshot)
+        self.assertEqual(snapshot["execution"]["gates"][0]["reused_from"], "c" * 40)
+        self.assertIn("unit PASS reaproveitado de cccccccccccc", status.text(snapshot))
+        # In the second task of the cycle, the base is another commit.
+        inputs["execution"]["task"]["base"] = "d" * 40
+        self.assertEqual(status.snapshot(inputs, seen["now"])["execution"]["gates"], [])
 
     def test_an_open_round_shows_what_is_missing_until_another_event(self):
         # T072 C3

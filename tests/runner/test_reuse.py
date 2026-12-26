@@ -2,13 +2,15 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from runner import gates, telemetry
+from runner import gates, reuse, telemetry
 from runner.delivery import failed_note
 
 RUNTIME = "a" * 40
@@ -50,6 +52,115 @@ class ReuseTests(unittest.TestCase):
         gate = gate or self.gate
         return gates.reusable(self.root, gate, gates.definition(gate, runtime),
                               gates.task_passes(events, "T001", attempt), "T001")
+
+    def recorded(self, directory, cycle, status, at, commit=None, environment="v1", runtime=RUNTIME):
+        """Write one gate event of a cycle or promotion without a task, as the Runner records it."""
+        event = dict.fromkeys((*telemetry.EVENT_COMMON, *telemetry.EVENT_KEYS["gate"]))
+        event.update(version=telemetry.EVENT_VERSION, event="gate", at=at, cycle=cycle, gate="unit", status=status,
+                     commit=commit or self.passed, definition=gates.definition(self.gate, runtime, environment))
+        path = self.root / ".git" / directory / f"{cycle}.{telemetry.CYCLE_EVENTS}"
+        path.parent.mkdir(exist_ok=True)
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(event) + "\n")
+        return path
+
+    def initial(self, environment="v1", runtime=RUNTIME, current=()):
+        """The decision at the start of a new cycle."""
+        events = reuse.recorded_gates(self.root / ".git", current)
+        if events is None:
+            return None
+        return gates.last_pass(self.root, self.gate, gates.definition(self.gate, runtime, environment), events,
+                               reuse.PLANNING_FILES, reuse.PLANNING_DIRECTORIES)
+
+    def test_planning_documents_reuse_at_the_start_of_a_cycle(self):
+        # T101 C1: every listed document, and nothing with a similar name.
+        self.assertIsNone(self.initial())
+        self.recorded(reuse.PROMOTIONS, "20260101T000000-1", gates.PASS, "2026-01-01T00:00:00Z")
+        for path in (*sorted(reuse.PLANNING_FILES), "docs/specs/a/b.md", "docs/design/c.md"):
+            self.write(path, "x\n")
+        self.commit()
+        self.assertEqual(self.initial(), self.passed)
+        self.assertIsNone(self.initial(environment="v2"))
+        self.assertIsNone(self.initial(runtime="b" * 40))
+        for path in ("docs/specs.md", "docs/TASKS.md.bak", "docs/evidence/T001.md", "docs/handoffs/T001/x.json"):
+            with self.subTest(path=path):
+                self.git("reset", "-q", "--hard", self.passed)
+                self.write(path, "x\n")
+                self.commit()
+                self.assertIsNone(self.initial())
+
+    def test_a_planning_document_renamed_outside_the_list_runs_again(self):
+        self.write("docs/ROADMAP.md", "roteiro\n")
+        self.passed = self.commit()
+        self.recorded("flexus-runs", "20260101T000000-1", gates.PASS, "2026-01-01T00:00:00Z")
+        self.git("mv", "docs/ROADMAP.md", "docs/roteiro.md")
+        self.commit()
+        self.assertIsNone(self.initial())
+
+    def test_the_last_result_of_any_record_decides(self):
+        # T101 C1: a later FAIL or BLOCKED of another record hides the PASS, and the order in the file breaks a tie.
+        self.recorded("flexus-runs", "20260102T000000-1", gates.PASS, "2026-01-02T00:00:00Z")
+        self.recorded(reuse.PROMOTIONS, "20260101T000000-1", gates.FAIL, "2026-01-01T00:00:00Z")
+        self.assertEqual(self.initial(), self.passed)
+        self.recorded(reuse.PROMOTIONS, "20260103T000000-1", gates.NOT_APPLICABLE, "2026-01-03T00:00:00Z")
+        self.assertEqual(self.initial(), self.passed)
+        for status in (gates.FAIL, gates.BLOCKED):
+            with self.subTest(status=status):
+                path = self.recorded(reuse.PROMOTIONS, "20260104T000000-1", status, "2026-01-02T00:00:00Z")
+                self.assertIsNone(self.initial())
+                path.unlink()
+        self.recorded("flexus-runs", "20260102T000000-1", gates.FAIL, "2026-01-02T00:00:00Z")
+        self.assertIsNone(self.initial())
+
+    def test_dirty_trees_and_other_histories_run_again_at_the_start(self):
+        # T101 C4
+        self.recorded("flexus-runs", "20260101T000000-1", gates.PASS, "2026-01-01T00:00:00Z")
+        self.write("docs/ROADMAP.md", "x\n")
+        self.assertIsNone(self.initial())
+        self.commit()
+        self.assertEqual(self.initial(), self.passed)
+        self.git("checkout", "-qb", "other", self.passed)
+        self.write("docs/PROGRESS.md", "y\n")
+        other = self.commit()
+        self.git("checkout", "-q", "main")
+        self.recorded("flexus-runs", "20260102T000000-1", gates.PASS, "2026-01-02T00:00:00Z", commit=other)
+        self.assertIsNone(self.initial())
+
+    def test_an_unreadable_record_runs_everything_and_names_only_the_file(self):
+        # T101 C4
+        self.recorded("flexus-runs", "20260101T000000-1", gates.PASS, "2026-01-01T00:00:00Z")
+        broken = self.root / ".git/flexus-runs" / f"20250101T000000-1.{telemetry.CYCLE_EVENTS}"
+        broken.write_text("{quebrado}\n", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertIsNone(self.initial())
+        self.assertIn(broken.name, errors.getvalue())
+        self.assertNotIn(str(self.root), errors.getvalue())
+
+    def test_another_version_of_each_tool_changes_the_definition(self):
+        # T101 C4
+        tools = self.root / "tools"
+        tools.mkdir()
+
+        def fake(name, version):
+            (tools / name).write_text(f"#!/bin/sh\necho {version}\n", encoding="utf-8")
+            (tools / name).chmod(0o700)
+
+        fake("git", "git 1")
+        fake("node", "v1")
+        with mock.patch.dict(os.environ, {"PATH": str(tools)}):
+            first = reuse.environment()
+            self.assertEqual(reuse.environment(), first)
+            with mock.patch.object(sys, "version", "outra"):
+                self.assertNotEqual(reuse.environment(), first)
+            for name in ("git", "node"):
+                with self.subTest(name=name):
+                    fake(name, "outra")
+                    self.assertNotEqual(reuse.environment(), first)
+                    fake(name, "git 1" if name == "git" else "v1")
+            (tools / "node").unlink()
+            absent = reuse.environment()
+            self.assertNotEqual(absent, first)
+            self.assertEqual(reuse.environment(), absent)
 
     def test_tracking_files_of_the_task_reuse(self):
         self.write("docs/handoffs/T001/4-reviewer.json", "{}\n")

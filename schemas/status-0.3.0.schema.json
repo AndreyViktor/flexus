@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Flexus status 0.2.0",
+  "title": "Flexus status 0.3.0",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,7 +14,7 @@
   ],
   "properties": {
     "version": {
-      "const": "0.2.0"
+      "const": "0.3.0"
     },
     "at": {
       "$ref": "#/$defs/moment"
@@ -356,6 +356,7 @@
               "gate",
               "status",
               "commit",
+              "reused_from",
               "at"
             ],
             "properties": {
@@ -372,6 +373,16 @@
               },
               "commit": {
                 "$ref": "#/$defs/commit"
+              },
+              "reused_from": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/commit"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "at": {
                 "$ref": "#/$defs/moment"

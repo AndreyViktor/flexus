@@ -515,9 +515,10 @@ def tracking_files(task: str) -> tuple[frozenset[str], tuple[str, ...]]:
                        f"docs/evidence/{task}.md", "docs/FINDINGS.md"}), (f"docs/handoffs/{task}/",))
 
 
-def definition(gate: Gate, runtime: str) -> str:
-    """Identify what the gate runs and the runtime that runs it."""
-    text = json.dumps([gate.scope, list(gate.command), gate.verifier, gate.evidence, gate.timeout, runtime])
+def definition(gate: Gate, runtime: str, environment: str = "") -> str:
+    """Identify what the gate runs, the runtime that runs it and the versions of the tools around it."""
+    text = json.dumps([gate.scope, list(gate.command), gate.verifier, gate.evidence, gate.timeout, runtime,
+                       *([environment] if environment else [])])
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -537,7 +538,16 @@ def task_passes(events: Iterable[dict], task: str, attempt: int | None) -> list[
 
 
 def reusable(root: Path, gate: Gate, signature: str, events: Sequence[dict], task: str) -> str | None:
-    """Return the commit of the last event of this definition when it is a PASS that HEAD can reuse."""
+    """Reuse within the task: only its tracking files may have changed."""
+    return last_pass(root, gate, signature, events, *tracking_files(task))
+
+
+def last_pass(root: Path, gate: Gate, signature: str, events: Sequence[dict],
+              files: frozenset[str], directories: tuple[str, ...]) -> str | None:
+    """Return the commit of the last event of this definition when it is a PASS that HEAD can reuse.
+
+    Since that commit, only the given files and the files under the given directories may have changed.
+    """
     last = next((event for event in reversed(events)
                  if event.get("gate") == gate.id and event.get("definition") == signature), None)
     if last is None or last.get("status") != PASS:
@@ -552,7 +562,6 @@ def reusable(root: Path, gate: Gate, signature: str, events: Sequence[dict], tas
         return None
     if any(not line.startswith("#") for line in snapshot(root)):
         return None
-    files, directories = tracking_files(task)
     changed = git(root, "diff", "--name-only", "--no-renames", "-z", commit, "HEAD", "--").split("\0")
     if all(path in files or path.startswith(directories) for path in changed if path):
         return commit
