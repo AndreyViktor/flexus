@@ -14,6 +14,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Medição do planejamento.** Uma rodada de cada, na sandbox e com carga diferente no início: 981 s antes e 841 s com um protótipo da divisão. O `worktrees-tick` passou a ser o gate mais longo e limita o ganho. O aceite exige três rodadas de cada.
 
-**Gates.** `config` e `runner`, além dos demais obrigatórios do runtime. O ciclo continua rodando o `runner` inteiro até a próxima promoção.
+**Entrega.** `tests/run_group.py`, quatro gates `runner-*` e os guias. [Evidências](evidence/T102.md): mediana da rodada de 1.746 s antes e 830 s nas três primeiras de depois (937 s nas sete), e os mesmos 620 testes.
 
-**Possível bloqueio.** O gate `panel` abre portas locais e falha na sandbox da sessão. As rodadas da evidência precisam da aprovação normal para rodar fora dela.
+**Limite para a revisão.** C4 ficou parcial: não houve três rodadas seguidas sem falha. Os grupos `runner-*` passaram nas sete, e quatro reprovaram em `worktrees-*`, quase sempre por limite de 20 ou 25 s, falha que também aparece no commit inicial.
+
+**Próximo passo.** Gates do Runner e revisão. O ciclo continua rodando o `runner` inteiro até a próxima promoção.

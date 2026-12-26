@@ -1,0 +1,24 @@
+{
+  "version": "0.4.0",
+  "task": "T102",
+  "role": "developer",
+  "summary": "Gate runner dividido em quatro grupos simultâneos; mediana da rodada caiu de 1.746 s para 830 s (937 s nas sete de depois), com os mesmos 620 testes. C4 ficou parcial: sem três rodadas seguidas sem falha, por limites de tempo em worktrees-*, que também falham no commit inicial.",
+  "evidence": ["docs/evidence/T102.md", "docs/evidence/T102/compare_tests.py"],
+  "decisions": [
+    "Reaproveitado o trabalho parcial de refs/flexus/attempts/T102-1, conferido pelos testes e pela comparação da lista; as medições foram todas refeitas.",
+    "C4 registrado como parcial em vez de alterar os limites de tempo de tests/worktrees, fora do escopo do plano.",
+    "A divisão entra: as sete rodadas de depois foram mais curtas que as três de antes.",
+    "Rodadas fora da sandbox, porque o gate panel falha nela com PermissionError ao abrir porta local."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "tests/run_group.py", "symbols": ["GROUPS", "division_errors", "load", "main"]},
+    {"path": "quality-gates/dogfood.json", "symbols": ["gates"]}
+  ],
+  "tests_added": [
+    {"path": "tests/config/test_run_group.py", "symbols": ["RunGroupDivisionTests"]}
+  ],
+  "test_changes": [
+    {"path": "tests/config/test_run_group.py", "reason": "Acrescenta RunGroupDivisionTests, os casos de C2 por subprocesso; o teste RED do tester ficou igual."}
+  ]
+}

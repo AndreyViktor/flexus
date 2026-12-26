@@ -137,7 +137,7 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T094 | TODO | T093 | N · comparar tarefas | Explica por que uma tarefa custou mais que outra. Mostra custo e tempo de cada tarefa em dispersão, a diferença entre duas e um mapa por etapa, no lugar das barras de custo por tarefa. [Especificação](specs/fase-n-instalacao.md#t094). |
 | T100 | TODO | T072,T092 | N · conferência inicial visível | Mostra que o ciclo está conferindo o projeto antes da primeira tarefa. Hoje os gates iniciais não aparecem no painel nem em `status`, e por cerca de 13 min parece que nada roda. [Especificação](specs/fase-n-instalacao.md#t100). |
 | T101 | TODO | T049 | N · conferência inicial sem repetição | Começa o ciclo mais rápido quando só documentos mudaram. Os gates já aprovados são reaproveitados, e qualquer outra mudança roda tudo. Hoje todo ciclo repete cerca de 13 min. [Especificação](specs/fase-n-instalacao.md#t101). |
-| T102 | IN_PROGRESS | T050 | N · rodada de gates mais curta | Encurta os testes automáticos de todas as tarefas. O gate `runner` sozinho dura a rodada inteira, então vira grupos que rodam ao mesmo tempo. [Especificação](specs/fase-n-instalacao.md#t102). |
+| T102 | IN_PROGRESS | T050 | N · rodada de gates mais curta | Encurta os testes automáticos de todas as tarefas. O gate `runner` sozinho dura a rodada inteira, então vira grupos que rodam ao mesmo tempo. [Especificação](specs/fase-n-instalacao.md#t102). [Evidências](evidence/T102.md). |
 
 ## Fase O
 
