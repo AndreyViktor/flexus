@@ -22,7 +22,7 @@ python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --
 | --- | --- |
 | `runtime`, `runtime-<hash>` | Versão ativa e demais versões instaladas. |
 | `worktrees/<projeto>-<8 do hash do caminho>-<execução>` | Worktrees de `run --worktree`. |
-| `flexus-limits`, `flexus-projects`, `flexus-uses` | Limites e registros. `.git` do Flexus tem um link para cada um, que as versões anteriores usam. |
+| `flexus-limits`, `flexus-projects`, `flexus-uses`, `flexus-panel` | Limites, registros e [painel](#painel-local). `.git` do Flexus tem um link para cada um, que as versões anteriores usam. Numa instalação migrada antes do painel, `flexus-panel` fica só no `.git`. |
 
 Estado, execuções, locks e telemetria continuam no `.git` de cada projeto.
 
@@ -437,10 +437,30 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 ### Painel local
 
 ```sh
-.venv/bin/python -B -m panel --project-dir . --project-dir ../outro-projeto
+flexus panel                 # abre, ou mostra o endereço do painel já aberto
+flexus panel --stop          # encerra o painel e as sessões que ele abriu
 ```
 
-Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama modelo, não usa lock e não grava nada, então pode ficar aberto durante um ciclo. Os valores seguem o [relatório](#relatório-da-linha-de-base). O menu separa o que é do projeto aberto do que o Flexus define para todos.
+Sem o comando instalado, use `python <runtime>/scripts/flexus-worktree.py panel`, pelo runtime estável. Há um só painel na máquina, em segundo plano, em `http://127.0.0.1:8790`. O navegador abre quando a saída é um terminal. No padrão, o painel não chama modelo, não usa lock de projeto, não ocupa vaga e não grava nos projetos, então pode ficar aberto durante um ciclo. Os valores seguem o [relatório](#relatório-da-linha-de-base).
+
+| Opção | Efeito |
+| --- | --- |
+| `--port N` | Porta, só ao iniciar. Um painel aberto é reaproveitado onde está. |
+| `--allow-actions` | Oferece pausar e cancelar a execução registrada do projeto, com o comando do runtime promovido. Não alcança ciclos do experimento. |
+| `--enable-chat` | Permite enviar mensagens ao Claude Code. Cada envio consome a cota da conta, a mesma dos ciclos, com teto de US$ 1,00 por mensagem. A sessão só lê arquivos do projeto. |
+| `--project-dir CAMINHO` | Registra o projeto. O comando `flexus` a informa sozinho dentro de um repositório. |
+| `--hide CAMINHO` | Oculta um projeto, informado pela raiz. Um novo `run` não o traz de volta. |
+| `--show CAMINHO` | Volta a mostrá-lo. |
+| `--stop` | Encerra o painel. Sem painel aberto, termina com 0. |
+
+- **Projetos.** Aparecem sem opção os que já rodaram `run` ou receberam `flexus panel` dentro deles, inclusive os criados com o painel aberto. `status` e `--dry-run` não registram. Um projeto que só rodou antes desta versão aparece no próximo `run` ou com `flexus panel` nele. Uma pasta apagada ou que deixou de ser repositório Git sai da lista.
+- **Permissões.** Reabrir sem opções mantém as do painel aberto e as mostra. Pedir uma a mais reinicia o painel com a união. Para reduzir, use `--stop` e abra de novo.
+- **Versões.** O painel roda do worktree da versão ativa. Depois de `promote`, `rollback` ou `migrate`, o `flexus panel` seguinte o troca no mesmo endereço, e a página aberta recarrega sozinha. Até lá, o painel antigo continua no ar.
+- **Registro.** Em `.git/flexus-panel` do Flexus, na [pasta de dados](#pasta-de-dados): processo, porta, versão e permissões em `panel.json`, sessão do assistente em `session.json`, saída em `panel.log` e projetos em `projects/` e `hidden/`. Só um processo com PID e início iguais aos registrados recebe sinal.
+
+Para desenvolver o painel, `python -m panel --project-dir .` o serve em primeiro plano, só com os projetos informados e fora do registro, com `--port`, `--allow-actions`, `--enable-chat` e `--runtime CAMINHO`, o runtime que recebe as ações e diz qual versão cada alias roda.
+
+O menu separa o que é do projeto aberto do que o Flexus define para todos.
 
 | Seção do projeto | Uso |
 | --- | --- |
@@ -456,12 +476,6 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 | --- | --- |
 | Runtime | Versão que executa os ciclos, o que ela fixa em qualquer projeto, aliases e preços. No próprio Flexus, também o que ainda não foi promovido. |
 | Projetos | Resumo de cada projeto, com dois ou mais. |
-
-| Opção | Efeito |
-| --- | --- |
-| `--allow-actions` | Oferece pausar e cancelar a execução registrada do projeto, com o comando do runtime promovido. Não alcança ciclos do experimento. |
-| `--enable-chat` | Permite enviar mensagens ao Claude Code. Cada envio consome a cota da conta, a mesma dos ciclos, com teto de US$ 1,00 por mensagem. A sessão só lê arquivos do projeto. |
-| `--runtime CAMINHO` | Runtime que recebe as ações e diz qual versão cada alias roda. O padrão é o runtime da instalação do repositório do painel. |
 
 - **Avisos.** Vermelho é falha, `Runner ausente` (ciclo sem fim registrado cujo processo não existe mais) ou backlog que o Runner recusa. Espera de cota, pausa e etapa lenta são amarelas. Uma etapa é lenta acima de 10 min e de uma vez e meia o maior tempo que ela já levou, e uma sessão fica sem resposta depois de 10 min sem consumo.
 - **Trocar o modelo de uma etapa.** Em Workflows, escolha a versão e o esforço e use **Preparar mudança**. A aba **Todos** muda o agente dos workflows que não têm um próprio na etapa. As abas **Leve**, **Padrão** e **Crítico** definem o agente só daquele workflow, ou o devolvem a **Igual ao de todos**. As escolhas das abas viram uma mudança só. O painel mostra a diferença de `flexus.yaml` e o comando do commit, sem aplicar. O commit leva só esse arquivo, e nada é gravado se ele mudou depois. Com mudanças sem commit no arquivo, o painel não oferece o comando. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069, e um agente só de um workflow, um com T070. Sem ele, o painel compara e não oferece o comando.
@@ -667,7 +681,7 @@ python ~/.flexus/runtime/scripts/flexus-worktree.py promote HEAD
 python ~/.flexus/runtime/scripts/flexus-worktree.py rollback COMMIT_VALIDADO
 ```
 
-Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato na etapa release, com os [gates](GATES.md) ativos e com as definições novas ou alteradas. A conferência do candidato deriva os arquivos do runtime da declaração `PACKAGES` e `DATA` em `runner/runtime_files.py`, a partir dos arquivos rastreados no commit, e recusa pacote sem `__init__.py`, diretório de dados sem arquivo, arquivo declarado ausente ou entrada que não seja arquivo regular, nomeando o caminho. Um módulo novo num pacote declarado ou um arquivo novo num diretório de dados declarado só precisa de commit. Um pacote ou diretório de dados novo entra na declaração. Um import de primeira parte fora dela falha em `tests/runner/test_runtime_files.py`, com o módulo e o arquivo que o importa. Rollback troca apenas a versão ativa. A promoção roda todos os gates, sem reaproveitar, e grava os resultados, inclusive os reprovados, em `.git/flexus-promotions/{data}.events.ndjson`, separados dos ciclos, para que o [início do ciclo seguinte](GATES.md#conferência-inicial) não repita o que acabou de passar. O relatório e o painel não leem esse diretório. A promoção que instala a primeira versão com esse registro roda o código anterior e não grava, então o primeiro ciclo depois dela roda tudo. Os dois concorrem pelo lock do Flexus e falham imediatamente se houver outra promoção ou um ciclo do próprio Flexus. Não esperam nem interrompem ciclos de consumidores, que usam o worktree da versão deles. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
+Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato na etapa release, com os [gates](GATES.md) ativos e com as definições novas ou alteradas. A conferência do candidato deriva os arquivos do runtime da declaração `PACKAGES` e `DATA` em `runner/runtime_files.py`, a partir dos arquivos rastreados no commit, e recusa pacote sem `__init__.py`, diretório de dados sem arquivo, arquivo declarado ausente ou entrada que não seja arquivo regular, nomeando o caminho. Um módulo novo num pacote declarado ou um arquivo novo num diretório de dados declarado só precisa de commit. Um pacote ou diretório de dados novo entra na declaração. `panel` está nela, então o candidato precisa ter o painel. Um import de primeira parte fora dela falha em `tests/runner/test_runtime_files.py`, com o módulo e o arquivo que o importa. Rollback troca apenas a versão ativa. A promoção roda todos os gates, sem reaproveitar, e grava os resultados, inclusive os reprovados, em `.git/flexus-promotions/{data}.events.ndjson`, separados dos ciclos, para que o [início do ciclo seguinte](GATES.md#conferência-inicial) não repita o que acabou de passar. O relatório e o painel não leem esse diretório. A promoção que instala a primeira versão com esse registro roda o código anterior e não grava, então o primeiro ciclo depois dela roda tudo. Os dois concorrem pelo lock do Flexus e falham imediatamente se houver outra promoção ou um ciclo do próprio Flexus. Não esperam nem interrompem ciclos de consumidores, que usam o worktree da versão deles. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
 
 Cada tarefa passa pelas sessões descritas na [entrega por papéis](WORKFLOW.md#entrega-por-papéis). O ciclo aplica os gates fixados na etapa task após cada sessão do developer e no commit final. Um gate obrigatório reprovado sem recuperação disponível, ou bloqueado, interrompe o ciclo e preserva os commits e o estado. Corrija a falha no desenvolvimento antes do próximo ciclo. O gate fixado será reavaliado antes que outra sessão comece.
 

@@ -16,4 +16,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **RED.** `tests/panel/test_single_panel.py::test_second_open_reuses_the_panel` falha com `AssertionError: 2 != 0`, porque o comando `panel` ainda não existe.
 
-**Próximo passo.** Developer implementa o GREEN: `panel/single.py`, o comando em `scripts/flexus-worktree.py` e os demais itens do plano.
+**GREEN.** `flexus panel` abre, troca e encerra o painel da máquina, `panel` faz parte do runtime e a página acompanha a lista de projetos. [Evidências](evidence/T089.md).
+
+**Pendente.** A conferência no navegador de C2 e C5: a sessão não tinha navegador, e o `app.js` só rodou sobre um DOM mínimo.
+
+**Próximo passo.** Reviewer confere a entrega.

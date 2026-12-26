@@ -68,7 +68,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Workflows | `#workflows` | Comparação dos três workflows em tabela, escolha de modelo por etapa e histórico de cada agente |
 | Configuração | `#configuracao` | Valores do projeto, quem definiu cada um e gates |
 | Runtime | `#runtime` | Versão ativa, responsabilidades, aliases e preços |
-| Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais |
+| Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais, e como ocultar um |
 
 **Detalhe da sessão.** Abre sob a etapa clicada, em Status e em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
 
@@ -83,6 +83,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Parou por falha | Causa e próximo passo, com o comando para copiar |
 | Runner encerrado | O processo sumiu sem registrar o fim |
 | Lento ou sem resposta | Pode ser normal. Compara com o histórico da própria etapa |
+| Sem projeto | Nenhum projeto conhecido ou todos ocultos. Diz como fazer um aparecer |
 | Vazio | Projeto novo, sem ciclo, sem custo ou sem backlog |
 | Dado ausente | Um registro antigo não tem o campo. A tela mostra "—" e nunca zero |
 | Erro de leitura | Mantém os últimos valores e avisa |
@@ -125,7 +126,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 
 | Endereço | Conteúdo |
 | --- | --- |
-| `/api/overview` | Projetos, ações permitidas e opções do assistente. Não muda enquanto o painel roda |
+| `/api/overview` | Projetos, versão do painel, ações permitidas e opções do assistente. A lista de projetos muda com o painel aberto, e a página recarrega quando `version` muda |
 | `/api/projects` | Resumo de cada projeto |
 | `/api/projects/{id}/status` | Ciclos recentes, etapas, alertas, próxima tarefa, fila e medianas |
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
@@ -184,7 +185,7 @@ Os gráficos atuais são quase só barras somadas. O pedido é comparar modelos 
 ## Limites técnicos
 
 - **Sem build e sem recurso externo.** A política de segurança da página só aceita arquivos do próprio painel. Não há CDN, fonte externa, estilo ou script embutido no HTML, nem biblioteca de gráficos. Diagramas são SVG ou HTML feitos com `dom.js`.
-- **Arquivos.** O painel serve `.html`, `.css` e `.js` que existiam quando ele iniciou. Um arquivo novo exige reiniciar, e outro tipo de arquivo exige mudar o servidor.
+- **Arquivos.** O painel serve `.html`, `.css` e `.js` que existiam quando ele iniciou. Um arquivo novo exige reiniciar (`flexus panel --stop` e `flexus panel`), e outro tipo de arquivo exige mudar o servidor.
 - **Regras em Python, desenho em JavaScript.** Cálculo e regra ficam em `panel/*.py`, com teste. A página só desenha.
 - **A tela é redesenhada a cada leitura com mudança.** O que a pessoa abriu, escolheu ou focou precisa sobreviver. Use `fold`, o endereço e `data-key`, como as telas atuais.
 - **Só leitura.** Uma tela nova não grava no projeto.

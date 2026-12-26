@@ -1,0 +1,152 @@
+{
+  "version": "0.4.0",
+  "task": "T089",
+  "role": "developer",
+  "summary": "flexus panel mantém um painel por máquina em segundo plano, na versão ativa e com os projetos conhecidos, e --stop o encerra com as sessões. Falta a conferência no navegador de C2 e C5.",
+  "evidence": [
+    "docs/evidence/T089.md"
+  ],
+  "decisions": [
+    "Um painel que morreu não deixa permissões nem porta para o próximo: a abertura seguinte usa as opções pedidas.",
+    "--project-dir registra o projeto e --stop, --hide e --show o ignoram, porque o comando flexus o informa sozinho.",
+    "Uma sessão do assistente que não pode ser registrada é encerrada na hora, para não ficar órfã.",
+    "--hide e --show só aceitam um projeto que o painel já conhece.",
+    "A instalação por pacote é reconhecida quando o desenvolvimento é source dentro da pasta de dados."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "panel/single.py",
+      "symbols": [
+        "open_panel",
+        "stop",
+        "run"
+      ]
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "Panel",
+        "serve",
+        "main"
+      ]
+    },
+    {
+      "path": "panel/chat.py",
+      "symbols": [
+        "Chat"
+      ]
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "list",
+        "nothing",
+        "read",
+        "move",
+        "choose"
+      ]
+    },
+    {
+      "path": "runner/projects.py",
+      "symbols": [
+        "remember",
+        "hide",
+        "show",
+        "visible"
+      ]
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "start",
+        "remember"
+      ]
+    },
+    {
+      "path": "runner/home.py",
+      "symbols": [
+        "_shared"
+      ]
+    },
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "PACKAGES"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "panel_command",
+        "add_panel_permissions",
+        "main"
+      ]
+    },
+    {
+      "path": "launcher/flexus_launcher.py",
+      "symbols": [
+        "PROJECT_COMMANDS"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_single_panel.py",
+      "symbols": [
+        "SinglePanelTests.test_one_panel_at_a_time_with_the_active_version_and_what_a_person_allowed",
+        "SinglePanelTests.test_stop_and_the_next_open_leave_no_process_behind",
+        "SinglePanelTests.test_a_process_with_another_identity_is_never_signaled",
+        "SinglePanelTests.test_projects_of_the_machine_appear_and_a_person_hides_them"
+      ]
+    },
+    {
+      "path": "tests/panel/test_agency.py",
+      "symbols": [
+        "ChatTest.test_each_session_is_reported_and_none_opens_after_close"
+      ]
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "symbols": [
+        "ServerTest.test_listed_projects_change_without_a_restart_and_keep_their_names"
+      ]
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "symbols": [
+        "InstallationTests.test_panel_remembers_projects_until_a_person_hides_them"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_single_panel.py",
+      "reason": "Acrescenta os casos de C1 a C6 e os auxiliares. O teste do RED fica como estava."
+    },
+    {
+      "path": "tests/panel/test_agency.py",
+      "reason": "Caso novo: sessão informada ao abrir e ao terminar, e recusa depois de close."
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "reason": "Caso novo: lista de projetos que muda, vazia e com nomes estáveis."
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "reason": "Caso novo: lembrar, ocultar, mostrar e pasta apagada."
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "reason": "A migração confere também o link de flexus-panel."
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "reason": "panel recebe o projeto dentro de um repositório e roda sem ele fora."
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "reason": "A camada mínima precisa de panel/__init__.py, agora em PACKAGES."
+    }
+  ]
+}
