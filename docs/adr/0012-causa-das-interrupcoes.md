@@ -23,3 +23,5 @@ Cota esgotada, rede, modelo inexistente e autenticação paravam o ciclo do mesm
 Classificar pelo texto no Runner serviria aos dois harnesses, mas levaria regras de provedor para o ciclo e aceitaria texto do agente. Encerrar a sessão no primeiro aviso de uso excedente perderia trabalho já pago.
 
 Uma versão nova das CLIs pode mudar textos e campos. O efeito esperado é `unknown`, ou overage `null`, que não barra a sessão seguinte. A conferência com uma cota real em uma sessão do Runner continua pendente.
+
+**Nota (T086).** A causa `model_access` separa o modelo sem crédito ou sem acesso. No Claude Code, o início do texto da própria mensagem de erro da sessão principal é o último sinal, depois dos campos estruturados. [ADR 0041](0041-modelo-fora-do-plano.md).

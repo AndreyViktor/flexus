@@ -224,6 +224,19 @@ class ResumptionTests(WorktreeCase):
         self.assertIn("max", resumed["args"])
         self.assertEqual([self.execution()["task"][name] for name in ("recoveries_left", "corrections_left")], limits)
 
+    def test_resume_after_a_model_without_access_reopens_only_the_reviewer_with_the_new_model(self):
+        self.init()
+        (self.root / "no-credits").write_text("T001 reviewer")
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=1)
+        (self.root / "no-credits").unlink()
+        self.write("flexus.yaml", "agents:\n  reviewer: {model: claude-opus-5-5}\n")
+        self.commit("chore(config): modelo do reviewer")
+
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--accept-config"))
+
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES + ["reviewer"])
+        self.assertEqual(self.prompts()[-1]["model"], "claude-opus-5-5")
+
     def test_resume_accepts_an_explicit_version_of_the_model(self):
         self.init()
         self.stop_at_gate()

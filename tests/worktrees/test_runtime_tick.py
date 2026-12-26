@@ -58,6 +58,19 @@ class TickTests(WorktreeCase):
         path = (root or self.dev) / ".git/flexus-runs/events.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
+    def test_model_without_access_schedules_nothing_and_tick_opens_no_session(self):
+        self.simulate_clock()
+        (self.root / "no-credits").write_text("T001 technical_planner")
+        output = self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", "--auto-resume", "1",
+                          code=1)
+        self.assertIn("--accept-config", output)
+        self.advance(days=8)
+        self.cli(self.runtime, "tick")
+        document = self.execution()
+        self.assertEqual((document["state"], document["cause"], document["cycle"]["auto_resume"]["used"],
+                          len(self.prompts())), ("stopped", "model_access", 0, 1))
+        self.assertNotIn("wait", document)
+
     def test_three_tasks_cross_two_quota_windows_only_with_tick(self):
         self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n| T002 | TODO | T001 | second | evidence |\n"
                             "| T003 | TODO | T002 | third | evidence |\n")

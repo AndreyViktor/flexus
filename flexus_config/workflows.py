@@ -80,6 +80,11 @@ def effective(defaults: dict, project: dict, agents: dict) -> dict:
         if SECOND_REVIEWER in profile["roles"] and same_agent(used.get(SECOND_REVIEWER), used[REVIEWER]):
             raise ConfigError(f"workflows.{name}.roles: {SECOND_REVIEWER} precisa de provider e model diferentes "
                               f"dos de {REVIEWER}.")
+        # Internal mark: the project chose no model for this review, so the harness may apply its own pattern.
+        if SECOND_REVIEWER in profile["roles"]:
+            for role in (REVIEWER, SECOND_REVIEWER):
+                if "model" not in {**project.get("agents", {}).get(role, {}), **own.get(role, {})}:
+                    used[role] = {**used[role], "review_pattern": True}
         check_escalation(name, profile, used)
         result[name] = {**profile, "agents": {role: used[role] for role in profile["roles"]}}
     return result

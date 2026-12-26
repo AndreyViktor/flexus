@@ -104,6 +104,8 @@ def _edited(edit: Callable, text: str, *arguments: object) -> str:
 def _choice(current: dict, role: str, values: dict, runtime: dict | None, harness: str) -> dict:
     """What a choice writes and which version it runs, by the rules of the cycle and by what the runtime accepts."""
     name = harness if current["provider"] == "default" else current["provider"]
+    # A chosen model is declared, so the pattern of the reviews no longer applies.
+    current = {key: value for key, value in current.items() if key != "review_pattern"}
     # Harness, usable version and supported effort.
     agent = resolve_agent({"agents": {role: {**current, **values}}}, role, name)
     written, refused = values["model"], False
@@ -275,6 +277,11 @@ def propose(project: Path, changes: object, runtime: dict | None, *, harness: st
         # all, already with the choice made there.
         general = {} if scope == BASE else changes.get(BASE, {}).get(role, {})
         now = {key: value for key, value in {**current, **general, **(own or {})}.items() if key in FIELDS}
+        # A review without a declared model runs the pattern of the harness, so that is the version it inherits.
+        inherited = harness if current["provider"] == "default" else current["provider"]
+        if (current.get("review_pattern") and "model" not in general
+                and (pattern := workflows.pattern(runtime, inherited, role))):
+            now["model"] = pattern[0]
         if own is not None and all(now.get(key) == values[key] for key in FIELDS):
             idle.append([scope, role])
             continue

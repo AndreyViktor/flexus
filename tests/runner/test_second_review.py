@@ -7,8 +7,8 @@ The new names are imported inside each test, so a missing name fails only the te
 import unittest
 from unittest.mock import patch
 
-from flexus_config.configuration import ConfigError
-from providers import HARNESSES, Agent
+from flexus_config.configuration import ConfigError, resolve_config
+from providers import HARNESSES, Agent, resolve_agents
 from delivery_case import BACKLOG, DEVELOPER, FULL, REVIEWER, SECOND, finding
 from test_findings import FINDINGS, line, table
 from test_report import inputs, record
@@ -59,6 +59,15 @@ class SecondReviewTests(ResumeCase):
         self.critical()
         with self.assertRaisesRegex(ConfigError, r"workflows\.critical"):
             self.run_task(agents={SECOND: self.same_agent_as_reviewer()})
+        self.assertEqual(self.sessions, [])
+
+    def test_declared_reviewer_model_equal_to_the_second_pattern_is_refused_before_any_session(self):
+        # The second review without a model runs the pattern of the harness, which the declared reviewer already uses.
+        (self.root / "flexus.yaml").write_text("agents:\n  reviewer: {model: reasoning}\n")
+        with self.assertRaisesRegex(ConfigError, r"workflows\.critical"):
+            resolved = resolve_agents(resolve_config(self.root), "claude-code", "critical")
+            self.critical()
+            self.run_task(agents={role: resolved[role] for role in (REVIEWER, SECOND)})
         self.assertEqual(self.sessions, [])
 
     def test_standard_task_with_the_same_agent_for_both_reviews_is_not_refused(self):

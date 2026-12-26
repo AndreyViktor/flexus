@@ -25,12 +25,12 @@ SCRIPT = "scripts/flexus-worktree.py"
 PROVIDERS = {"claude-code": "providers/claude_code.py", "codex": "providers/codex.py"}
 
 
-def _models(path: Path) -> dict:
-    """The aliases of a harness, read as a literal: the module of another version is never imported."""
+def _declared(path: Path, attribute: str) -> dict:
+    """An attribute of a harness, read as a literal: the module of another version is never imported."""
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ClassDef):
             for item in node.body:
-                if isinstance(item, ast.Assign) and [getattr(name, "id", None) for name in item.targets] == ["models"]:
+                if isinstance(item, ast.Assign) and [getattr(name, "id", None) for name in item.targets] == [attribute]:
                     return ast.literal_eval(item.value)
     return {}
 
@@ -48,15 +48,17 @@ def _promoted_at(path: Path) -> str | None:
 
 
 def read(path: Path | None) -> dict | None:
-    """Commit, aliases and configuration schema of the runtime, or None when it cannot be read."""
+    """Commit, aliases, review patterns and configuration schema of the runtime, or None when it cannot be read."""
     if path is None:
         return None
     try:
         schema = json.loads((path / SCHEMA).read_text(encoding="utf-8"))
-        models = {name: _models(path / file) for name, file in PROVIDERS.items() if (path / file).is_file()}
+        files = {name: path / file for name, file in PROVIDERS.items() if (path / file).is_file()}
+        models, reviews = ({name: _declared(file, attribute) for name, file in files.items()}
+                           for attribute in ("models", "reviews"))
     except (OSError, ValueError, SyntaxError):
         return None
-    return {"path": path, "commit": _git(path, "rev-parse", "--short", "HEAD") or None, "models": models,
+    return {"path": path, "commit": _git(path, "rev-parse", "--short", "HEAD") or None, "models": models, "reviews": reviews,
             "schema": schema, "workflows": "workflows" in schema.get("properties", {}),
             "own_agents": "agents" in schema.get("$defs", {}).get("workflow", {}).get("properties", {})}
 

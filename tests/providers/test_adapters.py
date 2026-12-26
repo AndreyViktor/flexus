@@ -243,8 +243,9 @@ class AdapterTests(unittest.TestCase):
             *(([claude_error("rate_limit"), {"type": "rate_limit_event", "rate_limit_info": value}], ("quota",))
               for value in (None, "texto")),
             *(([claude_error(value)], ("provider",)) for value in ("overloaded", "server_error")),
+            ([claude_error("model_not_found")], ("model_access",)),
             *(([claude_error(value)], ("configuration",)) for value in (
-                "model_not_found", "authentication_failed", "oauth_org_not_allowed", "cloud_credential_error",
+                "authentication_failed", "oauth_org_not_allowed", "cloud_credential_error",
                 "account_on_hold", "verification_required", "billing_error")),
             *(([claude_error(value), claude_limit()], ("unknown",)) for value in ("new_category", None, ["rate_limit"])),
             ([], ("unknown",)),
@@ -259,6 +260,20 @@ class AdapterTests(unittest.TestCase):
         self.assertInterruption("claude-code", claude_failure(credit_error(), result=CREDIT_TEXT), "model_access")
         self.assertInterruption("claude-code", claude_failure(claude_error("rate_limit"), claude_limit(
             resetsAt=CREDIT_RENEWS_AT)), "quota", "2027-01-01T00:00:00Z", "five_hour")
+
+    def test_each_structured_sign_of_missing_credits_is_enough(self):
+        for events in (
+            *([{**claude_error("rate_limit"), "api_error": value}]
+              for value in ("model_requires_usage_credits", "long_context_credits_required")),
+            [claude_error("rate_limit"), claude_limit(errorCode="credits_required")],
+            [claude_limit(errorCode="credits_required"), claude_error("rate_limit")],
+            [claude_limit(), credit_error()],
+        ):
+            with self.subTest(events=events):
+                self.assertInterruption("claude-code", claude_failure(*events), "model_access")
+        answer = {"type": "assistant", "parent_tool_use_id": None, "message": {"content": []}}
+        self.assertInterruption("claude-code", claude_failure(credit_error(), answer, claude_error("overloaded")),
+                                "provider")
 
     def test_codex_failures_are_classified_by_the_start_of_the_error(self):
         self.local_zone("America/Sao_Paulo")
@@ -280,8 +295,8 @@ class AdapterTests(unittest.TestCase):
             ("unexpected status 401 Unauthorized: x", ("configuration",)),
             ("unexpected status 403 Forbidden: x", ("configuration",)),
             ("Missing environment variable: `OPENAI_API_KEY`.", ("configuration",)),
-            ("The model `x` does not exist or you do not have access to it.", ("configuration",)),
-            ("The 'x' model is not supported when using Codex with a ChatGPT account.", ("configuration",)),
+            ("The model `x` does not exist or you do not have access to it.", ("model_access",)),
+            ("The 'x' model is not supported when using Codex with a ChatGPT account.", ("model_access",)),
             ("Quota exceeded. Check your plan and billing details.", ("configuration",)),
             (f"O comando respondeu: {USAGE_LIMIT}", ("unknown",)),
             ("Reconnecting... 1/5", ("unknown",)),
@@ -690,8 +705,9 @@ class AdapterTests(unittest.TestCase):
                     self.scenario(name, [claude_init(model=agent.model), claude_result()] if name == "claude-code" else None)
                     harness.launch("prompt", self.project, agent.model, lambda *_: None, agent.effort)
                 configured, default = self.launches()
+                models = [developer.model] if developer.model != reviewer.model else []
                 self.assertEqual([item for item in configured["args"] if item not in default["args"]],
-                                 [developer.model, *expected])
+                                 [*models, *expected])
         # The last launches belong to Claude Code, whose variable would replace the configured effort.
         self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", configured["env"])
 

@@ -14,6 +14,7 @@ export const HARNESSES = { "claude-code": "Claude Code", codex: "Codex" };
 export const CAUSES = {
   quota: ["cota esgotada", "Espere a renovação da cota e retome."],
   provider: ["provedor indisponível", "Espere o horário gravado e retome."],
+  model_access: ["modelo indisponível", "Troque o modelo em flexus.yaml, faça o commit e retome."],
   delivery: ["entrega recusada", "Revise a entrega antes de retomar."],
   configuration: ["configuração", "Corrija o ambiente: CLI, modelo, autenticação ou gate."],
   permission: ["permissão recusada", "Avalie a recusa ou o custo antes de retomar."],
@@ -25,7 +26,7 @@ export const CAUSES = {
 };
 export const cause = name => (CAUSES[name] || [name])[0];
 /** Stops without anything wrong in the delivery. */
-export const HARMLESS = ["quota", "provider", "interrupted"];
+export const HARMLESS = ["quota", "provider", "interrupted", "model_access"];
 
 export const PASSES = {
   first: "primeira passagem", correction: "correção", recovery: "recuperação", resumed: "continuação",

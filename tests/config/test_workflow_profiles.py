@@ -34,10 +34,14 @@ class WorkflowProfileTests(unittest.TestCase):
             return {"roles": roles, "red": red, "gates": list(gates), "corrections": 2, "recoveries": 3,
                     "human_acceptance": True, "agents": {role: settings["agents"][role] for role in roles}}
 
+        critical = profile(FULL + [SECOND], True, ("task", "feature"))
+        for role in ("reviewer", SECOND):
+            critical["agents"][role] = {**critical["agents"][role], "review_pattern": True}
+
         self.assertEqual(settings["workflows"], {
             "lightweight": profile(LIGHT, False),
             "standard": profile(FULL, True),
-            "critical": profile(FULL + [SECOND], True, ("task", "feature")),
+            "critical": critical,
         })
 
     def test_critical_profile_requires_the_second_review_with_its_own_agent_and_the_feature_gates(self):

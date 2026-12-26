@@ -51,6 +51,13 @@ def written(project: Path, text: str | None = None) -> dict:
     return read_project_config(project.resolve(), validator(), text)
 
 
+def pattern(runtime: dict | None, harness: str, role: str) -> tuple[str, str] | None:
+    """Model and effort that the cycle gives a review without a declared model. An older runtime has none."""
+    if runtime is not None:
+        return runtime.get("reviews", {}).get(harness, {}).get(role)
+    return HARNESSES[harness].reviews.get(role) if harness in HARNESSES else None
+
+
 def _agent(settings: dict, role: str, runtime: dict | None, harness: str, origin: str,
            own: dict | None = None) -> dict:
     """One step as the cycle would open it. Settings has the agents of the project or the ones of a workflow.
@@ -63,6 +70,10 @@ def _agent(settings: dict, role: str, runtime: dict | None, harness: str, origin
         model, error = resolve_agent(settings, role, harness).model, None
     except HarnessError as exc:
         model, error = None, str(exc)
+    # The pattern of a review replaces the alias of the defaults by a version, which is what the step shows.
+    if agent.get("review_pattern") and (found := pattern(runtime, name, role)):
+        agent = {**agent, "model": found[0], "effort": agent.get("effort") or found[1]}
+        model = model and found[0]
     return {"configured": agent["model"], "harness": name, "effort": agent.get("effort"), "error": error,
             "model": (runtime or {}).get("models", {}).get(name, {}).get(agent["model"], model),
             "alias": agent["model"] in HARNESSES[name].models if name in HARNESSES else False, "origin": origin,

@@ -36,6 +36,9 @@ def resolve_agent(settings: dict, role: str, harness: str | None) -> Agent:
     if name not in HARNESSES:
         raise HarnessError(f"Harness desconhecido: {name}. Use {' ou '.join(HARNESSES)}.", CONFIGURATION)
     chosen, effort, selected = configured["model"], configured.get("effort"), HARNESSES[name]
+    if configured.get("review_pattern") and role in selected.reviews:
+        chosen, default = selected.reviews[role]
+        effort = effort or default
     alias = chosen if chosen in selected.models else None
     if alias is None and not chosen.startswith(selected.prefix):
         raise HarnessError(f"O modelo {chosen} do papel {role} não está disponível em {name}.", CONFIGURATION)

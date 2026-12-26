@@ -12,6 +12,7 @@ from providers import HarnessError
 from providers.contract import Waiting
 from runner import cycle, state, telemetry
 from runner.delivery import NoProgress
+from runner.outcomes import ModelUnavailable
 from runner.state import StateError
 from runner.telemetry import Telemetry
 from delivery_case import DEVELOPER, PLANNER, REVIEWER, TESTER
@@ -75,6 +76,17 @@ class WaitTests(ResumeCase):
         document = self.load()
         self.assertEqual((document["state"], document["task"]["agents"]), ("finished", agents))
         self.assertNotIn("wait", document)
+
+    def test_model_without_access_stops_without_a_wait_or_any_spending(self):
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(
+                ModelUnavailable, r"developer parou .* model-developer .*workflows\.standard\.agents\.developer.*"
+                                  r"--accept-config.*sem recurso"):
+            self.execute(developer=[self.failing("model_access")])
+        document = self.load()
+        self.assertEqual((document["state"], document["cause"], document["task"]["recoveries_left"]),
+                         ("stopped", "model_access", 0))
+        self.assertNotIn("wait", document)
+        self.assertEqual(self.roles(), [PLANNER, TESTER, DEVELOPER])
 
     def test_resumption_is_refused_only_before_the_time_unless_requested(self):
         for cause, minutes in (("quota", 90), ("provider", 5)):

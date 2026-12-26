@@ -39,6 +39,7 @@
         "no_progress",
         "interrupted",
         "unknown",
+        "model_access",
         null
       ]
     },

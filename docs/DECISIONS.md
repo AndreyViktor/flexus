@@ -42,3 +42,4 @@
 | [0038](adr/0038-varias-execucoes-por-projeto.md) | Proposto | Cada tarefa simultânea tem estado, refs, worktree e branch próprios, identificados por `<tarefa>-<tentativa>`; o worktree só sai quando nada se perde. |
 | [0039](adr/0039-integracao-em-serie.md) | Proposto | A tarefa aprovada em worktree entra sozinha na branch de origem, uma por vez, em fast-forward e com os gates sobre o resultado; conflito ou gate reprovado volta ao developer. |
 | [0040](adr/0040-projetos-sem-interferencia.md) | Proposto | A cota esgotada para só a execução que recebeu a recusa, e não há máximo de execuções sem configuração. |
+| [0041](adr/0041-modelo-fora-do-plano.md) | Proposto | Modelo sem crédito ou acesso para a tarefa com causa própria, e as revisões não dependem do Fable. |

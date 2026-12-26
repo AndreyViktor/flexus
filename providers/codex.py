@@ -5,7 +5,7 @@ import datetime
 import re
 
 from . import contract, tools
-from .contract import CONFIGURATION, PROVIDER, QUOTA, Harness, Interruption, Transcript, renewal
+from .contract import CONFIGURATION, MODEL_ACCESS, PROVIDER, QUOTA, Harness, Interruption, Transcript, renewal
 
 # The CLI only explains a failure in text. Each pattern matches the start of its own error message, with a straight
 # apostrophe. A text that no pattern knows is unknown. The first match applies.
@@ -15,7 +15,7 @@ MESSAGES = tuple((re.compile(pattern), cause) for pattern, cause in (
      r"|To use Codex with your ChatGPT plan, upgrade ", CONFIGURATION),
     (r"(?:unexpected status |exceeded retry limit, last status: )?40[13]\b", CONFIGURATION),
     (r"(?:unexpected status 40[04] [A-Za-z ]+: )?The (?:model [`'][^`']+[`'] does not exist|'[^']+' model is not supported)",
-     CONFIGURATION),
+     MODEL_ACCESS),
     (r"Selected model is at capacity\.|We're currently experiencing high demand\b|Connection failed: "
      r"|stream disconnected before completion(?!: Incomplete response)|exceeded retry limit\b"
      r"|unexpected status 5\d\d\b", PROVIDER),

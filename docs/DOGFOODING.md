@@ -131,7 +131,8 @@ Cada parada grava uma causa em `cause`, no [estado da execução](#estado-da-exe
 | `quota` | Cota da assinatura esgotada. | [Esperar](#espera-de-cota-e-de-provedor) a renovação e retomar. |
 | `provider` | Sobrecarga, erro do servidor ou conexão. | [Esperar](#espera-de-cota-e-de-provedor) o horário gravado e retomar. |
 | `delivery` | Entrega recusada, estado indevido, parecer inválido ou gate reprovado. | Revisar a entrega. |
-| `configuration` | CLI, flag, modelo, autenticação ou plano, e gate que não inicia ou não se aplica. | Corrigir o ambiente. |
+| `model_access` | Modelo sem crédito, fora do plano, inexistente ou sem acesso para a conta. | [Trocar o modelo](#modelo-indisponível). |
+| `configuration` | CLI, flag, autenticação, plano ou conta, e gate que não inicia ou não se aplica. | Corrigir o ambiente. |
 | `permission` | Permissão recusada ou uso excedente sem autorização. | Avaliar a recusa ou o custo. |
 | `security` | Arquivo fora do papel, gate que altera o projeto, aceite ou `[TRIVIAL]` alterado pela sessão, modo de permissão ou diretório divergente. | Revisar os commits antes de continuar. |
 | `human` | Espera registrada pelo papel. | Executar a ação indicada no backlog. |
@@ -140,6 +141,16 @@ Cada parada grava uma causa em `cause`, no [estado da execução](#estado-da-exe
 | `unknown` | O que nenhuma regra reconhece, inclusive árvore suja. | Ler a mensagem de erro. |
 
 Permissão recusada prevalece sobre as outras causas da sessão. [Decisão](adr/0012-causa-das-interrupcoes.md).
+
+### Modelo indisponível
+
+A recusa por falta de crédito ou de acesso a um modelo para o ciclo com código 1, mesmo quando o provedor a informa junto de um limite com data de renovação. Não há espera nem retomada agendada, e nada é consumido de recuperações ou de retomadas automáticas. A mensagem cita o papel e o modelo. Troque o modelo em `agents` ou `workflows.<perfil>.agents`, faça um commit só desses campos e continue:
+
+```sh
+python ../flexus-runtime/scripts/flexus-worktree.py run --resume --accept-config
+```
+
+Um agente vindo de um passo de `escalation` é trocado no agente base, porque `--accept-config` não aceita mudar `escalation`. Uma espera que uma versão anterior já gravou como `quota` continua com `run --resume --now --accept-config`. [Decisão](adr/0041-modelo-fora-do-plano.md).
 
 ### Espera de cota e de provedor
 

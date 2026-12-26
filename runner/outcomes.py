@@ -1,7 +1,7 @@
 """Errors that end a delivery or a session and the result name of each one."""
 from __future__ import annotations
 
-from providers.contract import DELIVERY, HUMAN, NO_PROGRESS, PERMISSION, SECURITY
+from providers.contract import DELIVERY, HUMAN, MODEL_ACCESS, NO_PROGRESS, PERMISSION, SECURITY
 from runner import telemetry
 from runner.gates import GateFailure
 
@@ -16,6 +16,12 @@ class ScopeViolation(DeliveryError):
     """A session changed files that do not belong to its role."""
 
     cause = SECURITY
+
+
+class ModelUnavailable(DeliveryError):
+    """The account cannot use the model of the role. A person chooses another one before a resumption."""
+
+    cause = MODEL_ACCESS
 
 
 class NoProgress(DeliveryError):

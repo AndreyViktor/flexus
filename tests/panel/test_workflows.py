@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -15,7 +16,7 @@ from flexus_config.configuration import ConfigError, resolve_config
 from panel import proposal, records, runtime, workflows
 from providers import resolve_agents
 from providers.claude_code import EFFORTS, ClaudeCode
-from providers.contract import HarnessError
+from providers.contract import CAUSES, HarnessError
 from runner import report
 from runner.resumption import config_commit
 
@@ -37,7 +38,7 @@ paths: { tasks: docs/T.md }
 """
 
 
-def promoted(directory, versions=True, workflows=True, own=True, **models):
+def promoted(directory, versions=True, workflows=True, own=True, reviews=True, **models):
     """A runtime with the configuration schema of today, or older: own is the agent of a single workflow."""
     root = repository(directory, "runtime")
     (root / "providers").mkdir()
@@ -51,7 +52,9 @@ def promoted(directory, versions=True, workflows=True, own=True, **models):
         del schema["properties"]["workflows"], schema["$defs"]["agents"]["properties"][SECOND]
     (root / "schemas/flexus-0.1.0.schema.json").write_text(json.dumps(schema))
     found = {**ClaudeCode.models, **models}
-    (root / "providers/claude_code.py").write_text(f"import ausente\nclass ClaudeCode(Harness):\n    models = {found!r}\n")
+    pattern = f"    reviews = {ClaudeCode.reviews!r}\n" if reviews else ""
+    (root / "providers/claude_code.py").write_text(
+        f"import ausente\nclass ClaudeCode(Harness):\n    models = {found!r}\n{pattern}")
     return root
 
 
@@ -233,7 +236,9 @@ class ProposalTest(Case):
         promoted(self.directory, reasoning="claude-opus-5", frontier="claude-opus-4-8")
         found = self.propose(INLINE, {TESTER: {"model": "reasoning", "effort": "low"}})
         self.assertEqual([item["version"] for item in found["changes"]], ["claude-opus-5"])
-        # The second review has another version in this checkout, and the same one in the runtime.
+        # A runtime without the pattern of the reviews runs the alias of the second one, with its own version.
+        shutil.rmtree(self.directory / "runtime")
+        promoted(self.directory, reviews=False, frontier="claude-opus-4-8")
         both = self.propose(INLINE, {REVIEWER: {"model": "claude-opus-4-8", "effort": None}})
         self.assertRegex(both["notes"][0]["text"], "As duas revisões usariam claude-opus-4-8")
 
@@ -248,18 +253,18 @@ class ProposalTest(Case):
         self.assertIn("+  second_reviewer: { model: efficient, effort: high }", found["diff"])
 
     def test_both_reviews_with_the_same_model_are_said(self):
-        fable = {"model": "claude-fable-5-2", "effort": "high"}
-        found = self.propose(INLINE, {REVIEWER: fable})
-        self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-fable-5-2")
+        opus = {"model": "claude-opus-5-6", "effort": "high"}
+        found = self.propose(INLINE, {REVIEWER: opus})
+        self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-opus-5-6")
         # The Runner would refuse every task of that workflow, so there is nothing to apply.
         self.assertEqual((found["applicable"], found["script"]), (False, None))
-        self.assertEqual(self.propose(INLINE, {REVIEWER: fable, SECOND: {"model": "coding", "effort": None}})["notes"], [])
-        self.assertEqual(self.propose(INLINE, {TESTER: fable})["notes"], [])
+        self.assertEqual(self.propose(INLINE, {REVIEWER: opus, SECOND: {"model": "efficient", "effort": None}})["notes"], [])
+        self.assertEqual(self.propose(INLINE, {TESTER: opus})["notes"], [])
         # Two equal aliases are refused by the configuration itself, with its own words.
         with self.assertRaisesRegex(ConfigError, "second_reviewer precisa de provider e model diferentes"):
             self.propose(INLINE, {REVIEWER: {"model": "frontier", "effort": None}})
         # What the file already says about the second review counts, and not the default of Flexus.
-        other = "agents: { second_reviewer: { model: coding } }\n"
+        other = "agents: { second_reviewer: { model: efficient } }\n"
         self.assertTrue(self.propose(other, {REVIEWER: {"model": "frontier", "effort": None}})["applicable"])
 
     def test_same_configuration_has_nothing_to_apply(self):
@@ -346,8 +351,8 @@ class OwnAgentTest(Case):
         self.assertEqual((found["diff"], found["changes"], found["script"]), ("", [], None))
 
     def test_comment_of_what_stays_is_kept(self):
-        text = "agents:\n  reviewer: { model: reasoning,  # nosso revisor\n              effort: high }\n"
-        found = self.propose(text, {REVIEWER: {"model": "reasoning", "effort": None}})
+        text = "agents:\n  reviewer: { model: claude-opus-5-5,  # nosso revisor\n              effort: high }\n"
+        found = self.propose(text, {REVIEWER: {"model": "claude-opus-5-5", "effort": None}})
         self.assertEqual(self.run_script(found), 0)
         self.assertIn("# nosso revisor", self.file.read_text())
         self.assertNotIn("effort", resolve_config(self.project)["agents"][REVIEWER])
@@ -355,18 +360,19 @@ class OwnAgentTest(Case):
     def test_field_that_the_workflow_inherits_stays_inherited(self):
         text = INLINE + "workflows: { critical: { agents: { reviewer: { effort: xhigh } } } }\n"
         reviewer = lambda: workflows.written(self.project)["workflows"]["critical"]["agents"][REVIEWER]
-        self.applied(text, {"critical": {REVIEWER: {"model": "reasoning", "effort": "max"}}})
+        # Without a declared model, the critical review inherits the pattern of the harness.
+        self.applied(text, {"critical": {REVIEWER: {"model": "claude-opus-5-5", "effort": "max"}}})
         self.assertEqual(reviewer(), {"effort": "max"})
         # The page shows the agent after the choice made for all, and that is what the workflow would inherit.
         other = {"base": {REVIEWER: {"model": "claude-opus-5-5", "effort": "high"}}}
         self.applied(text, {**other, "critical": {REVIEWER: {"model": "claude-opus-5-5", "effort": "max"}}})
         self.assertEqual(reviewer(), {"effort": "max"})
-        self.applied(text, {**other, "critical": {REVIEWER: {"model": "reasoning", "effort": "xhigh"}}})
-        self.assertEqual(reviewer(), {"model": "reasoning", "effort": "xhigh"})
+        self.applied(text, {**other, "critical": {REVIEWER: {"model": "claude-sonnet-5-6", "effort": "xhigh"}}})
+        self.assertEqual(reviewer(), {"model": "claude-sonnet-5-6", "effort": "xhigh"})
 
     def test_choice_that_changes_nothing_is_named(self):
         text = INLINE + "workflows: { critical: { agents: { reviewer: { effort: xhigh } } } }\n"
-        used = {"model": "reasoning", "effort": "xhigh"}
+        used = {"model": "claude-opus-5-5", "effort": "xhigh"}
         found = self.propose_in(text, {"base": {TESTER: {"model": "efficient", "effort": "medium"}},
                                        "standard": {TESTER: {"model": "efficient", "effort": "medium"}, REVIEWER: None},
                                        "critical": {REVIEWER: used}})
@@ -388,13 +394,13 @@ class OwnAgentTest(Case):
 
     def test_choices_of_several_workflows_are_one_commit(self):
         low = {"model": "claude-opus-5-6", "effort": "low"}
-        self.applied(INLINE + self.OWN, {"base": {TESTER: low}, "critical": {REVIEWER: {**low, "effort": "max"}},
+        self.applied(INLINE + self.OWN, {"base": {TESTER: low}, "critical": {REVIEWER: {"model": "claude-opus-5-5", "effort": "max"}},
                                          "lightweight": {DEVELOPER: None}})
         found = resolve_config(self.project)["workflows"]
         used = lambda name, role: (found[name]["agents"][role]["model"], found[name]["agents"][role].get("effort"))
         self.assertEqual([used("critical", TESTER), used("critical", REVIEWER), used("standard", REVIEWER),
                           used("lightweight", DEVELOPER)],
-                         [("claude-opus-5-6", "low"), ("claude-opus-5-6", "max"), ("reasoning", None), ("coding", None)])
+                         [("claude-opus-5-6", "low"), ("claude-opus-5-5", "max"), ("reasoning", None), ("coding", None)])
 
     def changes(self, text, changes):
         return [(item["role"], item["where"], item["from"], item["to"], item["version"])
@@ -410,7 +416,7 @@ class OwnAgentTest(Case):
             (DEVELOPER, ["critical"], used("coding", "high", True), used("claude-opus-5-5", "high", True),
              "claude-opus-5-5")])
         self.assertEqual(self.changes(text, {"base": {SECOND: low}}),
-                         [(SECOND, ["critical"], used("frontier", None), used("claude-opus-5-5", "low"), "claude-opus-5-5")])
+                         [(SECOND, ["critical"], used("claude-opus-5-6", "max"), used("claude-opus-5-5", "low"), "claude-opus-5-5")])
         # Fixing the same agent changes nothing now, and later the agent of all no longer reaches it.
         self.assertEqual(self.changes(text, {"standard": {TESTER: {"model": "efficient", "effort": "medium"}}}),
                          [(TESTER, ["standard"], used("efficient", "medium"), used("efficient", "medium", True),
@@ -453,11 +459,12 @@ class OwnAgentTest(Case):
             self.propose_in(escalated, {"critical": {DEVELOPER: self.FABLE}})
 
     def test_reviews_with_the_same_model_only_matter_where_both_exist(self):
-        found = self.propose_in(INLINE, {"critical": {REVIEWER: self.FABLE}})
-        self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-fable-5-2")
+        opus = {"model": "claude-opus-5-6", "effort": "high"}
+        found = self.propose_in(INLINE, {"critical": {REVIEWER: opus}})
+        self.assertRegex(found["notes"][0]["text"], "As duas revisões usariam claude-opus-5-6")
         self.assertFalse(found["applicable"])
-        self.assertEqual(self.propose_in(INLINE, {"standard": {REVIEWER: self.FABLE}})["notes"], [])
-        both = {"base": {REVIEWER: self.FABLE}, "critical": {REVIEWER: {"model": "coding", "effort": "low"}}}
+        self.assertEqual(self.propose_in(INLINE, {"standard": {REVIEWER: opus}})["notes"], [])
+        both = {"base": {REVIEWER: opus}, "critical": {REVIEWER: {"model": "claude-opus-5-5", "effort": "low"}}}
         self.assertEqual(self.propose_in(INLINE, both)["notes"], [])
 
 
@@ -550,9 +557,14 @@ class ViewTest(Case):
         self.assertEqual(models["claude-opus-5-6"]["efforts"], list(EFFORTS))
         self.assertNotIn("xhigh", models["claude-sonnet-4-6"]["efforts"])
         self.assertEqual((models["claude-opus-5-6"]["aliases"], models["claude-opus-5-6"]["promoted"]),
-                         (["reasoning", "coding"], True))
+                         (["reasoning", "coding", "frontier"], True))
         self.assertEqual((models["claude-opus-5-5"]["aliases"], models["claude-opus-5-5"]["promoted"]), ([], False))
         self.assertEqual(models["claude-opus-5-6"]["price"]["output"], 20)
+
+    def test_every_cause_has_a_name_in_the_page(self):
+        source = (Path(workflows.__file__).parent / "static/format.js").read_text(encoding="utf-8")
+        named = source.split("export const CAUSES = {", 1)[1].split("};", 1)[0]
+        self.assertEqual(set(re.findall(r"^  (\w+): \[", named, re.M)), set(CAUSES))
 
     def test_history_equals_the_report(self):
         document, found = self.view([record(1), record(2, REVIEWER), record(3, started_at=at(30), cost_usd=2.5)])
@@ -594,7 +606,8 @@ class EffectTest(Case):
         before, after = (workflows.agents(self.project, text=text + own) for text in (INLINE, chosen))
         parts = {"standard": {"cost": 8.0, "of": 3, "shares": {REVIEWER: 0.5, TESTER: 0.1}},
                  "critical": {"cost": 10.0, "of": 1, "shares": {REVIEWER: 0.4}}}
-        priced = {REVIEWER: {"claude-opus-5-6": 2.0, "claude-sonnet-5-6": 1.0}, TESTER: {"claude-haiku-5-5": 1.0}}
+        # The critical review without a declared model runs the pattern of the harness.
+        priced = {REVIEWER: {"claude-opus-5-6": 2.0, "claude-opus-5-5": 2.0, "claude-sonnet-5-6": 1.0}, TESTER: {"claude-haiku-5-5": 1.0}}
         self.assertEqual(workflows.effects(before, after, parts, priced), [
             {"workflow": "lightweight", "cost": None, "change": None, "unknown": [REVIEWER]},
             {"workflow": "standard", "cost": 8.0, "change": -0.25, "unknown": [TESTER]},

@@ -17,7 +17,7 @@ from typing import Callable, Sequence
 
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
-from providers.contract import PROVIDER, Harness, Metrics, Waiting, cause_of
+from providers.contract import MODEL_ACCESS, PROVIDER, Harness, Metrics, Waiting, cause_of
 from runner import findings as backlogged, telemetry
 from fnmatch import fnmatchcase
 
@@ -25,7 +25,7 @@ from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles
 from runner.gates import GateFailure, fingerprint, versionable
 from runner.handoffs import (HANDOFF_VERSION, PLAN_WITH_FILES, blocking, plan_criteria, read_handoff,
                              review_counts)
-from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, PermissionDenied,
+from runner.outcomes import (DeliveryError, HumanWait, ModelUnavailable, NoProgress, OverageNotAuthorized, PermissionDenied,
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
@@ -446,6 +446,11 @@ class Flow:
                 handoff = self._session(role, attempt, own, start, set(justified), [*details, *scope, *notes], accept,
                                         facts, claims)
             except HarnessError as exc:
+                if cause_of(exc) == MODEL_ACCESS:
+                    raise ModelUnavailable(
+                        f"{self.task.id}: {role} parou · o modelo {self.agent(role)[0].model} não está disponível para "
+                        f"a conta. Troque o modelo em agents.{role} ou workflows.{self.workflow['name']}.agents.{role}, "
+                        f"faça o commit e continue com run --resume --accept-config. {exc}") from exc
                 if cause_of(exc) not in WAITING:
                     raise
                 raise self._suspension(role, exc) from exc

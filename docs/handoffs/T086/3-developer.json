@@ -1,0 +1,46 @@
+{
+  "version": "0.4.0",
+  "task": "T086",
+  "role": "developer",
+  "summary": "Causa model_access para modelo sem crédito ou acesso, com parada sem espera e pedido de troca; frontier do Claude Code em Opus 5.6; padrão das duas revisões no adaptador; painel, ADR 0041, guias e evidência.",
+  "evidence": ["docs/evidence/T086.md"],
+  "decisions": [
+    "A marca interna review_pattern sai de effective só em perfis com second_reviewer e só para a revisão sem model declarado; o adaptador troca o alias pela versão exata do padrão, sem alias",
+    "Um passo de escalation com model numa revisão sem model declarado é recusado por Delivery.check_profile, como numa versão exata; o limite está no ADR 0041",
+    "O painel lê o par das revisões do runtime promovido; um runtime sem o par mostra o alias, porque é o que o ciclo rodaria",
+    "Na proposta do painel, o perfil sem model declarado herda a versão do padrão, para que escolher um alias diferente seja gravado"
+  ],
+  "deviations": [
+    {"reason": "O painel precisa ler do runtime promovido o par das revisões, do mesmo modo que lê os aliases", "paths": ["panel/runtime.py"]}
+  ],
+  "components": [
+    {"path": "providers/contract.py", "symbols": ["MODEL_ACCESS", "Harness.reviews"]},
+    {"path": "providers/claude_code.py", "symbols": ["CREDIT_ERRORS", "CREDIT_TEXT", "ClaudeTranscript.interruption", "ClaudeCode.reviews"]},
+    {"path": "providers/codex.py", "symbols": ["MESSAGES"]},
+    {"path": "providers/__init__.py", "symbols": ["resolve_agent"]},
+    {"path": "flexus_config/workflows.py", "symbols": ["effective"]},
+    {"path": "runner/outcomes.py", "symbols": ["ModelUnavailable"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow._stage"]},
+    {"path": "panel/runtime.py", "symbols": ["read", "_declared"]},
+    {"path": "panel/workflows.py", "symbols": ["pattern", "_agent"]},
+    {"path": "panel/proposal.py", "symbols": ["propose", "_choice"]}
+  ],
+  "tests_added": [
+    {"path": "tests/providers/test_adapters.py", "symbols": ["test_each_structured_sign_of_missing_credits_is_enough"]},
+    {"path": "tests/runner/test_waits.py", "symbols": ["test_model_without_access_stops_without_a_wait_or_any_spending"]},
+    {"path": "tests/runner/test_second_review.py", "symbols": ["test_declared_reviewer_model_equal_to_the_second_pattern_is_refused_before_any_session"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["test_model_without_access_schedules_nothing_and_tick_opens_no_session"]},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "symbols": ["test_resume_after_a_model_without_access_reopens_only_the_reviewer_with_the_new_model"]},
+    {"path": "tests/panel/test_workflows.py", "symbols": ["test_every_cause_has_a_name_in_the_page"]}
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_adapters.py", "reason": "model_not_found no Claude Code e modelo inexistente no Codex passam a model_access; os argumentos de esforço já não diferem no modelo; acrescenta um caso por sinal"},
+    {"path": "tests/config/test_workflow_profiles.py", "reason": "as revisões de critical sem model declarado levam a marca do padrão"},
+    {"path": "tests/panel/test_workflows.py", "reason": "casos que supunham Fable em frontier usam o modelo atual da outra revisão; o runtime falso ganha o par das revisões; acrescenta o caso das causas"},
+    {"path": "tests/runner/test_waits.py", "reason": "acrescenta a parada por model_access"},
+    {"path": "tests/runner/test_second_review.py", "reason": "acrescenta a recusa do mesmo modelo resolvido"},
+    {"path": "tests/worktrees/worktree_case.py", "reason": "acrescenta a recusa simulada por falta de crédito"},
+    {"path": "tests/worktrees/test_runtime_tick.py", "reason": "acrescenta o caso sem retomada"},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "reason": "acrescenta a troca do modelo e a retomada"}
+  ]
+}

@@ -72,9 +72,9 @@ def model_name(value: object) -> str | None:
 
 
 # Why a cycle stopped. The list is closed, and the schema of the execution state repeats it.
-CAUSES = (QUOTA, PROVIDER, DELIVERY, CONFIGURATION, PERMISSION, SECURITY, HUMAN, NO_PROGRESS, INTERRUPTED, UNKNOWN) = (
-    "quota", "provider", "delivery", "configuration", "permission", "security", "human", "no_progress", "interrupted",
-    "unknown")
+CAUSES = (QUOTA, PROVIDER, DELIVERY, CONFIGURATION, PERMISSION, SECURITY, HUMAN, NO_PROGRESS, INTERRUPTED, UNKNOWN,
+          MODEL_ACCESS) = ("quota", "provider", "delivery", "configuration", "permission", "security", "human", "no_progress",
+                           "interrupted", "unknown", "model_access")
 
 
 def cause_of(error: BaseException) -> str:
@@ -240,6 +240,8 @@ class Harness:
     # Versions checked with the CLI and the efforts that it really applies. Without any effort, the Runner cannot use the
     # version. One that is not here is accepted without the check, so that a new model does not wait for a promotion.
     versions: dict[str, tuple[str, ...]] = {}
+    # Model and effort of each review when the project declares no model for it. Without a pair, the alias applies.
+    reviews: dict[str, tuple[str, str]] = {}
     transcript: type[Transcript]
     def command(self, model: str, effort: str | None = None) -> list[str]:
         """Build the launch command. Without an effort, the CLI applies its own default."""

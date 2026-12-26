@@ -14,4 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limites.** O texto e a renovação da recusa são reais. O evento estruturado não foi gravado, e a forma dele vem do contrato da CLI 2.1.346.
 
+**Atual.** Implementação concluída, com [evidências](evidence/T086.md) e [ADR 0041](adr/0041-modelo-fora-do-plano.md). Próximo passo: gates do Runner e revisão.
+
 **Bloqueios.** Nenhum.

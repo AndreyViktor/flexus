@@ -6,7 +6,7 @@ import datetime
 import math
 from statistics import median
 
-from providers.contract import INTERRUPTED
+from providers.contract import INTERRUPTED, MODEL_ACCESS
 from runner import prices
 from runner.roles import ROLES, SECOND_REVIEWER
 from runner.telemetry import ACCEPTED, CHANGES_REQUESTED, PROVIDER_WAITS
@@ -21,7 +21,7 @@ KINDS = {"write": "cache_write_tokens", "read": "cache_read_tokens", "output": "
          "input": "uncached_input_tokens"}
 FIRST, CORRECTION, RECOVERY, RESUMED, RESTART = PASSES = ("first", "correction", "recovery", "resumed", "restart")
 # A session that ends for one of these causes did nothing wrong, and the next one continues its work.
-HARMLESS = (*PROVIDER_WAITS, INTERRUPTED)
+HARMLESS = (*PROVIDER_WAITS, INTERRUPTED, MODEL_ACCESS)
 EXPERIMENT = "experiment"
 # Every step that a workflow may have, in order. Only the most careful one asks for the second review.
 STEPS = (*ROLES, SECOND_REVIEWER)

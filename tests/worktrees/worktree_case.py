@@ -99,6 +99,13 @@ if (fixture / "quota").exists() and (fixture / "quota").read_text() in ("", f"{t
                       "result": "You've hit your 5-hour limit", "modelUsage": {}, "total_cost_usd": 0,
                       "permission_denials": []}), flush=True)
     raise SystemExit(1)
+if (fixture / "no-credits").exists() and (fixture / "no-credits").read_text() == f"{task} {role}":
+    text = "Fable 5.2 requires usage credits. Switch to another model to continue."
+    print(json.dumps({"type": "assistant", "parent_tool_use_id": None, "is_api_error_message": True,
+                      "error": "rate_limit", "message": {"content": [{"type": "text", "text": text}]}}), flush=True)
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": text, "modelUsage": {},
+                      "total_cost_usd": 0, "permission_denials": []}), flush=True)
+    raise SystemExit(1)
 if (fixture / "overage").exists() and (fixture / "overage").read_text() == f"{task} {role}":
     print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": True}}), flush=True)
 if (fixture / "crash").exists() and (fixture / "crash").read_text() == f"{task} {role}":

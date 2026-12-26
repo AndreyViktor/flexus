@@ -16,3 +16,5 @@
 ## Limites
 
 A independência é de prompt, não de checkout: a segunda revisão poderia ler o handoff da primeira no Git, e o developer da rodada seguinte cita os achados das duas. Com o Codex, `frontier` e `reasoning` resolvem o mesmo modelo, e uma tarefa `critical` exige ajustar `agents.second_reviewer`. Um consumidor sem gate obrigatório na etapa `feature` para a tarefa `critical` antes da revisão. `runner/status.py`, o painel e o experimento não conhecem o papel novo.
+
+**Nota (T086).** No Claude Code, revisões sem `model` declarado usam o padrão do adaptador, `claude-opus-5-5` com `high` e `claude-opus-5-6` com `max`. [ADR 0041](0041-modelo-fora-do-plano.md).

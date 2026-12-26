@@ -5,9 +5,10 @@ import datetime
 import json
 import os
 from pathlib import Path
+import re
 
 from . import tools
-from .contract import (CONFIGURATION, PROVIDER, QUOTA, SECURITY, TOKEN_CATEGORIES, UNKNOWN, Harness, HarnessError,
+from .contract import (CONFIGURATION, MODEL_ACCESS, PROVIDER, QUOTA, SECURITY, TOKEN_CATEGORIES, UNKNOWN, Harness, HarnessError,
                        Interruption, Transcript, model_name, renewal)
 
 PERMISSION_MODE = "auto"
@@ -29,8 +30,14 @@ EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
 # Category of an API error, as the CLI reports it. Any other one is unknown.
 CATEGORIES = {
     "rate_limit": QUOTA, "overloaded": PROVIDER, "server_error": PROVIDER,
-    **dict.fromkeys(("model_not_found", "authentication_failed", "oauth_org_not_allowed", "cloud_credential_error",
+    "model_not_found": MODEL_ACCESS,
+    **dict.fromkeys(("authentication_failed", "oauth_org_not_allowed", "cloud_credential_error",
                      "account_on_hold", "verification_required", "billing_error"), CONFIGURATION)}
+# A model that the account cannot pay for arrives as a limit, so it needs signals of its own: the type of the API error,
+# the code of the refused limit or, when both are absent, the start of the error message of the CLI.
+CREDIT_ERRORS = ("model_requires_usage_credits", "long_context_credits_required")
+CREDIT_CODE = "credits_required"
+CREDIT_TEXT = re.compile(r"[^\n]{1,60}? requires usage credits\b")
 # Fields of the usage of one response, in the order of TOKEN_CATEGORIES.
 USAGE = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 # Class of each tool of Claude Code. Bash is classified by its command, and any other tool is other.
@@ -91,6 +98,8 @@ class ClaudeTranscript(Transcript):
     # Category of the last API error and details of the last refused limit, until the session answers again.
     category: object = None
     refused: dict | None = None
+    # Whether the last API error says that the model needs usage credits.
+    credits: bool = False
     # Tool calls of the main session waiting for their result: class, directory and candidate paths.
     pending: dict | None = None
     # Message being streamed by parent_tool_use_id, from its message_start.
@@ -109,8 +118,10 @@ class ClaudeTranscript(Transcript):
         if kind == "assistant" and event.get("parent_tool_use_id") is None:
             if event.get("is_api_error_message") is True:
                 self.category = event.get("error") or UNKNOWN
+                self.credits = event.get("api_error") in CREDIT_ERRORS or any(
+                    block["type"] == "text" and CREDIT_TEXT.match(block["text"]) for block in event["message"]["content"])
             else:
-                self.category = self.refused = None
+                self.category, self.refused, self.credits = None, None, False
             for block in event["message"]["content"]:
                 if block["type"] == "text":
                     self.report("message", block["text"])
@@ -124,7 +135,7 @@ class ClaudeTranscript(Transcript):
             # API failures arrive as subtype "success" with is_error set.
             self.completed = event["subtype"] == "success" and not event["is_error"]
             if self.completed or event["subtype"] != "success":
-                self.category = self.refused = None
+                self.category, self.refused, self.credits = None, None, False
             causes = (event["subtype"] if event["subtype"] != "success" else None, event.get("result"))
             self.error = None if self.completed else ": ".join(filter(None, causes))
             models = {name: {"uncached_input_tokens": item["inputTokens"],
@@ -229,6 +240,9 @@ class ClaudeTranscript(Transcript):
             self.overage = False
 
     def interruption(self) -> Interruption:
+        # No renewal helps: a person has to change the model.
+        if self.credits or (self.refused or {}).get("errorCode") == CREDIT_CODE:
+            return Interruption(MODEL_ACCESS)
         if self.category is None:
             cause = QUOTA if self.refused else UNKNOWN
         else:
@@ -266,8 +280,10 @@ class ClaudeCode(Harness):
     capabilities = ("--print", "--output-format", '"stream-json"', "--verbose", "--model", "--permission-mode",
                     '"auto"', "--permission-prompts", "--strict-mcp-config", "--settings", "--effort",
                     "--include-partial-messages")
-    models = {"frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-6", "coding": "claude-opus-5-6",
-              "efficient": "claude-haiku-5-5"}
+    # frontier stays last: the panel names a version by its first alias.
+    models = {"reasoning": "claude-opus-5-6", "coding": "claude-opus-5-6", "efficient": "claude-haiku-5-5",
+              "frontier": "claude-opus-5-6"}
+    reviews = {"reviewer": ("claude-opus-5-5", "high"), "second_reviewer": ("claude-opus-5-6", "max")}
     prefix = "claude-"
     versions = {
         **dict.fromkeys(("claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-6", "claude-opus-5-5",
