@@ -1,0 +1,35 @@
+{
+  "version": "0.4.0",
+  "task": "T088",
+  "role": "developer",
+  "summary": "Comando flexus instalado por pacote com o commit inteiro, VERSION 0.12.0, campo flexus com versão mínima ou fixa, recusa com o comando de atualização, release de commit promovido, ADR 0043 e guia de instalação. Nada foi publicado.",
+  "evidence": ["docs/evidence/T088.md"],
+  "decisions": [
+    "O backend recusa só alterações em arquivos rastreados, porque o pacote lê tudo do commit e um instalador pode deixar marcas no clone.",
+    "pyproject.toml declara só o backend; nome, versão e dependências saem de flexus_build.",
+    "A versão fixa usa a tag validada com o mesmo número em VERSION; sem ela, a ativa quando o número for igual."
+  ],
+  "deviations": [
+    {"reason": "o teste da proposta do piloto exigia o campo runtime, que o guia trocou pelo campo flexus", "paths": ["tests/config/test_pilot_proposal.py"]}
+  ],
+  "components": [
+    {"path": "runner/releases.py", "symbols": ["number", "parse", "satisfies", "choose", "refusal", "adopt", "release"]},
+    {"path": "launcher/flexus_launcher.py", "symbols": ["install", "arguments", "main"]},
+    {"path": "launcher/flexus_build.py", "symbols": ["build_wheel"]},
+    {"path": "runner/runtimes.py", "symbols": ["select"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["check_consumer", "main"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_releases.py", "symbols": ["RequirementTests", "ChoiceTests"]},
+    {"path": "tests/runner/test_launcher.py", "symbols": ["ArgumentTests", "InstallTests"]}
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_consumer.py", "reason": "projeto sem campo deixa de ser recusado; o caso vira recusa só de runtime desconhecido, e entram C3, C4 e o aviso do campo antigo"},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "reason": "acrescenta C1, C2, C5 e C6; o teste da versão anterior aos locks lista os arquivos dela pelo próprio commit, porque DATA cresceu"},
+    {"path": "tests/config/test_configuration.py", "reason": "acrescenta os formatos do campo flexus"},
+    {"path": "tests/config/test_pilot_proposal.py", "reason": "a proposta do piloto declara flexus mínimo no lugar do hash em runtime"},
+    {"path": "tests/panel/test_source.py", "reason": "projeto sem runtime não tem mais pin, porque o campo passou a ser opcional"},
+    {"path": "tests/runner/test_runtime_files.py", "reason": "a camada mínima ganha os arquivos novos de DATA"},
+    {"path": "tests/run_group.py", "reason": "inclui releases e launcher no grupo cycle"}
+  ]
+}
