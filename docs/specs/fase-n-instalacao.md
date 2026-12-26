@@ -197,3 +197,21 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 - **Restrições.** As de T093. Com dezenas de tarefas, o mapa mostra as recentes primeiro e permite ver todas.
 - **Documentação.** Guia do painel e dogfooding.
 - **Fora do escopo.** Comparar mais de duas tarefas e tarefas de projetos diferentes.
+
+## T100
+
+**Conferência inicial visível.** O começo do ciclo aparece no painel e em `status` antes da primeira tarefa. Hoje os eventos dos gates iniciais ficam na memória até a primeira tarefa abrir. Em 2026-12-26, com um ciclo nessa fase, `status` mostrava a tarefa do ciclo anterior, e o painel não tinha o que ler. A fase leva cerca de 13 min no Flexus.
+
+| Aceite | Verificação |
+| --- | --- |
+| O início do ciclo, com a fila de tarefas, e cada resultado dos gates iniciais são gravados assim que acontecem. | Leitura do registro por outro processo durante a rodada. |
+| `status` e o painel mostram que o ciclo confere o projeto, qual tarefa vem em seguida, os gates que já terminaram, os que faltam, o tempo decorrido e o tempo usual, quando há histórico. A execução anterior não aparece como a atual. | Primeiro ciclo de um projeto e ciclo depois de outro concluído. |
+| Esperar a vez dos gates aparece como espera, separada da conferência. | Dois projetos com uma só vez. |
+| Um gate inicial reprovado mostra qual foi e que nenhuma tarefa começou. | Gate reprovado. |
+| Uma interrupção nessa fase fica registrada como tal, sem tarefa, sessão, custo ou tentativa. | Sinal durante a rodada e processo morto. |
+| No diagrama de T092, a conferência é uma caixa antes da primeira etapa da primeira tarefa, uma vez por ciclo. O tempo dela não entra no da tarefa. | Ciclo com duas tarefas. |
+| Uma prévia continua sem gravar nada, e os registros anteriores continuam legíveis. | `--dry-run` e fixture do formato atual. |
+
+- **Restrições.** O relatório, a calibração e a contagem de retomadas não contam um ciclo sem tarefa como execução.
+- **Documentação.** Guia do painel, dogfooding e versão do formato de eventos, se mudar.
+- **Fora do escopo.** Reduzir ou pular os gates iniciais.
