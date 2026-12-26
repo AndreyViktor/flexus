@@ -127,13 +127,14 @@ class PromotionTests(WorktreeCase):
         self.install_previous(self.first)
         root = self.consumer()
         self.hold_in(root)
-        before = self.worktrees()
         command = self.command(self.previous, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001")
         with (self.root / "held.log").open("w") as output, subprocess.Popen(
                 command, cwd=self.root, env=self.env, stdout=output, stderr=subprocess.STDOUT,
                 start_new_session=True) as controller:
             try:
                 self.until(lambda: (self.root / "prompts.jsonl").exists() and self.prompts(), "a sessão não abriu")
+                # The consumer installed the worktree of its version.
+                before = self.worktrees()
                 output = self.cli(self.dev, "migrate", "--apply", code=1)
                 self.assertIn(str(root), output)
                 self.assertEqual(self.worktrees(), before)
@@ -145,6 +146,8 @@ class PromotionTests(WorktreeCase):
         with self.held_cycle_of_flexus():
             self.assertIn(str(self.dev), self.cli(self.dev, "migrate", "--apply", code=1))
             self.assertEqual(self.worktrees(), before)
+        # The simulated T001 breaks the runner of the development, which runs the migration.
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
         (self.dev / ".git/flexus-home.json").write_text(json.dumps(
             {"version": "0.1.0", "home": str(self.home), "complete": False, "migrated": True}))
         for arguments in (["status"], ["run", "--dry-run"], ["tick"], ["promote"]):
