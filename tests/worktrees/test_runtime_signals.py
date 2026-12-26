@@ -222,6 +222,14 @@ prompt = sys.stdin.read()""")
                 self.held_consumer(roots[2]) as three:
             self.release_held(one, two, three)
 
+    def test_removing_the_maximum_takes_its_field_out_of_the_file(self):
+        """C2: an earlier version refuses a null maximum, so without one the field is absent."""
+        self.init()
+        self.cli(self.runtime, "limits", "--executions", "2")
+        self.assertIn("sem máximo", self.cli(self.runtime, "limits", "--executions", "none"))
+        document = json.loads((self.dev / ".git/flexus-limits/config.json").read_text())
+        self.assertNotIn("executions", document)
+
     def test_executions_beyond_the_maximum_wait_or_are_refused(self):
         self.init()
         self.cli(self.runtime, "limits", "--executions", "2")

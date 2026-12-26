@@ -1,6 +1,6 @@
 # ADR 0036 · Limites da máquina
 
-**Estado:** proposto em T078, pendente de revisão.
+**Estado:** proposto em T078, pendente de revisão. O [ADR 0040](0040-projetos-sem-interferencia.md) substitui a parte de cota e o padrão de 2 execuções.
 
 Desde o [ADR 0035](0035-runtime-por-versao.md), projetos diferentes executam ao mesmo tempo. Rodadas de gates concorrentes ficavam instáveis, cada execução descobria sozinha que a cota tinha acabado e o `tick` geral esperava o ciclo de um projeto para abrir o seguinte.
 

@@ -13,7 +13,7 @@ O estado 0.1.0 ganha o campo opcional `wait`, com causa, provedor, horário de r
 
 A espera não consome recuperação e não conta como parada que exige uma pessoa. Se ela não puder ser gravada, o ciclo termina em erro, com o código 1. O Runner mantém provedor e modelo: a retomada continua recusando agentes diferentes dos registrados.
 
-Desde T078, a cota esgotada também vale para as outras execuções da mesma conta, até a renovação. [ADR 0036](0036-limites-da-maquina.md).
+De T078 a T085, a cota esgotada também valia para as outras execuções da mesma conta. O [ADR 0040](0040-projetos-sem-interferencia.md) retirou isso: cada execução espera só pela própria recusa.
 
 ## Alternativas e consequências
 

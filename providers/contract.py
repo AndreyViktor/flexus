@@ -241,14 +241,6 @@ class Harness:
     # version. One that is not here is accepted without the check, so that a new model does not wait for a promotion.
     versions: dict[str, tuple[str, ...]] = {}
     transcript: type[Transcript]
-    # Variable that points the CLI to another login, and the directory under the home that it uses without it.
-    config_variable: str
-    config_home: str
-
-    def account(self) -> str:
-        """Identify the account of the sessions without reading its credentials."""
-        return os.path.realpath(self.environment().get(self.config_variable) or Path.home() / self.config_home)
-
     def command(self, model: str, effort: str | None = None) -> list[str]:
         """Build the launch command. Without an effort, the CLI applies its own default."""
         raise NotImplementedError

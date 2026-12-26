@@ -1,20 +1,19 @@
 """Limits of the machine, shared by the executions of every project and version.
 
 They live in the Git directory of Flexus. A slot is a lock that the system releases when its owners die, so an abrupt
-end needs no cleanup. The quota record says until when the account of a harness has nothing left.
+end needs no cleanup. Executions have no maximum until a person sets one, and each one takes a slot anyway, so a maximum
+set later counts the executions already running.
 """
 from __future__ import annotations
 
 from contextlib import contextmanager
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
 import time
 from typing import Callable
 
-from providers.contract import Harness
 from runner import state
 from runner.runtimes import Busy
 
@@ -23,11 +22,10 @@ CONFIG = "config.json"
 VERSION = "0.1.0"
 EXECUTIONS, GATES = "executions", "gates"
 WAIT, REFUSE = "wait", "refuse"
-DEFAULTS = {EXECUTIONS: 2, GATES: 1, "excess": WAIT}
+# None means no maximum. Only executions accept it.
+DEFAULTS = {EXECUTIONS: None, GATES: 1, "excess": WAIT}
 # Seconds between two attempts to take a slot.
 POLL = 0.2
-# Minutes after each quota wait in a row without a reported renewal. The next one needs a person.
-SILENT_WAITS = (15, 30, 60, 120, 240, 240)
 
 
 class LimitError(RuntimeError):
@@ -64,6 +62,8 @@ def _write(path: Path, document: dict) -> None:
 
 def _checked(values: dict) -> dict:
     for name in (EXECUTIONS, GATES):
+        if name == EXECUTIONS and values[name] is None:
+            continue
         if type(values[name]) is not int or values[name] < 1:
             raise LimitError(f"O limite {name} precisa ser um inteiro a partir de 1, e não {values[name]!r}.")
     if values["excess"] not in (WAIT, REFUSE):
@@ -88,7 +88,9 @@ def configure(common: Path, **changes) -> dict:
     """Change only the given limits. An invalid value writes nothing."""
     with _mutex(common, "config"):
         values = _checked({**settings(common), **changes})
-        _write(common / DIRECTORY / CONFIG, {"version": VERSION, **values})
+        # A field without a value stays out of the file: an earlier version refuses null and would stop its project.
+        given = {name: value for name, value in values.items() if value is not None}
+        _write(common / DIRECTORY / CONFIG, {"version": VERSION, **given})
     return values
 
 
@@ -106,7 +108,7 @@ def _locked(path: Path) -> int | None:
     return descriptor
 
 
-def _take(common: Path, kind: str, limit: int) -> int | None:
+def _take(common: Path, kind: str, limit: int | None) -> int | None:
     # The mutex keeps the probe of one process from looking like an occupied slot to another.
     with _mutex(common, kind):
         directory = _directory(common)
@@ -117,7 +119,7 @@ def _take(common: Path, kind: str, limit: int) -> int | None:
                 occupied += 1
             else:
                 os.close(probe)
-        if occupied >= limit:
+        if limit is not None and occupied >= limit:
             return None
         number = 0
         while (descriptor := _locked(directory / f"{kind}-{number}.lock")) is None:
@@ -159,63 +161,3 @@ def gate_turn(common: Path, record: Callable[[str, float], None]):
         yield
     finally:
         os.close(descriptor)
-
-
-class Quota:
-    """Until when the account of each harness has no quota left, as seen by one project.
-
-    The account is the harness with its configuration directory, which identifies it without reading credentials.
-    """
-
-    def __init__(self, common: Path, project: Path):
-        self.common = common
-        self.project = str(project)
-
-    def _path(self, harness: Harness) -> Path:
-        account = hashlib.sha256(os.fsencode(f"{harness.name}\0{harness.account()}")).hexdigest()
-        return self.common / DIRECTORY / f"quota-{account[:32]}.json"
-
-    def _read(self, path: Path) -> dict | None:
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-            if record["version"] != VERSION or not isinstance(record["project"], str):
-                raise ValueError("versão desconhecida")
-            state.parse_moment(record["until"])
-        except FileNotFoundError:
-            return None
-        except (OSError, ValueError, KeyError, TypeError, state.StateError) as exc:
-            print(f"AVISO: registro de cota ilegível em {path}, ignorado: {exc}", flush=True)
-            return None
-        return record
-
-    def current(self, harness: Harness) -> dict | None:
-        """The record still in force, of any project."""
-        record = self._read(self._path(harness))
-        if record and state.parse_moment(state.now()) < state.parse_moment(record["until"]):
-            return record
-        return None
-
-    def block(self, harness: Harness) -> dict | None:
-        """The record that keeps this project from opening a session. Its own wait already governs its own record."""
-        record = self.current(harness)
-        return record if record and record["project"] != self.project else None
-
-    def exhaust(self, harness: Harness, until: str) -> None:
-        """Keep the later end. A failure to write does not change the wait of this project."""
-        try:
-            with _mutex(self.common, "quota"):
-                record = self.current(harness)
-                if record is None or record["until"] < until:
-                    _write(self._path(harness), {"version": VERSION, "harness": harness.name,
-                                                 "project": self.project, "until": until})
-        except OSError as exc:
-            print(f"AVISO: a cota esgotada não foi registrada para as outras execuções: {exc}", flush=True)
-
-    def recover(self, harness: Harness, record: dict) -> None:
-        """A session proved that the quota is back. A record written after it was read stays."""
-        try:
-            with _mutex(self.common, "quota"):
-                if self._read(self._path(harness)) == record:
-                    self._path(harness).unlink()
-        except OSError as exc:
-            print(f"AVISO: o registro de cota não foi removido: {exc}", flush=True)

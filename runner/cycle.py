@@ -11,7 +11,7 @@ import shutil
 from typing import Callable, Protocol
 
 from providers import HarnessError
-from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, Waiting, cause_of
+from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, cause_of
 from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_profiles, validate_trivial)
 from runner.delivery import (BACKLOG, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
@@ -21,7 +21,6 @@ from runner.refs import cycle_ref
 from runner.roles import changes
 from flexus_config import workflows as profiles
 from runner import state
-from runner.limits import SILENT_WAITS
 from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
 from runner import telemetry
 from runner.telemetry import Events
@@ -35,6 +34,8 @@ git = BASELINE["git"]
 MAX_AUTO_RESUMES = 20
 # Minutes after a reported renewal of the quota.
 RENEWAL_MARGIN = 2
+# Minutes after each quota wait in a row without a reported renewal. The next one needs a person.
+SILENT_WAITS = (15, 30, 60, 120, 240, 240)
 # What a scheduled command concludes about the recorded execution.
 WAIT, RESUME, LIMIT, REFUSED = "wait", "resume", "limit", "refused"
 
@@ -82,11 +83,8 @@ def recorded_execution(execution: Execution, *, early: bool = False) -> dict:
     return document
 
 
-def scheduled_event(document: dict | None, moment: str, held: str | None = None) -> dict | None:
-    """Decide from the record and the time what a scheduled command does. None means that nothing is authorized.
-
-    Held is until when another project keeps the account without quota, which postpones the resumption for free.
-    """
+def scheduled_event(document: dict | None, moment: str) -> dict | None:
+    """Decide from the record and the time what a scheduled command does. None means that nothing is authorized."""
     if document is None or document["state"] in ENDED or "auto_resume" not in document["cycle"]:
         return None
     cycle, task, cause, wait = document["cycle"], document["task"], document["cause"], document.get("wait")
@@ -106,8 +104,6 @@ def scheduled_event(document: dict | None, moment: str, held: str | None = None)
         return event(LIMIT)
     else:
         due = state.later(SILENT_WAITS[wait["count"] - 1], document["updated_at"])
-    if held:
-        due = max(due, state.later(RENEWAL_MARGIN, held))
     if state.parse_moment(moment) < state.parse_moment(due):
         return event(WAIT, due=due)
     if used >= limit:
@@ -124,11 +120,11 @@ class Schedule:
         self.pending: dict | None = None
         self.notify: Callable[[dict], None] | None = None
 
-    def decide(self, document: dict | None, events: Events, held: str | None = None,
+    def decide(self, document: dict | None, events: Events,
                notify: Callable[[dict], None] | None = None) -> dict | None:
         """Notify receives each decision of this command that is new in the log."""
         self.events, self.notify = events, notify
-        event = scheduled_event(document, state.now(), held)
+        event = scheduled_event(document, state.now())
         if event and event["event"] == RESUME:
             self.pending = event
         elif event:
@@ -147,9 +143,6 @@ class Schedule:
         if self.pending:
             # The unit was not spent, because nothing was adopted.
             event = {**self.pending, "event": REFUSED, "cause": cause_of(error), "used": self.pending["used"] - 1}
-            if isinstance(error, Waiting) and error.cause == QUOTA:
-                # Another project emptied the account while the evidence was repeated: a wait, not a refusal.
-                event.update(event=WAIT, due=error.resumes_at)
             self.pending = None
             self._record(event)
 

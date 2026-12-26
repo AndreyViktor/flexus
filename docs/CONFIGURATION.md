@@ -92,11 +92,11 @@ Valem para todos os projetos e versões, então não ficam em `flexus.yaml`. A p
 
 | Opção de `limits` | Padrão | Efeito |
 | --- | --- | --- |
-| `--executions N` | 2 | Máximo de execuções simultâneas, a partir de 1. |
+| `--executions N\|none` | sem máximo | Máximo de execuções simultâneas, a partir de 1. `none` o retira. |
 | `--gates N` | 1 | Máximo de rodadas de gates simultâneas, a partir de 1. |
 | `--excess wait\|refuse` | `wait` | A execução além do máximo espera ou é recusada. |
 
-Sem opções, `limits` mostra os valores. Só o que foi informado muda, e um valor inválido é recusado sem gravar. A mudança vale para quem já está esperando. Reduzir um limite não encerra ninguém: ninguém novo entra até a contagem baixar. [Operação](DOGFOODING.md#limites-da-máquina).
+Sem opções, `limits` mostra os valores. Só o que foi informado muda, e um valor inválido é recusado sem gravar. A mudança vale para quem já está esperando. Reduzir um limite não encerra ninguém: ninguém novo entra até a contagem baixar. Um `executions` gravado por uma versão anterior continua valendo como máximo. [Operação](DOGFOODING.md#limites-da-máquina).
 
 ## Notificações
 

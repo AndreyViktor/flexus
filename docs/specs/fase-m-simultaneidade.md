@@ -77,6 +77,7 @@
 
 - **Documentação.** ADR, configuração e dogfooding.
 - **Fora do escopo.** Prever a cota restante.
+- **Substituído.** [T085](fase-n-instalacao.md#t085) substitui o aceite das outras execuções da conta sem cota e o padrão de 2 execuções.
 
 ## T079
 

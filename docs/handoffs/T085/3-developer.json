@@ -1,0 +1,84 @@
+{
+  "version": "0.4.0",
+  "task": "T085",
+  "role": "developer",
+  "summary": "A cota esgotada para só a execução recusada: o registro comum saiu. Sem configuração não há máximo de execuções, e limits --executions none o retira. ADR 0040, guias e evidência atualizados.",
+  "evidence": [
+    "docs/evidence/T085.md"
+  ],
+  "decisions": [
+    "Sem máximo, config.json não grava o campo executions",
+    "A fixture de C4 calcula o nome do registro 0.1.0 sem o código sob teste, para o plano poder retirar Harness.account",
+    "O máximo de um consumidor fixado em versão anterior é o da versão ativa, cujo controlador toma a vaga. O padrão 2 só volta com rollback, o que corrige o risco descrito no plano"
+  ],
+  "deviations": [
+    {
+      "reason": "Estado, link da evidência e próximo passo da tarefa",
+      "paths": [
+        "docs/TASKS.md",
+        "docs/PROGRESS.md"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/limits.py",
+      "symbols": [
+        "DEFAULTS",
+        "_checked",
+        "configure",
+        "_take"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__",
+        "Flow._reopen",
+        "Flow._session"
+      ]
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "SILENT_WAITS",
+        "scheduled_event",
+        "Schedule.decide",
+        "Schedule.refuse"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "NO_MAXIMUM",
+        "maximum",
+        "show_limits",
+        "run_cycle"
+      ]
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "Harness"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "symbols": [
+        "SignalTests.test_removing_the_maximum_takes_its_field_out_of_the_file"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "quota_record calcula o nome antigo sem Harness.account, retirado pelo plano. O caso de C5 avança 63 min em vez de 61, porque o vencimento é de 62. test_tick_serves_more_projects_than_slots_within_the_maximum para os consumidores no planner: antes o registro comum os parava ali, e no reviewer as sessões não se sobrepõem. forget_quota saiu, porque nada grava mais o registro."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "reason": "Caso novo: none retira o máximo pela CLI e o campo executions sai do arquivo, que uma versão anterior recusaria com null."
+    }
+  ]
+}

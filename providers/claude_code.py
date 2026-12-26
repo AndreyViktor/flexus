@@ -278,8 +278,6 @@ class ClaudeCode(Harness):
         # The CLI drops the effort and leaves the auto permission mode.
         "claude-haiku-4-5": ()}
     transcript = ClaudeTranscript
-    config_variable = "CLAUDE_CONFIG_DIR"
-    config_home = ".claude"
 
     def command(self, model: str, effort: str | None = None) -> list[str]:
         return ["claude", "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages",

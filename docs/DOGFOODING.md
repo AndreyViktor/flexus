@@ -21,7 +21,7 @@ python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --
 - **Versões anteriores.** Uma versão validada antes do lock por projeto executa e retoma pelo próprio código, por `runner/runtime_compat.py`. Uma instalação existente não exige passo manual.
 - **Limite do rollback.** O controlador de uma versão anterior a essa mudança usa só o lock do Flexus e não vê o de um consumidor. Aguarde os ciclos de consumidores antes de um `rollback` para ela.
 
-As execuções simultâneas dividem a CPU e a cota dentro dos [limites da máquina](#limites-da-máquina). [Decisão](adr/0035-runtime-por-versao.md).
+As execuções simultâneas dividem a CPU e a cota, com os [limites da máquina](#limites-da-máquina). [Decisão](adr/0035-runtime-por-versao.md).
 
 #### Remover uma versão
 
@@ -51,14 +51,14 @@ python ../flexus-runtime/scripts/flexus-worktree.py limits
 python ../flexus-runtime/scripts/flexus-worktree.py limits --executions 3 --gates 1 --excess refuse
 ```
 
-Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexus. [Configuração](CONFIGURATION.md#limites-da-máquina) e [decisão](adr/0036-limites-da-maquina.md).
+Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexus. [Configuração](CONFIGURATION.md#limites-da-máquina) e [decisões](adr/0036-limites-da-maquina.md) e [sem interferência](adr/0040-projetos-sem-interferencia.md).
 
-- **Execuções.** `run` e `experiment` além do máximo esperam, com mensagem e sem sessão, ou saem com o código 1 com `excess refuse`. `tick` nunca espera: o que não tem vaga fica para depois. `--dry-run`, `status`, `schedule`, `pause` e `cancel` não usam vaga.
+- **Execuções.** Sem configuração, não há máximo. Com `limits --executions N`, `run` e `experiment` além do máximo esperam, com mensagem e sem sessão, ou saem com o código 1 com `excess refuse`. `tick` nunca espera: o que não tem vaga fica para depois. `--dry-run`, `status`, `schedule`, `pause` e `cancel` não usam vaga. `limits --executions none` retira o máximo.
 - **Gates.** Uma rodada espera a vez antes de rodar comandos, inclusive a do RED. A espera não entra na duração de nenhum gate e vira o evento `gate_wait`. Dê `timeout` aos gates: um que trave segura as rodadas dos outros projetos. `init` e `promote` não esperam.
-- **Cota.** Veja a [espera comum](#espera-de-cota-e-de-provedor).
+- **Cota.** Não é um limite da máquina: cada execução trata a [própria recusa](#espera-de-cota-e-de-provedor).
 - **Espera sem lock.** Um ciclo que espera vaga não segura o lock do projeto, e um segundo ciclo no mesmo checkout continua recusado. Durante a espera, `promote`, `rollback`, `pause` e `cancel` agem de imediato, e o ciclo usa a versão e o estado que encontrar ao obter a vaga. Um `run --resume` em espera mantém a execução principal não encerrada, e uma integração que chegue nesse intervalo fica pendente.
 - **Fim abrupto.** A vaga é um lock do sistema, liberado quando o processo morre, sem limpeza manual. A vaga de execução fica com o worker se o controlador morrer. Um harness ou um gate órfão não a segura.
-- **Versões anteriores.** Um consumidor fixado numa versão anterior conta no máximo de execuções, mas não espera vez de gates nem cota. Atualize o campo `runtime` dele.
+- **Versões anteriores.** Um consumidor fixado numa versão anterior conta no máximo de execuções. Conforme a versão, não espera vez de gates e ainda divide o registro de cota com outros nessas versões. Atualize o campo `runtime` dele. Depois de um `rollback` para uma versão anterior, o padrão de 2 execuções volta a valer. Um máximo 2 que a versão anterior gravou junto de outra mudança continua valendo até `limits --executions none`.
 
 ### Execuções simultâneas no mesmo projeto
 
@@ -156,7 +156,7 @@ O campo `wait` do [estado](#estado-da-execução) traz causa, provedor, horário
 python ../flexus-runtime/scripts/flexus-worktree.py run --resume --now
 ```
 
-**Espera comum.** A cota esgotada vale para as execuções da mesma conta, que é o harness com o diretório de configuração dele (`CLAUDE_CONFIG_DIR` ou `~/.claude`, `CODEX_HOME` ou `~/.codex`). Até a renovação, ou até o fim do intervalo estimado sem ela, outro projeto não abre sessão nesse harness: a execução dele grava a espera, sai com o código 3 e não gasta retomada. Outro harness não é afetado. O projeto que esgotou a cota segue a própria espera, e `run --resume --now` ignora a comum na primeira sessão. Uma sessão que termina sem erro apesar do registro o remove.
+**Só a própria execução.** A recusa para apenas a execução que a recebeu. As outras da mesma conta abrem sessão e só esperam se receberem a própria recusa. Uma espera que uma versão anterior gravou por causa de outra execução não se distingue da própria, e `run --resume --now` a continua. [Decisão](adr/0040-projetos-sem-interferencia.md).
 
 A espera não consome recuperação e não conta como parada que exige uma pessoa. O papel continua com o mesmo provedor e modelo. Se a cota acabar no planner antes do primeiro commit, a tarefa fica em `TODO`: use `--resume`, porque um `run` novo abre outra tentativa sem olhar a espera. [Decisão](adr/0016-espera-de-cota-e-provedor.md).
 
@@ -171,7 +171,7 @@ python ../flexus-runtime/scripts/flexus-worktree.py tick
 
 `--auto-resume N` autoriza até N retomadas automáticas no ciclo inteiro, de 0 a 20. Sem a opção, vale [`auto_resume`](CONFIGURATION.md#configuração-mínima) de `flexus.yaml`, com padrão 5, e 0 desliga. `run` mostra o limite em vigor, inclusive com `--dry-run`. `experiment` nunca retoma. O padrão vem da versão que executa o ciclo: um consumidor fixado numa versão anterior continua com 0 até atualizar o campo `runtime`. Cada uma abre ao menos uma sessão comum, com o custo dela. `tick` lê o estado e o relógio, sem LLM, e continua a execução se a espera venceu e ainda há autorização. Pode ser chamado a qualquer intervalo, por uma pessoa ou por um agendador. Aceita só `--project-dir`, que limita a verificação a um projeto.
 
-**Vários projetos.** `tick` sem `--project-dir` abre o Flexus e cada projeto registrado, por ordem de caminho, sem esperar o ciclo de um para abrir o próximo, dentro do máximo de [execuções simultâneas](#limites-da-máquina). `run` e `tick` registram o consumidor em `.git/flexus-projects` do Flexus quando a execução dele tem retomada autorizada e não terminou, e removem o registro quando ela termina, é cancelada ou não tem autorização. Nada é escrito no consumidor. Uma execução anterior à T084 não está registrada: `tick --project-dir` ou `run --resume` a atende e registra. Um projeto ausente ou movido continua registrado, porque pode ser um volume desmontado, e cada `tick` mostra o erro com o caminho e o arquivo do registro, que uma pessoa pode apagar.
+**Vários projetos.** `tick` sem `--project-dir` abre o Flexus e cada projeto registrado, por ordem de caminho, sem esperar o ciclo de um para abrir o próximo, dentro do máximo de [execuções simultâneas](#limites-da-máquina), quando definido. `run` e `tick` registram o consumidor em `.git/flexus-projects` do Flexus quando a execução dele tem retomada autorizada e não terminou, e removem o registro quando ela termina, é cancelada ou não tem autorização. Nada é escrito no consumidor. Uma execução anterior à T084 não está registrada: `tick --project-dir` ou `run --resume` a atende e registra. Um projeto ausente ou movido continua registrado, porque pode ser um volume desmontado, e cada `tick` mostra o erro com o caminho e o arquivo do registro, que uma pessoa pode apagar.
 
 Enquanto houver ciclo aberto por ele, o `tick` continua ativo: tenta de novo quem ficou sem vaga e, a cada 5 minutos, relê os registros e atende as esperas que venceram. Sem ciclo aberto, ele termina, e o que ficou sem vaga é informado e fica para o próximo. A saída de todos os ciclos se mistura, e o `tick` mostra o projeto ao abrir e ao encerrar cada um. SIGINT ou SIGTERM no `tick` encerra todos os ciclos que ele abriu, com o estado preservado, e não abre outro. Um projeto que falhou não é tentado de novo pelo mesmo `tick`.
 
@@ -191,7 +191,7 @@ Com projetos registrados, o código resume todos: 130 se um sinal interrompeu `t
 
 Só `waiting_quota` e `waiting_provider` são continuados. Pausa, cancelamento, interrupção, parada por erro, queda do Runner e uso excedente pago sempre exigem uma pessoa. `tick` aplica antes um pedido pendente de pausa ou cancelamento e nunca usa `--now`, `--confirm-partial`, `--allow-overage` ou `--logs`.
 
-O consumo fica em `cycle.auto_resume` do [estado](#estado-da-execução) e é gravado antes da sessão. Uma recusa anterior a isso não consome, e a cota esgotada por outro projeto adia a retomada com o evento `wait`, também sem consumir. Atingido o limite, continue com `run --resume`, que não consome nem renova a autorização.
+O consumo fica em `cycle.auto_resume` do [estado](#estado-da-execução) e é gravado antes da sessão. Uma recusa anterior a isso não consome. Atingido o limite, continue com `run --resume`, que não consome nem renova a autorização.
 
 **Eventos.** `.git/flexus-runs/events.jsonl` recebe uma linha quando a decisão muda: `wait`, `resume`, `limit` ou `refused`. Cada linha traz horário, tarefa, tentativa, etapa, estado, causa, vencimento (`due`), consumo e limite, sem texto de erros. Chamadas repetidas sem mudança não gravam. Sem autorização, não há evento. Se o arquivo não puder ser gravado ou for um link, nenhuma sessão abre.
 

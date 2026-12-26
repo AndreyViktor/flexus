@@ -34,6 +34,8 @@ ROLE_INSTRUCTIONS["second_reviewer"] = ROLE_INSTRUCTIONS["reviewer"]
 VALIDATED = "refs/flexus/validated"
 # The cycle ended in a wait for quota or provider. 2 already reports pending items.
 WAITING_EXIT = 3
+# The value of limits --executions that removes the maximum.
+NO_MAXIMUM = "none"
 # Seconds that an immediate request waits for the signaled cycle. Its harness alone may take 10 to end.
 SIGNAL_WAIT = 30
 
@@ -289,16 +291,6 @@ def run_scheduled(worktrees: Worktrees, revision: str, args: argparse.Namespace)
         raise
 
 
-def quota_end(quota: limits.Quota, document: dict | None) -> str | None:
-    """Until when another project keeps the account of the pending role without quota."""
-    from providers import HARNESSES
-
-    task = (document or {}).get("task") or {}
-    agent = task.get("agents", {}).get(task.get("stage"))
-    record = agent and quota.block(HARNESSES[agent["harness"]])
-    return record["until"] if record else None
-
-
 def describe_schedule(event: dict | None) -> str:
     from runner import cycle
 
@@ -440,12 +432,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         recorded_state.apply_request()
     elif request := recorded_state.requested():
         print(f"Pedido pendente: {request['action']}. A execução sem --dry-run o aplica primeiro.", flush=True)
-    quota = limits.Quota(worktrees.common, target.root)
     if schedule:
         # Only after the pending request. A later one is attended before the session.
-        recorded = recorded_state.load()
-        event = schedule.decide(recorded, telemetry.Events(target.common / telemetry.DIRECTORY),
-                                quota_end(quota, recorded), notifier and notifier.decided)
+        event = schedule.decide(recorded_state.load(), telemetry.Events(target.common / telemetry.DIRECTORY),
+                                notifier and notifier.decided)
         print(describe_schedule(event), flush=True)
         if not event or event["event"] != cycle.RESUME:
             return 0
@@ -680,8 +670,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 observe(records.name)
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
-                            workflows=workflows, check_feature=check_feature, quota=quota,
-                            scheduled=schedule is not None, ignore_quota=args.now,
+                            workflows=workflows, check_feature=check_feature,
                             agents_of=cache(lambda name: resolve_agents(settings, harness, name)))
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
@@ -1078,14 +1067,20 @@ def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, 
         print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
 
 
+def maximum(text: str) -> int | str:
+    return text if text == NO_MAXIMUM else int(text)
+
+
 def show_limits(worktrees: Worktrees, args: argparse.Namespace) -> int:
     from runner import limits
 
     changes = {name: value for name, value in (("executions", args.executions), ("gates", args.gates),
                                                ("excess", args.excess)) if value is not None}
+    if changes.get("executions") == NO_MAXIMUM:
+        changes["executions"] = None
     values = (limits.configure(worktrees.common, **changes) if changes else limits.settings(worktrees.common))
-    print(f"Execuções simultâneas: {values['executions']} · rodadas de gates simultâneas: {values['gates']} · "
-          f"excedente: {values['excess']}")
+    print(f"Execuções simultâneas: {values['executions'] or 'sem máximo'} · "
+          f"rodadas de gates simultâneas: {values['gates']} · excedente: {values['excess']}")
     return 0
 
 
@@ -1223,7 +1218,8 @@ def main() -> int:
     add_experiment_options(trial)
     machine = commands.add_parser(
         "limits", help="mostra ou altera os limites da máquina, comuns a todos os projetos e versões")
-    machine.add_argument("--executions", type=int, metavar="N", help="execuções simultâneas. Padrão: 2")
+    machine.add_argument("--executions", type=maximum, metavar=f"N|{NO_MAXIMUM}",
+                         help=f"máximo de execuções simultâneas, ou {NO_MAXIMUM} para retirá-lo. Padrão: sem máximo")
     machine.add_argument("--gates", type=int, metavar="N", help="rodadas de gates simultâneas. Padrão: 1")
     machine.add_argument("--excess", choices=(limits.WAIT, limits.REFUSE),
                          help="o que a execução além do máximo faz. Padrão: wait")

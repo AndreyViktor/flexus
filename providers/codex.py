@@ -98,8 +98,6 @@ class Codex(Harness):
     models = {"frontier": "gpt-6.2-astra", "reasoning": "gpt-6.2-astra", "coding": "gpt-6.2-sol", "efficient": "gpt-6-luna"}
     prefix = "gpt-"
     transcript = CodexTranscript
-    config_variable = "CODEX_HOME"
-    config_home = ".codex"
 
     def command(self, model: str, effort: str | None = None) -> list[str]:
         # --approve-for-me selects workspace-write itself. The CLI rejects --sandbox alongside it.

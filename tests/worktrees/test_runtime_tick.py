@@ -1,15 +1,16 @@
 """Tick, quota windows, automatic resumption and the scheduled jobs."""
 import fcntl
+import hashlib
 import json
 import os
 import plistlib
 import shutil
 import signal
 from datetime import timedelta
+from pathlib import Path
 from shlex import quote as shlex_quote
 import stat
 import subprocess
-import sys
 import time
 import unittest
 
@@ -259,9 +260,9 @@ class TickTests(WorktreeCase):
     def registered(self):
         return [json.loads(path.read_text())["project"] for path in self.records()]
 
-    def waiting_consumer(self, *options, runtime=None):
+    def waiting_consumer(self, *options, runtime=None, at="T001 reviewer"):
         root = self.consumer(runtime=runtime)
-        self.wait_for_quota("--project-dir", str(root), "--tasks", "T001", *options, at="T001 reviewer")
+        self.wait_for_quota("--project-dir", str(root), "--tasks", "T001", *options, at=at)
         return root
 
     def test_run_registers_only_an_authorized_execution_and_writes_nothing_else_in_the_consumer(self):
@@ -310,7 +311,6 @@ class TickTests(WorktreeCase):
             (self.root / "quota").write_text(f"{task} technical_planner")
             self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "claude-code", "--tasks", task,
                      "--worktree", "--auto-resume", "1", code=3)
-            self.forget_quota()
         (self.root / "quota").unlink()
         self.advance(minutes=62)
         sessions = len(self.prompts())
@@ -382,7 +382,7 @@ class TickTests(WorktreeCase):
         later = self.consumer()
         self.wait_for_quota("--project-dir", str(later), "--tasks", "T001", "--auto-resume", "1")
         self.assertGreater(self.execution(later)["wait"]["resumes_at"], first)
-        self.advance(minutes=31)
+        self.advance(minutes=33)
         self.assertIn("T001: DONE", self.cli(self.runtime, "tick"))
         self.assertEqual((self.execution(later)["state"], self.execution(later)["cycle"]["auto_resume"]["used"]),
                          ("waiting_quota", 0))
@@ -391,11 +391,11 @@ class TickTests(WorktreeCase):
         self.assertEqual(self.execution(later)["state"], "finished")
 
     def quota_record(self):
-        """The file that a version 0.1.0 writes for the claude-code account, named as that version names it."""
-        code = ("import hashlib, os\nfrom providers import HARNESSES\nharness = HARNESSES['claude-code']\n"
-                "print(hashlib.sha256(os.fsencode(f'{harness.name}{chr(0)}{harness.account()}')).hexdigest()[:32])")
-        digest = subprocess.run([sys.executable, "-c", code], cwd=self.runtime, env=self.env, capture_output=True,
-                                text=True, check=True).stdout.strip()
+        """The file that a version 0.1.0 writes for the claude-code account. Its name is computed here as that version
+        computed it, without the code under test."""
+        home = Path(self.env.get("HOME") or Path.home())
+        account = os.path.realpath(self.env.get("CLAUDE_CONFIG_DIR") or home / ".claude")
+        digest = hashlib.sha256(os.fsencode(f"claude-code\0{account}")).hexdigest()[:32]
         return self.dev / ".git/flexus-limits" / f"quota-{digest}.json"
 
     def test_a_quota_record_of_an_earlier_version_neither_stops_nor_changes_this_one(self):
@@ -414,10 +414,6 @@ class TickTests(WorktreeCase):
         self.assertIn("T001: DONE", self.cli(self.runtime, "tick"))
         self.assertEqual(record.read_text(), text)
 
-    def forget_quota(self):
-        for record in (self.dev / ".git/flexus-limits").glob("quota-*.json"):
-            record.unlink()
-
     def start_tick(self):
         return subprocess.Popen(self.command(self.runtime, "tick"), cwd=self.root, env=self.env, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
@@ -430,7 +426,6 @@ class TickTests(WorktreeCase):
         later = self.consumer()
         self.advance(hours=2)
         self.wait_for_quota("--project-dir", str(later), "--tasks", "T001")
-        self.forget_quota()
         self.hold_in(self.dev)
         with self.start_tick() as tick:
             try:
@@ -453,7 +448,8 @@ time.sleep(0.3)
 if (fixture / "quota").exists()""")
         self.simulate_clock()
         self.cli(self.runtime, "limits", "--executions", "2")
-        roots = [self.waiting_consumer() for _ in range(4)]
+        # Stopped at the first role, so no repeated round of gates, one at a time, keeps the sessions apart.
+        roots = [self.waiting_consumer(at="T001 technical_planner") for _ in range(4)]
         self.advance(hours=2)
         (self.root / "peak").unlink()
         self.cli(self.runtime, "tick")

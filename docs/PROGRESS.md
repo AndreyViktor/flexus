@@ -12,6 +12,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `runner`, `providers`, `worktrees-tick`, `worktrees-signals`, `worktrees-gates` e `worktrees-consumer`, além dos demais obrigatórios do runtime.
 
+**Entrega.** Implementado, com [evidências](evidence/T085.md). Próximo passo: revisão.
+
 **Limites.** Uma versão anterior fixada em um projeto continua a ler os registros de cota gravados por versões anteriores, até atualizar o campo `runtime`. Os testes usam harness simulado, sem custo.
 
 **Bloqueios.** Nenhum.
