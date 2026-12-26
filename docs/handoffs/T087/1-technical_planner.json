@@ -1,0 +1,309 @@
+{
+  "version": "0.4.0",
+  "task": "T087",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Depois de init ou da migração, versões do runtime, limites, registros de projetos e de uso e worktrees de tarefas novas ficam na pasta do usuário, ~/.flexus por padrão, com permissão só do dono.",
+      "verification": "tests/worktrees/test_runtime_promotion.py: init, promote, run de um consumidor e run --worktree com a sessão aberta deixam a lista de pastas ao lado do desenvolvimento e do consumidor igual à de antes. runtime, runtime-<hash>, worktrees/ e as três pastas de estado estão em ~/.flexus do HOME da fixture, com modo 0700. Um caso com --home. Unidade em tests/runner/test_home.py: destino que é link, não vazio de outra origem ou dentro do repositório é recusado sem gravar nada."
+    },
+    {
+      "id": "C2",
+      "criterion": "migrate mostra o que vai mover sem gravar, migrate --apply move, e a repetição depois de uma interrupção em qualquer ponto conclui sem perder versão, limite nem registro.",
+      "verification": "CLI em test_runtime_promotion.py: instalação no formato atual, com limites configurados e uma versão instalada; migrate deixa disco, refs e worktrees iguais e lista origem e destino; migrate --apply move; uma segunda chamada não muda nada. Unidade em test_home.py: interrupção antes e depois de cada passo, inclusive pasta renomeada sem link e worktree renomeado sem o Git saber, seguida de repetição com o mesmo estado final. Entre as duas, run, tick, promote e status saem com 1 e indicam migrate --apply."
+    },
+    {
+      "id": "C3",
+      "criterion": "A migração recusa começar com ciclo ativo, sem mudar nada, e preserva execuções pausadas, que retomam depois.",
+      "verification": "test_runtime_promotion.py: com held_consumer aberto, migrate --apply sai com 1, nomeia o projeto e nada muda; o mesmo com o ciclo do Flexus. Uma execução pausada de consumidor no checkout principal e outra em worktree retomam até DONE depois da migração, na versão em que começaram. O caso de versão anterior em test_version_from_before_the_project_locks_runs_and_resumes_with_its_own_code migra antes de retomar. Unidade: vaga de execução ocupada sem registro de projeto também recusa."
+    },
+    {
+      "id": "C4",
+      "criterion": "O caminho antigo do runtime continua funcionando até a pessoa trocá-lo, e o agendador já instalado não para.",
+      "verification": "test_runtime_tick.py: a definição de launchd e a de cron impressas antes da migração retomam o Flexus e o consumidor depois dela. test_runtime_promotion.py: run --project-dir pelo caminho antigo termina a tarefa, e rollback para versão sem runner/home.py é recusado com o runtime intacto. tests/runner/test_scheduler.py: a linha do cron com o caminho antigo conta como agendador instalado."
+    },
+    {
+      "id": "C5",
+      "criterion": "Uma versão anterior ao registro de uso, sem uso conhecido, aparece como 'uso desconhecido', e remove exige confirmação.",
+      "verification": "test_runtime_promotion.py: versão validada e instalada sem runner/installations.py aparece em status como uso desconhecido; remove sai com 1 e cita --confirm-unknown, com o worktree intacto; com a opção, remove. Uma versão atual sem execução continua 'sem uso' e sai sem confirmação. Com --confirm-unknown, uma versão com execução pausada continua recusada."
+    },
+    {
+      "id": "C6",
+      "criterion": "Um ADR substitui a localização definida nos ADRs 0004, 0035 e 0038, e o guia de dogfooding explica pasta, migração, caminho antigo e uso desconhecido.",
+      "verification": "Revisão: os três ADRs e o 0036 apontam para o ADR 0042, docs/DECISIONS.md o lista, e cada comando do guia existe em --help com a mesma opção. Busca por flexus-runtime e .git/flexus- em README.md e docs/*.md sem instrução que contradiga a pasta nova."
+    }
+  ],
+  "steps": [
+    "RED no gate worktrees-promotion, em tests/worktrees/test_runtime_promotion.py: montar à mão o formato atual (update-ref refs/flexus/validated/<first> e git worktree add --detach em '<dev>-runtime'), chamar migrate --apply pelo desenvolvimento e exigir o runtime em ~/.flexus do HOME da fixture. Hoje o argparse recusa o comando. Montar à mão mantém o teste válido quando init mudar de destino. Não importe runner.home no topo de módulo existente.",
+    "Criar runner/home.py, dono da localização: lê e grava .git/flexus-home.json do Flexus (version, home, complete), devolve o caminho do runtime estável e o prefixo dos worktrees de tarefas, prepara a pasta e migra. Sem o registro, vale o formato atual. Registro ilegível ou incompleto é erro, nunca o formato atual.",
+    "Preparar a pasta: criar home e worktrees com 0700 e, para flexus-limits, flexus-projects e flexus-uses, a pasta real em home e um link simbólico em .git do Flexus. limits, projects e installations continuam usando common / DIRECTORY sem mudança, e as versões antigas compartilham os mesmos limites pelo link.",
+    "Worktrees.locate em scripts/flexus-worktree.py usa runner.home para o runtime. Trocar as outras duas ocorrências de with_name('<dev>-runtime'), em run_cycle e main, pela mesma função. init grava o registro só depois dos gates, em activate, e aceita --home. Se já houver runtime no formato atual, init continua recusando e indica migrate.",
+    "migrate [--home CAMINHO] [--apply], só pelo checkout de desenvolvimento, como init, para o processo não mover o próprio código. Sem --apply, mostra origem, destino e o que permanece, sem gravar. Com --apply, mostra o mesmo e executa.",
+    "Conferir antes do primeiro passo: runtime ativo válido e com runner/home.py; mesmo sistema de arquivos (st_dev); destino livre; nenhum ciclo ativo. Segurar durante toda a migração o lock do Flexus (exclusive), versions_lock e a exclusão das vagas de execução, com um contexto novo em runner/limits.py que recusa quando há vaga ocupada. Conferir também o lock de cada projeto de installations.known, para nomear quem está ativo.",
+    "Passos, nesta ordem: registro com complete false; cada pasta de estado, rename e link; cada runtime-<hash> por git worktree move; o runtime estável por git worktree move e link no caminho antigo; registro com complete true. Cada passo olha o disco e só faz o que falta. Se o worktree já está no destino e o Git ainda lista a origem, usar git worktree repair DESTINO.",
+    "runtimes.worktree_path e is_version_worktree continuam valendo com o estável em ~/.flexus/runtime. Em install, já com versions_lock, conferir que a localização não mudou desde o início do comando, para um run concorrente não recriar pasta no lugar antigo. Em worker_command, com pasta de dados, versão sem runner/home.py roda por runtime_compat.py, porque o locate dela recusaria o caminho.",
+    "activate recusa, com pasta de dados, versão sem runner/home.py, antes de update-ref ou switch. Seguir executions.supported, que confere um arquivo no commit.",
+    "executions.reserve recebe um prefixo opcional para o worktree, com a raiz do projeto como padrão. controller.start passa ~/.flexus/worktrees/<projeto>-<8 do sha256 do caminho>, e o worktree fica <prefixo>-<id>.",
+    "installations: função que diz se a versão registra uso (runner/installations.py no commit), usada por show_versions e por remove. remove ganha --confirm-unknown, que só dispensa essa recusa.",
+    "scheduler.cron_job aceita também o caminho antigo, derivado de development. panel/__main__.py usa runner.home no padrão de --runtime.",
+    "Ajustar a fixture ao destino novo de init (runtime, version_runtime e os quatro pontos que montam '<raiz>-T001-1'), incluir home no grupo cycle de tests/run_group.py, escrever o ADR 0042, os guias e docs/evidence/T087.md."
+  ],
+  "files": [
+    {
+      "path": "runner/home.py",
+      "symbols": [],
+      "reason": "localização da instalação, preparo da pasta e migração em passos repetíveis",
+      "new": true
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "Worktrees.locate",
+        "activate",
+        "validate_and_activate",
+        "run_cycle",
+        "show_versions",
+        "main"
+      ],
+      "reason": "localização única, init --home, migrate, recusa do rollback, uso desconhecido e remove --confirm-unknown"
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": [
+        "install",
+        "worker_command"
+      ],
+      "reason": "conferência da localização sob o lock e compatibilidade das versões anteriores"
+    },
+    {
+      "path": "runner/executions.py",
+      "symbols": [
+        "reserve"
+      ],
+      "reason": "prefixo do worktree da tarefa"
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "start"
+      ],
+      "reason": "passa o prefixo na pasta do usuário"
+    },
+    {
+      "path": "runner/installations.py",
+      "symbols": [
+        "remove",
+        "known"
+      ],
+      "reason": "versão sem registro de uso e projetos ativos para a migração"
+    },
+    {
+      "path": "runner/limits.py",
+      "symbols": [
+        "_mutex",
+        "_take"
+      ],
+      "reason": "contexto que impede novas vagas e recusa quando há uma ocupada"
+    },
+    {
+      "path": "runner/scheduler.py",
+      "symbols": [
+        "cron_job"
+      ],
+      "reason": "reconhece o caminho antigo e o novo"
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "main"
+      ],
+      "reason": "padrão de --runtime pela localização registrada"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "PromotionTests"
+      ],
+      "reason": "RED e casos de C1 a C5 pela CLI"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "TickTests"
+      ],
+      "reason": "agendador instalado antes da migração"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "WorktreeCase.setUp",
+        "WorktreeCase.version_runtime"
+      ],
+      "reason": "caminho do runtime depois de init e montagem do formato atual"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [],
+      "reason": "monta '<raiz>-<tarefa>-1' ao lado do projeto"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [],
+      "reason": "monta '<raiz>-T001-1' ao lado do projeto"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees"
+      ],
+      "reason": "monta '<raiz>-<tarefa>-1' ao lado do projeto"
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "symbols": [],
+      "reason": "interrupção em cada passo e recusas do destino",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "symbols": [
+        "InstalledTests"
+      ],
+      "reason": "cron com o caminho antigo"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "arquivo test_home.py no grupo cycle, sem o qual todos os grupos reprovam"
+    },
+    {
+      "path": "docs/adr/0042-pasta-de-dados-do-usuario.md",
+      "symbols": [],
+      "reason": "decisão que substitui a localização anterior",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0004-runtime-dogfooding.md",
+      "symbols": [],
+      "reason": "nota de substituição em parte"
+    },
+    {
+      "path": "docs/adr/0035-runtime-por-versao.md",
+      "symbols": [],
+      "reason": "nota de substituição em parte"
+    },
+    {
+      "path": "docs/adr/0036-limites-da-maquina.md",
+      "symbols": [],
+      "reason": "nota: local dos limites"
+    },
+    {
+      "path": "docs/adr/0038-varias-execucoes-por-projeto.md",
+      "symbols": [],
+      "reason": "nota de substituição em parte"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "índice com o ADR 0042"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "pasta, init, migração, caminho antigo, remoção e worktrees"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "local dos limites da máquina"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "symbols": [],
+      "reason": "local do runtime"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "comandos de instalação com o caminho novo, em inglês"
+    },
+    {
+      "path": "docs/evidence/T087.md",
+      "symbols": [],
+      "reason": "evidência por critério, com limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/projects.py: write_record grava por arquivo temporário e os.replace, com sync_directory; use no registro da pasta.",
+    "runner/executions.py: supported confere no commit, por ls-tree, se uma versão tem um recurso.",
+    "scripts/flexus-worktree.py: experiment sem --authorize-cost só mostra o plano; migrate sem --apply segue a mesma ideia.",
+    "runner/installations.py: _require_unused toma por um instante o lock de cada projeto conhecido e recusa com o caminho dele.",
+    "runner/runtime_compat.py: troca só a localização da versão antiga e já serve às versões em ~/.flexus.",
+    "tests/worktrees/test_runtime_promotion.py: test_version_from_before_the_project_locks monta uma versão anterior real a partir do histórico; test_remove_refuses_a_paused_version mostra como pausar um consumidor.",
+    "tests/worktrees/test_runtime_tick.py: scheduled_jobs executa a definição impressa só com o ambiente declarado."
+  ],
+  "constraints": [
+    "Nada é apagado sem comando de uma pessoa. A migração só renomeia, move worktrees e cria links; o link do caminho antigo fica até a pessoa removê-lo.",
+    "Nenhum teste lê nem grava o ~/.flexus real. A fixture já troca HOME; os testes de unidade passam a pasta explicitamente.",
+    "Não executar init, migrate, promote nem rollback na instalação real desta máquina. Ela tem flexus-runtime, duas versões e estado em uso, e a migração cabe à pessoa depois da promoção.",
+    "Nenhum arquivo é escrito no consumidor pela migração.",
+    "O catálogo de gates do ciclo é o da versão ativa. Módulo novo em tests/worktrees não rodaria: use os existentes.",
+    "A fixture copia os arquivos de runtime_files(ROOT, 'HEAD'): runner/home.py só chega a ela depois de commitado."
+  ],
+  "dependencies": [
+    "T085, DONE. Git 2.38, já exigido pela integração, tem worktree move e repair. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "O registro fica no .git do Flexus, e não em variável de ambiente, porque launchd e cron declaram só PATH e HOME, e todas as versões compartilham esse diretório.",
+    "Uma promoção não muda a localização. A instalação atual segue no formato antigo, inteira e funcional, até a pessoa rodar migrate --apply. init já instala na pasta nova.",
+    "Link simbólico no lugar das três pastas de estado e do runtime antigo. A alternativa, passar a pasta por todos os módulos, deixaria as versões anteriores com outro conjunto de vagas de gates.",
+    "Migração incompleta fecha a CLI: todo comando, menos migrate, recusa e mostra como continuar. Seguir no meio do caminho criaria limites e registros novos na pasta antiga.",
+    "O worktree de uma execução já aberta não é movido: o estado, o registro de uso e a sessão do harness guardam o caminho dele. Ele termina onde está, a prévia o lista como o que permanece, e só execuções novas usam ~/.flexus/worktrees.",
+    "Os locks flexus-runtime.lock e flexus-versions.lock, o estado, as execuções, a telemetria e as promoções continuam no .git de cada repositório: são do projeto, e não da máquina.",
+    "Uso desconhecido vale só para versão sem runner/installations.py no commit e sem uso encontrado. As demais apagam o registro quando a execução termina, então 'sem uso' continua correto.",
+    "Projeto registrado que não possa ser conferido vira aviso e não impede a migração: um ciclo ativo de versão com limites ocupa uma vaga, conferida à parte.",
+    "Destino existente só é aceito vazio ou quando é o registrado por esta instalação. Assim, dois clones do Flexus não misturam versões na mesma pasta."
+  ],
+  "test_strategy": [
+    "CLI com worktrees Git reais e harness simulado para o que a pessoa vê; unidade em test_home.py para interrupção e recusas, com repositório Git temporário.",
+    "Interrupção: executar os N primeiros passos, para cada N, e repetir a migração inteira. Os dois estados intermediários de um passo são montados à mão, sem depender de tempo nem de SIGKILL.",
+    "Comparar antes e depois por conteúdo: limites, registros, git worktree list e refs/flexus/validated.",
+    "Rodar todos os módulos de tests/worktrees, tests/panel e o grupo cycle, porque a fixture muda de destino."
+  ],
+  "edge_cases": [
+    "Pasta de estado que ainda não existe: criar em home e ligar, para uma versão antiga não criar outra.",
+    "Repetição com flexus-limits já movido e sem link: ligar antes de tomar a exclusão das vagas.",
+    "Origem e destino existindo ao mesmo tempo: recusar com os dois caminhos, sem escolher.",
+    "Versão listada pelo Git e apagada do disco: avisar e continuar. Runtime estável nessa situação: recusar.",
+    "Worktree travado por git worktree lock e destino em outro sistema de arquivos: recusar com a mensagem, antes de mover quando for possível conferir.",
+    "Caminhos com espaço, como 'flexus dev' da fixture, e /var, que no macOS é link: gravar o caminho resolvido.",
+    "Dois projetos com o mesmo nome em pastas diferentes: o trecho do sha256 separa os worktrees.",
+    "--home diferente do registrado: recusar em init e migrate."
+  ],
+  "invariants": [
+    "A instalação que não migrou funciona como hoje, com as mesmas pastas.",
+    "Um ciclo termina na versão em que começou, e a retomada usa a registrada.",
+    "Todas as versões em uso compartilham as mesmas vagas de execução e de gates.",
+    "O runtime ativo é um worktree real, limpo, destacado e em commit validado. O link existe só no caminho antigo.",
+    "status e migrate sem --apply não gravam nada."
+  ],
+  "out_of_scope": [
+    "Comando flexus, versão numerada e versão mínima, da T088.",
+    "Trocar o comando dos projetos ou a definição instalada do agendador, que cabe à pessoa.",
+    "Mover worktrees de execuções abertas e o repositório descartável de experiment, que continua ao lado do desenvolvimento e é removido no fim.",
+    "Desfazer a migração por comando. O guia mostra como voltar com git worktree move."
+  ],
+  "risks": [
+    "Consumidor cujos gates usam caminho relativo para fora do repositório, como ../flexus-runtime, falha em run --worktree na pasta nova. Registrar no guia.",
+    "Um processo de ciclo aberto por versão sem vagas, anterior à T078, só é visto pelo lock do projeto, se ele estiver registrado. O guia pede para esperar esses ciclos.",
+    "A sandbox do harness na pasta nova só é provada com sessão real. Os testes usam harness simulado, e a primeira execução real com --worktree precisa de conferência."
+  ],
+  "profile_recommendation": {
+    "profile": "critical",
+    "reason": "O critério de docs/WORKFLOW.md cita migração: esta move o runtime ativo, os limites e os registros de uso já gravados, e um defeito que escape deixa todos os projetos da máquina sem ciclo até um conserto manual."
+  }
+}
