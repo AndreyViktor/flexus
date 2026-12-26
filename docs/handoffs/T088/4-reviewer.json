@@ -1,0 +1,125 @@
+{
+  "version": "0.4.0",
+  "task": "T088",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os sete critérios estão provados e nada foi publicado: não há tag de versão neste repositório nem ~/.flexus nesta máquina. O RED falhava pelo campo ausente, a causa do requisito. Além dos testes, instalei o pacote deste HEAD num HOME vazio e exercitei atualização, rollback, pacote antigo, mesmo número com outro commit, retomada com mínima maior e execução em worktree. Construí também pelo uv, a partir de uma tag Git local e sem rede, o que reduz o limite registrado na evidência. Falta conferir o uv tool install completo, com as dependências do PyPI e a tag no GitHub. Dois achados medium e um low vão para o backlog e não bloqueiam: a recusa que manda atualizar quando a versão já está instalada, proteções sem teste e uma frase antiga em ARCHITECTURE.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "docs/evidence/T088.md e sonda própria: pacote deste HEAD instalado por pip num HOME vazio com espaço no nome, duas primeiras chamadas simultâneas, flexus 0.12.0 nas duas e ~/.flexus com 0700. O uv 0.13.17 também construiu e instalou o pacote, sem dependências, de uma URL git+file com a tag v0.12.0."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_promotion.py: test_package_installs_the_command_that_works_inside_any_project, com todos os comandos e uma subpasta. Sonda própria: status e run --resume de dentro do worktree de uma execução, recusa fora de um repositório e sem Git no PATH."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_minimum_and_absent_versions_run_on_the_active_one_and_a_fixed_one_on_its_tag confere a versão pelo prompt das sessões. test_releases.py compara por números, e test_configuration.py cobre o schema."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_version_that_is_not_installed_is_refused_with_the_update_command. Repeti na instalação por pacote: sai com 1, com a versão exigida, a instalada e o comando com a tag. O caso em que a versão já está instalada é R1."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_promotion.py: test_update_by_package_keeps_open_and_paused_cycles_on_their_version, com ciclo aberto, pausado e novo, conferidos pela versão no prompt."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_promotion.py: test_only_a_promoted_commit_becomes_a_version_and_a_number_names_one_commit. test_runtime_consumer.py: test_old_runtime_field_still_runs_with_a_warning_and_not_beside_the_new_one."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "docs/adr/0043-comando-flexus-e-versao-minima.md no índice, e docs/INSTALLATION.md com instalar, atualizar, migrar e numerar. Os comandos do guia existem na CLI, e CONFIGURATION, DOGFOODING e PILOT não dizem mais que runtime é obrigatório. A sobra em ARCHITECTURE é R3."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "runner/releases.py",
+      "problem": "A recusa manda atualizar mesmo quando a versão exigida já está instalada, e o comando não resolve. Reproduzi com o pacote real: instalei 0.12.0 e 0.13.0, fiz rollback para 0.12.0 e rodei um projeto com flexus: '>=0.13'. A mensagem pediu uv tool install --force da v0.13.0; reinstalei esse pacote, a tag já existia, nada mudou e a mesma recusa voltou. O mesmo ocorre ao retomar um ciclo pausado na 0.12.0 depois que o projeto subiu a mínima para '>=0.13': com a 0.13.0 ativa, a mensagem diz que a instalada é a 0.12.0 e pede a atualização. A recusa em si está certa e nenhuma sessão abre.",
+      "correction": "Quando uma versão instalada já atende, dizer isso no lugar do comando de atualização: reativar com flexus rollback e o commit dela, ou, na retomada, que o ciclo começou em versão menor e precisa voltar à mínima anterior ou ser cancelado. Teste dos dois casos.",
+      "cause": {
+        "description": "refusal compara só com o commit em uso e não consulta as tags validadas",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C5",
+      "file": "tests/worktrees/test_runtime_promotion.py",
+      "problem": "Proteções corretas não têm teste. Retirei uma de cada vez, em cópias, e test_launcher.py, test_releases.py, os casos de pacote da promoção e os casos de versão do consumidor passaram sem: a ativação só de número maior em adopt, o mesmo número com outro commit no launcher, o flock da primeira chamada, a recusa de ~/.flexus como link, a conferência do requisito na retomada, a execução em worktree pela pasta atual e a recusa do backend com árvore suja. O caso do pacote antigo reinstala uma versão cuja tag já existe, então o launcher sai antes de adopt, e a evidência de que ele não troca a ativa vale só para isso. Conferi cada comportamento por sonda e o código está certo.",
+      "correction": "Instalar primeiro o pacote mais novo e depois um mais antigo nunca instalado, conferindo a ativa e um projeto que fixa o antigo; um pacote com o mesmo número e outro commit; e a retomada com mínima maior. As demais cabem em test_launcher.py.",
+      "cause": {
+        "description": "os casos de borda do plano não viraram teste, e o de pacote antigo não chega a adopt",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C7",
+      "file": "docs/ARCHITECTURE.md",
+      "problem": "A seção Runtime de dogfooding ainda diz que, no ciclo do consumidor, a versão é a do campo runtime, desde que validada. Agora vale o campo flexus, ou a ativa sem campo, e runtime é o formato antigo. O arquivo não estava no plano nem na busca de C7.",
+      "correction": "Trocar a frase pela escolha atual, com ligação para o ADR 0043.",
+      "cause": {
+        "description": "a busca do plano por runtime cobriu só CONFIGURATION, DOGFOODING e PILOT",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_configuration.py",
+      "approved": true,
+      "reason": "só acrescenta os formatos aceitos e recusados do campo flexus"
+    },
+    {
+      "path": "tests/config/test_pilot_proposal.py",
+      "approved": true,
+      "reason": "acompanha a proposta do piloto, que passou a declarar a mínima; os dois perfis continuam conferidos"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "projeto sem runtime deixa de ter pin porque o campo é opcional; versão desconhecida e ativa continuam conferidas"
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "inclui os dois módulos novos no grupo cycle"
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "approved": true,
+      "reason": "a camada mínima ganha os arquivos novos de DATA, sem perder asserção"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "o tester só acrescentou o RED. O developer manteve a recusa do runtime desconhecido, e o caso sem campo virou execução na ativa, como pede o requisito"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "acrescenta três casos com o pacote real. O caso da versão anterior aos locks lista os arquivos pelo commit dela, porque DATA cresceu, com as mesmas asserções"
+    }
+  ]
+}
