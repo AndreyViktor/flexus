@@ -1,0 +1,215 @@
+{
+  "version": "0.4.0",
+  "task": "T101",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "No início de um ciclo novo do Flexus, um gate de comando reaproveita o último resultado se ele for PASS, com a mesma definição e o mesmo runtime, e se todo caminho alterado desde então estiver na lista fixa de documentos de planejamento.",
+      "verification": "Ciclo simulado em tests/worktrees/test_runtime_gates.py: com commit só em documentos da lista, o gate não roda e a saída traz PASS reaproveitado; com um commit em código, em teste, em flexus.yaml e no catálogo, um caso por caminho, o gate roda. Unidade em tests/runner/test_reuse.py: FAIL ou BLOCKED mais recente que o PASS, definição diferente e runtime diferente rodam."
+    },
+    {
+      "id": "C2",
+      "criterion": "A lista só tem documentos que nenhum gate de comando lê.",
+      "verification": "tests/config/test_planning_documents.py falha se o código de tests/ ou do produto ler do checkout real um caminho da lista. O mesmo teste prova que a busca funciona: acusa um código sintético que lê um documento da lista e encontra as leituras que já existem de docs/PILOT.md e docs/WORKFLOW.md."
+    },
+    {
+      "id": "C3",
+      "criterion": "Vale o PASS de outra tarefa, de outro ciclo ou da promoção do mesmo commit.",
+      "verification": "tests/worktrees/test_runtime_gates.py: depois de init ou promote e de um commit em documento da lista, o ciclo reaproveita do commit promovido; depois de T001 em um ciclo, um segundo ciclo com T002 reaproveita do commit final de T001."
+    },
+    {
+      "id": "C4",
+      "criterion": "Árvore suja, histórico que não descende do commit aprovado, outra versão do Python, do Git ou do Node, registro ausente ou ilegível: tudo roda.",
+      "verification": "Um caso por condição. Em tests/runner/test_reuse.py: árvore suja, commit de outra branch, e versão diferente de cada uma das três ferramentas. Em tests/worktrees/test_runtime_gates.py: node falso no PATH que muda de versão entre a promoção e o ciclo, diretórios de registro removidos e um arquivo de eventos ilegível."
+    },
+    {
+      "id": "C5",
+      "criterion": "O registro, o terminal e status dizem que o resultado foi reaproveitado e de qual commit.",
+      "verification": "No ciclo simulado de C3: evento gate com reused_from e duration_seconds null, linha PASS reaproveitado de <commit> na saída e o mesmo commit em status e em status --json, válido no schema 0.3.0. Unidade em tests/runner/test_status.py, com o gate inicial da primeira tarefa e sem ele na segunda."
+    },
+    {
+      "id": "C6",
+      "criterion": "Restrições de T049 e do escopo: verificadores sem comando rodam sempre, a etapa release e os consumidores nunca reaproveitam no início, e os guias explicam a regra.",
+      "verification": "tests/worktrees: promote logo após um PASS roda todos os gates, um segundo ciclo de consumidor com mudança só em documentos roda o gate, e diff-check e task-evidence rodam no ciclo que reaproveita. Leitura dos guias alterados na revisão."
+    }
+  ],
+  "steps": [
+    "RED no gate worktrees-gates: em tests/worktrees/test_runtime_gates.py, init, commit em docs/ROADMAP.md e run de T001. No trecho da saída antes de '] T001', a lista de commits de 'PASS reaproveitado de' deve ser [self.first[:12]]. Hoje a lista é vazia, porque reuse_pass devolve None sem tarefa aberta. Não importe runner.reuse no topo de nenhum módulo de teste existente, para a falha não virar ImportError.",
+    "Criar runner/reuse.py com a lista fixa, a leitura dos registros e as versões do ambiente. Lista: docs/TASKS.md, docs/PROGRESS.md, docs/ROADMAP.md, docs/FINDINGS.md, docs/specs/ e docs/design/.",
+    "Em runner/gates.py, extrair de reusable a conferência de commit, ancestral, árvore e caminhos para uma função que recebe a lista de arquivos e diretórios. reusable passa a chamá-la com tracking_files(task) e a leitura inicial, com a lista fixa.",
+    "Incluir as versões na definição: definition(gate, runtime, environment=\"\") mantém o mesmo hash sem o terceiro argumento, que os testes atuais usam. environment junta sys.version, git --version, node --version ou ausente, e os pacotes instalados de importlib.metadata. Calcule uma vez no início de cada rodada, e não por gate.",
+    "Em scripts/flexus-worktree.py, reuse_pass sem tarefa aberta nem retomada usa os eventos de todos os ciclos e promoções, ordenados por at, salvo em consumidor e experimento. Mantenha o parâmetro only para commit de merge. report_gate grava a definição com o ambiente.",
+    "Gravar os gates da promoção: validate_and_activate passa report a run_gates e grava os eventos gate, com gate_stage release e task null, em .git/flexus-promotions, também quando a promoção reprova. Telemetry só escreve com tarefa aberta, então ganha um método pequeno que grava os eventos retidos. Sem evento, não crie arquivo.",
+    "status: cada item de execution.gates ganha reused_from, e o texto mostra o commit. Inclua os eventos gate com task null do mesmo ciclo quando commit é o base da tarefa. O schema passa a 0.3.0, no lugar do 0.2.0, como em 727f9aa.",
+    "Escrever o teste da lista, os demais casos, os guias e docs/evidence/T101.md, e ligar a evidência na linha do backlog."
+  ],
+  "files": [
+    {
+      "path": "runner/reuse.py",
+      "symbols": [],
+      "reason": "lista fixa, versões do ambiente e leitura dos registros de ciclos e promoções",
+      "new": true
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "reusable",
+        "definition"
+      ],
+      "reason": "conferência comum aos dois reaproveitamentos e ambiente na definição"
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "Telemetry"
+      ],
+      "reason": "gravar os gates de uma promoção, sem tarefa aberta, em diretório próprio"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "validate_and_activate",
+        "run_cycle"
+      ],
+      "reason": "registro da promoção, reuse_pass e report_gate; ajuda de status --json cita a versão do schema"
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "VERSION",
+        "snapshot",
+        "text"
+      ],
+      "reason": "commit reaproveitado e gates iniciais da primeira tarefa"
+    },
+    {
+      "path": "schemas/status-0.3.0.schema.json",
+      "symbols": [],
+      "reason": "reused_from obrigatório em cada gate, com commit ou null",
+      "new": true
+    },
+    {
+      "path": "schemas/status-0.2.0.schema.json",
+      "symbols": [],
+      "reason": "removido, substituído pelo 0.3.0"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests"
+      ],
+      "reason": "RED e ciclos simulados de C1, C3, C4, C5 e C6"
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "symbols": [
+        "ReuseTests"
+      ],
+      "reason": "casos de unidade de C1 e C4"
+    },
+    {
+      "path": "tests/config/test_planning_documents.py",
+      "symbols": [],
+      "reason": "C2",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "symbols": [
+        "SCHEMA",
+        "StatusTests"
+      ],
+      "reason": "C5 e caminho do schema"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "SCHEMA"
+      ],
+      "reason": "caminho do schema"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "o parágrafo Reaproveitamento diz que só vale na mesma tentativa da tarefa"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "conferência inicial, definition, status 0.3.0, .git/flexus-promotions e a promoção"
+    },
+    {
+      "path": "docs/ENGINEERING-STANDARDS.md",
+      "symbols": [],
+      "reason": "regra local: gate de comando não lê documento da lista"
+    },
+    {
+      "path": "docs/evidence/T101.md",
+      "symbols": [],
+      "reason": "provas por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/gates.py: reusable, task_passes e execute(reuse=...) já decidem, imprimem 'PASS reaproveitado de' e preenchem reused_from. O evento gate não muda de formato.",
+    "tests/worktrees/test_runtime_resumption.py: test_resume_reuses_the_developer_pass_before_the_session divide a saída por trecho e confere a linha PASS reaproveitado.",
+    "runner/telemetry.py: Telemetry.request já grava eventos sem tarefa aberta, com _event e _flush.",
+    "tests/worktrees/worktree_case.py: comandos falsos em self.root, que vem primeiro no PATH. Serve para um node falso.",
+    "runner/runtime_files.py: _imported já resolve leitura por AST. O teste de C2 pode usar a mesma técnica."
+  ],
+  "constraints": [
+    "Os registros da promoção não podem ficar em .git/flexus-runs: test_raw_output_needs_a_request_and_secrets_are_always_masked espera um só *.events.ndjson ali, e test_tick_resumes_a_consumer_with_its_own_records espera que o diretório não exista no Flexus. Os leitores também tratam cada arquivo dali como um ciclo. Com .git/flexus-promotions, um protótipo passou em oito das nove suítes de tests/worktrees e no caso citado de test_runtime_tick.py, cujos demais casos só passaram na versão anterior dele.",
+    "Um arquivo novo em tests/worktrees não é rodado por nenhum gate, porque o catálogo lista cada arquivo. Um novo em tests/runner exige alterar tests/run_group.py. Use os arquivos existentes. Um novo em tests/config roda no gate config.",
+    "runner/reuse.py é arquivo do runtime: precisa de commit para tests/worktrees copiá-lo.",
+    "Com registro ilegível, tudo roda, com aviso que cita só o nome do arquivo. recorded_events, usado dentro da tarefa, continua ignorando o ilegível.",
+    "tests/panel/test_server.py abre porta local e falha na sandbox da sessão, também no commit inicial. Não é defeito da mudança.",
+    "Suítes de tests/worktrees rodadas todas juntas passam do limite de 25 s por comando. Rode no máximo duas por vez."
+  ],
+  "dependencies": [
+    "T049 está DONE. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "docs/handoffs/, docs/evidence/ e docs/history/ ficam fora da lista. tests/runner lê handoffs antigos do checkout real, e os outros dois não são planejamento. Um commit que os altere entre ciclos faz tudo rodar.",
+    "O PASS que o reviewer registra no commit final, reaproveitado por T049, vale como aprovação daquele commit. A mudança é medida a partir dele. Sem isso, o handoff do reviewer impediria todo reaproveitamento entre ciclos.",
+    "O último resultado é o mais recente por at entre todos os registros, inclusive de outra branch. Um FAIL recente em outra execução faz o gate rodar, o que só custa tempo.",
+    "Os pacotes instalados entram na definição, além das três versões do aceite. O gate dependencies roda pip check e só depende deles. Sem isso, uma mudança no ambiente virtual passaria sem conferência.",
+    "A definição com o ambiente vale também dentro da tarefa. Uma troca de versão no meio da tarefa faz os gates rodarem de novo.",
+    "Só o ciclo novo muda. A retomada continua com a regra de T049, pela tarefa registrada."
+  ],
+  "test_strategy": [
+    "Ciclos simulados para o que depende da ligação entre promoção, registro e ciclo. Unidade com repositório Git real em test_reuse.py para as condições de recusa.",
+    "C2 por leitura do código (AST), nos arquivos .py de tests, runner, providers, flexus_config, panel e scripts: procurar a divisão de caminho ou a chamada que parte da raiz real (nome definido com __file__, como ROOT, CHECKOUT e OWN) e chega a um caminho da lista, por texto ou por constante de módulo como BACKLOG. Quando o caminho é variável, olhar o iterável do laço.",
+    "Um protótipo dessa busca só apontou worktree_case.py, em setUp, por usar BACKLOG no mesmo método. É falso positivo: BACKLOG é escrito na fixture, e não lido da raiz. Olhar só o iterável do laço resolve.",
+    "No planejamento, um registro de todas as aberturas de arquivo durante as suítes, no commit inicial, não mostrou leitura de nenhum documento da lista. Nove casos de tests/worktrees e os de test_server.py falharam nessa rodada, por carga ou sandbox, e podem ter parado antes de ler tudo. Foram lidos docs/PILOT.md, docs/WORKFLOW.md, docs/ENGINEERING-STANDARDS.md e docs/handoffs de T007, T008, T013, T014, T027, T030, T031, T039, T047 e T056."
+  ],
+  "edge_cases": [
+    "HEAD igual ao runtime: a conferência inicial nem ocorre, como hoje",
+    "HEAD é um commit de merge: só vale PASS do próprio commit",
+    "Documento da lista renomeado para fora dela, ou o contrário: o diff usa --no-renames e mostra os dois caminhos",
+    "Caminho com prefixo parecido, como docs/specs.md ou docs/TASKS.md.bak",
+    "Node ausente nas duas rodadas é a mesma versão; ausente em só uma é diferente",
+    "Promoção reprovada grava FAIL e não ativa a versão",
+    "Evento gate com status NOT_APPLICABLE não conta como último resultado",
+    "Dois eventos no mesmo segundo: vale a ordem do arquivo"
+  ],
+  "invariants": [
+    "FAIL e BLOCKED nunca são reaproveitados",
+    "diff-check, task-evidence e progress rodam em toda rodada",
+    "A promoção, o RED, a etapa feature e python -m runner.gates nunca reaproveitam",
+    "O reaproveitamento dentro da tarefa mantém os arquivos de tracking_files",
+    "Relatório, painel e calibração não contam a promoção como ciclo"
+  ],
+  "out_of_scope": [
+    "Escolher gates pelos caminhos de código alterados",
+    "Reaproveitar em consumidores",
+    "Gravar os gates iniciais antes de a primeira tarefa abrir, e mostrá-los em status nesse intervalo: é T100",
+    "Dividir runner/gates.py ou mover o reaproveitamento de T049 para o módulo novo"
+  ],
+  "risks": [
+    "O ganho só aparece depois da promoção desta versão. A promoção que a instala roda com o código anterior e não grava registro, então o primeiro ciclo depois dela roda tudo.",
+    "Uma sessão com escrita em .git pode forjar um PASS, como já podia em T049. Agora ele também valeria no início de outro ciclo. Registrar em docs/GATES.md.",
+    "A busca de C2 é estática. Uma leitura montada de outra forma, ou por git a partir da raiz real fora do padrão procurado, escaparia. Registrar na evidência.",
+    "Um registro ilegível antigo desliga o reaproveitamento até uma pessoa removê-lo. Hoje os 56 arquivos do Flexus são legíveis. Depois de um rollback, um registro com formato mais novo tem o mesmo efeito."
+  ]
+}
