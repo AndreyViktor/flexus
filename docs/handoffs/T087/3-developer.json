@@ -1,0 +1,39 @@
+{
+  "version": "0.4.0",
+  "task": "T087",
+  "role": "developer",
+  "summary": "Runtime, versões, worktrees de tarefas e estado compartilhado passam para ~/.flexus, com init --home, migrate, remove --confirm-unknown, ADR 0042 e guias. A instalação real desta máquina não foi migrada.",
+  "evidence": ["docs/evidence/T087.md"],
+  "decisions": [
+    "O registro guarda também se veio de migrate, para um init interrompido ser repetido com init e uma migração com migrate --apply",
+    "init grava o registro incompleto depois dos gates e antes de criar a pasta, para a repetição aceitar a pasta que ele mesmo começou",
+    "A preparação da pasta e a migração usam o mesmo passo para levar cada pasta de estado e deixar o link",
+    "Os casos de retomada usam execuções paradas por falha da sessão, e não pelo comando pause, como registrado na evidência"
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/home.py", "symbols": ["Record", "destination", "prepare", "steps", "migrate"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["Worktrees.locate", "activate", "validate_and_activate", "show_versions", "main"]},
+    {"path": "runner/limits.py", "symbols": ["frozen"]},
+    {"path": "runner/installations.py", "symbols": ["records_use", "remove"]},
+    {"path": "runner/runtimes.py", "symbols": ["install", "worker_command"]},
+    {"path": "runner/executions.py", "symbols": ["reserve"]},
+    {"path": "runner/scheduler.py", "symbols": ["cron_job"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_home.py", "symbols": ["HomeTests"]},
+    {"path": "tests/runner/test_scheduler.py", "symbols": ["InstalledTests.test_a_cron_line_with_the_path_of_the_previous_layout_counts"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.test_jobs_printed_before_the_migration_keep_resuming"]},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["PromotionTests.test_nothing_new_appears_beside_the_projects", "PromotionTests.test_init_accepts_another_folder_and_refuses_a_foreign_one", "PromotionTests.test_migrate_shows_the_plan_moves_once_and_resumes_paused_executions", "PromotionTests.test_migrate_refuses_an_active_cycle_and_an_interrupted_one_closes_the_cli", "PromotionTests.test_version_from_before_the_use_records_needs_confirmation_to_be_removed", "PromotionTests.test_rollback_to_a_version_without_the_data_folder_is_refused"]}
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/worktree_case.py", "reason": "init instala na pasta do usuário: a fixture aponta o runtime para ela, guarda o caminho anterior e ganha install_previous e task_worktree"},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "reason": "casos de C1 a C5; o RED monta o formato anterior por install_previous, e a versão anterior aos locks é instalada à mão e migra antes de retomar, porque o init atual a recusa"},
+    {"path": "tests/worktrees/test_runtime_tick.py", "reason": "caso do agendador instalado antes da migração; simulate_clock aceita outra forma de instalar"},
+    {"path": "tests/worktrees/test_runtime_consumer.py", "reason": "worktrees de tarefas ficam na pasta do usuário; flexus-projects existe desde o init, então o caso confere que não há registro"},
+    {"path": "tests/worktrees/test_runtime_control.py", "reason": "worktrees de tarefas ficam na pasta do usuário"},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "reason": "worktree de tarefa fica na pasta do usuário"},
+    {"path": "tests/runner/test_scheduler.py", "reason": "caso do cron com o caminho anterior"},
+    {"path": "tests/run_group.py", "reason": "inclui test_home.py no grupo cycle"}
+  ]
+}
