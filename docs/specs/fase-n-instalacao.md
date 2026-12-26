@@ -215,3 +215,34 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 - **Restrições.** O relatório, a calibração e a contagem de retomadas não contam um ciclo sem tarefa como execução.
 - **Documentação.** Guia do painel, dogfooding e versão do formato de eventos, se mudar.
 - **Fora do escopo.** Reduzir ou pular os gates iniciais.
+
+## T101
+
+**Conferência inicial sem repetição.** Um ciclo reaproveita os gates já aprovados quando, desde a aprovação, só mudaram documentos de planejamento. Estende a outro ciclo o que [T049](fase-k-eficiencia.md#t049) faz dentro da tarefa. Em 2026-12-26, um ciclo repetiu os 13 min de gates que a promoção tinha acabado de aprovar.
+
+| Aceite | Verificação |
+| --- | --- |
+| No início do ciclo, um gate de comando reaproveita o último resultado se ele for `PASS`, com a mesma definição e o mesmo runtime, e se todo caminho alterado desde então estiver em uma lista fixa de documentos de planejamento. | Mudança só na lista, e uma mudança em código, teste, configuração e catálogo. |
+| A lista só tem documentos que nenhum gate de comando lê. | Teste que falha se um deles passar a ser lido. |
+| Vale o `PASS` de outra tarefa, de outro ciclo ou da promoção do mesmo commit. | Os três casos. |
+| Árvore suja, histórico que não descende do commit aprovado, outra versão do Python, do Git ou do Node, registro ausente ou ilegível: tudo roda. | Um caso por condição. |
+| O registro, o terminal e `status` dizem que o resultado foi reaproveitado e de qual commit. | Evento com `reused_from`. |
+
+- **Restrições.** As de T049: nenhuma redução de cobertura, `FAIL` e `BLOCKED` nunca são reaproveitados, verificadores sem comando rodam sempre e a etapa `release` nunca reaproveita. Na dúvida, roda.
+- **Documentação.** Padrões locais e dogfooding.
+- **Fora do escopo.** Escolher gates pelos caminhos de código alterados e reaproveitar em projetos consumidores.
+
+## T102
+
+**Rodada de gates mais curta.** O gate `runner` sozinho dura a rodada inteira: 13 a 15 min nas três rodadas completas do ciclo de 2026-12-25, enquanto os outros terminam antes. Dividi-lo encurta todas as rodadas sem aumentar o número de rodadas simultâneas.
+
+| Aceite | Verificação |
+| --- | --- |
+| O gate `runner` vira grupos independentes, com durações parecidas. | Duração de cada grupo na evidência. |
+| Cada teste roda exatamente uma vez, e um arquivo novo que não entre em nenhum grupo reprova a rodada. | Comparação da lista de testes antes e depois, e arquivo fora dos grupos. |
+| A rodada completa fica mais curta na mesma máquina. A evidência traz três medições antes e três depois, com a carga da máquina em cada uma. Sem ganho, a divisão não entra. | Medições na evidência. |
+| Os grupos rodam ao mesmo tempo sem disputar arquivo, porta ou lock. | Três rodadas completas seguidas, sem falha. |
+
+- **Restrições.** O ciclo usa o catálogo da versão ativa até a próxima promoção. Os testes continuam em `tests/runner` e o comando anterior do gate continua encontrando todos. O máximo de uma rodada por vez não muda.
+- **Documentação.** Padrões locais e dogfooding.
+- **Fora do escopo.** Remover testes, reduzir cobertura e permitir duas rodadas simultâneas.
