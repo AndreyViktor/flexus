@@ -14,4 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limites.** Nada é publicado: a tag remota depende de autorização. Esta máquina ainda usa o formato anterior, e `migrate --apply` vem antes de instalar o pacote. A instalação com `uv` a partir do GitHub só pode ser conferida depois da publicação.
 
-**Próximo passo.** Test Engineer escreve o RED.
+**Implementação.** Entregue, com [evidências](evidence/T088.md) e o [guia de instalação](INSTALLATION.md). A tarefa segue `IN_PROGRESS` até a revisão.
+
+**Próximo passo.** Revisão independente.

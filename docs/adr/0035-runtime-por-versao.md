@@ -1,6 +1,6 @@
 # ADR 0035 · Versão do runtime por projeto e lock por projeto
 
-**Data** 2026-12-24. **Estado** proposto. Substitui em parte os ADRs [0004](0004-runtime-dogfooding.md) e [0010](0010-execucao-em-consumidor.md).
+**Data** 2026-12-24. **Estado** proposto. Substitui em parte os ADRs [0004](0004-runtime-dogfooding.md) e [0010](0010-execucao-em-consumidor.md). A declaração de versão do consumidor foi substituída em parte pelo ADR [0043](0043-comando-flexus-e-versao-minima.md).
 
 ## Contexto
 

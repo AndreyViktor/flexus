@@ -36,9 +36,20 @@ flowchart TD
 - **Quality gates** (`quality-gates/`, `runner/gates.py`): a catalog per project, run in parallel, with results recorded per gate.
 - **Configuration** (`flexus_config/`, `schemas/`): a declarative `flexus.yaml` validated against versioned JSON Schemas, with stack profiles and explicit overrides.
 
+### Installing the `flexus` command
+
+Once per machine, with no clone, after the version tag is published:
+
+```sh
+uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.12.0'
+cd your-project && flexus run --harness claude-code --dry-run
+```
+
+A project may require a version in `flexus.yaml` (`flexus: ">=0.12"`). See the [installation guide](docs/INSTALLATION.md) (in Portuguese).
+
 ### Dogfooding runtime
 
-The main checkout receives tasks, commits and evidence. A Git worktree in the user's data folder, `~/.flexus/runtime`, holds a validated commit, and that commit is what runs the cycle. A new version only becomes active through `promote`, which requires a clean HEAD and passes the release gates; `rollback` reactivates any earlier validated commit. The same runtime can run the backlog of another repository with `run --project-dir`: each project runs the validated version it declares, from its own worktree and under its own lock, so projects run at the same time and a promotion does not interrupt them.
+The main checkout receives tasks, commits and evidence. A Git worktree in the user's data folder, `~/.flexus/runtime`, holds a validated commit, and that commit is what runs the cycle. A new version only becomes active through `promote`, which requires a clean HEAD and passes the release gates; `rollback` reactivates any earlier validated commit. The same runtime can run the backlog of another repository with `run --project-dir`: each project runs the version it requires, or the active one, from its own worktree and under its own lock, so projects run at the same time and a promotion does not interrupt them.
 
 ## Getting started
 

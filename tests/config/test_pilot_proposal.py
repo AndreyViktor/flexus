@@ -10,7 +10,7 @@ from runner import gates
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 SECTION = "## Configuração proposta"
-PLACEHOLDER = "0" * 40
+MINIMUM = ">=0.12"
 FULL = ["typescript", "react", "electron", "swift"]
 
 
@@ -25,12 +25,12 @@ class PilotProposalTests(unittest.TestCase):
             Path(directory, "flexus.yaml").write_text(text, encoding="utf-8")
             return resolve_config(Path(directory))
 
-    def test_both_profile_variants_resolve_with_the_pinned_runtime(self):
+    def test_both_profile_variants_resolve_with_the_minimum_version(self):
         self.assertEqual(self.resolve(self.yaml)["profiles"], FULL)
         trimmed = self.yaml.replace(", swift]", "]")
         self.assertNotEqual(trimmed, self.yaml)
         self.assertEqual(self.resolve(trimmed)["profiles"], FULL[:3])
-        self.assertEqual(self.resolve(trimmed)["runtime"], PLACEHOLDER)
+        self.assertEqual(self.resolve(trimmed)["flexus"], MINIMUM)
 
     def test_catalog_reads_and_swift_gates_leave_the_trimmed_variant(self):
         parsed = gates.read_catalog(self.catalog, "PILOT.md", gates.PROJECT)

@@ -44,3 +44,4 @@
 | [0040](adr/0040-projetos-sem-interferencia.md) | Proposto | A cota esgotada para só a execução que recebeu a recusa, e não há máximo de execuções sem configuração. |
 | [0041](adr/0041-modelo-fora-do-plano.md) | Proposto | Modelo sem crédito ou acesso para a tarefa com causa própria, e as revisões não dependem do Fable. |
 | [0042](adr/0042-pasta-de-dados-do-usuario.md) | Proposto | Versões do runtime, worktrees de tarefas e estado compartilhado ficam em `~/.flexus`, com migração repetível e links no lugar antigo; substitui em parte as decisões 0004, 0035 e 0038. |
+| [0043](adr/0043-comando-flexus-e-versao-minima.md) | Proposto | Um comando `flexus` por máquina, instalado de um pacote com o commit inteiro, e projetos que declaram versão mínima ou fixa; substitui em parte a decisão 0035. |

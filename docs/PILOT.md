@@ -21,18 +21,18 @@ As duas entradas coexistem no mesmo consumidor. O `AGENTS.md` do consumidor aind
 
 Texto proposto para o `AGENTS.md` do consumidor, no lugar da frase que diz que o Flexus ainda não fornece perfis nem gates do produto, com o mesmo ajuste em `docs/ENGINEERING-STANDARDS.md`:
 
-> O Flexus fornece os gates do produto em `quality-gates/project.json` e executa o ciclo por papéis com `flexus-worktree.py run --project-dir`, na versão fixada em `flexus.yaml`. Nesse ciclo valem o workflow e a metodologia do runtime, este `AGENTS.md` e `docs/ENGINEERING-STANDARDS.md`. As sessões da entrada da fase A seguem `docs/WORKFLOW.md`. As regras locais continuam em vigor, inclusive a de não assinar nem fazer push sem autorização.
+> O Flexus fornece os gates do produto em `quality-gates/project.json` e executa o ciclo por papéis com `flexus-worktree.py run --project-dir`, na versão que `flexus.yaml` exige. Nesse ciclo valem o workflow e a metodologia do runtime, este `AGENTS.md` e `docs/ENGINEERING-STANDARDS.md`. As sessões da entrada da fase A seguem `docs/WORKFLOW.md`. As regras locais continuam em vigor, inclusive a de não assinar nem fazer push sem autorização.
 
 A autorização para assinar commits fora da sandbox não passa do Flexus ao consumidor. Se a pessoa quiser a mesma regra lá, ela a registra em `docs/ENGINEERING-STANDARDS.md` do consumidor.
 
 ## Configuração proposta
 
-`flexus.yaml` na raiz do consumidor. O `runtime` é o hash completo de uma versão validada do runtime. A ativa aparece em `status`. O valor abaixo é um marcador. Com `profiles` completo, o `verify:swift` roda em toda etapa task e exige o toolchain Apple fora da sandbox do agente.
+`flexus.yaml` na raiz do consumidor. O campo `flexus` diz a [versão exigida](INSTALLATION.md#declarar-a-versão-no-projeto). Com `profiles` completo, o `verify:swift` roda em toda etapa task e exige o toolchain Apple fora da sandbox do agente.
 
 ```yaml
 flexus_version: "0.1.0"
 project: meeting-copilot
-runtime: "0000000000000000000000000000000000000000"
+flexus: ">=0.12"
 profiles: [typescript, react, electron, swift]
 agents:
   technical_planner: { model: reasoning, effort: high }
