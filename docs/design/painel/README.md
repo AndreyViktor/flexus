@@ -1,6 +1,6 @@
 # Desenho do painel
 
-Fontes do desenho feito em 2026-12-25 com o [guia do painel](../../PAINEL.md). São referência de estrutura, textos e interação, e não código para copiar. Os dados são inventados ou simulados.
+Fontes do desenho iniciado em 2026-12-25 com o [guia do painel](../../PAINEL.md). São referência de estrutura, textos e interação, e não código para copiar. Os dados são inventados ou simulados.
 
 | Arquivo | Tela | Tarefa | Situação |
 | --- | --- | --- | --- |
@@ -9,6 +9,8 @@ Fontes do desenho feito em 2026-12-25 com o [guia do painel](../../PAINEL.md). S
 | [Workflows](Workflows.dc.html) | Workflows em diagrama | T092 | Segue o estilo aprovado |
 | [CompararModelos](CompararModelos.dc.html) | Comparar, aba Modelos | T093 | Aprovado por uma pessoa em 2026-12-25 |
 | [CompararTarefas](CompararTarefas.dc.html) | Comparar, aba Tarefas | T094 | Aprovado por uma pessoa em 2026-12-25 |
+| [Roteiro](Roteiro.dc.html) | Roteiro | T098 | Aprovado por uma pessoa em 2026-12-26 |
+| [PrecisaDeVoce](PrecisaDeVoce.dc.html) | Precisa de você | T099 | Aprovado por uma pessoa em 2026-12-26 |
 
 ## Tema e peças
 

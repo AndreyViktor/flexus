@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Precisa de você</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#0b7a1d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;color-scheme:dark;
+--mute:#757575;--good-text:#3ecb54;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+button:hover{filter:brightness(1.15)}
+button.box:hover{background:var(--hover)}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="todos">Todos os projetos</option><option value="flexus">flexus</option><option value="scout-amador">scout-amador</option><option value="zapboy-app">zapboy-app</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status">Status</a><a href="#status">Tarefas</a><a href="Roteiro.dc.html">Roteiro</a><a href="#status">Assistente</a></div>
+<div><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="PrecisaDeVoce.dc.html" aria-current="page" style="font-weight: 600">Precisa de você</a><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px">
+<h1 style="margin: 0; font-size: 20px">Precisa de você</h1>
+<span style="color: var(--soft)">Dados de exemplo · lido às 14:32</span>
+</div>
+<p style="margin: 0; font-weight: 600">{{ summary }}</p>
+<sc-for list="{{ items }}" as="i" hint-placeholder-count="4">
+<article style="box-sizing: border-box; min-width: 0; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px">
+<div style="flex: 1 1 480px"><div style="font-size: 12px; color: var(--soft)">{{ i.where }}</div><h2 style="margin: 0; font-size: 16px; line-height: 1.4">{{ i.title }}</h2><div><span style="font-weight: 600; color: {{ i.tone }}">{{ i.kind }}</span> <span style="color: var(--soft)">{{ i.why }}</span></div></div>
+<div><div style="font-size: 12px; color: var(--soft)">Esperando há</div><div style="font-size: 18px; font-weight: 600">{{ i.age }}</div></div>
+</div>
+<sc-if value="{{ i.models }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start"><label for="modelo-novo" style="font-size: 12px; color: var(--soft)">Modelo do 2º reviewer, só nesta tarefa</label><select id="modelo-novo" value="{{ model }}" onChange="{{ setModel }}" style="min-height: 34px; padding: 0 8px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px"><option>Opus 5.5</option><option>Sonnet 5.6</option></select></div></sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ i.actions }}" as="a" hint-placeholder-count="3"><button type="button" aria-pressed="{{ a.on }}" onClick="{{ a.pick }}" style="min-height: 34px; padding: 0 10px; font: inherit; font-weight: {{ a.weight }}; color: var(--ink); background-color: {{ a.ground }}; border: 1px solid {{ a.edge }}; border-radius: 6px; cursor: pointer">{{ a.name }}</button></sc-for></div>
+<sc-if value="{{ i.ask }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 12px 14px; background: var(--bg); border-radius: 6px; display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; align-items: center"><div style="flex: 1 1 420px"><div style="font-weight: 600">{{ i.ask }}</div><div style="color: var(--soft)">{{ i.effect }}</div></div><div style="display: flex; gap: 8px"><button type="button" onClick="{{ i.back }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Voltar</button><button type="button" onClick="{{ i.confirm }}" style="min-height: 34px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--bg); background-color: var(--ink); border: 1px solid var(--ink); border-radius: 6px; cursor: pointer">Confirmar</button></div></div></sc-if>
+</article>
+</sc-for>
+<sc-if value="{{ waits }}" hint-placeholder-val="{{ true }}"><section style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 8px 0 0; font-size: 15px">Volta sozinho, sem você</h2><sc-for list="{{ waits }}" as="w" hint-placeholder-count="1"><div style="padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 4px 24px"><span style="flex: 1 1 320px; font-weight: 600">{{ w.name }}</span><span style="color: var(--warning-text)">{{ w.why }}</span></div></sc-for></section></sc-if>
+<sc-if value="{{ done }}" hint-placeholder-val="{{ false }}"><section style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 8px 0 0; font-size: 15px">Resolvido agora</h2><sc-for list="{{ done }}" as="w" hint-placeholder-count="1"><div style="padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 4px 24px"><span style="flex: 1 1 320px; font-weight: 600">{{ w.name }}</span><span style="color: var(--good-text)">✓ {{ w.what }}</span></div></sc-for></section></sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Escuro", "Claro"], "default": "Escuro"}, "$preview": {"width": 1360, "height": 1010}}'>
+class Component extends DCLogic {
+  state = { proj: 'todos', ask: ['modelo', 0], done: {}, model: 'Opus 5.5' };
+  // Projetos, tarefas e tempos de exemplo.
+  renderVals() {
+    const st = this.state, model = st.model;
+    const list = [
+      { id: 'modelo', proj: 'scout-amador', task: 'T121', title: 'Exportar o relatório da partida', kind: '✕ Modelo fora do plano.', tone: 'var(--critical-text)', why: 'O 2º reviewer pede o Fable 5.2, que exige créditos. O trabalho está preservado.', age: '2 h 40',
+        actions: [['Trocar o modelo e retomar', 'Retomar T121 com ' + model + ' no 2º reviewer?', 'Usa a cota do plano. O flexus.yaml do projeto não muda.', 'Retomada com ' + model], ['Cancelar tarefa', 'Cancelar T121?', 'Os commits ficam, e a tarefa volta para o backlog.', 'Tarefa cancelada']] },
+      { id: 'falha', proj: 'zapboy-app', task: 'T007', title: 'Salvar o rascunho sem conexão', kind: '✕ Não avançou.', tone: 'var(--critical-text)', why: 'O mesmo teste falhou em três correções seguidas.', age: '1 h 15',
+        actions: [['Investigar com o assistente', 'Abrir o assistente com esta falha?', 'Ele só lê o projeto. Cada mensagem usa a cota do plano.', 'Aberto no assistente'], ['Tentar mais uma vez', 'Autorizar mais uma correção em T007?', 'Costuma custar US$ 1,60. Se falhar de novo, volta para esta lista.', 'Mais uma correção autorizada'], ['Cancelar tarefa', 'Cancelar T007?', 'Os commits ficam, e a tarefa volta para o backlog.', 'Tarefa cancelada']] },
+      { id: 'espera', proj: 'flexus', task: 'Roteiro · passo 3 de 5', title: 'O roteiro espera você conferir', kind: '◷ Pausa que você pediu.', tone: 'var(--warning-text)', why: 'T087 e T088 foram aprovadas. O próximo passo é promover.', age: '25 min',
+        actions: [['Continuar o roteiro', 'Continuar no passo 4, promover?', 'Roda os gates de release e troca a versão ativa. Não faz push.', 'Roteiro continuou'], ['Encerrar roteiro', 'Encerrar o roteiro?', 'As entregas ficam, e a versão ativa não muda.', 'Roteiro encerrado']] },
+      { id: 'aceite', proj: 'flexus', task: 'T068', title: 'Conferir o assistente do painel', kind: '○ Aceite manual.', tone: 'var(--ink)', why: 'A entrega está pronta. Falta uma pessoa enviar uma mensagem real.', age: '2 dias',
+        actions: [['Ver o que conferir', 'Abrir a lista de conferência de T068?', 'Mostra os passos do aceite. Nada é marcado como aprovado.', 'Conferência aberta']] },
+    ];
+    const match = (i) => st.proj === 'todos' || i.proj === st.proj, open = list.filter((i) => match(i) && !st.done[i.id]);
+    const items = open.map((i) => {
+      const picked = st.ask && st.ask[0] === i.id ? i.actions[st.ask[1]] : null;
+      return { where: i.proj + ' · ' + i.task, title: i.title, kind: i.kind, tone: i.tone, why: i.why, age: i.age, models: i.id === 'modelo', ask: picked ? picked[1] : '', effect: picked ? picked[2] : '',
+        actions: i.actions.map((a, n) => { const on = !!picked && st.ask[1] === n; return { name: a[0], on, weight: n ? 400 : 600, ground: on ? 'var(--hover)' : 'var(--card)', edge: on || !n ? 'var(--ink)' : 'var(--line)', pick: () => this.setState({ ask: on ? null : [i.id, n] }) }; }),
+        back: () => this.setState({ ask: null }), confirm: () => this.setState({ ask: null, done: { ...st.done, [i.id]: picked[3] } }) };
+    });
+    const done = list.filter((i) => match(i) && st.done[i.id]).map((i) => ({ name: i.proj + ' · ' + i.task, what: st.done[i.id] }));
+    const waits = [{ proj: 'zapboy-app', name: 'zapboy-app · T008', why: '◷ Espera a cota até 18:30' }].filter(match);
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', proj: st.proj, setProj: (e) => this.setState({ proj: e.target.value, ask: null }), model, setModel: (e) => this.setState({ model: e.target.value }), items, waits: waits.length ? waits : null, done: done.length ? done : null,
+      summary: open.length ? open.length + (open.length === 1 ? ' decisão espera você' : ' decisões esperam você') : 'Nada espera você.' };
+  }
+}
+</script>
+</body>
+</html>

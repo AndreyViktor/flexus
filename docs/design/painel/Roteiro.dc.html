@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Roteiro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#0b7a1d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;color-scheme:dark;
+--mute:#757575;--good-text:#3ecb54;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+button:hover{filter:brightness(1.15)}
+button.box:hover{background:var(--hover)}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="flexus">flexus</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status">Status</a><a href="#status">Tarefas</a><a href="Roteiro.dc.html" aria-current="page" style="font-weight: 600">Roteiro</a><a href="#status">Assistente</a></div>
+<div><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="PrecisaDeVoce.dc.html">Precisa de você</a><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px">
+<h1 style="margin: 0; font-size: 20px">Roteiro</h1>
+<span style="color: var(--soft)">Dados de exemplo · lido às 14:32</span>
+</div>
+<section aria-label="Roteiro" style="box-sizing: border-box; min-width: 0; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px">
+<div style="flex: 1 1 420px"><h2 style="margin: 0; font-size: 16px; line-height: 1.4"><span style="color: {{ tone }}">{{ mark }}</span> {{ headline }}</h2><div style="color: var(--soft)">{{ sub }}</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px"><sc-for list="{{ stats }}" as="f" hint-placeholder-count="3"><div><div style="font-size: 12px; color: var(--soft)">{{ f.label }}</div><div style="font-size: 18px; font-weight: 600">{{ f.value }}</div></div></sc-for></div>
+</div>
+<sc-if value="{{ actions }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ actions }}" as="a" hint-placeholder-count="2"><button type="button" onClick="{{ a.run }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">{{ a.name }}</button></sc-for></div></sc-if>
+<div style="overflow-x: auto; margin: 0 -4px; padding: 4px">
+<div style="position: relative; width: {{ width }}; height: 96px">
+<sc-for list="{{ steps }}" as="s" hint-placeholder-count="6">
+<sc-if value="{{ s.linked }}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="22" height="10" viewBox="0 0 22 10" style="position: absolute; left: {{ s.arrowX }}; top: 43px; fill: none; stroke: var(--soft); stroke-width: 1.5"><path d="M2 5H18M14 1.5L18 5L14 8.5"></path></svg></sc-if>
+<button type="button" class="box" onClick="{{ s.pick }}" aria-expanded="{{ s.on }}" style="position: absolute; left: {{ s.x }}; top: 0; width: 160px; height: 96px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; text-align: left; font: 12px/18px system-ui, sans-serif; color: var(--ink); background-color: {{ s.ground }}; border: {{ s.border }}; border-radius: 6px; box-shadow: {{ s.shadow }}; cursor: pointer"><span style="font-size: 13px; font-weight: 650; white-space: nowrap">{{ s.name }}</span><span style="color: {{ s.tone }}; font-weight: 600; white-space: nowrap">{{ s.status }}</span><span style="white-space: nowrap">{{ s.line }}</span><span style="color: var(--soft); white-space: nowrap">{{ s.foot }}</span></button>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center"><span style="color: var(--soft)">Acrescentar no fim:</span><button type="button" onClick="{{ addCycle }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">+ Ciclo</button><button type="button" onClick="{{ addPromote }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">+ Promover</button><button type="button" onClick="{{ addWait }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">+ Esperar você</button></div>
+<div style="padding: 12px 14px; background: var(--bg); border-radius: 6px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px">
+<div style="flex: 1 1 380px"><h3 style="margin: 0; font-size: 14px">{{ d.name }}</h3><div style="color: var(--soft)">{{ d.text }}</div></div>
+<sc-if value="{{ d.editable }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start"><button type="button" disabled="{{ d.first }}" onClick="{{ d.earlier }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">← Antes</button><button type="button" disabled="{{ d.last }}" onClick="{{ d.later }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Depois →</button><button type="button" onClick="{{ d.remove }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Remover</button></div></sc-if>
+</div>
+<sc-for list="{{ d.groups }}" as="g" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<sc-if value="{{ g.name }}" hint-placeholder-val="{{ true }}"><button type="button" aria-expanded="{{ g.open }}" onClick="{{ g.toggle }}" style="min-height: 44px; padding: 6px 12px; font: inherit; text-align: left; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: center"><span style="flex: 1 1 420px"><span aria-hidden="true">{{ g.arrow }}</span> <span style="font-weight: 650">{{ g.name }}</span> <span style="color: var(--soft)">{{ g.text }}</span></span><span style="color: var(--soft)">{{ g.count }}</span></button></sc-if>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2">
+<div style="display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 0 0 10px; border-bottom: 1px solid var(--line)">
+<sc-if value="{{ r.choice }}" hint-placeholder-val="{{ true }}"><button type="button" aria-pressed="{{ r.on }}" aria-label="{{ r.label }}" disabled="{{ r.blocked }}" onClick="{{ r.toggle }}" style="flex: none; width: 34px; height: 34px; font: inherit; font-weight: 700; color: var(--bg); background-color: {{ r.fill }}; border: 1px solid var(--soft); border-radius: 6px; cursor: pointer">{{ r.tick }}</button></sc-if>
+<div style="flex: 1 1 320px; min-width: 0"><div style="font-weight: 600">{{ r.note }} <span style="font-weight: 400; color: var(--soft)">{{ r.name }}</span></div><div style="color: var(--soft)">{{ r.about }}</div></div>
+<div style="flex: 0 0 200px; color: {{ r.tone }}">{{ r.state }}</div>
+<div style="flex: 0 0 80px; text-align: right">{{ r.cost }}</div>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</section>
+<section aria-label="Autorização" style="box-sizing: border-box; min-width: 0; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; align-items: center">
+<div style="flex: 1 1 420px"><h2 style="margin: 0; font-size: 15px">{{ auth.title }}</h2><div style="color: var(--soft)">{{ auth.text }}</div></div>
+<sc-if value="{{ auth.ask }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" onClick="{{ undo }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">Desfazer</button><button type="button" disabled="{{ auth.blocked }}" onClick="{{ authorize }}" style="min-height: 34px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--bg); background-color: var(--ink); border: 1px solid var(--ink); border-radius: 6px; cursor: pointer">{{ auth.button }}</button></div></sc-if>
+</div>
+<sc-for list="{{ problems }}" as="p" hint-placeholder-count="0"><p role="status" style="margin: 0; font-weight: 600; color: var(--critical-text)">✕ {{ p.text }}</p></sc-for>
+<div style="display: flex; flex-wrap: wrap; gap: 12px 32px">
+<div style="flex: 1 1 300px"><div style="font-weight: 600">Incluído</div><div>{{ included }}</div></div>
+<div style="flex: 1 1 300px"><div style="font-weight: 600">Fora, sempre</div><div>Push, deploy e gasto além do plano.</div></div>
+<div style="flex: 1 1 300px"><div style="font-weight: 600">Se algo falhar</div><div>O roteiro para no passo e avisa você. Falta de cota não é falha: ele espera e continua.</div></div>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Escuro", "Claro"], "default": "Escuro"}, "situacao": {"editor": "enum", "options": ["Em andamento", "Montando", "Esperando cota", "Parou em falha"], "default": "Montando"}, "$preview": {"width": 1360, "height": 1400}}'>
+class Component extends DCLogic {
+  state = {};
+  // Tudo aqui é exemplo. Os custos são medianas inventadas por workflow.
+  renderVals() {
+    const sc = this.props.situacao || 'Montando', st = this.state[sc] || {}, set = (o) => this.setState({ [sc]: { ...st, ...o } });
+    const usd = (v) => 'US$ ' + v.toFixed(2).replace('.', ',');
+    const backlog = {
+      T085: ["Projetos sem interferência", [], 4.1, "N", "Um projeto sem cota não para os outros."],
+      T086: ["Modelo fora do plano", [], 3.9, "N", "Avisa quando o plano não inclui o modelo."],
+      T087: ["Pasta de dados do Flexus", [], 5.35, "N", "Tira as versões do Flexus da pasta dos seus projetos."],
+      T088: ["Comando flexus e versão mínima", ["T087"], 5.35, "N", "Instala uma vez e usa o mesmo comando em todos os projetos."],
+      T089: ["Painel único", ["T088"], 4.05, "N", "Abre sempre o mesmo painel, já na versão atual."],
+      T090: ["Detalhes de cada etapa no custo", [], 4.05, "N", "Mostra modelo, tempo e tokens de cada etapa da tarefa."],
+      T091: ["Windows pelo WSL2", ["T088"], 4.05, "N", "Permite usar o Flexus em um computador com Windows."],
+      T092: ["Diagramas no painel", ["T090"], 4.05, "N", "Mostra o caminho de cada tarefa em caixas clicáveis."],
+      T093: ["Comparar modelos", ["T092"], 4.05, "N", "Mostra qual modelo custa e demora menos em cada etapa."],
+      T094: ["Comparar tarefas", ["T093"], 4.05, "N", "Explica por que uma tarefa custou mais que outra."],
+      T095: ["Roteiro no Runner", [], 5.35, "O", "Encadeia ciclos e promoções com uma só autorização."],
+      T096: ["Ações pelo painel", ["T095"], 4.05, "O", "Inicia, retoma e promove sem usar o terminal."],
+      T097: ["Agente só para uma tarefa", [], 4.05, "O", "Troca o modelo de uma tarefa sem mudar o projeto."],
+      T098: ["Editor de roteiros", ["T092", "T096"], 4.05, "O", "Monta e acompanha a sequência em caixas."],
+      T099: ["Precisa de você", ["T096", "T097"], 4.05, "O", "Reúne em uma tela tudo o que espera sua decisão."],
+      T081: ["Seleção de tarefas sem correlação", [], 5.35, "M", "Executa juntas as tarefas que não mexem nos mesmos arquivos."],
+      T082: ["Execuções simultâneas no painel", ["T081", "T092"], 4.05, "M", "Mostra cada execução em um cartão próprio."],
+    };
+    const phases = [['N', 'Fase N · Instalação única', 'Um só Flexus por máquina, com painel mais claro.', 2], ['O', 'Fase O · Roteiros', 'Sequências autorizadas e decisões pelo painel.', 0], ['M', 'Fase M · Execução simultânea', 'Várias tarefas ao mesmo tempo.', 5]];
+    const C = (id, tasks, was = 'todo') => ({ id, kind: 'cycle', tasks, was }), M = (id, was = 'todo') => ({ id, kind: 'promote', tasks: [], was });
+    const now = { 'Em andamento': 'running', 'Esperando cota': 'quota', 'Parou em falha': 'failed' }[sc];
+    const base = now ? [C('a', ['T085', 'T086'], 'done'), M('b', 'done'), C('c', ['T087', 'T088'], now), M('d')] : [C('c', ['T087', 'T088']), M('d')];
+    const steps = st.steps || base, print = (list) => JSON.stringify(list.map((s) => [s.id, s.kind, s.tasks])), draft = !now && !st.auth;
+    const auth = st.auth || (now ? print(base) : ''), dirty = print(steps) !== auth, closed = !!st.closed;
+    const names = { cycle: 'Ciclo', promote: 'Promover', wait: 'Esperar você' };
+    const problems = [], seen = [];
+    let fresh = false;
+    steps.forEach((s, i) => {
+      if (s.kind === 'cycle') {
+        if (!s.tasks.length) problems.push({ text: 'Passo ' + (i + 1) + ': escolha ao menos uma tarefa.' });
+        s.tasks.forEach((t) => backlog[t][1].filter((q) => !seen.includes(q) && !s.tasks.includes(q)).forEach((q) => problems.push({ text: 'Passo ' + (i + 1) + ': ' + t + ' depende de ' + q + ', que não vem antes.' })));
+        seen.push(...s.tasks); fresh = true;
+      } else if (s.kind === 'promote') { if (!fresh) problems.push({ text: 'Passo ' + (i + 1) + ': não há entrega nova para promover.' }); fresh = false; }
+    });
+    const cost = (s) => s.tasks.reduce((n, t) => n + backlog[t][2], 0);
+    const selected = st.pick || 'c', end = { id: 'fim', kind: 'end', tasks: [], was: 'todo' };
+    const all = [...steps, end], at = Math.max(0, all.findIndex((s) => s.id === selected)), cur = all[at];
+    const word = { done: ['✓ Concluído', 'var(--good-text)'], running: ['● Em andamento', 'var(--accent-text)'], quota: ['◷ Espera a cota', 'var(--warning-text)'], failed: ['✕ Parou', 'var(--critical-text)'], todo: ['Ainda não começou', 'var(--soft)'] };
+    const boxes = all.map((s, i) => {
+      const on = i === at, live = ['running', 'quota', 'failed'].includes(s.was), w = closed && s.was === 'todo' ? ['Encerrado', 'var(--soft)'] : word[s.was];
+      return { name: s.kind === 'end' ? 'Fim' : (i + 1) + ' · ' + names[s.kind], status: s.kind === 'end' ? 'Avisa você' : w[0], tone: s.kind === 'end' ? 'var(--soft)' : w[1],
+        line: s.kind === 'cycle' ? (s.tasks.length > 2 ? s.tasks.length + ' tarefas' : s.tasks.join(', ') || 'Sem tarefas') : s.kind === 'promote' ? 'Gates de release' : s.kind === 'wait' ? 'Até você continuar' : 'Com o resumo',
+        foot: s.was === 'done' ? (s.kind === 'cycle' ? 'US$ 8,00 · 2 h 10' : '9 min') : s.kind === 'cycle' ? '≈ ' + usd(cost(s)) : s.kind === 'end' ? '' : 'sem cota',
+        linked: i > 0, x: i * 182 + 'px', arrowX: i * 182 - 22 + 'px', on, ground: on ? 'var(--hover)' : 'var(--card)', shadow: on ? '0 0 0 2px var(--ink)' : 'none',
+        border: live ? '2px solid ' + w[1] : s.was === 'done' || s.kind === 'end' ? '1px solid var(--line)' : '1px dashed var(--soft)', pick: () => set({ pick: s.id }) };
+    });
+    const free = cur.was === 'todo' && cur.kind !== 'end' && !closed, change = (list, pick) => set({ steps: list, pick: pick || selected });
+    const move = (by) => () => { const list = [...steps]; [list[at], list[at + by]] = [list[at + by], list[at]]; change(list); };
+    const add = (kind) => () => { if (closed) return; const id = 'n' + ((st.count || 0) + 1); set({ count: (st.count || 0) + 1, steps: [...steps, { id, kind, tasks: [], was: 'todo' }], pick: id }); };
+    const lateState = { done: ['✓ Aprovada', 'var(--good-text)'], running: ['● No Developer há 12 min', 'var(--accent-text)'], quota: ['◷ Volta às 18:30', 'var(--warning-text)'], failed: ['✕ Reprovada 3 vezes', 'var(--critical-text)'], todo: ['Na fila', 'var(--soft)'] };
+    const rows = cur.kind !== 'cycle' ? [] : (free ? Object.keys(backlog).filter((t) => t !== 'T085' && t !== 'T086') : cur.tasks).map((t) => {
+      const other = steps.findIndex((s) => s.id !== cur.id && s.tasks.includes(t)), on = cur.tasks.includes(t), blocked = other >= 0;
+      const late = cur.was === 'done' || (cur.was !== 'todo' && t === cur.tasks[0]) ? lateState.done : lateState[cur.was];
+      const need = backlog[t][1];
+      return { name: t, phase: backlog[t][3], about: backlog[t][4], note: backlog[t][0], choice: free, on, blocked, label: (on ? 'Tirar ' : 'Incluir ') + t, tick: on ? '✓' : '', fill: on ? 'var(--ink)' : 'var(--card)', cost: usd(backlog[t][2]),
+        state: free ? (blocked ? 'Já está no passo ' + (other + 1) : need.length ? 'Depende de ' + need.join(', ') : 'Sem dependências') : late[0], tone: free ? 'var(--soft)' : late[1],
+        toggle: () => change(steps.map((s) => s.id === cur.id ? { ...s, tasks: on ? s.tasks.filter((q) => q !== t) : [...s.tasks, t].sort() } : s)) };
+    });
+    const first = (phases.find((p) => cur.tasks.some((t) => backlog[t][3] === p[0])) || phases[0])[0], opened = st.opened || {};
+    const groups = !rows.length ? [] : !free ? [{ name: '', text: '', count: '', arrow: '', open: true, toggle: () => {}, rows }] : phases.map(([p, name, about, ready]) => {
+      const own = rows.filter((r) => r.phase === p), open = opened[cur.id + p] ?? p === first, picked = own.filter((r) => r.on).length;
+      return { name, text: about, open, arrow: open ? '▾' : '▸', rows: open ? own : [], count: (picked ? picked + ' no passo · ' : '') + own.length + ' a fazer · ' + ready + ' concluídas', toggle: () => set({ opened: { ...opened, [cur.id + p]: !open } }) };
+    });
+    const text = { cycle: free ? 'Escolha as tarefas. O Flexus as entrega na ordem das dependências.' : cur.was === 'failed' ? 'T088 foi reprovada três vezes pelo mesmo motivo. O commit de T087 está preservado.' : cur.was === 'quota' ? 'A cota acabou às 14:05. O Flexus retoma sozinho às 18:30.' : cur.was === 'done' ? 'As duas tarefas foram aprovadas.' : 'T087 foi aprovada e T088 está em desenvolvimento.',
+      promote: cur.was === 'done' ? 'Os gates de release passaram e o ciclo seguinte já usou a versão nova.' : 'Só começa se todas as tarefas anteriores forem aprovadas. Roda os gates de release e o próximo ciclo já usa a versão nova.', wait: 'O roteiro para aqui e avisa. Só continua quando você confirmar.', end: 'Envia o resumo com o que foi entregue, o custo e o que ficou pendente.' }[cur.kind];
+    const d = { name: cur.kind === 'end' ? 'Fim do roteiro' : 'Passo ' + (at + 1) + ' · ' + names[cur.kind], text, rows, groups, editable: free, first: at === 0 || steps[at - 1].was !== 'todo', last: at >= steps.length - 1, earlier: move(-1), later: move(1), remove: () => change(steps.filter((s) => s.id !== cur.id), 'fim') };
+    const place = steps.findIndex((s) => ['running', 'quota', 'failed'].includes(s.was)) + 1, left = steps.filter((s) => s.was !== 'done').reduce((n, s) => n + cost(s), 0) - (now ? backlog.T087[2] : 0);
+    const later = steps.filter((s) => s.was !== 'done'), tasks = later.flatMap((s) => s.tasks), proms = later.filter((s) => s.kind === 'promote').length;
+    const go = 'Passo ' + place + ' de ' + steps.length;
+    const head = closed ? ['■', 'var(--soft)', 'Roteiro encerrado', 'O que já foi entregue continua no projeto.'] : st.resumed ? ['●', 'var(--accent-text)', go + ' · retomada pedida', 'A tarefa continua do ponto em que parou.']
+      : draft ? ['○', 'var(--soft)', 'Roteiro em preparação', 'Nada começa antes de você autorizar.'] : !now ? ['●', 'var(--accent-text)', 'Roteiro autorizado', 'O primeiro passo começa em instantes. Pode fechar o painel.']
+      : { running: ['●', 'var(--accent-text)', go + ' · T088 no Developer', st.stop ? 'Vai parar quando este passo terminar.' : 'Continua com o painel fechado, enquanto o Mac estiver ligado.'], quota: ['◷', 'var(--warning-text)', go + ' · espera a cota', 'Retoma sozinho às 18:30. Você não precisa fazer nada.'], failed: ['✕', 'var(--critical-text)', go + ' · parou em T088', 'Os passos seguintes não começaram.'] }[now];
+    const actions = closed || !now ? [] : now === 'failed' && !st.resumed ? [{ name: 'Retomar deste passo', run: () => set({ resumed: true }) }, { name: 'Encerrar roteiro', run: () => set({ closed: true }) }] : [{ name: st.stop ? 'Não parar mais' : 'Parar depois deste passo', run: () => set({ stop: !st.stop }) }];
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', proj: 'flexus', setProj: () => {}, mark: head[0], tone: head[1], headline: head[2], sub: head[3], actions, steps: boxes, width: all.length * 182 - 22 + 'px', d, problems,
+      stats: [...(now ? [{ label: 'Gasto até agora', value: 'US$ 15,20' }] : []), { label: 'Costuma custar o que falta', value: usd(left) }],
+      addCycle: add('cycle'), addPromote: add('promote'), addWait: add('wait'), undo: () => set({ steps: null, pick: 'c' }), authorize: () => set({ auth: print(steps) }),
+      included: tasks.length + (tasks.length === 1 ? ' tarefa' : ' tarefas') + (tasks.length ? ' (' + tasks.join(', ') + ')' : '') + ', com commits locais, e ' + proms + (proms === 1 ? ' promoção.' : ' promoções.'),
+      auth: { ask: !closed && dirty, blocked: problems.length > 0, button: draft ? 'Autorizar e iniciar' : 'Autorizar mudança', title: closed ? 'Autorização encerrada' : dirty ? (draft ? 'Confira antes de autorizar' : 'Mudança ainda não autorizada') : 'Autorizado por você', text: closed ? 'Um roteiro novo pede outra autorização.' : dirty ? (draft ? 'A autorização vale só para os passos acima.' : 'Até você autorizar, o Flexus segue a versão anterior do roteiro.') : 'Vale só para os passos acima. Qualquer mudança pede outra confirmação.' } };
+  }
+}
+</script>
+</body>
+</html>

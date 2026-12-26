@@ -27,6 +27,7 @@ O [backlog](TASKS.md) contém dependências e aceites verificáveis.
 | L | [Painel local](specs/fase-l-painel.md) | T058 a T068, T071 a T073 e T075 | Acompanhamento, comparação e escolha do modelo de cada etapa em uma página local, depois controles, assistente, perfis e gate em andamento. |
 | M | [Execução simultânea](specs/fase-m-simultaneidade.md) | T077 a T083 | Runtime por versão, lock por projeto, limites de cota e CPU, tarefas em worktrees próprios, integração em série e seleção de tarefas sem correlação. |
 | N | [Instalação única](specs/fase-n-instalacao.md) | T085 a T094 | Projetos sem interferência, comando `flexus` com versão mínima, dados fora da pasta de projetos, painel único, Windows pelo WSL2, diagramas e comparação de modelos e tarefas no painel. |
+| O | [Roteiros](specs/fase-o-roteiros.md) | T095 a T099 | Sequência autorizada de ciclos e promoções, ações pelo painel e uma lista única do que espera uma pessoa. |
 
 Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base de consumo, contexto e execução dos agentes, depois implementar as melhorias de contexto e usar os dados para comprovar se houve ganho. A observabilidade avançada vem depois. Por decisão de 2026-12-12, as fases G a J não esperam a conclusão de T008. Elas partem do código de T008 já presente em `main`. A conclusão do piloto no Meeting Copilot (T012) e T009 dependem dela e de suas próprias autorizações. Cada especificação define quando a fase está concluída.
 
@@ -42,7 +43,7 @@ Por decisão de uma pessoa em 2026-12-14, a prioridade é formar a linha de base
 8. **J:** T038 a T042, depois T069, T074 e T070, por pedido de uma pessoa em 2026-12-23.
 9. **L:** T058 e T059 após T057. T062 a T067, T060, T068, T071 e T073 na ordem do backlog, T061 após T042, T075 após T070 e T072 no ciclo de T078.
 10. **G, J e M:** T077 primeiro, com promoção, para que os projetos deixem de se bloquear. Depois T084 e T076, com promoção. Em seguida, num ciclo, T078, T083, T072 e T029, que não dependem entre si, e por fim T079 e T080. T081 e T082 vêm no item 11. Pedidos de uma pessoa em 2026-12-24.
-11. **N e M:** T085 e T086, com promoção, para que um projeto deixe de parar outro. Depois T087 e T088, com promoção e migração dos projetos, T089, T090, T092, T093, T094, T081, T082 e T091. Pedido de uma pessoa em 2026-12-25.
+11. **N, M e O:** T085 e T086, com promoção, para que um projeto deixe de parar outro. Depois T095, T096 e T097, com promoção, porque as seguintes ainda exigem várias. Em seguida T087 e T088, com promoção e migração dos projetos, T089, T090, T092, T098, T099, T093, T094, T081, T082 e T091. Pedidos de uma pessoa em 2026-12-25.
 
 A linha de base são as execuções feitas entre a promoção após T030 e a promoção após T048. A promoção após T052 corta esse período: antes dela os papéis leem o PROGRESS completo e os gates se repetem, depois não. Uma comparação entre tarefas dos dois lados deve considerar isso. Ela valida a telemetria e descreve o comportamento atual, mas não entra na amostra que comprova ganho. Essa amostra vem só do experimento, com as mesmas tarefas nas duas condições e configurações equivalentes. Enquanto T037 espera o experimento, o Runner pode avançar as tarefas seguintes, mas o runtime não é promovido até o fim do experimento.
 
