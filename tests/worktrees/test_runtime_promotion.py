@@ -3,6 +3,7 @@ import json
 import os
 import re
 import runpy
+import stat
 import subprocess
 import sys
 import time
@@ -14,6 +15,17 @@ from worktree_case import BACKLOG, CATALOG, ENTRY, GATE, LEGACY, ON_DEMAND_DOCS,
 
 class PromotionTests(WorktreeCase):
     """Promotion, activation and rollback of the runtime and the files that it pins."""
+
+    def test_migrate_apply_moves_the_previous_runtime_to_the_user_folder(self):
+        # The layout of the previous version is built by hand, so that the case does not depend on init.
+        self.git(self.dev, "update-ref", f"refs/flexus/validated/{self.first}", self.first)
+        self.git(self.dev, "worktree", "add", "--detach", str(self.runtime), self.first)
+        self.cli(self.dev, "migrate", "--apply")
+        home = self.user / ".flexus"
+        runtime = home / "runtime"
+        self.assertTrue(runtime.is_dir())
+        self.assertEqual(self.git(runtime, "rev-parse", "HEAD"), self.first)
+        self.assertEqual(stat.S_IMODE(home.stat().st_mode), 0o700)
 
     def test_runtime_is_detached_and_dry_run_uses_live_backlog(self):
         self.init()

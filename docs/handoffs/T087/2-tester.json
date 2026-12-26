@@ -1,0 +1,36 @@
+{
+  "version": "0.4.0",
+  "task": "T087",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-promotion",
+    "test": "test_migrate_apply_moves_the_previous_runtime_to_the_user_folder",
+    "cause": "AssertionError: 2 != 0 : usage: flexus-worktree.py [-h]"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": ["PromotionTests.test_migrate_apply_moves_the_previous_runtime_to_the_user_folder"],
+      "criteria": ["C1", "C2"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.setUp", "WorktreeCase.cli", "WorktreeCase.git"]
+    }
+  ],
+  "limitations": [
+    "Monta à mão só o formato anterior: um runtime estável em '<dev>-runtime' e a referência refs/flexus/validated/<first>. Não cobre o formato com runtime-<hash> nem as versões anteriores.",
+    "Confere só o runtime estável e o modo 0700 de ~/.flexus. Não confere worktrees/, flexus-limits, flexus-projects e flexus-uses, nem os links do caminho antigo.",
+    "Não cobre migrate sem --apply, a repetição depois de interrupção, a recusa com ciclo ativo, o rollback nem o caminho antigo do agendador (C2 a C4).",
+    "O RED falha por ausência do comando migrate no argparse, que é o comportamento pendente. Não prova a semântica de migração, que virá com os casos de C1 a C4 nos módulos de unidade.",
+    "Usa a fixture de Git real com harness simulado. Não prova a primeira execução real com --worktree na pasta nova da sandbox."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "acrescenta o caso de migrate --apply, que é o RED do passo de migração do plano; os demais casos do módulo permanecem inalterados"
+    }
+  ]
+}
