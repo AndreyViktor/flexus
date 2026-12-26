@@ -677,6 +677,27 @@ if (fixture / "quota").exists()""")
                 self.assertEqual([stat.S_IMODE(item.stat().st_mode) for item in (log, log.parent)], [0o600, 0o700])
                 self.assertEqual(stat.S_IMODE((root / "done/T001").stat().st_mode), 0o644)
 
+    def test_jobs_printed_before_the_migration_keep_resuming(self):
+        self.simulate_clock()
+        path = self.root / "claude"
+        path.write_text(path.read_text().replace(
+            "exec ", f"export FLEXUS_WORKTREE_FIXTURE={shlex_quote(str(self.root))}\nexec ", 1))
+        self.install_previous(self.git(self.dev, "rev-parse", "HEAD"))
+        installed, self.runtime = self.runtime, self.previous
+        consumer = self.consumer()
+        jobs = {}
+        for name, root, options in (("launchd", self.dev, ()), ("cron", consumer, ("--project-dir", str(consumer)))):
+            self.wait_for_quota(*options, "--tasks", "T001", "--auto-resume", "1")
+            jobs[name] = (root, self.scheduled_jobs(*options)[name])
+        self.cli(self.dev, "migrate", "--apply")
+        self.runtime = installed
+        self.advance(hours=2)
+        for name, (root, job) in jobs.items():
+            with self.subTest(name):
+                result = subprocess.run(**job, capture_output=True, text=True, timeout=25)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                self.assertIn("T001: DONE", (root / ".git/flexus-runs/tick.log").read_text())
+
     def test_refused_run_points_to_the_resumable_execution(self):
         self.init()
         hint = "Há execução retomável: T001, etapa developer, causa delivery. Continue com run --resume."

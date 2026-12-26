@@ -446,7 +446,8 @@ class ConsumerTests(WorktreeCase):
         output = self.experiment("A")
         self.assertIn("Retomadas automáticas: desligadas.", output)
         self.assertNotIn("agendador", output)
-        self.assertFalse((self.dev / ".git/flexus-projects").exists())
+        # The directory exists since init, as a link to the data folder. Nothing is registered in it.
+        self.assertEqual(list((self.dev / ".git/flexus-projects").glob("*.json")), [])
 
     def test_second_execution_respects_interval_and_sees_nothing_of_the_first(self):
         self.accepted_task()

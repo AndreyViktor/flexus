@@ -388,7 +388,7 @@ class WorktreeCase(unittest.TestCase):
         return revision
 
     def version_runtime(self, revision):
-        return self.root / f"{self.runtime.name}-{revision[:12]}"
+        return self.runtime.with_name(f"{self.runtime.name}-{revision[:12]}")
 
     def hold_in(self, *roots):
         """Hold the sessions of these projects only, until release_held."""

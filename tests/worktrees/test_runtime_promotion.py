@@ -1,4 +1,5 @@
 """Promotion, activation and rollback of the runtime and the files that it pins."""
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -20,11 +21,177 @@ class PromotionTests(WorktreeCase):
         # The layout of the previous version is built by hand, so that the case does not depend on init.
         self.install_previous(self.first)
         self.cli(self.dev, "migrate", "--apply")
-        home = self.user / ".flexus"
-        runtime = home / "runtime"
-        self.assertTrue(runtime.is_dir())
-        self.assertEqual(self.git(runtime, "rev-parse", "HEAD"), self.first)
-        self.assertEqual(stat.S_IMODE(home.stat().st_mode), 0o700)
+        self.assertTrue(self.runtime.is_dir())
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+        self.assertEqual(stat.S_IMODE(self.home.stat().st_mode), 0o700)
+
+    def folders(self):
+        """Directories beside the development and the consumers."""
+        return sorted(path.name for path in self.root.iterdir() if path.is_dir() and path.name != "__pycache__")
+
+    def shared(self):
+        """Limits, records of projects and of uses, by their content."""
+        return {str(path.relative_to(self.dev / ".git")): path.read_bytes()
+                for name in ("flexus-limits", "flexus-projects", "flexus-uses")
+                for path in (self.dev / ".git" / name).rglob("*.json")}
+
+    def test_nothing_new_appears_beside_the_projects(self):
+        root = self.consumer()
+        before = self.folders()
+        self.init()
+        second = self.promote_next()
+        self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001")
+        # The consumer declares the first version, which now has a worktree of its own.
+        self.assertTrue(self.version_runtime(self.first).is_dir())
+        other = self.consumer(runtime=second)
+        before = sorted([*before, other.name])
+        worktree = self.task_worktree(other, "T001-1")
+        self.hold_in(worktree)
+        command = self.command(self.runtime, "run", "--project-dir", str(other), "--harness", "codex", "--tasks",
+                               "T001", "--worktree")
+        with (self.root / "worktree.log").open("w") as output, subprocess.Popen(
+                command, cwd=self.root, env=self.env, stdout=output, stderr=subprocess.STDOUT,
+                start_new_session=True) as controller:
+            try:
+                self.until(lambda: (self.root / "prompts.jsonl").exists()
+                           and self.prompts()[-1]["cwd"] == str(worktree), "a sessão não abriu no worktree")
+                self.assertEqual(self.folders(), sorted({*before, "usuario"}))
+                self.release_held(controller)
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, other / ".git/flexus-executions/T001-1/flexus-state/current.json")
+        for path in (self.home, self.home / "worktrees", self.home / "flexus-limits", self.home / "flexus-projects",
+                     self.home / "flexus-uses"):
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700, path)
+
+    def test_init_accepts_another_folder_and_refuses_a_foreign_one(self):
+        foreign = self.root / "outra pasta"
+        foreign.mkdir()
+        (foreign / "nota").write_text("de outra origem")
+        output = self.cli(self.dev, "init", "stable-1", "--home", str(foreign), code=1)
+        self.assertIn("não está vazia", output)
+        self.assertFalse((self.dev / ".git/flexus-home.json").exists())
+        chosen = self.root / "dados"
+        self.cli(self.dev, "init", "stable-1", "--home", str(chosen))
+        self.assertEqual(self.git(chosen / "runtime", "rev-parse", "HEAD"), self.first)
+        self.assertFalse(self.home.exists())
+        self.assertIn(str(chosen / "runtime"), self.cli(chosen / "runtime", "status"))
+
+    def test_migrate_shows_the_plan_moves_once_and_resumes_paused_executions(self):
+        self.install_previous(self.first)
+        self.cli(self.previous, "limits", "--executions", "3")
+        root, other = self.consumer(), self.consumer()
+        (self.root / "crash").write_text("T001 developer")
+        self.cli(self.previous, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001", code=1)
+        self.cli(self.previous, "run", "--project-dir", str(other), "--harness", "codex", "--tasks", "T001",
+                 "--worktree", code=1)
+        (self.root / "crash").unlink()
+        # The second version gives the first one a worktree of its own, which has to move too.
+        self.write("docs/note.md", "segunda versão\n")
+        second = self.commit("docs(T001): segunda versão")
+        self.cli(self.previous, "promote")
+        self.cli(self.previous, "run", "--project-dir", str(root), "--resume", "--dry-run")
+        version = self.root / f"{self.previous.name}-{self.first[:12]}"
+        self.assertTrue(version.is_dir())
+
+        def snapshot():
+            return (self.folders(), self.worktrees(), self.shared(),
+                    self.git(self.dev, "for-each-ref", "--format=%(refname) %(objectname)"))
+
+        before = snapshot()
+        output = self.cli(self.dev, "migrate")
+        for path in (self.previous, self.runtime, version, self.version_runtime(self.first), self.dev / ".git/flexus-limits",
+                     self.home / "flexus-limits"):
+            self.assertIn(str(path), output)
+        self.assertEqual(snapshot(), before)
+        self.assertFalse(self.home.exists())
+        limits = self.shared()
+        self.cli(self.dev, "migrate", "--apply")
+        self.assertEqual(self.shared(), limits)
+        self.assertTrue(self.previous.is_symlink())
+        self.assertFalse(version.exists())
+        self.assertEqual(self.git(self.version_runtime(self.first), "rev-parse", "HEAD"), self.first)
+        self.assertEqual(self.git(self.dev, "for-each-ref", "--format=%(refname) %(objectname)"), before[3])
+        migrated = snapshot()
+        self.assertIn("Nada a mover", self.cli(self.dev, "migrate", "--apply"))
+        self.assertEqual(snapshot(), migrated)
+        sessions = len(self.prompts())
+        for project in (root, other):
+            # The old path keeps working until the person changes the command of the project.
+            self.assertIn("T001: DONE", self.cli(self.previous, "run", "--project-dir", str(project), "--resume"))
+        for record in self.prompts()[sessions:]:
+            self.assertIn(f"Runtime: {self.first}", record["prompt"])
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
+
+    def test_migrate_refuses_an_active_cycle_and_an_interrupted_one_closes_the_cli(self):
+        self.install_previous(self.first)
+        root = self.consumer()
+        self.hold_in(root)
+        before = self.worktrees()
+        command = self.command(self.previous, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001")
+        with (self.root / "held.log").open("w") as output, subprocess.Popen(
+                command, cwd=self.root, env=self.env, stdout=output, stderr=subprocess.STDOUT,
+                start_new_session=True) as controller:
+            try:
+                self.until(lambda: (self.root / "prompts.jsonl").exists() and self.prompts(), "a sessão não abriu")
+                output = self.cli(self.dev, "migrate", "--apply", code=1)
+                self.assertIn(str(root), output)
+                self.assertEqual(self.worktrees(), before)
+                self.assertFalse((self.dev / ".git/flexus-home.json").exists())
+                self.release_held(controller)
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, root / ".git/flexus-state/current.json")
+        with self.held_cycle_of_flexus():
+            self.assertIn(str(self.dev), self.cli(self.dev, "migrate", "--apply", code=1))
+            self.assertEqual(self.worktrees(), before)
+        (self.dev / ".git/flexus-home.json").write_text(json.dumps(
+            {"version": "0.1.0", "home": str(self.home), "complete": False, "migrated": True}))
+        for arguments in (["status"], ["run", "--dry-run"], ["tick"], ["promote"]):
+            self.assertIn("migrate --apply", self.cli(self.previous, *arguments, code=1))
+        self.cli(self.dev, "migrate", "--apply")
+        self.cli(self.previous, "status")
+
+    @contextmanager
+    def held_cycle_of_flexus(self):
+        (self.root / "hold").write_text(str(self.dev))
+        command = self.command(self.previous, "run", "--harness", "codex", "--tasks", "T001")
+        sessions = len(self.prompts())
+        with (self.root / "flexus.log").open("w") as output, subprocess.Popen(
+                command, cwd=self.root, env=self.env, stdout=output, stderr=subprocess.STDOUT,
+                start_new_session=True) as controller:
+            try:
+                self.until(lambda: len(self.prompts()) > sessions, "a sessão não abriu")
+                yield
+                self.release_held(controller)
+            finally:
+                if controller.poll() is None:
+                    self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
+
+    def test_version_from_before_the_use_records_needs_confirmation_to_be_removed(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "runner/installations.py")
+        earlier = self.commit("versão anterior ao registro de uso")
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
+        version = self.version_runtime(earlier)
+        self.git(self.dev, "update-ref", f"refs/flexus/validated/{earlier}", earlier)
+        self.git(self.dev, "worktree", "add", "--detach", str(version), earlier)
+        self.assertIn(f"{earlier[:12]} · {version} · uso desconhecido", self.cli(self.runtime, "status"))
+        self.assertIn("--confirm-unknown", self.cli(self.runtime, "remove", earlier, code=1))
+        self.assertTrue(version.is_dir())
+        self.cli(self.runtime, "remove", earlier, "--confirm-unknown")
+        self.assertFalse(version.exists())
+        output = self.cli(self.runtime, "rollback", earlier)
+        self.assertIn(earlier, output)
+
+    def test_rollback_to_a_version_without_the_data_folder_is_refused(self):
+        self.init()
+        self.git(self.dev, "rm", "-q", "runner/home.py")
+        earlier = self.commit("versão anterior à pasta de dados")
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
+        self.git(self.dev, "update-ref", f"refs/flexus/validated/{earlier}", earlier)
+        self.assertIn("não conhece a pasta de dados", self.cli(self.runtime, "rollback", earlier, code=1))
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
     def test_runtime_is_detached_and_dry_run_uses_live_backlog(self):
         self.init()
@@ -317,11 +484,12 @@ class PromotionTests(WorktreeCase):
             self.write(path, show(path))
         self.first = self.commit("versão anterior aos locks por projeto")
         self.git(self.dev, "tag", "-f", "stable-1")
-        self.init()
+        # That version installs beside the development, and the current init refuses it.
+        self.install_previous(self.first)
         root = self.consumer()
         (self.root / "crash").write_text("T001 developer")
-        self.run_consumer(root)
-        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        self.cli(self.previous, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001", code=1)
+        self.cli(self.previous, "run", "--harness", "codex", "--tasks", "T001", code=1)
         (self.root / "crash").unlink()
         for path in set(files) | set(current):
             if path != str(RULES) and (ROOT / path).is_file():
@@ -329,7 +497,8 @@ class PromotionTests(WorktreeCase):
         # The developer stopped after the test of the tester: the gate of the promotion needs its counterpart.
         self.write("done/T001", "simulated\n")
         second = self.commit("docs(T001): versão atual")
-        self.cli(self.runtime, "promote")
+        self.cli(self.previous, "promote")
+        self.cli(self.dev, "migrate", "--apply")
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
 
         for project in (("--project-dir", str(root)), ()):

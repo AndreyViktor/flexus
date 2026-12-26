@@ -107,6 +107,11 @@ class InstalledTests(unittest.TestCase):
                 self.tools(launchctl="exit 113", crontab=self.listing(line))
                 self.assertEqual(self.found(), expected)
 
+    def test_a_cron_line_with_the_path_of_the_previous_layout_counts(self):
+        self.tools(launchctl="exit 113", crontab=self.listing(self.job()))
+        moved = Path("/home/x/.flexus/runtime/scripts/flexus-worktree.py")
+        self.assertEqual(scheduler.installed(self.development, moved), scheduler.PRESENT)
+
     def test_a_query_without_answer_is_not_taken_as_absence(self):
         for name, tools in (("launchctl", ("exit 5", self.NONE)),
                             ("crontab", ("exit 113", "echo 'not allowed' >&2; exit 1")),
