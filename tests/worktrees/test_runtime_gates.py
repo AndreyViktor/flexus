@@ -2,6 +2,7 @@
 import json
 from datetime import date, timedelta
 import os
+import re
 import signal
 import subprocess
 import time
@@ -187,6 +188,17 @@ class CycleGateTests(WorktreeCase):
         starts = [json.loads(line) for path in (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
                   for line in path.read_text(encoding="utf-8").splitlines() if '"task_start"' in line]
         self.assertIn(False, [start["comparable"] for start in starts])
+
+    def test_planning_document_commit_reuses_the_promoted_pass(self):
+        # T101 C1 and C3: a commit that only changes a planning document reuses the PASS of the promoted commit.
+        self.init()
+        self.write("docs/ROADMAP.md", "roteiro\n")
+        self.commit("docs(T101): planejar")
+
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+
+        before = output.split("] T001", 1)[0]
+        self.assertEqual(re.findall(r"PASS reaproveitado de ([0-9a-f]{12})", before), [self.first[:12]])
 
     def timed_consumers(self, count):
         """Consumers whose gate records its rounds and holds those of the projects listed in gate-hold."""

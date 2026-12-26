@@ -1,0 +1,32 @@
+{
+  "version": "0.4.0",
+  "task": "T101",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-gates",
+    "test": "test_planning_document_commit_reuses_the_promoted_pass",
+    "cause": "AssertionError: Lists differ: []"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": ["CycleGateTests.test_planning_document_commit_reuses_the_promoted_pass"],
+      "criteria": ["C1", "C3"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase"]}
+  ],
+  "limitations": [
+    "Prova só um caso: init, depois um commit que altera docs/ROADMAP.md, depois run de T001 sem tarefa aberta antes. Não prova os demais caminhos de C1 nem a recusa por árvore suja, histórico ou versão (C4).",
+    "Não prova C2, que depende de tests/config/test_planning_documents.py, nem C5, que depende do registro e do status com reused_from.",
+    "Não prova o reaproveitamento depois de um ciclo ou de uma promoção feitos com a versão nova, porque o caso usa o registro atual do init, que hoje não grava gates.",
+    "O gate usa o GATE fictício de worktree_case.py, que só confere arquivos de fixture: a evidência é simulada."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta o caso de RED de C1 e C3 e importa re para ler a linha PASS reaproveitado; os demais casos ficam como estavam"
+    }
+  ]
+}
