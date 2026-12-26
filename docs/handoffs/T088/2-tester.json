@@ -1,0 +1,35 @@
+{
+  "version": "0.4.0",
+  "task": "T088",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-consumer",
+    "test": "test_consumer_declares_a_minimum_flexus_version_and_runs_on_the_active_runtime",
+    "cause": "AssertionError: 1 != 0 : ERRO: O projeto declara o runtime ausente em flexus.yaml"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": ["ConsumerTests.test_consumer_declares_a_minimum_flexus_version_and_runs_on_the_active_runtime"],
+      "criteria": ["C3"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.consumer", "WorktreeCase.run_consumer"]
+    }
+  ],
+  "limitations": [
+    "Prova só que um consumidor com flexus: '>=0.12' conclui T001 pela ativa; não prova a escolha após promoção nem o comando flexus.",
+    "Não cobre a recusa de mínima maior (C4), a versão fixa, o formato inválido do campo nem o aviso do campo runtime (C3, C4 e C6 em outros testes).",
+    "O caso sem campo em test_consumer_must_pin_the_active_runtime ainda espera recusa 'ausente'; o planejamento muda esse comportamento, e o developer deve atualizar o teste com declaração em test_changes.",
+    "Os demais módulos de tests/worktrees, tests/runner, tests/config e tests/panel não foram rodados nesta sessão; o Runner roda os gates completos sobre o commit."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "acrescenta o caso RED de C3: consumidor com flexus mínimo deve concluir T001 pela ativa"
+    }
+  ]
+}

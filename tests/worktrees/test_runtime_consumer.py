@@ -127,6 +127,12 @@ class ConsumerTests(WorktreeCase):
                     self.assertIn(self.first, output)
                     self.assertFalse((self.root / "prompts.jsonl").exists())
 
+    def test_consumer_declares_a_minimum_flexus_version_and_runs_on_the_active_runtime(self):
+        self.init()
+        root = self.consumer(files={"flexus.yaml": 'flexus: ">=0.12"\n'})
+        output = self.run_consumer(root, code=0)
+        self.assertIn("T001: DONE", output)
+
     def test_invalid_targets_are_refused_before_any_session(self):
         self.init()
         clean = self.consumer()
