@@ -43,3 +43,4 @@
 | [0039](adr/0039-integracao-em-serie.md) | Proposto | A tarefa aprovada em worktree entra sozinha na branch de origem, uma por vez, em fast-forward e com os gates sobre o resultado; conflito ou gate reprovado volta ao developer. |
 | [0040](adr/0040-projetos-sem-interferencia.md) | Proposto | A cota esgotada para só a execução que recebeu a recusa, e não há máximo de execuções sem configuração. |
 | [0041](adr/0041-modelo-fora-do-plano.md) | Proposto | Modelo sem crédito ou acesso para a tarefa com causa própria, e as revisões não dependem do Fable. |
+| [0042](adr/0042-pasta-de-dados-do-usuario.md) | Proposto | Versões do runtime, worktrees de tarefas e estado compartilhado ficam em `~/.flexus`, com migração repetível e links no lugar antigo; substitui em parte as decisões 0004, 0035 e 0038. |

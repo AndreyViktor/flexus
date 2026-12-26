@@ -4,20 +4,52 @@ Execute os comandos da raiz de desenvolvimento. O exemplo usa o checkout princip
 
 ```sh
 python scripts/flexus-worktree.py init HEAD
-python ../flexus-runtime/scripts/flexus-worktree.py status
-python ../flexus-runtime/scripts/flexus-worktree.py run --dry-run
-python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --dry-run
-python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN
+python ~/.flexus/runtime/scripts/flexus-worktree.py status
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --dry-run
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --dry-run
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN
 ```
 
-`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree irmão `flexus-runtime`, com a versão ativa. As demais versões usadas ganham o próprio worktree, `flexus-runtime-<12 primeiros do hash>`, como descrito em [versões e locks](#versões-e-locks). A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção do Runner legado e os [códigos de saída](#códigos-de-saída) abaixo. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness, o modelo e o esforço configurado de cada papel, sem verificar a CLI. Sem `--project-dir`, o alvo é o checkout principal do Flexus.
+`init` valida um commit ou tag que aponta para o HEAD limpo de desenvolvimento e cria o worktree `~/.flexus/runtime`, com a versão ativa, na [pasta de dados](#pasta-de-dados). As demais versões usadas ganham o próprio worktree, `~/.flexus/runtime-<12 primeiros do hash>`, como descrito em [versões e locks](#versões-e-locks). A tag histórica `v0.1.0` antecede a CLI de worktrees. Nas operações seguintes, use a CLI do runtime. `run` aceita `--tasks`, `--max-tasks` e `--dry-run` com a seleção do Runner legado e os [códigos de saída](#códigos-de-saída) abaixo. `--harness codex` ou `--harness claude-code` identifica o harness de origem e é exigido para executar quando o papel usa `provider: default`. Em dry-run, a opção mostra o harness, o modelo e o esforço configurado de cada papel, sem verificar a CLI. Sem `--project-dir`, o alvo é o checkout principal do Flexus.
 
 `run --project-dir CAMINHO` executa o backlog de um consumidor: a raiz Git de outro repositório, com árvore limpa e HEAD em uma branch. O consumidor declara em `flexus.yaml` o campo `runtime`, com o hash completo de uma versão validada, ativa ou não. Campo ausente, malformado ou de versão não validada é recusado antes de qualquer sessão, inclusive em dry-run, com a versão declarada e a ativa na mensagem. Uma promoção não muda a versão do consumidor. O ciclo usa o `quality-gates/project.json` do commit inicial do consumidor, junto com a metodologia do runtime, e exige que o commit inicial passe antes da primeira sessão. Uma entrega que altere o catálogo só vale no ciclo seguinte, então revise esses commits entre os ciclos. O prompt traz `AGENTS.md` e `docs/ENGINEERING-STANDARDS.md` do commit inicial do consumidor, quando existirem, e as demais instruções do runtime. As regras do Flexus, inclusive a autorização de assinar commits, não chegam ao consumidor. Os caminhos de tarefas e progresso precisam ser os padrões. As métricas em `.git/flexus-runs` e os commits ficam no repositório do consumidor. O lock fica no repositório do consumidor, então ele executa ao mesmo tempo que o Flexus e que outros projetos. Versões anteriores a `--project-dir` não têm a opção e recusam o campo `runtime`.
+
+### Pasta de dados
+
+`~/.flexus`, só do dono, guarda o que a instalação mantém fora dos repositórios. `init --home CAMINHO` escolhe outra pasta, fora do repositório do Flexus e vazia. O local fica em `.git/flexus-home.json` do Flexus, e não em variável de ambiente, porque o agendador declara só `PATH` e `HOME`.
+
+| Caminho na pasta | Conteúdo |
+| --- | --- |
+| `runtime`, `runtime-<hash>` | Versão ativa e demais versões instaladas. |
+| `worktrees/<projeto>-<8 do hash do caminho>-<execução>` | Worktrees de `run --worktree`. |
+| `flexus-limits`, `flexus-projects`, `flexus-uses` | Limites e registros. `.git` do Flexus tem um link para cada um, que as versões anteriores usam. |
+
+Estado, execuções, locks e telemetria continuam no `.git` de cada projeto.
+
+#### Migrar uma instalação
+
+Uma instalação anterior continua como está, com o runtime ao lado do desenvolvimento, até a migração. Promova uma versão que conheça a pasta, espere os ciclos terminarem e rode pelo checkout de desenvolvimento:
+
+```sh
+python scripts/flexus-worktree.py migrate
+python scripts/flexus-worktree.py migrate --apply
+```
+
+`migrate` mostra cada passo e os worktrees que permanecem, sem gravar. `--apply` move. `--home CAMINHO` escolhe outra pasta, no mesmo sistema de arquivos. Nada é apagado.
+
+- **Recusas.** Ciclo ativo no Flexus ou num consumidor, com o caminho dele, versão ativa sem a pasta, worktree travado, destino ocupado ou outro sistema de arquivos. Um ciclo aberto por versão anterior aos [limites da máquina](#limites-da-máquina), em projeto não registrado, não é visto: espere-o antes.
+- **Interrupção.** Os demais comandos são recusados até `migrate --apply` ser repetido, o que conclui o que faltou.
+- **Execuções paradas ou pausadas.** Retomam na versão em que começaram. O worktree de uma execução já aberta não muda de lugar e termina onde está.
+- **Caminho antigo.** `flexus-runtime` vira um link para `~/.flexus/runtime`. Comandos dos projetos e agendadores instalados continuam funcionando. Troque-os quando quiser e só então apague o link.
+- **Depois de migrar.** `rollback` para uma versão sem a pasta é recusado. Um consumidor fixado numa delas continua executando, e o `run --worktree` dele também cria o worktree na pasta de dados.
+- **Voltar.** Não há comando. Sem ciclo ativo, apague o link `flexus-runtime`, devolva cada worktree com `git worktree move`, troque os links de `.git` pelas pastas e apague `.git/flexus-home.json`.
+
+Um consumidor cujos gates usam caminho relativo para fora do repositório, como `../flexus-runtime`, falha em `run --worktree`, porque o worktree fica na pasta de dados.
 
 ### Versões e locks
 
 - **Lock por projeto.** `flexus-runtime.lock` fica no diretório Git comum de cada projeto. Um segundo ciclo do mesmo projeto é recusado com o caminho dele, e o lock continua com o harness enquanto ele estiver vivo. O do Flexus também cobre `init`, `promote`, `rollback` e `experiment`.
-- **Worktree por versão.** Um consumidor sempre executa de `flexus-runtime-<hash>`, mesmo na versão ativa, e a retomada do Flexus em outra versão também. O worktree é criado no primeiro uso, inclusive em dry-run, com HEAD destacado, e nenhum comando move o HEAD dele. Um worktree alterado à mão, apagado só no disco ou instalado pela metade é recusado com o caminho. Confira-o e remova-o com `git worktree remove --force` para que seja recriado. Eles ocupam disco até serem [removidos](#remover-uma-versão).
+- **Worktree por versão.** Um consumidor sempre executa de `runtime-<hash>`, na pasta de dados, mesmo na versão ativa, e a retomada do Flexus em outra versão também. O worktree é criado no primeiro uso, inclusive em dry-run, com HEAD destacado, e nenhum comando move o HEAD dele. Um worktree alterado à mão, apagado só no disco ou instalado pela metade é recusado com o caminho. Confira-o e remova-o com `git worktree remove --force` para que seja recriado. Eles ocupam disco até serem [removidos](#remover-uma-versão).
 - **Versões anteriores.** Uma versão validada antes do lock por projeto executa e retoma pelo próprio código, por `runner/runtime_compat.py`. Uma instalação existente não exige passo manual.
 - **Limite do rollback.** O controlador de uma versão anterior a essa mudança usa só o lock do Flexus e não vê o de um consumidor. Aguarde os ciclos de consumidores antes de um `rollback` para ela.
 
@@ -26,11 +58,13 @@ As execuções simultâneas dividem a CPU e a cota, com os [limites da máquina]
 #### Remover uma versão
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py status
-python ../flexus-runtime/scripts/flexus-worktree.py remove COMMIT
+python ~/.flexus/runtime/scripts/flexus-worktree.py status
+python ~/.flexus/runtime/scripts/flexus-worktree.py remove COMMIT
 ```
 
-`status` lista em `Versões instaladas` cada worktree, com a versão ativa e quem usa cada uma: projeto em execução, execução pendente com o estado, ou `sem uso`. Em `Projetos em execução`, mostra a versão de cada um. A consulta não usa lock e não grava. O que não puder conferir vira aviso em stderr. `--json` não traz a lista.
+`status` lista em `Versões instaladas` cada worktree, com a versão ativa e quem usa cada uma: projeto em execução, execução pendente com o estado, `sem uso` ou `uso desconhecido`, numa versão anterior ao registro de uso. Em `Projetos em execução`, mostra a versão de cada um. A consulta não usa lock e não grava. O que não puder conferir vira aviso em stderr. `--json` não traz a lista.
+
+Uma versão com `uso desconhecido` só é removida com `remove COMMIT --confirm-unknown`, depois de uma pessoa conferir que nenhum projeto a usa. A opção não dispensa as outras recusas.
 
 `remove` apaga só o worktree de uma versão, com `git worktree remove` sem `--force`. O commit continua validado: `rollback` continua possível e a versão é reinstalada no próximo uso. Nenhum outro comando remove versões. A recusa sai com 1 e não remove nada:
 
@@ -47,8 +81,8 @@ Cada projeto que abre um ciclo grava um registro em `.git/flexus-uses` do Flexus
 ### Limites da máquina
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py limits
-python ../flexus-runtime/scripts/flexus-worktree.py limits --executions 3 --gates 1 --excess refuse
+python ~/.flexus/runtime/scripts/flexus-worktree.py limits
+python ~/.flexus/runtime/scripts/flexus-worktree.py limits --executions 3 --gates 1 --excess refuse
 ```
 
 Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexus. [Configuração](CONFIGURATION.md#limites-da-máquina) e [decisões](adr/0036-limites-da-maquina.md) e [sem interferência](adr/0040-projetos-sem-interferencia.md).
@@ -65,12 +99,12 @@ Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexu
 `run --worktree` executa uma tarefa em worktree e branch próprios, ao lado de outras execuções do mesmo repositório. Vale para o Flexus e para um consumidor, com `--project-dir`.
 
 ```sh
-.venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py run --worktree --tasks T101 --harness codex
-.venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py run --worktree --tasks T102 --harness codex
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --worktree --tasks T101 --harness codex
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --worktree --tasks T102 --harness codex
 ```
 
 - **Exigências.** Exatamente uma tarefa em `--tasks`, sem `--resume`, e o checkout principal numa branch. Alterações locais nele não impedem o início, porque só o commit conta. A versão do runtime precisa ter `runner/executions.py`.
-- **Início.** O ciclo mostra o identificador, como `T101-1`, e cria o worktree `<raiz>-T101-1` com a branch `flexus/T101-1` do HEAD atual. O checkout principal não muda, e uma promoção durante o ciclo não o afeta. Cada execução ocupa uma vaga dos [limites da máquina](#limites-da-máquina).
+- **Início.** O ciclo mostra o identificador, como `T101-1`, e cria o worktree `~/.flexus/worktrees/<projeto>-<hash>-T101-1` com a branch `flexus/T101-1` do HEAD atual. O checkout principal não muda, e uma promoção durante o ciclo não o afeta. Cada execução ocupa uma vaga dos [limites da máquina](#limites-da-máquina).
 - **Seleção.** `pause`, `cancel`, `run --resume`, `tick` e `status` aceitam `--execution ID`, com `principal` para o checkout principal. Sem a opção, agem na única execução não encerrada. Com mais de uma, saem com 1, sem efeito, e listam os identificadores. `--project-dir` no worktree de uma execução equivale a escolhê-la. O `tick` geral atende todas as que têm retomada automática autorizada.
 - **Tarefa única.** Uma tarefa aberta ou na fila de outra execução, ou concluída numa branch ainda não integrada, é recusada antes de qualquer sessão, também com `--dry-run`.
 - **Integração.** A tarefa `DONE` entra sozinha na branch de origem, uma por vez. O ciclo atualiza a branch da execução com a origem por um commit de merge, passa os gates da etapa task sobre ele e avança a origem em fast-forward, no checkout em que ela estiver. `TASKS.md`, `PROGRESS.md` e `FINDINGS.md` são integrados por linha e seção. Commits de uma pessoa na origem durante o ciclo entram na atualização, e um feito durante os gates provoca nova atualização. Exige Git 2.38. [Decisão](adr/0039-integracao-em-serie.md).
@@ -102,7 +136,7 @@ A sessão Claude Code é encerrada se o modo de permissão, o modelo ou o diret�
 ## Recuperação autorizada
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN --recoveries 1
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN --recoveries 1
 ```
 
 `--recoveries N` autoriza até N sessões extras por tarefa, de 0 a 3, somando todos os papéis. Cada uma tem o custo de uma sessão comum. O padrão é 0.
@@ -147,7 +181,7 @@ Permissão recusada prevalece sobre as outras causas da sessão. [Decisão](adr/
 A recusa por falta de crédito ou de acesso a um modelo para o ciclo com código 1, mesmo quando o provedor a informa junto de um limite com data de renovação. Não há espera nem retomada agendada, e nada é consumido de recuperações ou de retomadas automáticas. A mensagem cita o papel e o modelo. Troque o modelo em `agents` ou `workflows.<perfil>.agents`, faça um commit só desses campos e continue:
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py run --resume --accept-config
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --resume --accept-config
 ```
 
 Um agente vindo de um passo de `escalation` é trocado no agente base, porque `--accept-config` não aceita mudar `escalation`. Uma espera que uma versão anterior já gravou como `quota` continua com `run --resume --now --accept-config`. [Decisão](adr/0041-modelo-fora-do-plano.md).
@@ -164,7 +198,7 @@ Nas causas `quota` e `provider`, o ciclo grava a espera, libera o lock e sai com
 O campo `wait` do [estado](#estado-da-execução) traz causa, provedor, horário em UTC (`resumes_at`) e número de esperas seguidas. Antes do horário, a retomada e sua prévia são recusadas com o tempo restante. Para tentar mesmo assim:
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py run --resume --now
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --resume --now
 ```
 
 **Só a própria execução.** A recusa para apenas a execução que a recebeu. As outras da mesma conta abrem sessão e só esperam se receberem a própria recusa. Uma espera que uma versão anterior gravou por causa de outra execução não se distingue da própria, e `run --resume --now` a continua. [Decisão](adr/0040-projetos-sem-interferencia.md).
@@ -176,8 +210,8 @@ A espera não consome recuperação e não conta como parada que exige uma pesso
 ### Retomada agendada
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001 T002 T003 --auto-resume 5
-python ../flexus-runtime/scripts/flexus-worktree.py tick
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001 T002 T003 --auto-resume 5
+python ~/.flexus/runtime/scripts/flexus-worktree.py tick
 ```
 
 `--auto-resume N` autoriza até N retomadas automáticas no ciclo inteiro, de 0 a 20. Sem a opção, vale [`auto_resume`](CONFIGURATION.md#configuração-mínima) de `flexus.yaml`, com padrão 5, e 0 desliga. `run` mostra o limite em vigor, inclusive com `--dry-run`. `experiment` nunca retoma. O padrão vem da versão que executa o ciclo: um consumidor fixado numa versão anterior continua com 0 até atualizar o campo `runtime`. Cada uma abre ao menos uma sessão comum, com o custo dela. `tick` lê o estado e o relógio, sem LLM, e continua a execução se a espera venceu e ainda há autorização. Pode ser chamado a qualquer intervalo, por uma pessoa ou por um agendador. Aceita só `--project-dir`, que limita a verificação a um projeto.
@@ -213,9 +247,9 @@ Enquanto a causa de uma recusa persistir, cada `tick` repete as conferências, q
 `schedule` imprime uma definição que chama `tick` a cada 15 minutos ou verifica se ela pode funcionar sem uma pessoa. Nada é instalado nem gravado. Rode com o Python do ambiente virtual, porque a definição usa o mesmo executável.
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py schedule check --harness claude-code
-python ../flexus-runtime/scripts/flexus-worktree.py schedule launchd --harness claude-code
-python ../flexus-runtime/scripts/flexus-worktree.py schedule cron --harness claude-code
+python ~/.flexus/runtime/scripts/flexus-worktree.py schedule check --harness claude-code
+python ~/.flexus/runtime/scripts/flexus-worktree.py schedule launchd --harness claude-code
+python ~/.flexus/runtime/scripts/flexus-worktree.py schedule cron --harness claude-code
 ```
 
 Uma definição sem `--project-dir` atende todos os projetos registrados, e basta uma por máquina. `--project-dir` gera uma que atende só o consumidor. O `PATH` da definição cobre os harnesses do Flexus: se um consumidor usa outro, em outro diretório, gere a definição de novo com ele no `PATH`.
@@ -245,7 +279,7 @@ Nenhum dos dois acorda o computador nem impede a suspensão. Uma sessão aberta 
 **Instalar no launchd.** O nome do arquivo é livre. `NOME` é o valor de `Label` impresso.
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py schedule launchd --harness claude-code > ~/Library/LaunchAgents/NOME.plist
+python ~/.flexus/runtime/scripts/flexus-worktree.py schedule launchd --harness claude-code > ~/Library/LaunchAgents/NOME.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/NOME.plist
 launchctl print gui/$(id -u)/NOME
 ```
@@ -427,7 +461,7 @@ Abre `http://127.0.0.1:8790`, ou a porta de `--port`. No padrão, não chama mod
 | --- | --- |
 | `--allow-actions` | Oferece pausar e cancelar a execução registrada do projeto, com o comando do runtime promovido. Não alcança ciclos do experimento. |
 | `--enable-chat` | Permite enviar mensagens ao Claude Code. Cada envio consome a cota da conta, a mesma dos ciclos, com teto de US$ 1,00 por mensagem. A sessão só lê arquivos do projeto. |
-| `--runtime CAMINHO` | Runtime que recebe as ações e diz qual versão cada alias roda. O padrão é `flexus-runtime`, ao lado do repositório. |
+| `--runtime CAMINHO` | Runtime que recebe as ações e diz qual versão cada alias roda. O padrão é o runtime da instalação do repositório do painel. |
 
 - **Avisos.** Vermelho é falha, `Runner ausente` (ciclo sem fim registrado cujo processo não existe mais) ou backlog que o Runner recusa. Espera de cota, pausa e etapa lenta são amarelas. Uma etapa é lenta acima de 10 min e de uma vez e meia o maior tempo que ela já levou, e uma sessão fica sem resposta depois de 10 min sem consumo.
 - **Trocar o modelo de uma etapa.** Em Workflows, escolha a versão e o esforço e use **Preparar mudança**. A aba **Todos** muda o agente dos workflows que não têm um próprio na etapa. As abas **Leve**, **Padrão** e **Crítico** definem o agente só daquele workflow, ou o devolvem a **Igual ao de todos**. As escolhas das abas viram uma mudança só. O painel mostra a diferença de `flexus.yaml` e o comando do commit, sem aplicar. O commit leva só esse arquivo, e nada é gravado se ele mudou depois. Com mudanças sem commit no arquivo, o painel não oferece o comando. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069, e um agente só de um workflow, um com T070. Sem ele, o painel compara e não oferece o comando.
@@ -458,10 +492,10 @@ Com `run --context-builder`, o pacote de cada papel deixa fora os handoffs da ta
 ### Pausa, cancelamento e consulta
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py status
-python ../flexus-runtime/scripts/flexus-worktree.py pause
-python ../flexus-runtime/scripts/flexus-worktree.py pause --now
-python ../flexus-runtime/scripts/flexus-worktree.py cancel --reason scope
+python ~/.flexus/runtime/scripts/flexus-worktree.py status
+python ~/.flexus/runtime/scripts/flexus-worktree.py pause
+python ~/.flexus/runtime/scripts/flexus-worktree.py pause --now
+python ~/.flexus/runtime/scripts/flexus-worktree.py cancel --reason scope
 ```
 
 Os três comandos aceitam `--project-dir` e funcionam durante um ciclo.
@@ -484,9 +518,9 @@ O ciclo pausado ou cancelado sai com 130. Um `pause` feito durante a última ses
 #### Acompanhamento do ciclo
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py status --follow
-python ../flexus-runtime/scripts/flexus-worktree.py status --json
-python ../flexus-runtime/scripts/flexus-worktree.py status --follow --json --interval 10
+python ~/.flexus/runtime/scripts/flexus-worktree.py status --follow
+python ~/.flexus/runtime/scripts/flexus-worktree.py status --json
+python ~/.flexus/runtime/scripts/flexus-worktree.py status --follow --json --interval 10
 ```
 
 `status` lê só `.git/flexus-state` e os registros de sessão e eventos de `.git/flexus-runs`, nunca os logs nem transcrições. Não grava, não disputa o lock e não chama o harness, então pode rodar a qualquer momento de um ciclo. Além das linhas acima, mostra:
@@ -529,8 +563,8 @@ A saída 1 indica que o comando não teve efeito ou ainda não foi atendido, inc
 ### Retomada
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py run --resume --dry-run
-python ../flexus-runtime/scripts/flexus-worktree.py run --resume
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --resume --dry-run
+python ~/.flexus/runtime/scripts/flexus-worktree.py run --resume
 ```
 
 Para um consumidor, acrescente `--project-dir` com a mesma raiz. A retomada e o `tick` usam a versão do runtime registrada no ciclo, inclusive depois de uma promoção, desde que ela continue validada. `--dry-run` mostra o registro, as etapas mantidas, a próxima sessão, o que será repetido e os caminhos que seriam preservados. A prévia dispensa a CLI do harness e não grava a ref nem limpa arquivos.
@@ -580,8 +614,8 @@ O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `ref
 O comando `experiment` executa uma tarefa já aceita do protocolo do [ADR 0020](adr/0020-protocolo-do-experimento-de-contexto.md), com as tarefas do [ADR 0026](adr/0026-tarefas-do-experimento-de-contexto.md), a partir do commit inicial dela, na condição A (sem o Context Builder) ou B (com ele), sem tocar backlog, handoffs, árvore, branches nem refs do projeto.
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py experiment --task T030 --condition A
-python ../flexus-runtime/scripts/flexus-worktree.py experiment --task T030 --condition A --authorize-cost
+python ~/.flexus/runtime/scripts/flexus-worktree.py experiment --task T030 --condition A
+python ~/.flexus/runtime/scripts/flexus-worktree.py experiment --task T030 --condition A --authorize-cost
 ```
 
 | Opção | Efeito |
@@ -629,8 +663,8 @@ A suíte `tests/runner` roda em quatro gates que executam ao mesmo tempo, `runne
 Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.
 
 ```sh
-python ../flexus-runtime/scripts/flexus-worktree.py promote HEAD
-python ../flexus-runtime/scripts/flexus-worktree.py rollback COMMIT_VALIDADO
+python ~/.flexus/runtime/scripts/flexus-worktree.py promote HEAD
+python ~/.flexus/runtime/scripts/flexus-worktree.py rollback COMMIT_VALIDADO
 ```
 
 Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato na etapa release, com os [gates](GATES.md) ativos e com as definições novas ou alteradas. A conferência do candidato deriva os arquivos do runtime da declaração `PACKAGES` e `DATA` em `runner/runtime_files.py`, a partir dos arquivos rastreados no commit, e recusa pacote sem `__init__.py`, diretório de dados sem arquivo, arquivo declarado ausente ou entrada que não seja arquivo regular, nomeando o caminho. Um módulo novo num pacote declarado ou um arquivo novo num diretório de dados declarado só precisa de commit. Um pacote ou diretório de dados novo entra na declaração. Um import de primeira parte fora dela falha em `tests/runner/test_runtime_files.py`, com o módulo e o arquivo que o importa. Rollback troca apenas a versão ativa. A promoção roda todos os gates, sem reaproveitar, e grava os resultados, inclusive os reprovados, em `.git/flexus-promotions/{data}.events.ndjson`, separados dos ciclos, para que o [início do ciclo seguinte](GATES.md#conferência-inicial) não repita o que acabou de passar. O relatório e o painel não leem esse diretório. A promoção que instala a primeira versão com esse registro roda o código anterior e não grava, então o primeiro ciclo depois dela roda tudo. Os dois concorrem pelo lock do Flexus e falham imediatamente se houver outra promoção ou um ciclo do próprio Flexus. Não esperam nem interrompem ciclos de consumidores, que usam o worktree da versão deles. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.

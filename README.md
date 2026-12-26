@@ -38,7 +38,7 @@ flowchart TD
 
 ### Dogfooding runtime
 
-The main checkout receives tasks, commits and evidence. A sibling Git worktree, `flexus-runtime`, holds a validated commit, and that commit is what runs the cycle. A new version only becomes active through `promote`, which requires a clean HEAD and passes the release gates; `rollback` reactivates any earlier validated commit. The same runtime can run the backlog of another repository with `run --project-dir`: each project runs the validated version it declares, from its own worktree and under its own lock, so projects run at the same time and a promotion does not interrupt them.
+The main checkout receives tasks, commits and evidence. A Git worktree in the user's data folder, `~/.flexus/runtime`, holds a validated commit, and that commit is what runs the cycle. A new version only becomes active through `promote`, which requires a clean HEAD and passes the release gates; `rollback` reactivates any earlier validated commit. The same runtime can run the backlog of another repository with `run --project-dir`: each project runs the validated version it declares, from its own worktree and under its own lock, so projects run at the same time and a promotion does not interrupt them.
 
 ## Getting started
 
@@ -48,18 +48,18 @@ Requirements: Python 3.9 or later, Git, and an authenticated Claude Code CLI.
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-config.txt
 
-# Install the first runtime from a clean HEAD (creates ../flexus-runtime)
+# Install the first runtime from a clean HEAD (creates ~/.flexus/runtime)
 .venv/bin/python scripts/flexus-worktree.py init HEAD
 
 # Inspect and run the backlog
-.venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py status
-.venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --dry-run
-.venv/bin/python ../flexus-runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001 --recoveries 1
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py status
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --dry-run
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001 --recoveries 1
 ```
 
 Projects run at the same time, with no maximum number of executions by default and one round of gates at a time, and an exhausted quota stops only the execution that was refused. `limits --executions N|none --gates N --excess wait|refuse` shows or changes the limits.
 
-Other commands: `pause`, `cancel`, `run --resume`, `tick` and `schedule` (unattended resume), `promote`, `rollback` and `experiment`. See the [dogfooding guide](docs/DOGFOODING.md) for options, exit codes and authorizations.
+Other commands: `pause`, `cancel`, `run --resume`, `tick` and `schedule` (unattended resume), `promote`, `rollback`, `migrate` (moves an earlier installation into `~/.flexus`) and `experiment`. See the [dogfooding guide](docs/DOGFOODING.md) for options, exit codes and authorizations.
 
 ## Roadmap
 

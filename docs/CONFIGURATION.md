@@ -88,7 +88,7 @@ Os nomes ficam em [providers](../providers/). Harness não informado, harness ou
 
 ## Limites da máquina
 
-Valem para todos os projetos e versões, então não ficam em `flexus.yaml`. A pessoa os define pela CLI fixada, e eles são gravados em `.git/flexus-limits/config.json` do Flexus.
+Valem para todos os projetos e versões, então não ficam em `flexus.yaml`. A pessoa os define pela CLI fixada, e eles são gravados em `flexus-limits/config.json` na [pasta de dados](DOGFOODING.md#pasta-de-dados), com link em `.git` do Flexus.
 
 | Opção de `limits` | Padrão | Efeito |
 | --- | --- | --- |

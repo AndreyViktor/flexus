@@ -16,4 +16,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Recomendação.** Perfil `critical`, porque a tarefa migra estado já gravado. A decisão é de uma pessoa e não muda esta execução.
 
-**Próximo passo.** RED do tester.
+**Entrega.** `runner/home.py`, `init --home`, `migrate`, `remove --confirm-unknown`, o ADR 0042 e os guias, com as [evidências](evidence/T087.md).
+
+**Próximo passo.** Gates do Runner e revisão.

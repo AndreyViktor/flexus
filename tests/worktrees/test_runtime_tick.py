@@ -31,7 +31,7 @@ class TickTests(WorktreeCase):
         self.assertFalse((self.dev / ".git/flexus-state").exists())
         self.assertEqual(self.git(self.dev, "rev-parse", "HEAD"), head)
 
-    def simulate_clock(self):
+    def simulate_clock(self, install=None):
         """Install a runtime whose clock is a file. Production code has no option for that."""
         self.clock = self.root / "clock"
         self.clock.write_text(str(int(time.time())))
@@ -42,7 +42,7 @@ class TickTests(WorktreeCase):
         self.change_agent("int(time.time()) + 3600", 'int((fixture / "clock").read_text()) + 3600')
         self.first = self.commit("relógio simulado")
         self.git(self.dev, "tag", "-f", "stable-1")
-        self.init()
+        install(self.first) if install else self.init()
 
     def advance(self, **delta):
         self.clock.write_text(str(int(self.clock.read_text()) + int(timedelta(**delta).total_seconds())))
@@ -678,11 +678,10 @@ if (fixture / "quota").exists()""")
                 self.assertEqual(stat.S_IMODE((root / "done/T001").stat().st_mode), 0o644)
 
     def test_jobs_printed_before_the_migration_keep_resuming(self):
-        self.simulate_clock()
+        self.simulate_clock(self.install_previous)
         path = self.root / "claude"
         path.write_text(path.read_text().replace(
             "exec ", f"export FLEXUS_WORKTREE_FIXTURE={shlex_quote(str(self.root))}\nexec ", 1))
-        self.install_previous(self.git(self.dev, "rev-parse", "HEAD"))
         installed, self.runtime = self.runtime, self.previous
         consumer = self.consumer()
         jobs = {}
@@ -692,7 +691,8 @@ if (fixture / "quota").exists()""")
         self.cli(self.dev, "migrate", "--apply")
         self.runtime = installed
         self.advance(hours=2)
-        for name, (root, job) in jobs.items():
+        # The job of Flexus visits every project, so the one of the consumer runs first.
+        for name, (root, job) in reversed(list(jobs.items())):
             with self.subTest(name):
                 result = subprocess.run(**job, capture_output=True, text=True, timeout=25)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))

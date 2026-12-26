@@ -15,3 +15,5 @@ Desde o [ADR 0035](0035-runtime-por-versao.md), projetos diferentes executam ao 
 Soltar os ciclos e encerrar o `tick` não serve: o launchd encerra o grupo do trabalho que termina, e um sinal no `tick` precisa alcançar os ciclos. Um processo central que distribuísse as vagas seria mais um estado a recuperar depois de uma queda, e o `flock` já libera sozinho.
 
 Não há ordem de chegada entre quem espera. Um `tick` sem nada vencido ocupa uma vaga por cerca de um segundo, e um `run` com `excess refuse` nesse instante é recusado. Um consumidor fixado numa versão anterior conta no máximo de execuções, mas não espera vez de gates nem cota: é preciso atualizar o campo `runtime` dele. A [operação](../DOGFOODING.md#limites-da-máquina) e as [evidências](../evidence/T078.md) registram os limites.
+
+**Atualização de T087.** O local dos limites mudou para a [pasta de dados do usuário](0042-pasta-de-dados-do-usuario.md).

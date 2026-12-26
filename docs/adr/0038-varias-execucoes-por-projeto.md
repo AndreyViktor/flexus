@@ -17,3 +17,5 @@ O repositório guardava um só estado de execução, em `.git/flexus-state`, e t
 Um estado único com várias tarefas exigiria um só processo dono de todas e um schema novo. Clonar o repositório separaria as refs e obrigaria a buscar os commits de volta. Remover worktrees por idade apagaria trabalho.
 
 A integração da branch passou a ser automática no [ADR 0039](0039-integracao-em-serie.md). Squash e rebase não são reconhecidos como integração. A [operação](../DOGFOODING.md#execuções-simultâneas-no-mesmo-projeto) e as [evidências](../evidence/T079.md) registram os limites.
+
+**Atualização de T087.** A localização dos worktrees de tarefas mudou para a [pasta de dados do usuário](0042-pasta-de-dados-do-usuario.md).

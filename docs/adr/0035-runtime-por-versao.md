@@ -18,3 +18,5 @@ Um só lock no repositório do Flexus serializava os ciclos de todos os projetos
 Retomar versões anteriores com o código novo misturaria gates e instruções de dois commits. Executar consumidores na versão ativa a partir de `flexus-runtime` deixaria uma promoção mudar o código no meio do ciclo.
 
 Depois de um rollback para uma versão anterior a esta decisão, o controlador antigo não vê o lock dos consumidores: aguarde os ciclos deles antes. Os worktrees das versões ocupam disco até T083. Execuções simultâneas disputam CPU e cota até T078. Duas execuções no mesmo projeto continuam fora (T079).
+
+**Atualização de T087.** A localização dos worktrees de versão mudou para a [pasta de dados do usuário](0042-pasta-de-dados-do-usuario.md).
