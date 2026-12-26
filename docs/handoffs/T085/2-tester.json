@@ -1,0 +1,39 @@
+{
+  "version": "0.4.0",
+  "task": "T085",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-tick",
+    "test": "test_an_exhausted_quota_leaves_the_other_executions_of_the_same_account_running",
+    "cause": "AssertionError: 3 != 0"
+  },
+  "tests": [
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.test_an_exhausted_quota_leaves_the_other_executions_of_the_same_account_running"], "criteria": ["C1"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.test_each_wait_resumes_at_its_own_time_and_another_wait_does_not_postpone_it"], "criteria": ["C5"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.test_a_quota_record_of_an_earlier_version_neither_stops_nor_changes_this_one"], "criteria": ["C4"]},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.test_tick_serves_more_projects_than_slots_within_the_maximum", "TickTests.test_a_signal_on_tick_ends_every_cycle_it_opened_and_opens_no_other"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_signals.py", "symbols": ["SignalTests.test_without_a_maximum_three_executions_open_their_sessions_together"], "criteria": ["C2"]},
+    {"path": "tests/worktrees/test_runtime_signals.py", "symbols": ["SignalTests.test_executions_beyond_the_maximum_wait_or_are_refused"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_limits.py", "symbols": ["LimitTests.test_executions_have_no_maximum_until_one_is_set", "LimitTests.test_slots_respect_the_limit_of_each_kind_and_a_reduction"], "criteria": ["C2", "C3"]},
+    {"path": "tests/worktrees/test_runtime_gates.py", "symbols": ["CycleGateTests.test_rounds_of_gates_of_different_executions_take_turns"], "criteria": ["C3"]}
+  ],
+  "fixtures": [
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["TickTests.quota_record", "TickTests.simulate_clock", "TickTests.wait_for_quota"]},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase.hold_in", "WorktreeCase.held_consumer", "WorktreeCase.background", "WorktreeCase.release_held", "WorktreeCase.fresh"]}
+  ],
+  "limitations": [
+    "Os casos de cota usam o harness simulado e um relógio simulado. Não provam o comportamento da cota real de um provedor.",
+    "C4 grava o registro no formato 0.1.0 só para claude-code, na conta do ambiente do teste. Não cobre codex nem outro harness.",
+    "C6 é documentação: ADR, guias, README e evidência. Não tem teste. A revisão confere pela leitura e pela busca sem resultado de 'Espera comum' e de 'by default two executions'.",
+    "C2 cobre três execuções juntas e um máximo definido depois. Não mede CPU nem o efeito de um número grande de execuções.",
+    "A gravação de config.json sem o campo executions, ausente e não null, não tem teste neste RED.",
+    "C3 não muda: test_rounds_of_gates_of_different_executions_take_turns e o caso de gates de test_slots passam antes e depois. Servem de regressão, não provam a mudança.",
+    "Os casos do registro comum de cota removidos de test_limits.py e test_schedule.py não têm equivalente. Só C4 cobre que o registro de outra versão não tem efeito."
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_tick.py", "reason": "Aceite de T078 substituído por T085: test_an_exhausted_quota_holds_the_other_executions_of_the_same_account virou test_an_exhausted_quota_leaves_the_other_executions_of_the_same_account_running (C1), e test_tick_waits_again_when_another_project_emptied_the_account virou test_each_wait_resumes_at_its_own_time_and_another_wait_does_not_postpone_it (C5). test_tick_serves_more_projects_than_slots_within_the_maximum e test_a_signal_on_tick_ends_every_cycle_it_opened_and_opens_no_other passam a definir limits --executions 2, que antes era o padrão."},
+    {"path": "tests/worktrees/test_runtime_signals.py", "reason": "test_executions_beyond_the_maximum_wait_or_are_refused passa a definir limits --executions 2, que antes era o padrão. O aceite de T078 que dependia do padrão é substituído por T085."},
+    {"path": "tests/runner/test_limits.py", "reason": "Aceite de T078 substituído por T085: test_quota_record_blocks_only_other_projects_until_it_ends e test_an_unreadable_quota_record_warns_and_does_not_block saem porque o registro comum de cota é retirado. test_slots_respect_the_limit_of_each_kind_and_a_reduction define executions 2, que antes era o padrão."},
+    {"path": "tests/runner/test_schedule.py", "reason": "Aceite de T078 substituído por T085: test_quota_of_another_project_postpones_the_resumption_without_spending_it sai porque o registro comum de cota é retirado."}
+  ]
+}

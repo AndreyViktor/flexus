@@ -213,8 +213,18 @@ prompt = sys.stdin.read()""")
             finally:
                 os.killpg(process["pid"], signal.SIGKILL)
 
+    def test_without_a_maximum_three_executions_open_their_sessions_together(self):
+        """C2: with no maximum configured, nothing holds back an execution that has a slot to take."""
+        self.init()
+        roots = [self.consumer() for _ in range(3)]
+        self.hold_in(*roots)
+        with self.held_consumer(roots[0]) as one, self.held_consumer(roots[1]) as two, \
+                self.held_consumer(roots[2]) as three:
+            self.release_held(one, two, three)
+
     def test_executions_beyond_the_maximum_wait_or_are_refused(self):
         self.init()
+        self.cli(self.runtime, "limits", "--executions", "2")
         first, second, third = (self.consumer() for _ in range(3))
         self.hold_in(first, second)
         with self.held_consumer(first) as one, self.held_consumer(second) as two:

@@ -9,6 +9,7 @@ from datetime import timedelta
 from shlex import quote as shlex_quote
 import stat
 import subprocess
+import sys
 import time
 import unittest
 
@@ -350,7 +351,8 @@ class TickTests(WorktreeCase):
             tick.wait()
             tick.stdout.close()
 
-    def test_an_exhausted_quota_holds_the_other_executions_of_the_same_account(self):
+    def test_an_exhausted_quota_leaves_the_other_executions_of_the_same_account_running(self):
+        """C1: the refusal stops only the execution that received it. The others of the account keep going."""
         self.simulate_clock()
         other = self.consumer()
         self.hold_in(other)
@@ -360,31 +362,57 @@ class TickTests(WorktreeCase):
         with self.background(other, "--harness", "claude-code", "--auto-resume", "2") as (running, log):
             self.until((self.root / "held").exists, "a sessão não foi aberta")
             self.wait_for_quota("--tasks", "T001", "--auto-resume", "2")
-            renewal = self.execution()["wait"]["resumes_at"]
+            self.assertEqual(self.execution()["state"], "waiting_quota")
             (self.root / "resume").touch()
-            self.assertEqual(running.wait(timeout=30), 3, log.read_text())
-        document = self.execution(other)
-        self.assertEqual((document["state"], document["wait"]["resumes_at"], document["cycle"]["auto_resume"]["used"]),
-                         ("waiting_quota", renewal, 0))
-        self.assertEqual(len(self.prompts()), 2)
+            self.assertEqual(running.wait(timeout=30), 0, log.read_text())
+        self.assertEqual(self.execution(other)["state"], "finished")
         new = self.consumer()
-        self.wait_for_quota("--project-dir", str(new), "--tasks", "T001")
-        self.assertIn("T001 | TODO", (new / BACKLOG).read_text())
-        self.assertEqual(len(self.prompts()), 2)
-        self.run_consumer(self.consumer(), code=0)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--project-dir", str(new), "--harness", "claude-code",
+                                             "--tasks", "T001"))
         self.advance(minutes=62)
-        self.cli(self.runtime, "tick")
+        self.assertIn("T001: DONE", self.cli(self.runtime, "tick"))
         self.assertEqual([self.execution(root)["state"] for root in (self.dev, other, new)], ["finished"] * 3)
 
-    def test_tick_waits_again_when_another_project_emptied_the_account(self):
+    def test_each_wait_resumes_at_its_own_time_and_another_wait_does_not_postpone_it(self):
+        """C5: a wait of another project of the account does not hold back the resumption of this one."""
         self.simulate_clock()
+        self.wait_for_quota("--tasks", "T001", "--auto-resume", "1")
+        first = self.execution()["wait"]["resumes_at"]
+        self.advance(minutes=30)
+        later = self.consumer()
+        self.wait_for_quota("--project-dir", str(later), "--tasks", "T001", "--auto-resume", "1")
+        self.assertGreater(self.execution(later)["wait"]["resumes_at"], first)
+        self.advance(minutes=31)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "tick"))
+        self.assertEqual((self.execution(later)["state"], self.execution(later)["cycle"]["auto_resume"]["used"]),
+                         ("waiting_quota", 0))
+        self.advance(minutes=30)
+        self.cli(self.runtime, "tick")
+        self.assertEqual(self.execution(later)["state"], "finished")
+
+    def quota_record(self):
+        """The file that a version 0.1.0 writes for the claude-code account, named as that version names it."""
+        code = ("import hashlib, os\nfrom providers import HARNESSES\nharness = HARNESSES['claude-code']\n"
+                "print(hashlib.sha256(os.fsencode(f'{harness.name}{chr(0)}{harness.account()}')).hexdigest()[:32])")
+        digest = subprocess.run([sys.executable, "-c", code], cwd=self.runtime, env=self.env, capture_output=True,
+                                text=True, check=True).stdout.strip()
+        return self.dev / ".git/flexus-limits" / f"quota-{digest}.json"
+
+    def test_a_quota_record_of_an_earlier_version_neither_stops_nor_changes_this_one(self):
+        """C4: a record of 0.1.0 with its end in the future belongs to the versions before; this one ignores it."""
+        self.simulate_clock()
+        record = self.quota_record()
+        record.parent.mkdir(exist_ok=True)
+        text = json.dumps({"version": "0.1.0", "harness": "claude-code", "project": str(self.consumer()),
+                           "until": "2999-01-01T00:00:00Z"})
+        record.write_text(text)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001"))
+        self.assertEqual(record.read_text(), text)
+        self.fresh()
         self.wait_for_quota()
         self.advance(hours=2)
-        self.wait_for_quota("--project-dir", str(self.consumer()), "--tasks", "T001", "--auto-resume", "0")
-        sessions = len(self.prompts())
-        self.cli(self.runtime, "tick")
-        self.assertEqual((len(self.prompts()), self.execution()["cycle"]["auto_resume"]["used"]), (sessions, 0))
-        self.assertEqual([event["event"] for event in self.events()], ["wait"])
+        self.assertIn("T001: DONE", self.cli(self.runtime, "tick"))
+        self.assertEqual(record.read_text(), text)
 
     def forget_quota(self):
         for record in (self.dev / ".git/flexus-limits").glob("quota-*.json"):
@@ -424,6 +452,7 @@ time.sleep(0.3)
 (active / str(os.getpid())).unlink()
 if (fixture / "quota").exists()""")
         self.simulate_clock()
+        self.cli(self.runtime, "limits", "--executions", "2")
         roots = [self.waiting_consumer() for _ in range(4)]
         self.advance(hours=2)
         (self.root / "peak").unlink()
@@ -433,6 +462,7 @@ if (fixture / "quota").exists()""")
 
     def test_a_signal_on_tick_ends_every_cycle_it_opened_and_opens_no_other(self):
         self.simulate_clock()
+        self.cli(self.runtime, "limits", "--executions", "2")
         first, second, third = (self.waiting_consumer() for _ in range(3))
         self.advance(hours=2)
         ordered = sorted((first, second, third), key=str)

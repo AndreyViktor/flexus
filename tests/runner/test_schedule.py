@@ -74,15 +74,6 @@ class DecisionTests(unittest.TestCase):
         document["wait"]["cause"] = "provider"
         self.assertEqual(self.decide(document, days=1), REFUSED)
 
-    def test_quota_of_another_project_postpones_the_resumption_without_spending_it(self):
-        document = waiting(resumes_at=at(hours=1))
-        held = at(hours=3)
-        event = scheduled_event(document, at(hours=2), held)
-        self.assertEqual((event["event"], event["due"], event["used"]), (WAIT, at(hours=3, minutes=2), 0))
-        self.assertEqual(scheduled_event(document, at(hours=4), held)["event"], RESUME)
-        # A shorter record never brings the resumption forward.
-        self.assertEqual(scheduled_event(document, at(minutes=30), at(minutes=10))["due"], at(hours=1, minutes=2))
-
     def test_paid_usage_is_never_resumed(self):
         for authorized in (False, True):
             document = waiting()
