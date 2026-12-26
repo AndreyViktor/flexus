@@ -10,6 +10,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Etapas.** RED no gate `config`, em `tests/config/test_run_group.py`. GREEN: `tests/run_group.py` guarda os grupos e recusa arquivo fora deles, e `quality-gates/dogfood.json` troca `runner` por `runner-resume`, `runner-roles`, `runner-recovery` e `runner-cycle`, com os gates mais longos primeiro. Depois, medições, guias e evidência.
 
+**RED.** Confirmado no gate `config`, com `test_runner_suite_runs_as_group_gates_in_task_stage` e `AssertionError: 0 not greater than 1`, no [handoff do tester](handoffs/T102/2-tester.json). O teste cobre C1; C2 a C5 ficam para a implementação e a evidência.
+
 **Medição do planejamento.** Uma rodada de cada, na sandbox e com carga diferente no início: 981 s antes e 841 s com um protótipo da divisão. O `worktrees-tick` passou a ser o gate mais longo e limita o ganho. O aceite exige três rodadas de cada.
 
 **Gates.** `config` e `runner`, além dos demais obrigatórios do runtime. O ciclo continua rodando o `runner` inteiro até a próxima promoção.

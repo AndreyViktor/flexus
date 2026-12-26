@@ -1,0 +1,24 @@
+{
+  "version": "0.4.0",
+  "task": "T102",
+  "role": "tester",
+  "red": {
+    "gate": "config",
+    "test": "test_runner_suite_runs_as_group_gates_in_task_stage (test_run_group.RunGroupCatalogTests)",
+    "cause": "AssertionError: 0 not greater than 1"
+  },
+  "tests": [
+    {
+      "path": "tests/config/test_run_group.py",
+      "symbols": ["RunGroupCatalogTests.test_runner_suite_runs_as_group_gates_in_task_stage"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "O RED lê o quality-gates/dogfood.json real com runner.gates.read_catalog e não importa tests/run_group.py, para a falha ser de asserção e não de importação.",
+    "Não prova a conferência da divisão (arquivo novo, listado que não existe, repetido, grupo desconhecido) nem a execução de um grupo: os casos de C2 por subprocesso ficam para a implementação, ainda sem teste no commit.",
+    "Não prova a duração dos grupos (C1 na medição), a rodada completa mais curta (C3), a execução simultânea (C4) nem a contagem de testes do gate runner (C5).",
+    "O teste não confere que os grupos cobrem os arquivos de tests/runner; isso depende de tests/run_group.py e do caso de C2."
+  ]
+}
