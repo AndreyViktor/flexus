@@ -1,0 +1,310 @@
+{
+  "version": "0.4.0",
+  "task": "T086",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "A recusa por falta de crédito ou de acesso ao modelo tem causa própria, model_access. A tarefa para com código 1, a mensagem cita papel e modelo e pede a troca, nenhuma retomada é agendada e nada é gasto: recuperações, retomadas automáticas e contagem de esperas. A cota esgotada continua quota.",
+      "verification": "tests/providers/test_adapters.py com a resposta de 2026-12-25 como fixture: hoje sai quota com renovação em 2027-01-01, e o esperado é model_access sem renovação. tests/runner/test_waits.py: estado stopped, sem wait, recoveries_left igual e a mensagem. tests/worktrees/test_runtime_tick.py: run sai com 1, tick depois do prazo não abre sessão e auto_resume.used fica em 0. REAL_LIMIT de 2026-12-12 continua quota."
+    },
+    {
+      "id": "C2",
+      "criterion": "Depois da troca do modelo em flexus.yaml, por commit de configuração, run --resume --accept-config continua o papel pendente com o modelo novo, sem --now e sem repetir as etapas aceitas.",
+      "verification": "tests/worktrees/test_runtime_resumption.py, ciclo simulado: o reviewer recebe a recusa, o run sai com 1, a troca é commitada e a retomada termina em DONE. As sessões depois da parada são só a do reviewer, com o modelo novo. Hoje o run sai com 3 e a retomada sem --now é recusada."
+    },
+    {
+      "id": "C3",
+      "criterion": "No Claude Code, frontier resolve para claude-opus-5-6. Os outros aliases e os do Codex não mudam.",
+      "verification": "tests/providers/test_adapters.py, test_claude_code_aliases_use_the_current_versions com o valor novo, e uma asserção dos aliases do Codex."
+    },
+    {
+      "id": "C4",
+      "criterion": "Sem modelo declarado pelo projeto para as revisões, critical no Claude Code usa claude-opus-5-5 com high na primeira e claude-opus-5-6 com max na segunda. O modelo declarado em agents ou workflows.critical.agents prevalece, e duas revisões com o mesmo modelo são recusadas antes da primeira sessão.",
+      "verification": "tests/providers/test_adapters.py: resolve_agents(resolve_config(projeto), 'claude-code', 'critical') com projeto sem flexus.yaml e só com project; com reviewer reasoning declarado, o reviewer é claude-opus-5-6. tests/runner/test_second_review.py: esse último par, resolvido da configuração, levanta ConfigError em workflows.critical sem abrir sessão. tests/panel/test_workflows.py: o painel mostra o mesmo modelo e esforço que o Runner resolve."
+    },
+    {
+      "id": "C5",
+      "criterion": "Um projeto que declara a versão exata do Fable, em agents ou em workflows.critical.agents, continua aceito e usa essa versão.",
+      "verification": "tests/providers/test_adapters.py: second_reviewer com claude-fable-5-2 em cada um dos dois lugares resolve para claude-fable-5-2, sem o esforço padrão da revisão, e o reviewer fica com claude-opus-5-5. O teste do catálogo de versões e preços continua aprovado."
+    },
+    {
+      "id": "C6",
+      "criterion": "Configuração, dogfooding e um ADR descrevem a causa, a troca do modelo e os padrões das revisões, e o painel nomeia a causa nova e mostra os aliases atuais.",
+      "verification": "tests/panel/test_workflows.py para os aliases de claude-opus-5-6, e um caso que lê CAUSES de panel/static/format.js e exige todas as causas de providers.contract.CAUSES. Leitura na revisão: a tabela de aliases de docs/CONFIGURATION.md não cita Fable em frontier, e docs/evidence/T086.md liga cada critério ao teste."
+    }
+  ],
+  "steps": [
+    "RED no gate providers: criar a fixture da resposta e o caso em tests/providers/test_adapters.py. Reusar claude_init, claude_error, claude_limit, claude_failure e assertInterruption. Causa declarada: quota onde se espera model_access. Escrever também os casos de C2, C3, C4 e C5.",
+    "providers/contract.py: acrescentar MODEL_ACCESS = 'model_access' a CAUSES. Acrescentar o valor aos enums de cause do topo em schemas/execution-0.1.0.schema.json e schemas/status-0.2.0.schema.json. O enum de wait.cause não muda.",
+    "providers/claude_code.py, ClaudeTranscript: na mensagem com is_api_error_message, guardar se a recusa é de crédito do modelo. interruption() devolve MODEL_ACCESS, sem renovação nem limite, quando houver um destes sinais: api_error em (model_requires_usage_credits, long_context_credits_required), errorCode credits_required no limite recusado, ou o texto da própria mensagem de erro começando por '<modelo> requires usage credits'. Em CATEGORIES, model_not_found passa a MODEL_ACCESS. Apagar o sinal nos mesmos pontos em que category e refused são apagados.",
+    "providers/codex.py, MESSAGES: 'The model ... does not exist' e '... model is not supported' passam a MODEL_ACCESS. Créditos do workspace, teto de gasto, plano e autenticação continuam CONFIGURATION, porque trocar o modelo não resolve.",
+    "runner/outcomes.py e runner/delivery.py: em Flow._stage, no except HarnessError, trocar um erro MODEL_ACCESS por um DeliveryError com essa causa e a mensagem: papel, modelo usado por self.agent(role), pedido de troca em agents ou workflows.<perfil>.agents, commit e run --resume --accept-config, com o erro original no fim. WAITING não muda, então state, cycle, tick e notices já tratam a parada como stopped.",
+    "providers/claude_code.py: frontier passa a claude-opus-5-6 e vai para o fim de models, para que panel/runtime.alias_of continue a preferir reasoning.",
+    "Padrão das revisões: ClaudeCode ganha os pares (modelo, esforço) de reviewer e second_reviewer, e Harness, um padrão vazio. flexus_config.workflows.effective marca, em perfis com second_reviewer, o agente de revisão cujo model o projeto não declarou. resolve_agent usa o par do harness só com a marca, e um effort declarado prevalece sobre o do par.",
+    "panel/workflows.py, _agent: usar modelo e esforço resolvidos quando o padrão da revisão valer. panel/proposal.py, _choice: a marca não pode sobreviver a um modelo escolhido. Acrescentar a causa em panel/static/format.js e em HARMLESS de format.js e panel/records.py.",
+    "Atualizar os testes listados em files, escrever o ADR 0041, a linha em DECISIONS.md, notas nos ADRs 0012 e 0029, CONFIGURATION.md, DOGFOODING.md e docs/evidence/T086.md, com o link no backlog."
+  ],
+  "files": [
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "CAUSES",
+        "Harness"
+      ],
+      "reason": "causa nova e padrão vazio das revisões"
+    },
+    {
+      "path": "providers/claude_code.py",
+      "symbols": [
+        "CATEGORIES",
+        "ClaudeTranscript.read",
+        "ClaudeTranscript.interruption",
+        "ClaudeCode.models"
+      ],
+      "reason": "classificação da recusa, frontier e padrão das revisões"
+    },
+    {
+      "path": "providers/codex.py",
+      "symbols": [
+        "MESSAGES"
+      ],
+      "reason": "modelo inexistente ou sem acesso usa a causa nova"
+    },
+    {
+      "path": "providers/__init__.py",
+      "symbols": [
+        "resolve_agent"
+      ],
+      "reason": "aplica o padrão das revisões do harness"
+    },
+    {
+      "path": "flexus_config/workflows.py",
+      "symbols": [
+        "effective"
+      ],
+      "reason": "marca a revisão sem modelo declarado"
+    },
+    {
+      "path": "runner/outcomes.py",
+      "symbols": [],
+      "reason": "erro da parada que pede a troca do modelo"
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._stage"
+      ],
+      "reason": "mensagem com papel, modelo e comando de retomada"
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "properties.cause"
+      ],
+      "reason": "valor novo da causa"
+    },
+    {
+      "path": "schemas/status-0.2.0.schema.json",
+      "symbols": [
+        "cause"
+      ],
+      "reason": "valor novo da causa"
+    },
+    {
+      "path": "panel/workflows.py",
+      "symbols": [
+        "_agent"
+      ],
+      "reason": "mostra o agente que o Runner resolve"
+    },
+    {
+      "path": "panel/proposal.py",
+      "symbols": [
+        "_choice"
+      ],
+      "reason": "a escolha explícita vence o padrão da revisão"
+    },
+    {
+      "path": "panel/records.py",
+      "symbols": [
+        "HARMLESS"
+      ],
+      "reason": "a sessão seguinte é continuação, e não recuperação"
+    },
+    {
+      "path": "panel/static/format.js",
+      "symbols": [
+        "CAUSES",
+        "HARMLESS"
+      ],
+      "reason": "nome e orientação da causa"
+    },
+    {
+      "path": "tests/providers/fixtures/2026-12-25-model-credits.json",
+      "symbols": [],
+      "reason": "resposta real de 2026-12-25, com a origem de cada campo",
+      "new": true
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "symbols": [
+        "test_claude_failures_are_classified_by_structured_fields",
+        "test_codex_failures_are_classified_by_the_start_of_the_error",
+        "test_text_outside_the_final_error_never_changes_the_cause",
+        "test_claude_code_aliases_use_the_current_versions",
+        "test_effort_comes_from_the_role_and_is_omitted_by_default"
+      ],
+      "reason": "RED de C1, e C3, C4 e C5. O último caso compara argumentos que deixam de diferir no modelo"
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "symbols": [
+        "WaitTests"
+      ],
+      "reason": "C1: parada sem espera nem consumo"
+    },
+    {
+      "path": "tests/runner/test_second_review.py",
+      "symbols": [
+        "SecondReviewTests"
+      ],
+      "reason": "C4: recusa do mesmo modelo resolvido"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "AGENT"
+      ],
+      "reason": "recusa simulada por tarefa e papel, no formato do gatilho quota"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [],
+      "reason": "C1: tick não retoma"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "configure_developer"
+      ],
+      "reason": "C2: troca e retomada do reviewer"
+    },
+    {
+      "path": "tests/config/test_workflow_profiles.py",
+      "symbols": [
+        "test_defaults_are_the_three_profiles_with_the_planned_fields"
+      ],
+      "reason": "os agentes de critical ganham a marca nas revisões"
+    },
+    {
+      "path": "tests/panel/test_workflows.py",
+      "symbols": [
+        "test_both_reviews_with_the_same_model_are_said",
+        "test_reviews_with_the_same_model_only_matter_where_both_exist",
+        "test_field_that_the_workflow_inherits_stays_inherited",
+        "test_choices_of_several_workflows_are_one_commit",
+        "test_comment_of_what_stays_is_kept",
+        "test_effect_reaches_the_workflow_that_inherits_a_part_of_its_agent",
+        "test_only_versions_that_the_cycle_can_use_are_offered",
+        "test_agents_of_each_workflow_are_the_ones_that_the_runner_resolves"
+      ],
+      "reason": "casos que supunham Fable em frontier, e a igualdade entre painel e Runner"
+    },
+    {
+      "path": "docs/adr/0041-modelo-fora-do-plano.md",
+      "symbols": [],
+      "reason": "causa, sinais, padrão das revisões e limites",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0012-causa-das-interrupcoes.md",
+      "symbols": [],
+      "reason": "nota da causa nova e do texto como último sinal no Claude Code"
+    },
+    {
+      "path": "docs/adr/0029-segunda-revisao-critical.md",
+      "symbols": [],
+      "reason": "nota dos padrões no Claude Code"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do 0041"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "tabela de aliases, segunda revisão, agentes por perfil e modelo indisponível"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "tabela de causas e troca do modelo"
+    },
+    {
+      "path": "docs/evidence/T086.md",
+      "symbols": [],
+      "reason": "evidência por critério",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "tests/providers/test_adapters.py: REAL_LIMIT e NOW mostram como usar uma amostra real com o relógio fixo",
+    "tests/worktrees/worktree_case.py: o arquivo quota com '<tarefa> <papel>' escolhe a sessão que falha",
+    "tests/worktrees/test_runtime_resumption.py: test_resume_accepts_an_explicit_version_of_the_model é o caso mais próximo de C2",
+    "runner/outcomes.py: cada erro declara cause, e cause_of a lê",
+    "docs/adr/0040-projetos-sem-interferencia.md: formato curto do ADR"
+  ],
+  "constraints": [
+    "O Runner não conhece texto nem campo de provedor: test_runner_knows_no_message_or_field_of_a_provider precisa continuar aprovado",
+    "Texto só classifica se vier da mensagem com is_api_error_message da sessão principal, nunca de resposta do agente, stderr ou subagente",
+    "A marca é interna: não entra em schemas/flexus-0.1.0.schema.json, em task.workflow nem em task.agents do estado",
+    "Manter Fable no catálogo versions e em prices/api.json",
+    "Fixture sem e-mail, organização, conta, ID de sessão, caminho nem nome do outro projeto"
+  ],
+  "dependencies": [
+    "T078 está DONE. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "Resposta real: o registro do Runner em .git/flexus-runs/tick.log traz o texto 'Fable 5.2 requires usage credits. Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue.', a saída 1, a causa quota e a renovação 2027-01-01T00:00:00Z (resetsAt 1798761600), sem tokens nem custo. O evento em stream-json não foi gravado.",
+    "Os campos estruturados vêm do contrato embutido na CLI 2.1.346: o tipo model_requires_usage_credits, com rate_limit_info em que status é rejected, errorCode é credits_required quando a resposta o diz e rateLimitType pode faltar. O nome api_error do campo do tipo é inferido de apiError, da amostra de T014. A fixture separa o observado do inferido, e há um caso só com o observado, que o texto precisa classificar.",
+    "Causa própria em vez de configuration, porque a ação é outra: trocar o modelo, e não corrigir o ambiente. billing_error e falta de crédito da conta inteira continuam configuration.",
+    "'Sem agente próprio' vale por papel e pelo campo model: um model declarado em agents ou no perfil prevalece sobre o padrão. Assim um Fable declarado só em agents não é ignorado.",
+    "O padrão fica no adaptador, e não em defaults/flexus-0.1.0.json: uma versão claude- nos defaults quebraria critical no Codex, que hoje funciona quando só agents.second_reviewer é ajustado.",
+    "O padrão vale para todo perfil com second_reviewer, não só critical. Sem isso, frontier e reasoning seriam o mesmo modelo nesses perfis.",
+    "A comparação por alias em same_agent fica igual. A igualdade de versões continua em Delivery.check_profile."
+  ],
+  "test_strategy": [
+    "Unidade do adaptador para a classificação, com cada sinal sozinho e com o texto real, e para a resolução dos agentes.",
+    "Ciclo simulado em tests/runner para o estado da parada e em tests/worktrees para a CLI, a retomada e o tick.",
+    "Num protótipo descartável com frontier e o padrão das revisões, sem a causa nova, só falharam os casos listados em files. tests/runner passou, fora um caso que exige repositório Git. tests/worktrees não foi executado no protótipo."
+  ],
+  "edge_cases": [
+    "rate_limit com limite five_hour e sem sinal de crédito continua quota, com renovação",
+    "Aviso de limite antes ou depois da mensagem de erro dá a mesma causa",
+    "Resposta normal depois da recusa apaga o sinal, e a falha seguinte é classificada de novo",
+    "Permissão recusada na mesma sessão continua prevalecendo, com causa permission",
+    "agents.reviewer com reasoning e nada para critical: as duas revisões seriam claude-opus-5-6, e a tarefa critical é recusada antes da primeira sessão. Ciclo sem critical não é afetado",
+    "Só effort declarado no reviewer: claude-opus-5-5 com esse esforço",
+    "provider codex numa revisão sem model: vale o alias do Codex",
+    "Modelo vindo de um passo de escalation: a mensagem cita o modelo usado, e --accept-config não aceita mudar escalation"
+  ],
+  "invariants": [
+    "Espera de cota e de provedor, código 3, --now e tick sem mudança",
+    "Nenhuma troca de modelo sem uma pessoa",
+    "agents de base, standard e lightweight resolvem como hoje, exceto frontier no Claude Code",
+    "Estado, eventos e configuração anteriores continuam legíveis"
+  ],
+  "out_of_scope": [
+    "Trocar de modelo sozinho e mudar os aliases do Codex",
+    "Alterar flexus.yaml do Flexus, que já declara os agentes de critical, e a configuração de outros projetos",
+    "Converter uma espera já gravada como quota por uma versão anterior. O guia orienta --now com --accept-config",
+    "docs/design/painel e o histórico, que citam o Fable como registro da época"
+  ],
+  "risks": [
+    "O evento estruturado real não está no repositório. Existe só no histórico da sessão de outro projeto, que não abri. Se o campo do tipo tiver outro nome, o texto real ainda classifica; se a CLI mudar também o texto e errorCode faltar, a causa volta a quota. Uma pessoa pode fornecer o evento sem dados da conta.",
+    "Um projeto com agents.reviewer em reasoning, sem agentes em critical, passa a ser recusado em tarefas critical no Claude Code até declarar um modelo diferente. O ADR e a configuração devem dizer isso.",
+    "Depois de um rollback, a versão anterior recusa um estado com a causa nova, porque o enum dela não a tem."
+  ]
+}
