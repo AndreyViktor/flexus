@@ -1,0 +1,261 @@
+{
+  "version": "0.4.0",
+  "task": "T085",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Uma cota esgotada para só a execução que recebeu a recusa. As outras execuções da mesma conta abrem sessão e seguem, e só esperam se receberem a própria recusa.",
+      "verification": "tests/worktrees/test_runtime_tick.py (RED, gate worktrees-tick): com a sessão de um consumidor presa, o Flexus recebe a recusa na mesma conta e sai com 3; o consumidor, liberado, termina com 0 e DONE, e um terceiro projeto iniciado depois da recusa também termina. Hoje os dois saem com 3 antes da sessão seguinte. Outro caso: a segunda execução recebe a própria recusa e só então espera."
+    },
+    {
+      "id": "C2",
+      "criterion": "Sem configuração, não há máximo de execuções simultâneas. Uma pessoa pode definir um, que faz a excedente esperar ou ser recusada como hoje, e pode retirá-lo.",
+      "verification": "tests/worktrees/test_runtime_signals.py: três consumidores com sessão presa ao mesmo tempo sem configuração, e o caso de espera e recusa existente com `limits --executions 2` explícito. tests/runner/test_limits.py: várias vagas sem máximo, máximo definido depois conta as já ocupadas, e a retirada volta a admitir."
+    },
+    {
+      "id": "C3",
+      "criterion": "As rodadas de gates continuam uma por vez por padrão, com a espera medida à parte.",
+      "verification": "tests/worktrees/test_runtime_gates.py sem alteração, em especial test_rounds_of_gates_of_different_executions_take_turns, e o caso de gates em tests/runner/test_limits.py: a segunda vaga de gates sem configuração levanta Full."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um registro de cota gravado por uma versão anterior, com fim no futuro, não para, não adia nem é alterado por uma execução nesta versão, em run, run --resume e tick.",
+      "verification": "tests/worktrees/test_runtime_tick.py: gravar em .git/flexus-limits um quota-*.json no formato 0.1.0, da conta usada, de outro projeto e com fim em 2999. run termina em DONE, tick retoma uma espera vencida, e o arquivo fica igual. O caso precisa falhar no código atual, o que prova que o nome e o formato da fixture estão certos."
+    },
+    {
+      "id": "C5",
+      "criterion": "Cada execução em espera de cota retoma sozinha no próprio horário, sem ser adiada pela espera de outra da mesma conta.",
+      "verification": "tests/worktrees/test_runtime_tick.py com simulate_clock: duas execuções recebem a própria recusa em horários diferentes. No vencimento da primeira, tick termina a primeira e deixa a segunda em waiting_quota sem consumo. No da segunda, tick termina a segunda. Os horários de wait.resumes_at são diferentes entre si."
+    },
+    {
+      "id": "C6",
+      "criterion": "Um ADR substitui a parte de cota e de máximo padrão do 0036, e configuração, dogfooding, arquitetura e README descrevem o comportamento novo e o limite das versões anteriores.",
+      "verification": "Leitura na revisão e busca sem resultado por 'Espera comum' e 'espera comum' em docs/DOGFOODING.md e por 'by default two executions' em README.md. docs/evidence/T085.md liga cada critério ao teste."
+    }
+  ],
+  "steps": [
+    "RED em tests/worktrees/test_runtime_tick.py: trocar test_an_exhausted_quota_holds_the_other_executions_of_the_same_account, que exige o comportamento retirado, pelo caso de C1. Reusar hold_in, background, wait_for_quota e o arquivo held do teste atual. A causa declarada deve ser o código 3 onde se espera 0.",
+    "Na mesma etapa, trocar test_tick_waits_again_when_another_project_emptied_the_account pelo caso de C5, acrescentar C4 e os três projetos simultâneos de C2. Fixar `limits --executions 2` nos casos que dependiam do padrão, listados em files.",
+    "runner/limits.py: retirar Quota e o padrão 2. Em DEFAULTS, executions passa a None, que significa sem máximo. _take continua ocupando uma vaga e só confere a contagem quando há máximo. _checked aceita None só em executions.",
+    "runner/limits.py, configure: gravar só os campos com valor, para que o arquivo nunca traga executions null, que uma versão anterior recusaria ao ler os limites.",
+    "Mover SILENT_WAITS de runner/limits.py para runner/cycle.py, que passa a ser o único a usá-lo.",
+    "runner/delivery.py: retirar quota, scheduled e ignore_quota de Delivery, check_quota, as duas chamadas dele em Flow, a gravação do registro na recusa e recover em _session. _suspension fica igual.",
+    "runner/cycle.py: retirar held de scheduled_event e de Schedule.decide e, em Schedule.refuse, o ramo de Waiting por cota, que só a conferência retirada produzia antes da adoção.",
+    "scripts/flexus-worktree.py: retirar quota_end e os argumentos ligados a ele. show_limits mostra 'sem máximo', e `limits --executions` aceita N ou none. O valor 0 continua recusado com código 1 e sem gravar.",
+    "providers/contract.py e adaptadores: retirar account, config_variable e config_home, usados só por Quota, e os imports que sobrarem.",
+    "Retirar de tests/runner/test_limits.py e tests/runner/test_schedule.py os casos do registro comum, com a justificativa em test_changes.",
+    "Escrever o ADR 0040, a linha em DECISIONS.md, as notas nos ADRs 0036 e 0016, configuração, dogfooding, arquitetura, README, a nota em T078 na especificação da fase M e docs/evidence/T085.md com o link no backlog."
+  ],
+  "files": [
+    {
+      "path": "runner/limits.py",
+      "symbols": [
+        "DEFAULTS",
+        "Quota",
+        "SILENT_WAITS",
+        "_checked",
+        "settings",
+        "configure",
+        "_take",
+        "occupy"
+      ],
+      "reason": "máximo de execuções opcional e retirada do registro comum de cota"
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__",
+        "Delivery.check_quota",
+        "Flow._reopen",
+        "Flow._session"
+      ],
+      "reason": "deixa de conferir, gravar e remover a cota de outras execuções; o laço de sessões também muda"
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "SILENT_WAITS",
+        "scheduled_event",
+        "Schedule.decide",
+        "Schedule.refuse"
+      ],
+      "reason": "a decisão do tick depende só da própria espera"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "quota_end",
+        "run_cycle",
+        "show_limits",
+        "main"
+      ],
+      "reason": "retira a cota do ciclo e aceita none no máximo de execuções"
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "Harness.account",
+        "Harness.config_variable",
+        "Harness.config_home"
+      ],
+      "reason": "identificação da conta sem outro uso"
+    },
+    {
+      "path": "providers/codex.py",
+      "symbols": [
+        "config_variable",
+        "config_home"
+      ],
+      "reason": "atributos sem outro uso"
+    },
+    {
+      "path": "providers/claude_code.py",
+      "symbols": [
+        "config_variable",
+        "config_home"
+      ],
+      "reason": "atributos sem outro uso"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "test_an_exhausted_quota_holds_the_other_executions_of_the_same_account",
+        "test_tick_waits_again_when_another_project_emptied_the_account",
+        "forget_quota",
+        "test_a_wait_that_ends_while_a_resumed_cycle_runs_is_served_by_the_same_tick",
+        "test_tick_asks_which_execution_and_the_general_one_resumes_each",
+        "test_tick_serves_more_projects_than_slots_within_the_maximum",
+        "test_a_signal_on_tick_ends_every_cycle_it_opened_and_opens_no_other"
+      ],
+      "reason": "RED de C1, C4 e C5; os dois últimos casos passam a definir o máximo 2, e forget_quota perde o uso"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "symbols": [
+        "test_executions_beyond_the_maximum_wait_or_are_refused"
+      ],
+      "reason": "C2: três projetos juntos sem máximo, e o máximo 2 explícito no caso existente"
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "symbols": [
+        "test_slots_respect_the_limit_of_each_kind_and_a_reduction",
+        "test_quota_record_blocks_only_other_projects_until_it_ends",
+        "test_an_unreadable_quota_record_warns_and_does_not_block"
+      ],
+      "reason": "C2 e C3 sem processos; saem os dois casos do registro comum"
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "symbols": [
+        "test_quota_of_another_project_postpones_the_resumption_without_spending_it"
+      ],
+      "reason": "sai com o parâmetro held"
+    },
+    {
+      "path": "docs/adr/0040-projetos-sem-interferencia.md",
+      "symbols": [],
+      "reason": "decisão que substitui parte do 0036",
+      "new": true
+    },
+    {
+      "path": "docs/adr/0036-limites-da-maquina.md",
+      "symbols": [],
+      "reason": "nota das partes substituídas: cota e padrão 2"
+    },
+    {
+      "path": "docs/adr/0016-espera-de-cota-e-provedor.md",
+      "symbols": [],
+      "reason": "o parágrafo de T078 sobre as outras execuções da conta deixa de valer"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do 0040 e resumo do 0036"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "tabela de limits: padrão sem máximo e none"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "limites da máquina, espera comum, vários projetos no tick e consumo da retomada"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "symbols": [],
+      "reason": "a frase de runner/limits.py cita a cota de cada conta"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "frase dos limites, em inglês"
+    },
+    {
+      "path": "docs/specs/fase-m-simultaneidade.md",
+      "symbols": [],
+      "reason": "nota em T078 de que T085 substitui dois aceites"
+    },
+    {
+      "path": "docs/evidence/T085.md",
+      "symbols": [],
+      "reason": "evidência por critério",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/limits.py: settings junta DEFAULTS e arquivo; manter essa única fonte dos padrões e a leitura a cada tentativa de occupy",
+    "tests/worktrees/worktree_case.py: hold_in, held_consumer, background, until e release_held para sessões simultâneas sem deixar processo",
+    "tests/worktrees/test_runtime_tick.py: simulate_clock, advance e wait_for_quota; a fixture renova a cota uma hora depois do relógio, então avance o relógio entre as duas recusas para ter horários diferentes",
+    "docs/adr/0036-limites-da-maquina.md: formato curto, com decisão por item e alternativas"
+  ],
+  "constraints": [
+    "Os arquivos de flexus-limits são comuns a todas as versões: manter diretório, nome das vagas, VERSION 0.1.0 e campos do config.json",
+    "Não apagar nem reescrever quota-*.json: uma versão anterior ainda pode usá-los",
+    "Preservar o valor de execuções já gravado em config.json. É a definição de uma pessoa, e só ela o muda",
+    "Todo teste existente alterado ou removido vai em test_changes, com o aceite de T078 que T085 substitui como motivo"
+  ],
+  "dependencies": [
+    "T078 está DONE. Nenhuma dependência nova de pacote."
+  ],
+  "decisions": [
+    "Retirar o registro comum em vez de desligá-lo: sem leitor nem escritor, um registro antigo não tem efeito e não resta estado compartilhado de cota.",
+    "Sem máximo, a execução continua ocupando uma vaga. Assim um máximo definido com ciclos abertos já os conta.",
+    "Sem máximo é a ausência do campo no arquivo, não null, porque a versão anterior recusa null e pararia o projeto fixado nela.",
+    "`limits --executions none` retira o máximo. É necessário porque a versão anterior gravava os três campos em qualquer mudança: quem só alterou gates ficou com executions 2 no arquivo, e um 2 herdado não se distingue de um escolhido.",
+    "Os intervalos crescentes da cota sem horário informado continuam na decisão do tick, por execução."
+  ],
+  "test_strategy": [
+    "Pela CLI, com harness simulado: C1, C4 e C5 em worktrees-tick e C2 em worktrees-signals. São os contratos entre processos e projetos.",
+    "Unidade em tests/runner/test_limits.py para contagem, máximo opcional, arquivo sem o campo e retirada com none.",
+    "C3 usa a suíte de gates sem mudança. tests/runner/test_waits.py e tests/runner/test_schedule.py cobrem a espera própria e devem continuar aprovados."
+  ],
+  "edge_cases": [
+    "config.json com executions gravado por versão anterior continua valendo como máximo",
+    "config.json só com gates: execuções sem máximo; depois de none, o campo não existe no arquivo",
+    "Máximo definido quando já há mais execuções abertas: ninguém é encerrado e ninguém novo entra até a contagem baixar",
+    "excess refuse sem máximo não recusa ninguém",
+    "Duas execuções que recebem a recusa ao mesmo tempo gravam cada uma a própria espera e o próprio consumo",
+    "Cota sem horário informado em uma execução não muda o horário da outra",
+    "Espera que uma versão anterior já gravou no estado do projeto por causa de outra execução: não se distingue da própria. run --resume --now continua, e o guia diz isso"
+  ],
+  "invariants": [
+    "A execução que recebeu a recusa grava waiting_quota, sai com 3, não gasta recuperação e retoma como hoje, inclusive com --now",
+    "Uma vaga de gates por padrão, e o fim abrupto libera a vaga",
+    "tick não espera vaga, e um sinal encerra só os ciclos que ele abriu",
+    "Definições de launchd e cron, estado e eventos sem mudança de formato"
+  ],
+  "out_of_scope": [
+    "Causa própria para falta de crédito ou de acesso ao modelo e aliases (T086)",
+    "Mudar flexus-limits de lugar (T087) e escolher tarefas do mesmo projeto (T081)",
+    "Prever a cota restante",
+    "Achados abertos de T078 em docs/FINDINGS.md. Três dos quatro comportamentos de T078/6#R3 deixam de existir, e só uma pessoa atualiza a linha"
+  ],
+  "risks": [
+    "Um projeto fixado numa versão anterior ainda lê o registro de cota de outra versão anterior e aplica a espera comum. O código dela não muda: o ADR e o guia devem orientar a atualizar o campo runtime.",
+    "Sem máximo, muitas execuções juntas podem esgotar a cota mais cedo e disputar CPU nas sessões. É a decisão pedida, e o máximo opcional continua disponível."
+  ]
+}

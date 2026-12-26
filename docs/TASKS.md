@@ -125,7 +125,7 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
-| T085 | TODO | T078 | N · projetos sem interferência | A cota esgotada de um projeto deixa de parar os outros, e sai o máximo padrão de 2 execuções. Em 2026-12-25 um projeto parou por causa do modelo pedido por outro. [Especificação](specs/fase-n-instalacao.md#t085). |
+| T085 | IN_PROGRESS | T078 | N · projetos sem interferência | A cota esgotada de um projeto deixa de parar os outros, e sai o máximo padrão de 2 execuções. Em 2026-12-25 um projeto parou por causa do modelo pedido por outro. [Especificação](specs/fase-n-instalacao.md#t085). |
 | T086 | TODO | T078 | N · modelo fora do plano | Falta de crédito para um modelo para só a tarefa e pede a troca, em vez de virar espera de cota. `frontier` passa a ser o Opus 5.6, porque o Fable não está no plano. [Especificação](specs/fase-n-instalacao.md#t086). |
 | T087 | TODO | T085 | N · pasta de dados do Flexus | Versões do runtime e worktrees saem da pasta de projetos para uma pasta por usuário. Hoje cada promoção cria uma pasta ao lado dos projetos. [Especificação](specs/fase-n-instalacao.md#t087). |
 | T088 | TODO | T087 | N · comando `flexus` e versão mínima | Uma instalação por máquina, com versão numerada, e cada projeto declara a mínima que exige. Hoje cada projeto depende do caminho de um clone e de um commit. [Especificação](specs/fase-n-instalacao.md#t088). |
