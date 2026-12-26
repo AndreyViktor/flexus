@@ -91,6 +91,17 @@ def claude_limit(**changes):
     return {"type": "rate_limit_event", "rate_limit_info": {**REAL_LIMIT, **changes}}
 
 
+# Text that Claude Code 2.1.346 printed on 2026-12-25 when the model needed usage credits.
+CREDIT_TEXT = ("Fable 5.2 requires usage credits. Switch to another model, or manage usage credits at "
+               "https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue.")
+CREDIT_RENEWS_AT = 1798761600
+
+
+def credit_error(text=CREDIT_TEXT):
+    return {"type": "assistant", "parent_tool_use_id": None, "is_api_error_message": True, "error": "rate_limit",
+            "message": {"content": [{"type": "text", "text": text}]}}
+
+
 def claude_failure(*events, **result):
     return [claude_init(), *events, claude_result(**{"is_error": True, "result": "falha", "permission_denials": [], **result})]
 
@@ -240,6 +251,14 @@ class AdapterTests(unittest.TestCase):
         ):
             with self.subTest(events=events):
                 self.assertInterruption("claude-code", claude_failure(*events), *expected)
+
+    def test_model_without_usage_credits_is_model_access_not_quota(self):
+        # Observed on 2026-12-25: the limit renews on 2027-01-01, but the model is what needs credits.
+        self.assertInterruption("claude-code", claude_failure(credit_error(), claude_limit(resetsAt=CREDIT_RENEWS_AT),
+                                                              result=CREDIT_TEXT), "model_access")
+        self.assertInterruption("claude-code", claude_failure(credit_error(), result=CREDIT_TEXT), "model_access")
+        self.assertInterruption("claude-code", claude_failure(claude_error("rate_limit"), claude_limit(
+            resetsAt=CREDIT_RENEWS_AT)), "quota", "2027-01-01T00:00:00Z", "five_hour")
 
     def test_codex_failures_are_classified_by_the_start_of_the_error(self):
         self.local_zone("America/Sao_Paulo")
@@ -734,8 +753,30 @@ class AdapterTests(unittest.TestCase):
 
     def test_claude_code_aliases_use_the_current_versions(self):
         self.assertEqual(HARNESSES["claude-code"].models, {
-            "frontier": "claude-fable-5-2", "reasoning": "claude-opus-5-6", "coding": "claude-opus-5-6",
+            "frontier": "claude-opus-5-6", "reasoning": "claude-opus-5-6", "coding": "claude-opus-5-6",
             "efficient": "claude-haiku-5-5"})
+        self.assertEqual(HARNESSES["codex"].models, {
+            "frontier": "gpt-6.2-astra", "reasoning": "gpt-6.2-astra", "coding": "gpt-6.2-sol",
+            "efficient": "gpt-6-luna"})
+
+    def test_critical_reviews_use_the_harness_pattern_without_project_models(self):
+        settings = resolve_config(self.project)
+        agents = resolve_agents(settings, "claude-code", "critical")
+        self.assertEqual((agents["reviewer"].model, agents["reviewer"].effort), ("claude-opus-5-5", "high"))
+        self.assertEqual((agents["second_reviewer"].model, agents["second_reviewer"].effort), ("claude-opus-5-6", "max"))
+        (self.project / "flexus.yaml").write_text("agents:\n  reviewer: {model: reasoning}\n")
+        agents = resolve_agents(resolve_config(self.project), "claude-code", "critical")
+        self.assertEqual(agents["reviewer"].model, "claude-opus-5-6")
+
+    def test_declared_fable_version_is_kept_in_either_review(self):
+        for text in ("agents:\n  second_reviewer: {model: claude-fable-5-2}\n",
+                     "workflows:\n  critical: {agents: {second_reviewer: {model: claude-fable-5-2}}}\n"):
+            with self.subTest(config=text):
+                (self.project / "flexus.yaml").write_text(text)
+                agents = resolve_agents(resolve_config(self.project), "claude-code", "critical")
+                self.assertEqual((agents["second_reviewer"].model, agents["second_reviewer"].effort),
+                                 ("claude-fable-5-2", None))
+                self.assertEqual(agents["reviewer"].model, "claude-opus-5-5")
 
     def test_every_version_of_the_catalog_has_a_price_and_covers_the_aliases(self):
         priced = {entry["model"] for entry in load_table()["entries"]}

@@ -1,0 +1,38 @@
+{
+  "version": "0.4.0",
+  "task": "T086",
+  "role": "tester",
+  "red": {
+    "gate": "providers",
+    "test": "test_model_without_usage_credits_is_model_access_not_quota",
+    "cause": "AssertionError: Tuples differ: ('quota', '2027-01-01T00:00:00Z', 'five_hour') != ('model_access', None, None)"
+  },
+  "tests": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "symbols": [
+        "AdapterTests.test_model_without_usage_credits_is_model_access_not_quota",
+        "AdapterTests.test_claude_code_aliases_use_the_current_versions",
+        "AdapterTests.test_critical_reviews_use_the_harness_pattern_without_project_models",
+        "AdapterTests.test_declared_fable_version_is_kept_in_either_review"
+      ],
+      "criteria": ["C1", "C3", "C4", "C5"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "A forma estruturada da recusa não foi observada. O teste usa o texto e a renovação da resposta de 2026-12-25 com rate_limit_event, sem api_error nem errorCode.",
+    "C1 nas camadas de parada e de tick não tem teste nesta etapa: tests/runner/test_waits.py e tests/worktrees/test_runtime_tick.py.",
+    "C2 (troca do modelo e retomada com --accept-config) não tem teste nesta etapa: tests/worktrees/test_runtime_resumption.py.",
+    "C4 cobre só o resolvedor. A recusa de duas revisões iguais em critical, com ConfigError antes da primeira sessão, não tem teste nesta etapa: tests/runner/test_second_review.py.",
+    "C6 não tem teste nesta etapa: causa nova em panel/static/format.js, aliases de claude-opus-5-6 no painel e leitura da documentação.",
+    "A causa model_access para modelo inexistente no Codex (MESSAGES) não tem teste nesta etapa.",
+    "Os testes usam a CLI falsa de test_adapters.py, então a evidência é simulada e não prova o comportamento da CLI real."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "acrescenta o RED de C1 e os casos de C4 e C5, e troca em test_claude_code_aliases_use_the_current_versions o frontier de claude-fable-5-2 para claude-opus-5-6 (C3), além de afirmar os aliases do Codex"
+    }
+  ]
+}
