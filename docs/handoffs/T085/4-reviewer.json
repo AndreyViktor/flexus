@@ -1,0 +1,91 @@
+{
+  "version": "0.4.0",
+  "task": "T085",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "A execução recusada espera sozinha e nada mais lê ou grava o registro comum de cota. Numa cópia, os casos de C1, C4 e C5 passam no commit atual e falham com o produto anterior à implementação, cada um pela causa do requisito. Voltar o padrão a 2, gravar null, não ocupar vaga sem máximo ou permitir 2 rodadas de gates faz ao menos um teste falhar. Sondei também run --resume --now com um registro antigo até 2999, dois projetos recusados e retomados pelo mesmo tick e a leitura de config.json pela versão f7410d5d9b3f: sem o campo ela aplica 2, e com null ela recusa, como diz o ADR 0040. Resta um achado low, de import sem uso.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_an_exhausted_quota_leaves_the_other_executions_of_the_same_account_running, que falha com 3 != 0 no produto anterior. Na sonda, dois projetos com a própria recusa esperaram e terminaram no mesmo tick, com uma retomada cada."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_without_a_maximum_three_executions_open_their_sessions_together e test_executions_have_no_maximum_until_one_is_set falham com o padrão 2. O segundo falha se a execução sem máximo não ocupar vaga. test_removing_the_maximum_takes_its_field_out_of_the_file falha se null for gravado. Espera e recusa em test_executions_beyond_the_maximum_wait_or_are_refused."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_rounds_of_gates_of_different_executions_take_turns, sem alteração, e test_slots_respect_the_limit_of_each_kind_and_a_reduction falham com o padrão de gates 2."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_a_quota_record_of_an_earlier_version_neither_stops_nor_changes_this_one cobre run e tick e falha no produto anterior com a espera até 2999. run --resume --now conferido por sonda, com o arquivo igual."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_each_wait_resumes_at_its_own_time_and_another_wait_does_not_postpone_it, que falha no produto anterior porque a segunda espera copia o horário da primeira."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "ADR 0040, notas nos ADRs 0016 e 0036, configuração, dogfooding, arquitetura e README lidos e comparados com o código. As buscas do plano não têm resultado. Os limites das versões anteriores foram conferidos com runner/limits.py de f7410d5d9b3f."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/delivery.py",
+      "problem": "O import de Harness ficou sem uso: só a anotação de check_quota, retirada nesta tarefa, o usava, e nenhum módulo o importa daqui. Em providers/contract.py, a retirada de account também levou a linha em branco entre o atributo transcript e o método command.",
+      "correction": "Retirar Harness do import de providers.contract em runner/delivery.py e repor a linha em branco em providers/contract.py.",
+      "cause": {
+        "description": "sobra da retirada de check_quota e de account",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "note",
+      "category": "missing_coverage",
+      "origin": "context",
+      "criterion": null,
+      "file": "docs/FINDINGS.md",
+      "problem": "Três dos quatro comportamentos de T078/6#R3 deixaram de existir com esta tarefa. Só a vez de gates passada por confirm_red continua sem teste próprio.",
+      "correction": "Uma pessoa decide o estado da linha, considerando só o que resta.",
+      "cause": {
+        "description": "T085 retirou o registro comum de cota",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_limits.py",
+      "approved": true,
+      "reason": "Saem só os dois casos do registro comum, retirado pelo requisito. O caso de vagas fixa o máximo 2, que era o padrão, com as mesmas asserções, e entra o caso sem máximo."
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "approved": true,
+      "reason": "Sai só o caso do parâmetro held, que exigia o adiamento por outro projeto, substituído por T085. Os demais ficam iguais."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": true,
+      "reason": "Tester: máximo 2 explícito no caso existente, sem mudar asserções, e um caso novo. Developer: só acrescenta o caso do campo ausente no arquivo."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Tester: os dois casos que exigiam a espera comum viram C1 e C5, com o máximo 2 explícito em outros dois. Developer: 63 minutos respeitam a margem de 2 já existente; a fixture de C4 falha no produto anterior; parar no planner mantém as asserções de pico 2 e quatro finished; forget_quota perdeu o uso."
+    }
+  ]
+}
