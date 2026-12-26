@@ -1,0 +1,153 @@
+{
+  "version": "0.4.0",
+  "task": "T087",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Com o código do 435d52b, a versão ativa hoje, instalei no formato antigo, parei um projeto no checkout principal e outro em worktree, promovi, migrei e retomei os dois até DONE pelo caminho antigo, na versão deles. Interrompi migrate --apply com SIGKILL em 120 rodadas: 28 morreram no meio, de antes da pasta existir até depois do registro completo, e a repetição concluiu todas com limites e worktrees íntegros. Também sondei ciclo ativo em worktree, init repetido, worktree travado e versão apagada do disco. Retirei 12 proteções, uma a uma: cinco reprovaram nos testes, e as outras sete viraram R1 e R2. R3 e R4 são pequenos. Não migrei a instalação real. A pessoa roda migrate --apply depois da promoção e confere a primeira execução real com --worktree, porque a sandbox do harness em ~/.flexus não foi provada, como diz a evidência. O planner recomendou o perfil critical, e esta entrega teve uma só revisão.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_nothing_new_appears_beside_the_projects e test_init_accepts_another_folder_and_refuses_a_foreign_one, com 0700 na pasta e no estado. test_destination_is_refused_without_writing cobre link, pasta alheia e destino no repositório. Na sonda, um run --worktree de versão antiga também abriu em ~/.flexus/worktrees."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_migrate_shows_the_plan_moves_once_and_resumes_paused_executions compara pastas, refs, worktrees e estado. test_home.py interrompe depois de cada passo e nos dois estados intermediários, e reprova sem worktree repair e sem religar a pasta. Minhas interrupções com SIGKILL confirmam. R2 e R3 não impedem o critério."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_migrate_refuses_an_active_cycle_and_an_interrupted_one_closes_the_cli reprova sem _require_idle, e test_migration_refuses_a_taken_slot_without_a_project_record, sem frozen. Retomada nos casos de promoção e, na versão em uso hoje, na minha sonda, que falta na suíte (R1). Um ciclo ativo em worktree também foi recusado, com o caminho."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_jobs_printed_before_the_migration_keep_resuming executa as definições de launchd e cron impressas antes. run --resume pelo caminho antigo, recusa do rollback com o runtime intacto e cron com o caminho antigo têm caso próprio."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_version_from_before_the_use_records_needs_confirmation_to_be_removed, que reprova se --confirm-unknown não valer. No código, a opção só dispensa essa recusa, depois de _require_unused. Na sonda, uma versão com registro de uso e sem execução ficou sem uso e saiu sem confirmação."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "Li o ADR 0042, as notas nos ADRs 0004, 0035, 0036 e 0038, o índice, README, ARCHITECTURE, CONFIGURATION e o guia. Os comandos e opções existem na CLI, e as menções restantes a flexus-runtime tratam do formato antigo ou do lock. Falta um detalhe em Voltar (R4)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/worktrees/test_runtime_promotion.py",
+      "problem": "Nenhum teste cobre um projeto fixado numa versão com runner/runtimes.py e sem runner/home.py, que é a situação dos projetos de hoje, no 435d52b, depois da migração. Troquei a escolha de worker_command para olhar só runner/runtimes.py: as suítes de promoção e de consumidor passaram, e a retomada desse projeto falhou com 'Use o checkout principal do Flexus'. O único caso de versão anterior usa um commit de antes dos locks, que já passava pelo runtime_compat.py. O código atual está certo: na minha sonda com o 435d52b, tudo retomou.",
+      "correction": "Um caso com o código do 435d52b instalado, um projeto parado no checkout principal e outro em worktree, promoção, migrate --apply, retomada dos dois e um run --worktree novo.",
+      "cause": {
+        "description": "o plano reaproveitou só o caso da versão anterior aos locks por projeto",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/runner/test_home.py",
+      "problem": "Proteções corretas não têm teste. Retirei uma de cada vez, e test_home.py e os casos da T087 em test_runtime_promotion.py passaram sem: a recusa de worktree travado, a de outro sistema de arquivos, a de versão ativa sem a pasta de dados, a conferência da localização em runtimes.install, o registro incompleto gravado por init antes de criar a pasta e a lista dos worktrees que permanecem. O guia promete as três recusas e a lista. Conferi em sondas o worktree travado, a versão ativa antiga, a repetição de init e a lista.",
+      "correction": "Casos curtos em test_home.py para as três recusas, sem nada gravado, e para install com a localização alterada. No caso da CLI, exigir na prévia o worktree da execução parada. Um caso de init repetido sobre um registro incompleto.",
+      "cause": {
+        "description": "os casos cobrem os passos da migração, e não cada recusa anterior a eles",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "runner/home.py",
+      "problem": "A prévia não faz as conferências do --apply. Com a versão ativa sem runner/home.py, que é o estado desta máquina antes da promoção, migrate lista todos os passos, diz para repetir com --apply e sai com 0. O --apply então recusa e pede para promover antes. O mesmo vale para worktree travado, outro sistema de arquivos e destino ocupado. Nada é gravado, mas a pessoa só descobre o impedimento no segundo comando.",
+      "correction": "Conferir a versão ativa e chamar _check também na prévia, que não grava, e mostrar o impedimento.",
+      "cause": {
+        "description": "migrate retorna antes de supported e de _check quando não há --apply",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C6",
+      "file": "docs/DOGFOODING.md",
+      "problem": "As instruções de Voltar deixam ~/.flexus com a pasta worktrees. Sem o registro, destination recusa qualquer pasta não vazia, então uma nova migração para o mesmo lugar é recusada como pasta que não pertence à instalação. O texto também não diz o que fazer com os worktrees de tarefas que já estiverem ali.",
+      "correction": "Acrescentar que as execuções em ~/.flexus/worktrees precisam terminar antes e que a pasta vazia deve ser apagada no fim.",
+      "cause": {
+        "description": "o procedimento foi escrito sem repetir a migração depois dele",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "runner/scheduler.py",
+      "problem": "Um projeto fixado numa versão sem a pasta de dados procura no cron só o caminho antigo. Se a pessoa trocar a linha do cron para ~/.flexus/runtime, o ciclo dessa versão avisa que não achou o agendador, embora ele exista. É só um aviso e some quando o projeto atualiza a versão.",
+      "correction": "Nenhuma ação: o código das versões já instaladas não muda.",
+      "cause": {
+        "description": "cron_job das versões anteriores compara com o caminho antigo",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só inclui home no grupo cycle, exigido para o arquivo novo rodar."
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso do cron com o caminho antigo e a entrada na pasta nova."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "Os caminhos passam a ser os da pasta do usuário. A asserção de flexus-projects ausente virou nenhum registro nele, que mantém a intenção, porque init agora cria a pasta."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Troca só o caminho esperado do worktree."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "Troca só o caminho esperado do worktree."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "O tester só acrescentou o RED, e o developer manteve as três asserções dele ao usar install_previous. O caso da versão anterior aos locks ganhou a migração e manteve as asserções de retomada. Os casos novos conferem conteúdo, refs e worktrees."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "simulate_clock ganha uma instalação opcional, com o mesmo padrão, e o caso novo executa as definições impressas antes da migração."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "O runtime da fixture segue o destino novo de init, dentro do HOME temporário, e as duas funções novas são usadas."
+    }
+  ]
+}
