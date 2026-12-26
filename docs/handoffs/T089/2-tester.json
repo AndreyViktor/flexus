@@ -1,0 +1,29 @@
+{
+  "version": "0.4.0",
+  "task": "T089",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_second_open_reuses_the_panel",
+    "cause": "AssertionError: 2 != 0"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_single_panel.py",
+      "symbols": ["SinglePanelTests.test_second_open_reuses_the_panel"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase"]
+    }
+  ],
+  "limitations": [
+    "O RED só prova a abertura sequencial com o mesmo endereço. Não prova a chamada simultânea nem que o registro guarda o mesmo PID (C1).",
+    "A falha vem do argparse, que não conhece panel, antes de qualquer processo ou porta: o teste não exercita o bind em 127.0.0.1.",
+    "Não cobre troca de versão, encerramento, sessão órfã, identidade de processo, projetos registrados e ocultos, nem permissões (C2 a C6).",
+    "O gate panel inteiro não foi rodado nesta sessão; foi executado só o módulo test_single_panel.py, que é o do RED."
+  ]
+}

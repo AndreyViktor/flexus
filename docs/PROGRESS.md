@@ -14,4 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limites.** Os testes do painel abrem portas locais, e a sandbox da sessão pode exigir escalada. Um projeto que só rodou antes desta versão aparece no próximo ciclo ou com `flexus panel` dentro dele.
 
-**Próximo passo.** Test Engineer escreve o RED.
+**RED.** `tests/panel/test_single_panel.py::test_second_open_reuses_the_panel` falha com `AssertionError: 2 != 0`, porque o comando `panel` ainda não existe.
+
+**Próximo passo.** Developer implementa o GREEN: `panel/single.py`, o comando em `scripts/flexus-worktree.py` e os demais itens do plano.
