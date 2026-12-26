@@ -1,0 +1,31 @@
+{
+  "version": "0.4.0",
+  "task": "T101",
+  "role": "developer",
+  "summary": "Um ciclo novo do Flexus reaproveita os gates de comando quando só documentos de planejamento mudaram desde o último PASS, de ciclo ou promoção. status 0.3.0 mostra o commit reaproveitado.",
+  "evidence": ["docs/evidence/T101.md"],
+  "decisions": [
+    "A lista, a leitura dos registros e as versões do ambiente ficam em runner/reuse.py; o reaproveitamento de T049 continua em runner/gates.py",
+    "Um diretório de registros que não pode ser listado vale como registro ilegível: tudo roda",
+    "A busca de C2 também acusa caminho relativo aberto direto, porque os gates rodam na raiz do checkout",
+    "O teste de C2 confere à parte que as instruções copiadas pelas fixtures não estão na lista, porque a busca estática não segue esses nomes"
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/reuse.py", "symbols": ["PLANNING_FILES", "PLANNING_DIRECTORIES", "PROMOTIONS", "environment", "recorded_gates"]},
+    {"path": "runner/gates.py", "symbols": ["definition", "reusable", "last_pass"]},
+    {"path": "runner/telemetry.py", "symbols": ["Telemetry.save"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["promote_gates", "validate_and_activate", "run_cycle"]},
+    {"path": "runner/status.py", "symbols": ["VERSION", "snapshot", "text"]},
+    {"path": "schemas/status-0.3.0.schema.json", "symbols": []}
+  ],
+  "tests_added": [
+    {"path": "tests/config/test_planning_documents.py", "symbols": ["PlanningDocumentTests"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_reuse.py", "reason": "acrescenta os casos de unidade de C1 e C4; os anteriores ficam como estavam"},
+    {"path": "tests/runner/test_status.py", "reason": "aponta para o schema 0.3.0 e acrescenta o caso de C5 com o gate inicial; os demais não mudaram"},
+    {"path": "tests/worktrees/test_runtime_control.py", "reason": "só o caminho do schema, que passou de 0.2.0 para 0.3.0"},
+    {"path": "tests/worktrees/test_runtime_gates.py", "reason": "acrescenta os ciclos simulados de C1, C3, C4, C5 e C6 e os imports deles; o RED e os demais casos ficam como estavam"}
+  ]
+}

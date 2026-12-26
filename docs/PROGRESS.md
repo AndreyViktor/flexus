@@ -16,4 +16,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limite.** O efeito só vale depois da promoção. A promoção que instala esta versão ainda não grava registro, então o primeiro ciclo depois dela roda tudo.
 
-**Próximo passo.** Test Engineer escreve o RED.
+**Entrega do developer.** Implementação e guias no lugar, com provas e limites na [evidência](evidence/T101.md).
+
+**Próximo passo.** Gates do Runner e revisão.

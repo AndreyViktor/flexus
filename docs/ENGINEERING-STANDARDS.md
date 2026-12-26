@@ -8,6 +8,8 @@ O [catálogo de dogfooding](../quality-gates/dogfood.json) define os comandos do
 
 A suíte `tests/runner` roda em [grupos](DOGFOODING.md#grupos-do-gate-runner), um gate por grupo. Um arquivo `test*.py` novo ali entra em um grupo de [tests/run_group.py](../tests/run_group.py), e sem isso os gates `runner-*` reprovam.
 
+Nenhum gate de comando lê `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/FINDINGS.md`, `docs/specs/` ou `docs/design/` do próprio checkout: o ciclo novo [reaproveita os gates](GATES.md#conferência-inicial) quando só esses documentos mudaram. Um teste que precise de um deles usa uma cópia na fixture.
+
 O [guia de gates](GATES.md) descreve etapas, resultados e exceções. Inclua os gates do consumidor, a CLI e seus códigos de saída quando a integração fizer parte do aceite.
 
 Em mudanças na configuração, valide a CLI de inspeção com um checkout consumidor e compare o Runner e a suíte legada com o baseline `v0.1.0`. Use o [workflow](WORKFLOW.md#condução-da-tarefa) para registrar a execução e a [metodologia](../methodology/ENGINEERING-STANDARDS.md) para avaliar a evidência.
