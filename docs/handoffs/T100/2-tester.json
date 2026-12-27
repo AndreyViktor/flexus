@@ -1,0 +1,36 @@
+{
+  "version": "0.4.0",
+  "task": "T100",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-gates",
+    "test": "test_the_opening_of_a_cycle_is_recorded_while_its_first_gates_are_held",
+    "cause": "AssertionError: False is not true : o gate rápido não foi gravado enquanto o inicial estava preso"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.test_the_opening_of_a_cycle_is_recorded_while_its_first_gates_are_held"
+      ],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.consumer", "WorktreeCase.background", "GATE"]
+    }
+  ],
+  "limitations": [
+    "Prova só que, com o gate inicial preso, o gate rápido não aparece em .git/flexus-runs/*.events.ndjson; não mede a ordem exata dos eventos nem o conteúdo de queue, next e limit.",
+    "O teste espera até 40 s pelo gate rápido. Não mede o atraso de gravação nem a gravação depois da liberação do gate inicial.",
+    "C2 a C9 não têm teste nesta etapa, porque o papel escreve só o RED mínimo; o developer acrescenta os demais, conforme o plano."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta o RED de C1; nenhum teste existente foi alterado ou removido"
+    }
+  ]
+}

@@ -424,6 +424,37 @@ class CycleGateTests(WorktreeCase):
             self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
 
 
+    def test_the_opening_of_a_cycle_is_recorded_while_its_first_gates_are_held(self):
+        # T100 C1: cycle_start and the provisional result of a quick gate reach the file before any task opens.
+        self.init()
+        hold = self.root / "gate-hold"
+        hold.write_text("")
+        code = (f"import time; from pathlib import Path; hold = Path({str(hold)!r}); "
+                "while hold.exists(): time.sleep(0.05)\n" + GATE)
+        consumer = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]},
+                                                      {"id": "quick", "python": ["-c", "pass"]}]))
+
+        def recorded():
+            return [json.loads(line) for path in (consumer / ".git/flexus-runs").glob("*.events.ndjson")
+                    for line in path.read_text(encoding="utf-8").splitlines()]
+
+        def quick_recorded():
+            return any(event.get("event") == "gate_provisional" and event.get("gate") == "quick"
+                       for event in recorded())
+
+        with self.background(consumer) as (controller, log):
+            deadline = time.monotonic() + 40
+            while not quick_recorded() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(quick_recorded(), "o gate rápido não foi gravado enquanto o inicial estava preso")
+            names = [event["event"] for event in recorded()]
+            self.assertEqual(names[0], "cycle_start")
+            self.assertLessEqual({"queue", "next", "limit"}, set(recorded()[0]))
+            self.assertIn("gates_open", names)
+            self.assertNotIn("task_start", names)
+            hold.unlink()
+            self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
+
     def rounds_of(self, root):
         return [event for path in (root / ".git/flexus-runs").glob("*.events.ndjson")
                 for event in telemetry.load_events(path)]
