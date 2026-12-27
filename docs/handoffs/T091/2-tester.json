@@ -1,0 +1,37 @@
+{
+    "version": "0.4.0",
+    "task": "T091",
+    "role": "tester",
+    "red": {
+        "gate": "runner-cycle",
+        "test": "test_native_windows_is_told_the_way_out",
+        "cause": "AssertionError: 'Traceback' unexpectedly found in 'Traceback (most recent call last):"
+    },
+    "tests": [
+        {
+            "path": "tests/runner/test_launcher.py",
+            "symbols": [
+                "NativeWindowsTests.test_native_windows_is_told_the_way_out"
+            ],
+            "criteria": [
+                "C1"
+            ]
+        }
+    ],
+    "fixtures": [],
+    "limitations": [
+        "Simula o Windows nativo bloqueando fcntl em processo separado, com sys.modules['fcntl'] = None, no macOS. Não executa Windows real.",
+        "Cobre os dois pontos de entrada, launcher/flexus_launcher.py e scripts/flexus-worktree.py, com o subcomando status.",
+        "Confere saída 1, ausência de Traceback, as palavras WSL2 e INSTALLATION.md no stderr e a ausência de ~/.flexus no HOME temporário.",
+        "Não confere o texto completo da mensagem nem que ela use só caracteres cp1252, que é o caso de console antigo do Windows.",
+        "Não confere o HOME inteiro: o shim do Python da Apple cria ~/Library/Caches em qualquer HOME, e o teste ignora isso.",
+        "Não cobre o caso sem Git no PATH de C2, nem o diagnóstico de Linux e o aviso do cron de C2 e C3, que ficam para as etapas seguintes.",
+        "O RED confirmado é de asserção: o processo sai com 1, mas o stderr traz o Traceback de ModuleNotFoundError em fcntl. A confirmação do gate runner-cycle foi feita com 387 testes, e só este caso falhou."
+    ],
+    "test_changes": [
+        {
+            "path": "tests/runner/test_launcher.py",
+            "reason": "acrescenta a classe NativeWindowsTests e os imports de subprocess e tempfile; os casos de ArgumentTests e InstallTests não foram alterados"
+        }
+    ]
+}

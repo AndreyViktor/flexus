@@ -1,7 +1,9 @@
 """O comando flexus nomeia o projeto da pasta atual."""
 import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -76,6 +78,26 @@ class InstallTests(RepositoryCase):
         git(self.root, "worktree", "add", "-q", "--detach", str(self.folder / "runtime"))
         self.assertEqual(flexus_launcher.install(self.folder), 0)
         self.assertEqual([path.name for path in self.folder.iterdir()], ["runtime"])
+
+
+# Sem fcntl, como no Windows nativo. Cada ponto de entrada roda como __main__ num processo próprio.
+NO_FCNTL = "import runpy, sys; sys.modules['fcntl'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+
+
+class NativeWindowsTests(unittest.TestCase):
+    """Fora do WSL2, o comando diz o caminho a seguir, sem erro de importação e sem gravar na pasta de dados."""
+
+    def test_native_windows_is_told_the_way_out(self):
+        for entry in ("launcher/flexus_launcher.py", "scripts/flexus-worktree.py"):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as home:
+                result = subprocess.run([sys.executable, "-c", NO_FCNTL, str(ROOT / entry), "status"],
+                                        env={**os.environ, "HOME": home}, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn("WSL2", result.stderr)
+                self.assertIn("INSTALLATION.md", result.stderr)
+                # The macOS Python shim creates ~/Library in any HOME, so only the data folder is checked.
+                self.assertFalse((Path(home) / ".flexus").exists())
 
 
 if __name__ == "__main__":
