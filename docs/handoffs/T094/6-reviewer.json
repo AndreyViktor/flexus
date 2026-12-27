@@ -1,0 +1,141 @@
+{
+  "version": "0.4.0",
+  "task": "T094",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 e R2 estão resolvidos. Conferi a escolha da etapa nos registros reais, nas duas ordens de cada par, e as frases da página chamando headline no Node, também com pico em etapa ausente e com valores iguais. Rodei dez mutações numa cópia: cinco caíram e cinco passaram, tratadas em R3 e R5. A correção só mudou _heaviest, a frase, um teste e textos, por isso não dirigi a página de novo: o que cito dela vem da primeira revisão, sobre código que não mudou. Nenhum achado restante mostra resultado errado na tela.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_each_task_has_its_workflow_and_the_sum_of_its_sessions. O desenho da dispersão não mudou desde a primeira revisão, que o conferiu na página com os três workflows."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Custo e tempo: test_step_that_moved_most_against_the_total_is_not_chosen cai com abs(delta). Contexto: nos 2.450 pares ordenados dos registros reais com diferença, a etapa apontada tem o pico da tarefa de maior pico, inclusive nos 40 em que a outra não a tem. As frases saíram certas nas duas ordens. Agentes e escolha do par: sem mudança desde a página conferida."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_each_measure_points_to_its_step_and_an_absent_step_is_not_zero. valueOf e dumbbells não mudaram desde a página conferida."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_values_are_the_ones_of_costs_and_the_experiment_changes_none. O mapa não mudou desde a primeira revisão, que somou as células das 66 tarefas reais e abriu a etapa por clique, toque e Enter."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_texts_have_contrast_in_both_themes, com fundo e texto de cada nível lidos em style.css, e test_levels_follow_the_position_and_equal_values_share_one. style.css não mudou na correção."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "test_pair_of_the_address_is_kept_in_the_order_asked. O endereço não mudou desde a página conferida com recarga, voltar e avançar."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "costs.js, app.js e costs.py não mudaram na correção. A primeira revisão conferiu na página o link, o endereço antigo e os gráficos que continuam em Custos."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "test_open_task_stays_out_and_the_latest_to_run_comes_first e o caso do experimento. O limite de 12 linhas e o botão não mudaram desde a página conferida."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "tests/panel/test_difference.py",
+      "problem": "Três regras corretas não têm teste, e a mutação de cada uma passa. A principal é a da medida parcial: uma etapa com duas sessões, uma sem custo, deve dar null, mas os casos só têm etapas com uma sessão. As outras são a etapa que mais mudou quando o total é igual e corrections null quando o relatório não tem a tarefa. A tolerância de arredondamento SAME também não é exercitada.",
+      "correction": "Um caso com uma etapa de duas sessões, uma sem a medida, um par de total igual com etapas diferentes e uma tarefa sem qualidade, com corrections null.",
+      "cause": {
+        "description": "cada caso montou uma sessão por etapa e pares com total diferente ou sem nenhuma mudança",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/step.js",
+      "problem": "Os comentários de stepSummary e stepDetail ainda falam do segmento do gráfico que saiu de Custos. Em charts.js, o comentário de points ficou com uma linha de 202 caracteres.",
+      "correction": "Trocar segmento por célula do mapa nos dois comentários e quebrar a linha de points.",
+      "cause": {
+        "description": "os comentários não acompanharam a troca do gráfico pelo mapa",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "tests/panel/test_difference.py",
+      "problem": "Em contexto, nenhum caso prova de qual tarefa vem o pico quando a primeira do par é a maior. Trocar a escolha da maior por 'larger = second' passa em todos os testes, porque T001 e T002 têm o pico na mesma etapa, Planner. Nos registros reais, essa troca daria a etapa errada em 793 dos 1.225 pares em que a primeira é a maior, como o par inicial. O código atual está certo.",
+      "correction": "Um par com o pico de cada tarefa em uma etapa diferente, pedido nas duas ordens, com a mesma etapa como resposta. O teste deve falhar com 'larger = second'.",
+      "cause": {
+        "description": "o caso pedido nas duas ordens usa duas tarefas com o pico na mesma etapa",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C2",
+      "file": "docs/evidence/T094.md",
+      "problem": "A linha de C2 ainda começa com 'custo aponta o Planner, tempo e contexto o Developer'. Depois da correção, o caso espera o Planner também em contexto, como a própria linha explica adiante.",
+      "correction": "Escrever que custo e contexto apontam o Planner, e tempo, o Developer.",
+      "cause": {
+        "description": "a correção acrescentou a regra nova sem ajustar o começo da linha",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "Em contexto, a etapa é a do pico da tarefa de maior pico: T100 e T093 apontam o Developer de T100, e T039 e T022, o Tester, com o aviso de que T022 não tem a etapa. Picos iguais não apontam nenhuma. A falta de um teste na outra ordem está em R5."
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "O caso novo, com -9, +6 e +7, espera a etapa de +7 e falha com abs(delta). O comentário do caso antigo foi corrigido."
+    },
+    {
+      "finding": "R3",
+      "status": "persists",
+      "reason": "O developer só recebe os achados high. As mutações da medida parcial, do total igual, da tolerância e de corrections continuam a passar."
+    },
+    {
+      "finding": "R4",
+      "status": "persists",
+      "reason": "Os comentários de step.js e a linha de 202 caracteres de charts.js continuam."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_difference.py",
+      "approved": true,
+      "reason": "A primeira mudança manteve as asserções do RED. A correção troca a etapa esperada em contexto pela do pico, como R1 pediu, e acrescenta dois casos. Nenhuma asserção saiu ou ficou mais fraca."
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "approved": true,
+      "reason": "O contraste usa a cor de texto que style.css dá a cada nível e exige os seis níveis, mais forte que a lista fixa anterior."
+    }
+  ]
+}
