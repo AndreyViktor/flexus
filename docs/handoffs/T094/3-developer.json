@@ -1,0 +1,105 @@
+{
+  "version": "0.4.0",
+  "task": "T094",
+  "role": "developer",
+  "summary": "Aba Tarefas em Comparar, com dispersão de custo e tempo, diferença do par por etapa e mapa de calor. O gráfico por tarefa saiu de Custos, que leva à aba.",
+  "evidence": [
+    "docs/evidence/T094.md"
+  ],
+  "decisions": [
+    "cada item de tasks tem id além de task, como o teste do RED pede",
+    "a diferença por etapa é um par de pontos na mesma escala, como no desenho CompararTarefas, e o mapa tem a coluna Workflow",
+    "a célula que abre uma etapa tem nome próprio, sem o par e a medida, para o foco só se mover quando a etapa aberta muda"
+  ],
+  "deviations": [
+    {
+      "reason": "o comentário do módulo dizia que o detalhe era da tela de custos",
+      "paths": [
+        "panel/static/step.js"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "panel/difference.py",
+      "symbols": [
+        "difference"
+      ]
+    },
+    {
+      "path": "panel/comparison.py",
+      "symbols": [
+        "unfinished"
+      ]
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.compared_tasks"
+      ]
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "PAIR",
+        "Panel.get"
+      ]
+    },
+    {
+      "path": "panel/static/sections/deliveries.js",
+      "symbols": [
+        "draw",
+        "path",
+        "opened"
+      ]
+    },
+    {
+      "path": "panel/static/charts.js",
+      "symbols": [
+        "points",
+        "linked",
+        "dumbbells",
+        "heat",
+        "heatCell",
+        "heatLegend"
+      ]
+    },
+    {
+      "path": "panel/static/sections/compare.js",
+      "symbols": [
+        "models"
+      ]
+    },
+    {
+      "path": "panel/static/sections/costs.js",
+      "symbols": [
+        "toTasks"
+      ]
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "enter"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_difference.py",
+      "symbols": [
+        "TasksTest",
+        "ValuesTest"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_difference.py",
+      "reason": "acrescenta os casos de C1 a C6 e C8 ao teste do RED, que continua com as mesmas asserções"
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "reason": "o contraste de cada nível do mapa passa a usar a cor de texto lida de style.css, e não uma lista fixa"
+    }
+  ]
+}

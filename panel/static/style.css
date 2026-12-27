@@ -222,31 +222,15 @@ td.run .badge { white-space: normal; }
 .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
 .role { white-space: nowrap; }
 .legend { margin: 10px 0; }
-.bars + .more { margin-top: 12px; }
+.heat-scroll + .more { margin-top: 12px; }
 .bar {
   display: grid; grid-template-columns: var(--label) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 28px;
 }
 .track { display: flex; align-items: center; gap: 2px; }
 .segment { width: calc((100% - var(--end)) * var(--share)); min-width: 1px; height: 16px; }
 .segment:nth-last-child(2) { border-radius: 0 4px 4px 0; }
-.segment:hover, .segment[aria-expanded=true] { outline: 2px solid var(--ink); outline-offset: 1px; }
-/* A segment that opens a detail has no arrow, and takes the touch beyond its thin drawing. */
-a.segment { position: relative; }
-a.segment[aria-expanded]::after {
-  content: ""; position: absolute; inset: -6px -2px; width: auto; height: auto; border: 0; transform: none;
-}
-.under { grid-column: 1 / -1; min-width: 0; }
+.segment:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
 .end { margin-left: 6px; white-space: nowrap; }
-/* With a reference line, the values stay in a column of their own, so that the line never crosses a text. */
-.marked .track { position: relative; }
-.marked .track::before {
-  content: ""; position: absolute; z-index: 1; top: -6px; bottom: -6px; border-left: 2px dashed var(--ink);
-  left: calc((100% - var(--end)) * var(--at));
-}
-.marked .end { position: absolute; left: calc(100% - var(--end) + 8px); }
-.reference {
-  display: inline-block; height: 12px; margin-right: 8px; border-left: 2px dashed var(--ink); vertical-align: -1px;
-}
 .plot { position: relative; height: 200px; margin: 18px 0 30px 56px; }
 .tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
 .tick span {
@@ -304,6 +288,50 @@ svg.line .cursor { stroke: var(--soft); vector-effect: non-scaling-stroke; }
   white-space: nowrap;
 }
 .readout { min-height: 44px; margin-top: 12px; padding: 10px 14px; background: var(--bg); border-radius: 6px; }
+/* Tasks: shape of the workflow, the chosen pair and its steps */
+.shape { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 2px solid var(--single); }
+.shape, .dot[class*=shape-] { border-color: var(--single); background: var(--single); }
+.shape.shape-lightweight, .dot.shape-lightweight { background: var(--card); border-radius: 50%; }
+.shape.shape-standard { border-radius: 50%; }
+.shape.shape-critical, .dot.shape-critical { border-radius: 1px; }
+.shape.shape-unknown, .dot.shape-unknown { background: var(--card); border-radius: 1px; transform: rotate(45deg); }
+.dot.picked { z-index: 1; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
+.named {
+  position: absolute; bottom: 100%; left: 100%; padding: 0 3px; background: var(--card); color: var(--ink);
+  font-size: 12px; font-weight: 650; white-space: nowrap; pointer-events: none;
+}
+.shape-unknown .named { transform: rotate(-45deg); }
+.scatter .scale { position: absolute; top: 100%; left: 0; right: 0; margin: 4px 0 0; }
+/* The scatter shares its row with the pair, so it narrows instead of scrolling. */
+.scroll > .plot.scatter { min-width: 0; margin-bottom: 56px; }
+.axis { position: absolute; top: 100%; left: 0; right: 0; margin-top: 28px; text-align: center; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.choices > div { padding: 10px 12px; background: var(--bg); border-radius: 6px; }
+.dumbbell { padding: 10px 0; border-top: 1px solid var(--line); }
+.tag-note { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--accent-text); }
+.rail { position: relative; height: 22px; margin: 0 8px; border-bottom: 0; }
+.rail::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; border-top: 1px solid var(--line); }
+.rail i { position: absolute; top: 9px; height: 3px; background: var(--mute); }
+.rail .hollow { position: absolute; top: 5px; width: 12px; height: 12px; margin: 0 0 0 -6px; border-color: var(--single); }
+
+/* Heat map: a task in each row, a step in each column */
+.heat th, .heat > tbody > tr > td { padding: 3px 4px 3px 0; vertical-align: middle; border-bottom: 0; }
+.heat tr.picked > td:first-child { font-weight: 700; }
+.cell { display: block; min-width: 76px; padding: 6px 10px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+a.cell { text-decoration: none; }
+a.cell[aria-expanded]::after { content: none; }
+a.cell:hover, a.cell[aria-expanded=true] { outline: 2px solid var(--ink); outline-offset: -2px; }
+.key { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border-radius: 3px; vertical-align: -2px; }
+.level-1 { background: var(--heat-1); color: var(--heat-low); }
+.level-2 { background: var(--heat-2); color: var(--heat-low); }
+.level-3 { background: var(--heat-3); color: var(--heat-low); }
+.level-4 { background: var(--heat-4); color: var(--heat-low); }
+.level-5 { background: var(--heat-5); color: var(--heat-high); }
+.level-6 { background: var(--heat-6); color: var(--heat-high); }
+/* What a cell opens is as wide as the card, so that it does not scroll with the columns. */
+.heat-scroll { container-type: inline-size; }
+.heat > tbody > tr.opened > td { padding: 0; white-space: normal; }
+.heat > tbody > tr.opened > td > div { position: sticky; left: 0; width: 100cqw; overflow-wrap: anywhere; }
 #tip {
   position: fixed; z-index: 2; padding: 6px 9px; border-radius: 6px; background: var(--ink); color: var(--card);
   font-size: 13px; white-space: pre-line; pointer-events: none;
@@ -376,5 +404,6 @@ textarea { display: block; width: 100%; max-height: 35vh; resize: none; }
   .boxes li + li::before { left: 50%; top: -11px; transform: rotate(135deg); }
   .stats { gap: 10px 22px; }
   .bar { grid-template-columns: minmax(0, 1fr); gap: 0; margin-bottom: 6px; }
+  .choices { grid-template-columns: minmax(0, 1fr); }
   .bars { --end: 170px !important; }
 }

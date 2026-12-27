@@ -3,6 +3,7 @@ import { el, svg } from "../dom.js";
 import { ceiling, grid, linked, points, rules, scale } from "../charts.js";
 import * as say from "../format.js";
 import { agent, asTable, card, empty, number, table, taskLink } from "../parts.js";
+import * as deliveries from "./deliveries.js";
 
 const BASE = "#comparar/modelos";
 const MEASURES = [
@@ -141,14 +142,17 @@ function tabs(label, items) {
     items.map(([href, current, text]) => el("a", { href, "aria-current": current && "page" }, text)));
 }
 
-function draw(all, page) {
+const kinds = current => tabs("O que comparar", [[BASE, current === "modelos", "Modelos"],
+  [deliveries.BASE, current === "tarefas", "Tarefas"]]);
+const byTasks = argument => argument[0] === "tarefas";
+
+function models(all, page) {
   if (page.project !== project) {
     project = page.project;
     forget();
   }
-  const kinds = tabs("O que comparar", [[BASE, true, "Modelos"]]);
   const roles = Object.keys(all.roles);
-  if (!roles.length) return [kinds, card(null, null, empty("Ainda não há etapa concluída para comparar."))];
+  if (!roles.length) return [kinds("modelos"), card(null, null, empty("Ainda não há etapa concluída para comparar."))];
   const asked = page.argument[1];
   const role = asked || (all.roles.developer ? "developer" : roles[0]);
   const stages = tabs("Etapa", roles.map(name => [`${BASE}/${name}`, name === role, say.ROLE_NAMES[name]]));
@@ -164,7 +168,7 @@ function draw(all, page) {
   const view = entry && entry.views[chosen.workflow];
   if (!view) {
     const within = chosen.workflow === "all" ? "" : ` do workflow ${say.WORKFLOWS[chosen.workflow]}`;
-    return [kinds, choices, card(null, null, empty(`Não há tarefa concluída no ${stage}${within}.`))];
+    return [kinds("modelos"), choices, card(null, null, empty(`Não há tarefa concluída no ${stage}${within}.`))];
   }
   const found = entry.points.filter(point => chosen.workflow === "all" || point.workflow === chosen.workflow);
   const tops = Object.fromEntries(MEASURES.map(([key]) =>
@@ -199,9 +203,17 @@ function draw(all, page) {
     measured(point.cost, say.usd), measured(point.seconds, say.duration),
     measured(point.max_context_tokens, say.count), review(point.approved), String(point.corrections)]);
   link.start();
-  return [kinds, choices, first, second, left(view, all.unfinished),
+  return [kinds("modelos"), choices, first, second, left(view, all.unfinished),
     found.length > 0 && card(null, null, asTable("comparar", ["Tarefa", "Workflow", "Agente", number("Custo"),
       number("Tempo de agente"), number("Pico de contexto"), "Primeira revisão", number("Correções")], rows))];
 }
 
-export default { id: "comparar", title: "Comparar", path: () => "comparison", draw };
+export default {
+  id: "comparar",
+  title: "Comparar",
+  path: argument => (byTasks(argument) ? deliveries.path(argument) : "comparison"),
+  opened: argument => (byTasks(argument) ? deliveries.opened(argument) : null),
+  // Another pair is read again without starting the page over.
+  same: (before, after) => byTasks(before) && byTasks(after),
+  draw: (all, page) => (byTasks(page.argument) ? [kinds("tarefas"), deliveries.draw(all, page)] : models(all, page)),
+};

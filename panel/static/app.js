@@ -236,7 +236,7 @@ async function read(entering) {
 
 async function enter() {
   if (!state.project) return nothing();
-  const { path, chosen, opened } = state;
+  const { path, chosen, opened, section, argument } = state;
   route();
   if (state.found && state.path === path && state.chosen === chosen) {
     // Another view of the same data does not wait for the reading.
@@ -250,6 +250,12 @@ async function enter() {
     // The same page with another detail does not start again.
     await read(true);
     settle(state.chosen || state.opened || chosen || opened);
+    return;
+  }
+  // The section says when another address is the same view with other data. The page stays while it is read.
+  if (state.found && state.section === section && section.same && section.same(argument, state.argument)) {
+    await read(true);
+    if (state.opened !== opened) settle(state.opened || opened);
     return;
   }
   Object.assign(state, { found: null, detail: null, seen: null });

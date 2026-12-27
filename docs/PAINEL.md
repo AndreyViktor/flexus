@@ -63,7 +63,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
 | Comparar | `#comparar/modelos/developer` | Aba Modelos: etapa e workflow, a frase de comparação, uma linha por modelo e esforço com um ponto por tarefa em custo, tempo de agente e pico de contexto, a evolução da etapa, o que ficou de fora e a tabela |
-| Custos | `#custos` | Totais, custo por workflow, por tarefa com o detalhe de cada etapa, por tipo de token, do retrabalho e por modelo |
+| Comparar | `#comparar/tarefas/T080/T093/custo` | Aba Tarefas: medida, dispersão de custo e tempo, a diferença do par por etapa, o mapa de calor por tarefa e etapa, a tabela e o que ficou de fora |
+| Custos | `#custos` | Totais, custo por workflow, link para a aba Tarefas, por tipo de token, do retrabalho e por modelo |
 | Desempenho | `#desempenho` | Tempo de cada entrega, rodadas de gates, tempo de cada gate e contexto de cada papel |
 | Qualidade | `#qualidade` | Aprovação na primeira revisão, categorias, origem e lista de problemas |
 | Experimento | `#experimento` | Só aparece em projeto com experimento |
@@ -72,7 +73,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Runtime | `#runtime` | Versão ativa, responsabilidades, aliases e preços |
 | Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais, e como ocultar um |
 
-**Detalhe da etapa.** Em Custos, o segmento de uma etapa no gráfico "Custo por tarefa" mostra, ao passar o mouse ou receber o foco, o modelo, o esforço, o custo, a parte da tarefa e a comparação com o usual. Clique, toque ou Enter abre sob a tarefa os agentes, a duração, as sessões, o refeito por motivo, os tokens, o cache, as chamadas, o pico de contexto e, nas revisões, o parecer e os achados, com link para cada sessão. A tabela do gráfico abre as mesmas etapas, também as sem custo. O usual é a mediana da mesma etapa nas outras entregas concluídas do workflow, a partir de 5. O que não foi medido aparece como "não medido". O endereço guarda a etapa aberta, e Esc fecha.
+**Detalhe da etapa.** No mapa de calor da aba Tarefas, a célula de uma etapa mostra, ao passar o mouse ou receber o foco, o modelo, o esforço, o custo, a parte da tarefa e a comparação com o usual. Clique, toque ou Enter abre sob a tarefa os agentes, a duração, as sessões, o refeito por motivo, os tokens, o cache, as chamadas, o pico de contexto e, nas revisões, o parecer e os achados, com link para cada sessão. A etapa sem medida também abre. O usual é a mediana da mesma etapa nas outras entregas concluídas do workflow, a partir de 5. O que não foi medido aparece como "não medido". O endereço guarda a etapa aberta, e Esc fecha.
 
 **Diagrama.** Cada etapa é uma caixa com estado, tempo, custo e agente: os papéis, o RED, os gates e, em execução com worktree, a integração. Uma etapa repetida continua uma só caixa, com o número de passagens, e a linha sob as caixas mostra as correções usadas e o limite. Passar o mouse ou focar uma caixa mostra o resumo no próprio cartão. Clique, toque ou Enter abre o detalhe: a sessão da última passagem, com links para as outras, ou, no RED, nos gates, na integração e em etapa sem sessão numerada, só o que o Status já tem. Uma tarefa futura mostra o previsto e o usual, a mediana da etapa no workflow a partir de 5. RED e gates têm só o tempo usual, e a integração, nenhum. Uma execução parada ganha um cartão com o motivo, o comando e o cancelamento. Só falha e Runner encerrado marcam a caixa como parada. Cota, provedor, pausa e cancelamento aparecem como espera, pausa ou cancelamento. O endereço guarda a caixa aberta pela tarefa e etapa, ou pela sessão. Abaixo de 760 px as caixas ficam em coluna.
 
@@ -81,6 +82,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 **Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
 
 **Comparação de modelos.** Um agente é modelo e esforço, e cada tarefa concluída é um ponto, com custo e tempo somados e o maior contexto das suas sessões na etapa. A mediana pede 5 tarefas com a medida. Abaixo disso os pontos continuam, e a linha diz "amostra pequena". A frase compara os dois agentes usados por último que têm a amostra. Tarefa com mais de um agente na etapa, tarefa aberta, medida ausente em alguma sessão e experimento ficam fora, e a tela diz quais. Passar o mouse ou focar um ponto destaca a tarefa em todos os gráficos, e o clique fixa. Cada gráfico é uma parada do Tab, e as setas andam entre os pontos.
+
+**Comparação de tarefas.** Cada tarefa concluída é um ponto por tempo de agente e custo, e a forma diz o workflow: Leve é o círculo vazado, Padrão o cheio, Crítico o quadrado e a tarefa sem workflow conhecido o losango. Custo e tempo somam as sessões, e o contexto é o maior pico. O valor só existe quando todas as sessões têm a medida. Escolher um ponto, ou um nome no mapa, tira o mais antigo do par. A diferença é a segunda tarefa menos a primeira, e a etapa que mais pesou é a que mais se moveu no sentido do total. Etapa que a tarefa não tem aparece como "não tem", etapa sem medida como "não medido", e nenhuma das duas vira zero. Os seis níveis de cor do mapa seguem a posição do valor entre as células medidas de todas as tarefas concluídas, e não a proporção do maior. O mapa mostra as 12 que rodaram por último, o par e a tarefa aberta, e um botão mostra todas. O endereço guarda o par, a medida e a etapa aberta. Tarefa aberta e experimento ficam fora.
 
 ## Estados que toda tela precisa prever
 
@@ -129,7 +132,7 @@ Tudo fica em `panel/static/`, em HTML, CSS e JavaScript puros.
 
 - **Texto de estado.** `--good-text`, `--warning-text`, `--critical-text` e `--accent-text`, com contraste de pelo menos 4,5 nos dois temas. `--mute` marca o que não tem destaque, e `--heat-1` a `--heat-6`, com `--heat-low` e `--heat-high`, ficam para o mapa de calor. `tests/panel/test_style.py` confere o contraste e que nenhum `.js` tem cor própria.
 - **Estado.** Sempre com ícone e texto, além da cor: `●` rodando, `✓` concluído, `✕` parou, `◌` pausado, `○` a fazer, `↺` pediu correção, `‖` parou sem falha.
-- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra, comando com botão de copiar e o diagrama com a caixa e o resumo. `chooser.js` tem a escolha do agente. `charts.js` tem barras horizontais, legenda, linha, eixos e pontos ligados entre gráficos (`linked` e `points`). `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
+- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra, comando com botão de copiar e o diagrama com a caixa e o resumo. `chooser.js` tem a escolha do agente. `charts.js` tem barras horizontais, legenda, linha, eixos, pontos ligados entre gráficos (`linked` e `points`), dois valores por linha (`dumbbells`) e mapa de calor (`heat`, `heatCell` e `heatLegend`). `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
 
 ## Dados disponíveis
 
@@ -144,6 +147,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |
 | `/api/projects/{id}/comparison` | Por etapa, um ponto por tarefa e, por workflow, as linhas dos agentes, a diferença, as tarefas mistas, o que não foi medido e a evolução |
+| `/api/projects/{id}/comparison/tasks` e `/comparison/tasks/T080/T093` | Por tarefa concluída, o mesmo de `costs` com workflow, correções, totais e as células do mapa com nível, além dos cortes dos níveis, das tarefas abertas, das pedidas que não servem e da diferença do par |
 | `/api/projects/{id}/workflows` | Workflows resolvidos para o projeto, agentes, modelos, preços e histórico |
 | `/api/projects/{id}/configuration`, `/flexus` | Configuração do projeto e regras do runtime |
 
@@ -156,8 +160,8 @@ Pedido da pessoa responsável em 2026-12-25, com [desenho](design/painel/README.
 Os gráficos atuais são quase só barras somadas. O pedido é comparar modelos e tarefas com gráficos mais dinâmicos.
 
 - **Modelos:** entregue pela [T093](evidence/T093.md), em Comparar.
-- **Tarefas:** dispersão de custo e tempo, diferença entre duas tarefas e mapa de calor por etapa. É a T094.
-- **Dados:** já registrados por sessão. `panel/comparison.py` os agrupa por tarefa, etapa e agente.
+- **Tarefas:** entregue pela [T094](evidence/T094.md), em Comparar.
+- **Dados:** já registrados por sessão. `panel/comparison.py` os agrupa por etapa e agente, e `panel/difference.py`, por tarefa e etapa.
 
 ## Limites técnicos
 

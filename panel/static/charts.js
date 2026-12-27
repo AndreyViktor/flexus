@@ -4,33 +4,24 @@ import { total } from "./format.js";
 
 export const swatch = color => el("span", { class: "swatch", css: { background: `var(--${color})` } });
 
-/** Names of the colors, and of the line that crosses the bars when there is one. */
-export const legend = (names, reference) => el("div", { class: "row legend" },
-  Object.entries(names).map(([color, label]) => el("span", {}, swatch(color), label)),
-  reference && el("span", {}, el("span", { class: "reference" }), reference));
+/** Names of the colors. */
+export const legend = names => el("div", { class: "row legend" },
+  Object.entries(names).map(([color, label]) => el("span", {}, swatch(color), label)));
 
-const segment = ({ color, text, link }, share) => el(link ? "a" : "div", {
+const segment = ({ color }, share) => el("div", {
   class: "segment", css: { "--share": share, background: `var(--${color})` },
-  ...(link && { href: link.href, "data-key": link.key, "aria-expanded": String(link.open), "aria-label": text }),
 });
 
-/**
- * Horizontal bars. Rows: {label, parts: [{color, value, text, link}], end, note, under}. Width and end reserve space for
- * texts, and reference is a value that a line marks on every bar. A part with a link, {href, key, open}, opens something,
- * and under is what stays open below its row.
- */
-export function bars(rows, width = "56px", end = "190px", reference = null) {
+/** Horizontal bars. Rows: {label, parts: [{color, value, text}], end, note}. Width and end reserve space for texts. */
+export function bars(rows, width = "56px", end = "190px") {
   const longest = Math.max(...rows.map(row => total(row.parts.map(part => part.value))), 1e-9);
-  const marked = reference != null && reference <= longest;
-  const css = { "--label": width, "--end": end, ...(marked ? { "--at": reference / longest } : {}) };
-  return el("div", { class: `bars${marked ? " marked" : ""}`, css }, rows.map(row => {
+  return el("div", { class: "bars", css: { "--label": width, "--end": end } }, rows.map(row => {
     const parts = row.parts.filter(part => part.value > 0);
     return el("div", { class: "bar" },
       el("span", { class: "label" }, row.label),
       el("div", { class: "track" },
         parts.map(part => tip(segment(part, part.value / longest), part.text)),
-        el("span", { class: "end num" }, row.end, row.note && el("span", { class: "soft" }, ` · ${row.note}`))),
-      row.under && el("div", { class: "under" }, row.under));
+        el("span", { class: "end num" }, row.end, row.note && el("span", { class: "soft" }, ` · ${row.note}`))));
   }));
 }
 
@@ -74,9 +65,10 @@ export const scale = (top, show) => el("div", { class: "scale num", "aria-hidden
 
 /**
  * What several charts of points share. The task under the pointer or the keyboard, or else the pinned one, stands out in
- * all of them, and `say` hears which one it is. Pin keeps the choice of a click, which a second click undoes.
+ * all of them, and `say` hears which one it is. Pin keeps the choice of a click, which a second click undoes. With
+ * `marked`, the keys that stay chosen are the ones given, and pin only hears which one the click asked for.
  */
-export function linked({ pinned, pin, say }) {
+export function linked({ pinned, pin, say, marked }) {
   const marks = [];
   let over = null;
   let fixed = pinned;
@@ -85,7 +77,7 @@ export function linked({ pinned, pin, say }) {
     for (const [key, node] of marks) {
       node.classList.toggle("lit", key === lit);
       node.classList.toggle("faded", Boolean(lit) && key !== lit);
-      node.setAttribute("aria-pressed", String(key === fixed));
+      node.setAttribute("aria-pressed", String(marked ? marked.includes(key) : key === fixed));
     }
     say(lit);
   };
@@ -93,6 +85,10 @@ export function linked({ pinned, pin, say }) {
     add: (key, node) => marks.push([key, node]),
     point: key => { over = key; paint(); },
     pick: key => {
+      if (marked) {
+        pin(key);
+        return;
+      }
       fixed = fixed === key ? null : key;
       pin(fixed);
       paint();
@@ -104,15 +100,16 @@ export function linked({ pinned, pin, say }) {
 const STEPS = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -Infinity, End: Infinity };
 
 /**
- * Points of one chart, in the order of the arrows. Point: {key, x, y, dy, strong, text}, with x and y from 0 to 1, y
- * from the bottom. The chart is one stop of Tab, and the pointer takes the closest point, so that points that touch
+ * Points of one chart, in the order of the arrows. Point: {key, x, y, dy, strong, shape, named, text}, with x and y
+ * from 0 to 1, y from the bottom. Shape says the group of the point, and named writes its key beside it. The chart is one stop of Tab, and the pointer takes the closest point, so that points that touch
  * do not hide each other. Name identifies the chart between readings.
  */
 export function points(list, link, name) {
-  const marks = list.map(({ key, x, y, dy = 0, strong, text }) => el("button", {
-    type: "button", class: `dot${strong ? " strong" : ""}`, tabindex: "-1", "data-key": `${name}:${key}`,
-    "aria-label": text, css: { left: `${x * 100}%`, bottom: `calc(${y * 100}% + ${dy}px)` },
-  }));
+  const marks = list.map(({ key, x, y, dy = 0, strong, shape, named, text }) => el("button", {
+    type: "button", class: ["dot", strong && "strong", shape && `shape-${shape}`, named && "picked"].filter(Boolean)
+      .join(" "), tabindex: "-1", "data-key": `${name}:${key}`, "aria-label": text,
+    css: { left: `${x * 100}%`, bottom: `calc(${y * 100}% + ${dy}px)` },
+  }, named && el("span", { class: "named", "aria-hidden": "true" }, key)));
   const box = el("div", { class: "dots" }, marks);
   const stop = index => marks.forEach((mark, place) => mark.setAttribute("tabindex", place === index ? "0" : "-1"));
   const closest = event => {
@@ -142,10 +139,59 @@ export function points(list, link, name) {
   box.addEventListener("mousedown", event => event.preventDefault());
   box.addEventListener("click", event => {
     // A click of the keyboard has no place, and it comes from the point that has the focus.
-    const index = event.detail ? closest(event) : marks.indexOf(event.target);
+    const index = event.detail ? closest(event) : marks.indexOf(event.target.closest(".dot"));
     if (index < 0) return;
     marks[index].focus({ preventScroll: true });
     link.pick(list[index].key);
   });
   return box;
+}
+
+/**
+ * Two values of each row on one scale, the first one hollow and the second filled. Row: {label, text, about, note,
+ * ends: [first, second]}. A null end has no point, so that what does not exist is never drawn at zero.
+ */
+export function dumbbells(rows, top) {
+  const at = value => `${value / (top || 1) * 100}%`;
+  return el("div", {}, rows.map(({ label, text, about, note, ends }) => {
+    const known = ends.every(value => value != null);
+    return el("div", { class: "dumbbell" },
+      el("div", { class: "row spread" }, el("strong", {}, label, note && el("span", { class: "tag-note" }, note)),
+        el("span", { class: "num" }, text)),
+      el("div", { class: "rail", "aria-hidden": "true" },
+        known && el("i", { css: { left: at(Math.min(...ends)), width: at(Math.abs(ends[1] - ends[0])) } }),
+        ends.map((value, index) => value != null
+          && el("span", { class: `hollow${index ? " strong" : ""}`, css: { left: at(value) } }))),
+      el("div", { class: "soft small" }, about));
+  }));
+}
+
+/** Steps of the color of a heat map, with the values where each one starts and ends. */
+export function heatLegend(limits, show) {
+  if (!limits.length) return null;
+  const ranges = [`até ${show(limits[0])}`, ...limits.slice(1).map((cut, index) =>
+    `${show(limits[index])} a ${show(cut)}`), `mais de ${show(limits[limits.length - 1])}`];
+  return el("div", { class: "row legend small" }, ranges.map((range, index) =>
+    el("span", {}, el("span", { class: `key level-${index + 1}` }), range)));
+}
+
+/**
+ * Heat map as a table, with the value written in each cell. Head has the columns and each row is {cells, picked, under},
+ * where under is what stays open below it, as wide as the card. Flow identifies the table between readings.
+ */
+export function heat(head, rows, flow) {
+  return el("div", { class: "scroll heat-scroll", "data-flow": flow }, el("table", { class: "heat" },
+    el("thead", {}, el("tr", {}, head.map(({ label, kind }) => el("th", { class: kind, scope: "col" }, label)))),
+    el("tbody", {}, rows.map(({ cells, picked, under }) => [
+      el("tr", { class: picked && "picked" }, cells.map((cell, index) => el("td", { class: head[index].kind }, cell))),
+      under && el("tr", { class: "opened" }, el("td", { colspan: String(head.length) }, el("div", {}, under))),
+    ]))));
+}
+
+/** One cell of a heat map. Without a level it keeps the ground of the card, and with a link it opens something. */
+export function heatCell(text, level, link, label) {
+  const kind = `cell${level ? ` level-${level}` : ""}`;
+  return link ? el("a", {
+    class: kind, href: link.href, "data-key": link.key, "aria-expanded": String(link.open), "aria-label": label,
+  }, text) : el("span", { class: `${kind} soft` }, text);
 }

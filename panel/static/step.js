@@ -1,4 +1,4 @@
-// One step of a task in the cost view: the summary that the chart shows and the detail that opens under it.
+// One step of a task in the comparison of tasks: the summary of its cell and the detail that opens under its row.
 import { el } from "./dom.js";
 import { frame } from "./detail.js";
 import * as say from "./format.js";

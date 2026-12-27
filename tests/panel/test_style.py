@@ -47,8 +47,12 @@ class StyleTest(unittest.TestCase):
         for theme in themes():
             pairs = [(text, ground) for text in ("ink", "soft", "good-text", "warning-text", "critical-text",
                                                  "accent-text") for ground in ("card", "bg", "hover")]
-            pairs += [("heat-low", f"heat-{level}") for level in range(1, 5)]
-            pairs += [("heat-high", f"heat-{level}") for level in (5, 6)]
+            # Each level of the heat map writes over its ground with the color that style.css gives it.
+            levels = re.findall(r"\.level-(\d) \{ background: var\(--(heat-\d)\); color: var\(--([\w-]+)\); \}",
+                                (STATIC / "style.css").read_text(encoding="utf-8"))
+            self.assertEqual([(level, ground) for level, ground, _ in levels],
+                             [(str(level), f"heat-{level}") for level in range(1, 7)])
+            pairs += [(text, ground) for _, ground, text in levels]
             for text, ground in pairs:
                 with self.subTest(text=text, ground=ground, color=theme[text]):
                     self.assertGreaterEqual(contrast(theme[text], theme[ground]), 4.5)

@@ -88,6 +88,11 @@ def _role(entries: list[dict]) -> dict:
             "views": {name: _view(own(points, name), own(mixed, name)) for name in (EVERY, *present)}}
 
 
+def unfinished(backlog: dict, order: list[str]) -> list[str]:
+    """Tasks that the backlog shows as not done, whose steps may still grow."""
+    return [name for name in order if name in backlog and backlog[name]["state"] != DONE]
+
+
 def comparison(rows: list[dict], tasks: list[dict], quality: dict, order: list[str]) -> dict:
     """Rows are the sessions of the deliveries, in the order in which they were written.
 
@@ -95,7 +100,7 @@ def comparison(rows: list[dict], tasks: list[dict], quality: dict, order: list[s
     A task that the backlog shows as not done stays out, because its steps may still grow.
     """
     backlog = {task["id"]: task for task in tasks}
-    unfinished = [name for name in order if name in backlog and backlog[name]["state"] != DONE]
+    still = unfinished(backlog, order)
     steps: dict[str, dict[str, list]] = {}
     for index, row in enumerate(rows):
         steps.setdefault(row["role"], {}).setdefault(row["task"], []).append((index, row))
@@ -103,7 +108,7 @@ def comparison(rows: list[dict], tasks: list[dict], quality: dict, order: list[s
     for role in STEPS:
         used = steps.get(role, {})
         entries = [_entry(name, used[name], (backlog.get(name, {}).get("workflow") or {}).get("name"), quality[name])
-                   for name in order if name in used and name not in unfinished]
+                   for name in order if name in used and name not in still]
         if entries:
             roles[role] = _role(entries)
-    return {"minimum": MINIMUM, "recent": RECENT, "unfinished": unfinished, "roles": roles}
+    return {"minimum": MINIMUM, "recent": RECENT, "unfinished": still, "roles": roles}
