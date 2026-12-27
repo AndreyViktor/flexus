@@ -1,0 +1,43 @@
+{
+  "version": "0.4.0",
+  "task": "T082",
+  "role": "developer",
+  "summary": "Status mostra e controla cada execução aberta no próprio cartão, com resumo e grupos quando há mais de uma, e o Runner grava o começo das esperas por arquivos e pela integração (eventos 0.15.0). A conferência no navegador não foi feita.",
+  "evidence": ["docs/evidence/T082.md"],
+  "decisions": [
+    "A retomada com o limite usado precisa de uma pessoa também antes do horário, quando o agendador ainda responde que é para esperar.",
+    "Uma conferência inicial parada de uma execução em worktree sai da página com um ciclo posterior da mesma execução, do checkout principal ou da tarefa que ela esperava abrir.",
+    "Os cartões de outro projeto não usam link de tarefa, e uma caixa deles abre o outro projeto na etapa.",
+    "A espera por arquivos grava files_waiting uma vez, no começo, com as detentoras daquele momento.",
+    "A coluna Agora recebe as tarefas já juntas pelo resumo do projeto."
+  ],
+  "deviations": [
+    {"reason": "O backlog e o handoff do projeto recebem o link da evidência e o estado da entrega.", "paths": ["docs/TASKS.md", "docs/PROGRESS.md"]}
+  ],
+  "components": [
+    {"path": "panel/machine.py", "symbols": ["machine", "cards"]},
+    {"path": "panel/live.py", "symbols": ["opened_executions", "link", "recorded", "checks", "attention"]},
+    {"path": "panel/source.py", "symbols": ["Source.status"]},
+    {"path": "panel/control.py", "symbols": ["act", "command"]},
+    {"path": "panel/diagram.py", "symbols": ["steps"]},
+    {"path": "panel/__main__.py", "symbols": ["Panel._status", "Panel.post"]},
+    {"path": "panel/static/sections/status.js", "symbols": ["summary", "cards", "together"]},
+    {"path": "runner/integration.py", "symbols": ["Integration._wait", "Integration._turn"]},
+    {"path": "runner/parallel.py", "symbols": ["Files.wait"]},
+    {"path": "runner/telemetry.py", "symbols": ["Telemetry.files_waiting", "Telemetry.integration_waiting", "Telemetry.integration_open"]}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_executions.py", "symbols": ["CardsTest", "PauseTest"]},
+    {"path": "tests/panel/test_agency.py", "symbols": ["ControlTest.test_the_action_reaches_only_the_execution_that_was_chosen"]},
+    {"path": "tests/runner/test_integration.py", "symbols": ["IntegrationTests.test_wait_for_the_cycle_of_the_principal_checkout_is_recorded"]}
+  ],
+  "test_changes": [
+    {"path": "tests/panel/test_executions.py", "reason": "Acrescenta os casos de C1 a C5 ao lado do RED do tester, que não mudou."},
+    {"path": "tests/panel/panel_case.py", "reason": "runner_cycle aceita tarefa, execução, eventos a mais e retomadas automáticas, com os padrões anteriores."},
+    {"path": "tests/panel/test_agency.py", "reason": "Acrescenta a ação por execução. Os casos anteriores não mudaram."},
+    {"path": "tests/runner/test_integration.py", "reason": "A integração recebe os registros, o caso da vez confere os eventos e há um caso novo para o ciclo do checkout principal."},
+    {"path": "tests/runner/test_parallel.py", "reason": "Confere files_waiting gravado enquanto a espera continua."},
+    {"path": "tests/runner/test_versions.py", "reason": "Coluna 0.15.0 e os três eventos novos. A versão futura simulada passa a 0.16.0."},
+    {"path": "tests/runner/test_events.py", "reason": "Versão atual 0.15.0 e os três eventos ausentes nas anteriores."}
+  ]
+}
