@@ -1,0 +1,149 @@
+{
+  "version": "0.4.0",
+  "task": "T082",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Bloqueia R1: toda execução em worktree aparece como parada durante a própria conferência inicial. Reproduzi com a CLI real de um runtime instalado, comparando com o painel do commit inicial. Conferi também: com uma execução no checkout principal, a página desenhada em Node com DOM simulado sai idêntica à do commit inicial em quatro estados (rodando, cota, espera vencida e parada); com três execuções em dois projetos, saem o resumo, os dois grupos e a abertura do outro projeto pela caixa; control.act leva --execution para a principal quando há outra aberta e recusa a tarefa trocada. Apliquei onze mutações: nove passam na suíte (R2). A conferência visual em navegador continua por fazer, como diz a evidência.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/panel/test_executions.py: CardsTest. Sondas: três execuções em dois projetos têm cartão com etapa, custo, diagrama e espera; a execução com ciclo fora dos 12 mais recentes mantém o cartão."
+    },
+    {
+      "criterion": "C2",
+      "status": "not_proven",
+      "evidence": "A ordem e alone valem para execuções com estado gravado. Uma execução em worktree na conferência inicial, que continua sozinha, recebe alerta de parada com alone false (R1)."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_executions.py: test_machine_says_who_uses_and_who_waits_for_each_turn, com duas na mesma vez, e test_machine_says_who_holds_the_integration_of_each_repository. Resumo desenhado conferido em Node."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/panel/test_agency.py: test_the_action_reaches_only_the_execution_that_was_chosen. tests/panel/test_executions.py: PauseTest com a CLI real. Sonda da principal com outra aberta: --execution principal."
+    },
+    {
+      "criterion": "C5",
+      "status": "not_proven",
+      "evidence": "Vale no checkout principal, com página idêntica à do commit inicial em quatro estados. Com uma só execução em worktree na conferência inicial, attention era vazia no commit inicial e agora traz um alerta de parada (R1)."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "docs/PAINEL.md, docs/DOGFOODING.md, docs/adr/0044-tarefas-sem-correlacao.md e docs/evidence/T082.md conferidos contra o código, com a imprecisão de R4."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "panel/live.py",
+      "problem": "opened_executions devolve a reserva sem estado gravado com state None, e _stop não trata None: cai no último return, kind stopped. Entre a reserva e o fim da conferência inicial, Status mostra em Atenção agora 'T001 · O ciclo parou: causa não registrada' e o comando run --resume, ao lado do cartão da conferência rodando. Com run --worktree real e um gate preso, attention tem esse item. O painel do commit inicial, sobre os mesmos registros, dá attention vazia.",
+      "correction": "_stop não gera alerta para execução sem estado gravado: a conferência inicial já tem o próprio cartão. Teste com uma execução reservada e a conferência aberta por cycle_start e gates_open, esperando attention vazia e o cartão em checks, com uma e com duas execuções.",
+      "consequence": "Quem inicia uma tarefa com --worktree ou --parallel vê uma falha falsa durante toda a conferência inicial, que pode levar muitos minutos, com contador no menu, '!' no título e aviso do navegador. O painel manda retomar uma execução que está rodando, e uma parada real deixa de se distinguir.",
+      "cause": {
+        "description": "O estado None da reserva não tem ramo em _stop, e nenhum teste confere attention nessa fase. O RED cria essa situação, mas só conta executions.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/panel/test_executions.py",
+      "problem": "Nove mutações passam nos testes do painel que rodei: tirar keep de live.cycles; em checks, tirar a comparação com a própria execução ou com a tarefa esperada; não tolerar estado ilegível em opened_executions; não tolerar outro projeto ilegível em Panel._status; contar qualquer espera da integração como espera da vez; ignorar o pedido em alone; mandar a ação da principal sem --execution com outra aberta; marcar gates em vez de RED na espera do tester. Quase todas são casos de borda do plano. O código atual está certo.",
+      "correction": "Um caso para cada regra, que falhe com a mutação correspondente, a começar pela ação da principal com outra aberta, pelo estado ilegível e pelo ciclo fora dos 12 mais recentes.",
+      "cause": {
+        "description": "Os casos de borda do plano não viraram testes, e a evidência não diz isso.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/live.py",
+      "problem": "Um ciclo retomado não grava cycle_start, e checks o trata como do checkout principal. Com a conferência de T001-1 parada, retomar T002-1 em outro worktree tira o cartão da conferência parada da página, embora T001 siga sem começar. Reproduzi: checks passa de um item para nenhum. A regra declarada só prevê ciclo da mesma execução, do checkout principal ou da tarefa esperada.",
+      "correction": "Identificar a execução do ciclo retomado pela tarefa e tentativa do task_start, como em link, e só usar o checkout principal quando ela não for de um worktree. Teste com a conferência parada e outra execução retomada.",
+      "cause": {
+        "description": "owners.get usa PRINCIPAL como padrão para todo ciclo sem cycle_start.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C6",
+      "file": "docs/PAINEL.md",
+      "problem": "O texto diz que com uma execução só não há --execution. Uma única execução em worktree traz --execution em todos os comandos, como o plano decidiu e o código faz. DOGFOODING.md também diz que a opção só é enviada quando há mais de uma.",
+      "correction": "Dizer nos dois guias que a execução em worktree sempre leva --execution, e a do checkout principal só quando há outra aberta.",
+      "cause": {
+        "description": "Os guias generalizam o caso do checkout principal.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/panel/test_executions.py",
+      "problem": "PauseTest está depois de unittest.main(). Ao rodar o arquivo diretamente, saem 10 testes em vez de 11, sem a prova principal de C4. O gate usa discover e roda os 11.",
+      "correction": "Mover o bloco final para depois de PauseTest.",
+      "cause": {
+        "description": "A classe foi acrescentada depois do bloco final do arquivo.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/panel_case.py",
+      "approved": true,
+      "reason": "runner_cycle só ganha parâmetros opcionais, com os padrões anteriores."
+    },
+    {
+      "path": "tests/panel/test_agency.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso da ação por execução. Os anteriores não mudaram."
+    },
+    {
+      "path": "tests/panel/test_executions.py",
+      "approved": true,
+      "reason": "O RED do tester ficou igual, e os casos novos exercitam as classes reais do Runner. As lacunas estão em R1 e R2."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Versão 0.15.0 e os três eventos ausentes nas anteriores, sem enfraquecer a comparação."
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "approved": true,
+      "reason": "Confere a ordem dos eventos da vez e acrescenta a espera pelo checkout principal."
+    },
+    {
+      "path": "tests/runner/test_parallel.py",
+      "approved": true,
+      "reason": "Confere files_waiting gravado enquanto a espera continua."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Coluna 0.15.0 exata e versão futura simulada em 0.16.0. As colunas anteriores não mudaram."
+    }
+  ]
+}

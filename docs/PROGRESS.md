@@ -14,6 +14,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Entrega do developer.** Implementada, com as provas e os limites em [T082](evidence/T082.md). Próximo passo: revisão. Falta a conferência no navegador, que a sessão do developer não tinha como fazer.
 
+**Revisão.** A [primeira revisão](handoffs/T082/4-reviewer.json) pediu correção de R1: uma execução em worktree aparece como parada durante a conferência inicial. Próximo passo: correção pelo developer.
+
 **Gates.** Os da etapa task. Os mais afetados são `panel` e `runner`.
 
 **Possíveis bloqueios.** Nenhum. Maior risco: um ponto da página que ainda suponha uma só execução ligar o controle de uma ao cartão de outra.
