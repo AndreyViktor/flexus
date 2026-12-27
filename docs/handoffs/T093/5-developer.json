@@ -1,0 +1,15 @@
+{
+  "version": "0.4.0",
+  "task": "T093",
+  "role": "developer",
+  "summary": "Correção do R1: clique e toque deixam fixada, destacada, focada e resumida a mesma tarefa, também depois de uma nova leitura. Conferido na página em 1280 e 375 px, sem divergência em 240 pontos por largura e gesto.",
+  "evidence": ["docs/evidence/T093.md"],
+  "decisions": [
+    "o mousedown dos gráficos de pontos não move o foco, e o clique o leva ao ponto escolhido",
+    "R2, R3 e R4 não são high e ficaram como estavam"
+  ],
+  "deviations": [],
+  "components": [{"path": "panel/static/charts.js", "symbols": ["points"]}],
+  "tests_added": [],
+  "resolutions": [{"finding": "R1", "action": "o botão atingido não recebe mais o foco no mousedown, e o clique foca o ponto que fixa; a página foi conferida com toque e mouse em pontos que se cobrem, comparando .lit com aria-pressed"}]
+}

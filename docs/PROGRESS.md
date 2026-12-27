@@ -17,3 +17,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Possíveis bloqueios.** A sandbox recusa abrir portas, o que afeta `test_server.py`, `test_single_panel.py` e a conferência no navegador.
 
 **Developer.** Implementado, com [evidências](evidence/T093.md). A página foi conferida no navegador, fora da sandbox. Faltam os gates do Runner e a revisão.
+
+**Correção do R1.** Clique e toque deixam fixada, destacada e focada a mesma tarefa, conferido na página e registrado na [evidência](evidence/T093.md). Faltam os gates do Runner e a nova revisão.

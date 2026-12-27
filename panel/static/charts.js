@@ -137,10 +137,15 @@ export function points(list, link, name) {
   stop(0);
   box.addEventListener("pointermove", event => link.point(list[closest(event)].key));
   box.addEventListener("pointerleave", () => link.point(null));
+  // The point that the pointer hits may cover the chosen one. Its focus would win over the pin, and the new summary could
+  // move the chart before the button is released, which loses the click. So only the click moves the focus.
+  box.addEventListener("mousedown", event => event.preventDefault());
   box.addEventListener("click", event => {
     // A click of the keyboard has no place, and it comes from the point that has the focus.
     const index = event.detail ? closest(event) : marks.indexOf(event.target);
-    if (index >= 0) link.pick(list[index].key);
+    if (index < 0) return;
+    marks[index].focus({ preventScroll: true });
+    link.pick(list[index].key);
   });
   return box;
 }
