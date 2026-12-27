@@ -1,0 +1,27 @@
+{
+  "version": "0.4.0",
+  "task": "T093",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_stage_gives_one_line_per_agent_and_one_point_per_task",
+    "cause": "AssertionError: unexpectedly None"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_comparison.py",
+      "symbols": ["ComparisonTest.test_stage_gives_one_line_per_agent_and_one_point_per_task", "ComparisonTest.developer"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/panel/test_source.py", "symbols": ["Case", "write"]},
+    {"path": "tests/panel/panel_case.py", "symbols": ["event", "record", "DEVELOPER"]}
+  ],
+  "limitations": [
+    "O RED prova só que Panel.get ainda não responde ao endereço comparison: a asserção de linhas e pontos não foi executada ainda.",
+    "Cobre C1 com três agentes em ordem de primeiro uso e um ponto por tarefa. Não cobre medianas, amostra mínima (C2), tarefa mista (C3), aprovação e correções (C4), gráficos (C5 a C7), filtro por workflow nem experimento (C8) e textos (C9).",
+    "A fixture usa tarefas concluídas sem revisão e um só papel, Developer. Não prova o comportamento com workflow, segunda revisão nem tarefas abertas.",
+    "Na sandbox, test_server.py e test_single_panel.py falham por PermissionError (Operation not permitted) ao abrir porta. Esta etapa não altera esses módulos; a falha é do ambiente, não do RED, e o gate precisa rodar fora da sandbox para passar."
+  ]
+}
