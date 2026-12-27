@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from runner import ledger, prices, report, telemetry
+from runner import ledger, prices, report, report_sections, telemetry
 from runner.backlog import parse_tasks
 
 CHECKOUT = Path(__file__).resolve().parents[2]
@@ -53,6 +53,30 @@ class ReportTests(unittest.TestCase):
         (self.root / "docs").mkdir()
         (self.root / "docs" / "TASKS.md").write_text(BACKLOG, encoding="utf-8")
         self.assertEqual(report.collect(self.root)["corrections"], {"T901": ["T900"]})
+
+    def test_overlapping_cycles_report_the_time_gained_the_waits_and_the_refused_integrations(self):
+        # T081 C7: c1 runs from 0 to 100 s, c2 from 40 to 160 s with 30 s of wait for files, and c3 alone.
+        def at(cycle, second, name="session", **fields):
+            return {"event": name, "cycle": cycle, "task": f"T90{cycle[1]}",
+                    "at": f"2026-12-12T00:{second // 60:02}:{second % 60:02}Z", **fields}
+
+        events = [at("c1", 0), at("c1", 100), at("c2", 40),
+                  at("c2", 90, "files_wait", holders=["T901-1"], files=["x"], duration_seconds=30.0),
+                  at("c2", 150, "integration", result="conflict", conflicts=["y"], shared=[]),
+                  at("c2", 160, "integration", result="entered", conflicts=[], shared=[]),
+                  at("c3", 500), at("c3", 510)]
+        costs = [{"cycle": cycle, "estimated_cost_usd": cost} for cycle, cost in (("c1", 1.5), ("c2", 2.0), ("c3", 9.0))]
+        found = report_sections.parallelism(events, costs)
+        group, = found["groups"]
+        self.assertEqual((group["cycles"], group["tasks"]), (["c1", "c2"], ["T901", "T902"]))
+        keys = ("elapsed_seconds", "serial_seconds", "gained_seconds", "estimated_cost_usd")
+        self.assertEqual([group[key]["value"] for key in keys], [160.0, 190.0, 30.0, 3.5])
+        self.assertEqual([(row["task"], row["duration_seconds"]) for row in found["files_waits"]], [("T902", 30.0)])
+        self.assertEqual([(row["result"], row["conflicts"]) for row in found["refused_integrations"]],
+                         [("conflict", ["y"])])
+        markdown = "\n".join(report._simultaneity(found))
+        for text in ("Execuções simultâneas", "c1, c2", "T901-1", "conflict"):
+            self.assertIn(text, markdown)
 
     def test_new_sections_give_the_same_bytes_in_any_run(self):
         (self.root / "docs").mkdir()

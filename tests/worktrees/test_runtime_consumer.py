@@ -3,6 +3,7 @@ from contextlib import ExitStack
 import datetime
 import json
 import re
+import signal
 import subprocess
 import unittest
 
@@ -394,6 +395,71 @@ class ConsumerTests(WorktreeCase):
             self.assertIn(f"| {task} | DONE |", (root / BACKLOG).read_text(encoding="utf-8"))
             cwds = {record["cwd"] for record in self.prompts() if re.search(rf"^Tarefa: {task}$", record["prompt"], re.M)}
             self.assertEqual(cwds, {str(worktrees[task])})
+
+    def independent_tasks(self, *tasks):
+        root = self.consumer()
+        (root / BACKLOG).write_text("".join(f"| {task} | TODO | — | one | evidence |\n" for task in tasks),
+                                    encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas independentes")
+        return root
+
+    def parallel_controller(self, stack, root, limit, held):
+        """Start run --parallel with the sessions of the held executions waiting."""
+        worktrees = [self.task_worktree(root, f"{task}-1") for task in held]
+        self.hold_in(*worktrees)
+        log = self.root / f"{root.name}-parallel.log"
+        output = stack.enter_context(log.open("w"))
+        controller = subprocess.Popen(self.command(self.runtime, "run", "--project-dir", str(root), "--harness",
+                                                   "codex", "--parallel", str(limit)),
+                                      cwd=self.root, env=self.env, stdout=output, stderr=subprocess.STDOUT,
+                                      start_new_session=True)
+        for task in held:
+            state = root / ".git/flexus-executions" / f"{task}-1" / "flexus-state/current.json"
+            stack.callback(lambda state=state: controller.poll() is None and self.kill_held_cycle(controller, state))
+
+        def opened():
+            self.assertIsNone(controller.poll(), log.read_text(encoding="utf-8"))
+            return ((self.root / "prompts.jsonl").exists()
+                    and {record["cwd"] for record in self.prompts()} >= set(map(str, worktrees)))
+
+        self.until(opened, "as sessões não abriram")
+        return controller, log
+
+    def test_parallel_task_that_fails_lets_the_others_end_and_opens_no_new_one(self):
+        self.init()
+        root = self.independent_tasks("T001", "T003", "T004")
+        (self.root / "crash").write_text("T001 technical_planner")
+        with ExitStack() as stack:
+            controller, log = self.parallel_controller(stack, root, 2, ["T003"])
+            self.until(lambda: "Tarefa encerrada: T001" in log.read_text(encoding="utf-8"), "T001 não encerrou")
+            (self.root / "resume").touch()
+            self.assertEqual(controller.wait(timeout=60), 1, log.read_text(encoding="utf-8"))
+        backlog = (root / BACKLOG).read_text(encoding="utf-8")
+        self.assertIn("| T003 | DONE |", backlog)
+        self.assertIn("| T004 | TODO |", backlog)
+        self.assertFalse((root / ".git/flexus-executions/T004-1").exists())
+
+    def test_signal_ends_every_parallel_execution_and_keeps_them_resumable(self):
+        self.init()
+        root = self.independent_tasks("T001", "T003")
+        with ExitStack() as stack:
+            controller, log = self.parallel_controller(stack, root, 2, ["T001", "T003"])
+            controller.send_signal(signal.SIGTERM)
+            self.assertEqual(controller.wait(timeout=60), 130, log.read_text(encoding="utf-8"))
+        for task in ("T001", "T003"):
+            path = root / ".git/flexus-executions" / f"{task}-1" / "flexus-state/current.json"
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["state"], "interrupted")
+
+    def test_one_slot_of_the_machine_runs_parallel_tasks_in_series(self):
+        self.init()
+        for options, slots in ((("--parallel", "1"), "none"), (("--parallel", "2"), "1")):
+            with self.subTest(options=options, slots=slots):
+                (self.root / "prompts.jsonl").unlink(missing_ok=True)
+                self.cli(self.runtime, "limits", "--executions", slots)
+                root = self.independent_tasks("T001", "T003")
+                self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", *options)
+                order = [re.search(r"^Tarefa: (T\d+)$", record["prompt"], re.M)[1] for record in self.prompts()]
+                self.assertEqual(order, ["T001"] * 4 + ["T003"] * 4)
 
     def test_a_run_of_the_principal_checkout_that_waits_for_a_slot_does_not_block_the_integration(self):
         self.init()

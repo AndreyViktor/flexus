@@ -29,6 +29,27 @@ def reap(process):
 class ControlTests(WorktreeCase):
     """Pause, cancellation and status of an execution."""
 
+    def test_parallel_dry_run_shows_the_groups_without_writing_anything(self):
+        self.init()
+        root = self.consumer()
+        (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T002 | TODO | T001 | two | evidence |\n"
+                                    "| T003 | TODO | — | three | evidence |\n"
+                                    "| T004 | TODO | — | four | [SEPARAR:T001] mesma tela. |\n", encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas")
+        refs = self.git(root, "for-each-ref")
+        output = self.cli(self.runtime, "run", "--project-dir", str(root), "--parallel", "2", "--max-tasks", "4",
+                          "--dry-run")
+        self.assertIn("Grupo 1: T001, T003", output)
+        self.assertIn("Grupo 2: T002, T004", output)
+        self.assertIn("T002 em série: depende de T001", output)
+        self.assertIn("T004 em série: separada de T001 · mesma tela", output)
+        self.assertEqual(self.git(root, "for-each-ref"), refs)
+        self.assertEqual(list((root / ".git").glob("flexus-*")), [])
+        for options in (("--worktree", "--tasks", "T001"), ("--resume",)):
+            with self.subTest(options=options):
+                self.assertIn("--parallel vale só em run", self.cli(
+                    self.runtime, "run", "--project-dir", str(root), "--parallel", "2", *options, code=1))
+
     def hold_at(self, role, partial=False):
         """Hold only the session of one role, which may leave a partial file first."""
         self.change_agent('if (fixture / "hold").exists():',

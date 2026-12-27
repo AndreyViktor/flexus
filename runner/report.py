@@ -503,6 +503,25 @@ def _table(header: list[str], rows: list[list]) -> list[str]:
             *(f"| {' | '.join(_cell(cell) for cell in row)} |" for row in rows)]
 
 
+def _simultaneity(found: dict) -> list[str]:
+    """Absent without overlapping cycles, waits for files or refused integrations."""
+    if not any(found.values()):
+        return []
+    return ["", "## Execuções simultâneas", "", "Tempo em série e tempo ganho são estimativas pelos intervalos dos ciclos.",
+            "", *_table(["ciclos", "tarefas", "decorrido s", "em série s", "ganho s", "custo estimado"],
+                        [[", ".join(row["cycles"]), ", ".join(row["tasks"]), row["elapsed_seconds"],
+                          row["serial_seconds"], row["gained_seconds"], row["estimated_cost_usd"]]
+                         for row in found["groups"]]),
+            "", "### Esperas por arquivos", "",
+            *_table(["tarefa", "ciclo", "execuções", "arquivos", "espera s"],
+                    [[row["task"], row["cycle"], ", ".join(row["holders"]), ", ".join(row["files"]),
+                      row["duration_seconds"]] for row in found["files_waits"]]),
+            "", "### Integrações recusadas", "",
+            *_table(["tarefa", "ciclo", "motivo", "conflitos"],
+                    [[row["task"], row["cycle"], row["result"], ", ".join(row["conflicts"])]
+                     for row in found["refused_integrations"]])]
+
+
 def markdown(document: dict) -> str:
     columns = ["registros", "entrada", "saída", "cache lido", "cache escrito", "chamadas", "contexto máx.",
                "duração s", "custo informado", "custo estimado"]
@@ -581,22 +600,7 @@ def markdown(document: dict) -> str:
         lines += _table(["tarefa", "ciclo", "sessão", "papel", "original", "usado", "motivo", "contagem"],
                         [[row["task"], row["cycle"], row["session"], row["role"], agent(row["original"]),
                           agent(row["used"]), row["reason"], row["count"]] for row in document["escalations"]])
-    together = document["parallel"]
-    if any(together.values()):
-        lines += ["", "## Execuções simultâneas", "",
-                  "Tempo em série e tempo ganho são estimativas pelos intervalos dos ciclos.", ""]
-        lines += _table(["ciclos", "tarefas", "decorrido s", "em série s", "ganho s", "custo estimado"],
-                        [[", ".join(row["cycles"]), ", ".join(row["tasks"]), row["elapsed_seconds"],
-                          row["serial_seconds"], row["gained_seconds"], row["estimated_cost_usd"]]
-                         for row in together["groups"]])
-        lines += ["", "### Esperas por arquivos", ""]
-        lines += _table(["tarefa", "ciclo", "execuções", "arquivos", "espera s"],
-                        [[row["task"], row["cycle"], ", ".join(row["holders"]), ", ".join(row["files"]),
-                          row["duration_seconds"]] for row in together["files_waits"]])
-        lines += ["", "### Integrações recusadas", ""]
-        lines += _table(["tarefa", "ciclo", "motivo", "conflitos"],
-                        [[row["task"], row["cycle"], row["result"], ", ".join(row["conflicts"])]
-                         for row in together["refused_integrations"]])
+    lines += _simultaneity(document["parallel"])
     lines += calibration.markdown(document["calibration"], _table)
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",

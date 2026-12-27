@@ -90,6 +90,20 @@ class BacklogTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, message):
                     parse_tasks(markdown)
 
+    def test_separation_marker_is_read_with_its_reason(self):
+        task, other = parse_tasks("| T001 | TODO | — | a | [SEPARAR:T002] mesma tela. resto |\n"
+                                  "| T002 | TODO | — | b | evidence |\n")
+        self.assertEqual((task.separations, other.separations), ((("T002", "mesma tela"),), ()))
+
+    def test_malformed_separation_markers_are_refused(self):
+        other = "| T002 | TODO | — | b | evidence |\n"
+        for marker, message in (("[SEPARAR] motivo", "inválido"), ("[SEPARAR:2] motivo", "inválido"),
+                                ("[SEPARAR:T002]", "motivo"), ("[SEPARAR:T001] motivo", "ela mesma"),
+                                ("[SEPARAR:T002] um. [SEPARAR:T002] dois", "repete"),
+                                ("[SEPARAR:T009] motivo", "não existe")):
+            with self.subTest(marker=marker), self.assertRaisesRegex(RuntimeError, message):
+                parse_tasks(f"| T001 | TODO | — | a | {marker} |\n{other}")
+
 
 if __name__ == "__main__":
     unittest.main()
