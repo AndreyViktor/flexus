@@ -1,0 +1,31 @@
+{
+  "version": "0.4.0",
+  "task": "T092",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_correction_repeats_the_developer_and_the_gates_as_passes",
+    "cause": "AssertionError: None != 2"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "symbols": ["CorrectionDiagramTest.test_correction_repeats_the_developer_and_the_gates_as_passes"],
+      "criteria": ["C4"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/panel/panel_case.py",
+      "symbols": ["event", "record", "repository", "at"]
+    }
+  ],
+  "limitations": [
+    "Prova só o número de passagens do passo developer e do passo de gates em uma tarefa com uma correção, e as correções usadas e o limite do diagrama. Não prova estado, tempo, custo, nem a soma do custo dos passos, que também fazem parte de C4.",
+    "Não prova a tarefa com recuperação, que deve ter duas passagens e nenhuma correção.",
+    "Os ids 'developer' (kind role) e de kind 'gates' são suposições do teste. O plano fixa os kinds (role, red, gates, integration), mas não o id exato. O developer deve usar esses ids ou ajustar o teste no próprio commit.",
+    "O fixture grava só o workflow padrão, com gates 'panel' e tarefa de tipo implementation. Não cobre Leve, Crítico, retomada, a tarefa do meio do ciclo nem a integração (C1, C3, C6, C7 e C10).",
+    "O evento de gate segue as chaves da versão 0.12.0. Não cobre gate_provisional nem a rodada de gates em paralelo que o plano torna pública em timeline.",
+    "Nesta sessão, test_server e test_single_panel falham porque a sandbox recusa bind em 127.0.0.1, como o plano previu. Essas falhas não são evidência do RED."
+  ]
+}
