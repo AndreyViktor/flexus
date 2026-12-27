@@ -1,0 +1,163 @@
+{
+  "version": "0.4.0",
+  "task": "T081",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Rodei a CLI num clone, com harness simulado: cadeia de dependências com tarefas independentes, espera por arquivo, falha seguida de novo run, retomada ao lado do conjunto e relatório sobre os eventos gerados. Também provei o que a evidência deixa sem teste: pausa durante a espera e retomada até DONE, conflito da origem com o plano, detentora sem files.json e integração recusada por conflito depois da atualização do plano, com interrupção e retomada. Das 7 mutações em runner, 4 foram pegas pelos testes e 3 passaram (R3). Nenhum achado bloqueia: num único run --parallel as regras valem, e R1 exige uma execução parada retomada à parte. Os testes existentes só ganharam casos ou a versão nova de evento.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_parallel_option_runs_two_independent_tasks_of_one_consumer_at_the_same_time e test_one_slot_of_the_machine_runs_parallel_tasks_in_series. Sem a opção, files.json não existe e after_plan fica None; as suítes anteriores passam."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_parallel.py: test_tasks_linked_by_dependencies_never_open_together e test_pending_acceptance_releases_only_a_technical_dependency. Na minha execução pela CLI, T002, dependente de T001, só abriu depois de T001 integrada."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_parallel.py: espera, atualização, detentora parada e interrupções. Anular overlap, a origem em check_record ou a medida em _receive faz os testes falharem. Pausa na espera e integração recusada depois da atualização foram provadas nesta revisão."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_backlog.py (gramática) e tests/runner/test_parallel.py: test_separation_holds_from_either_row e test_session_of_any_role_cannot_change_a_separation, que falha nos quatro papéis sem a validação em _read_result. R1 traz o limite com execução parada."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_parallel.py: test_undeclared_and_declared_changes_to_files_in_use_are_reported prova o caso com desvio declarado. O caso sem desvio, que o teste não cobre (R5), deu a mesma mensagem nesta revisão."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_control.py: test_parallel_dry_run_shows_the_groups_without_writing_anything; tests/runner/test_parallel.py: test_groups_say_why_each_task_waits."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/runner/test_report.py: test_overlapping_cycles_report_the_time_gained_the_waits_and_the_refused_integrations, com valores que conferi à mão, e a fixture 0.14.0. runner.report sobre um run --parallel 2 simulado mostrou o grupo e a espera."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: test_parallel_task_that_fails_lets_the_others_end_and_opens_no_new_one, test_signal_ends_every_parallel_execution_and_keeps_them_resumable e test_one_slot_of_the_machine_runs_parallel_tasks_in_series."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "ADR 0044, WORKFLOW, CONFIGURATION e DOGFOODING conferidos contra o código; docs/evidence/T081.md liga cada critério ao teste."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "runner/controller.py",
+      "problem": "A separação não vale contra uma execução parada. Reproduzi: T001 falha, um novo run --parallel 2 pula T001 por estar na execução T001-1 e abre T004, que tem [SEPARAR:T001]. Em seguida run --resume --execution T001-1 leva T001 até DONE com T004 aberta, sem aviso. O tick, quando autorizado, retoma pelo mesmo caminho.",
+      "correction": "Contar em busy toda execução não encerrada, e não só as que têm processo, ou recusar a retomada enquanto a tarefa separada executa. Teste com T001 parada e T004 separada, que não abre e aparece com o motivo.",
+      "cause": {
+        "description": "run_parallel filtra as outras execuções por executions._locked, e a retomada não consulta parallel.obstacle.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "runner/cycle.py",
+      "problem": "Sem --tasks, o dry-run de --parallel ignora tarefas presas por outra execução. Com T001 parada em T001-1, a prévia mostra 'Grupo 1: T001' e 'Grupo 2: T004', mas o comando real não abre T001 e abre T004 na hora.",
+      "correction": "Tirar dos grupos a tarefa que outra execução segura e dizer em qual ela está, como o comando real. Teste da prévia com uma execução parada.",
+      "cause": {
+        "description": "A prévia só chama require_free com --tasks, e describe não recebe as execuções abertas.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/runner/test_parallel.py",
+      "problem": "Três mutações passam em test_parallel.py: tirar received de cycle.finish e deixar de bloquear, de duas formas, por detentora sem files.json. Sem received, uma pessoa que inclui [SEPARAR] na origem durante o plano para a tarefa com causa security. Também não há teste das recusas de require_compatible, e os limites da evidência não citam nada disso. O código atual está certo nos dois casos que executei.",
+      "correction": "Casos com o backlog da origem alterado durante o plano, com detentora sem files.json e com run --parallel recusado ao lado de uma execução sem arquivos reservados. Cada um deve falhar com a mutação correspondente.",
+      "cause": {
+        "description": "Os testes de espera usam sempre detentora com files.json e origem que só muda note.txt.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "runner/controller.py",
+      "problem": "Com a máquina cheia por outro projeto, a segunda tarefa só é tentada de novo quando uma tarefa do próprio conjunto termina. Se a vaga alheia se libera antes, ela fica ociosa por todo o resto da primeira tarefa, embora CONFIGURATION.md diga que as demais abrem quando uma vaga se libera.",
+      "correction": "Depois de limits.Full, tentar de novo a intervalos com wait=False, como tick_every_project faz com a fila, e testar com a vaga de outro projeto liberada durante a primeira tarefa.",
+      "cause": {
+        "description": "Depois de Full, o laço interno espera só o fim de um worker próprio antes de voltar a abrir.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": "C5",
+      "file": "tests/runner/test_parallel.py",
+      "problem": "test_undeclared_and_declared_changes_to_files_in_use_are_reported só exercita o desvio declarado. O nome promete também o caso sem desvio, que nenhum teste cobre.",
+      "correction": "Cobrir os dois casos com subTest.",
+      "cause": {
+        "description": "A única sessão simulada do teste declara o desvio de shared.py.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só inclui parallel no grupo cycle e quebra as linhas; nenhum módulo saiu."
+    },
+    {
+      "path": "tests/runner/test_backlog.py",
+      "approved": true,
+      "reason": "Só acrescenta os dois casos do marcador."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Versão atual 0.14.0 e os dois eventos ausentes nas anteriores."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de execuções simultâneas e o import."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Uma coluna para 0.14.0, os dois eventos novos e a versão futura em 0.15.0; as versões anteriores mantêm as chaves."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "Nos dois intervalos, tester e developer só acrescentam casos; o RED não mudou depois."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso do dry-run e das recusas."
+    }
+  ]
+}
