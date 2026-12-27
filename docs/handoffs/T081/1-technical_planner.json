@@ -1,0 +1,342 @@
+{
+  "version": "0.4.0",
+  "task": "T081",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "`run --parallel N` executa até N tarefas elegíveis ao mesmo tempo, cada uma como execução em worktree, e abre a seguinte quando uma termina. Sem a opção, comandos, estado, commits e mensagens continuam iguais.",
+      "verification": "tests/worktrees/test_runtime_consumer.py (RED): `run --parallel 2` com T001 e T003 independentes mantém as duas sessões do planner presas ao mesmo tempo e termina com as duas DONE na main. Com `--parallel 1`, a segunda só abre depois da integração da primeira. As suítes existentes sem a opção passam sem mudança de asserção, exceto as de versão de evento."
+    },
+    {
+      "id": "C2",
+      "criterion": "Tarefas ligadas por dependência, direta ou não, nunca executam juntas, e uma dependente só abre depois que a anterior está DONE na branch de origem.",
+      "verification": "tests/runner/test_parallel.py, função pura: cadeia A→B→C, inclusive com o elo do meio já DONE, em grupos diferentes. Dependência com aceite pendente não é liberada, exceto com `:tecnica`."
+    },
+    {
+      "id": "C3",
+      "criterion": "Depois dos planos, tarefas com arquivo previsto em comum executam em série: a que chega depois espera, antes do papel seguinte ao planner, a outra integrar, recebe a origem na própria branch e só então continua. TASKS, PROGRESS e FINDINGS não contam. Planos sem arquivo em comum seguem juntos.",
+      "verification": "tests/runner/test_parallel.py com Git real e DeliveryCase: planos com e sem arquivo em comum, pasta que contém o arquivo do outro plano, só arquivos de acompanhamento em comum, pausa durante a espera, detentora parada e detentora em espera de cota. Interrupção antes e depois do commit de atualização e retomada até DONE, com a mudança da tarefa medida contra a origem recebida."
+    },
+    {
+      "id": "C4",
+      "criterion": "Uma pessoa proíbe no backlog que duas tarefas executem juntas, com motivo, e vale nos dois sentidos. Uma sessão de qualquer papel que inclua, remova ou altere a proibição para o ciclo com causa security.",
+      "verification": "tests/runner/test_backlog.py: leitura de `[SEPARAR:Txxx] motivo`, recusa de marcador malformado, sem motivo, repetido, da própria tarefa ou de ID inexistente. tests/runner/test_parallel.py: par separado em grupos diferentes a partir de qualquer das duas linhas, e recusa com subTest para planner, tester, developer e reviewer."
+    },
+    {
+      "id": "C5",
+      "criterion": "Quando um developer altera arquivo fora do plano que está em uso por outra tarefa em execução, a integração informa a tarefa, os arquivos e a outra execução, com ou sem desvio declarado, sem bloquear a entrega.",
+      "verification": "tests/runner/test_parallel.py: entrega com desvio declarado num arquivo reservado por outra execução aberta. Conferir a mensagem e o evento, e a ausência dos dois quando o arquivo não está em uso ou a outra execução terminou."
+    },
+    {
+      "id": "C6",
+      "criterion": "`run --parallel N --dry-run` mostra os grupos na ordem prevista e o motivo de cada tarefa em série, sem reservar, gravar ou abrir sessão, e diz que arquivos em comum só são conhecidos depois dos planos.",
+      "verification": "tests/worktrees/test_runtime_control.py: saída com um grupo de duas tarefas e tarefas em série por dependência e por proibição, com o motivo da pessoa, e nenhuma mudança em .git/flexus-* nem em refs. Motivos por perfil sem planner e por limite N na função pura."
+    },
+    {
+      "id": "C7",
+      "criterion": "O relatório traz, por grupo de ciclos sobrepostos, tempo decorrido, tempo equivalente em série, tempo ganho e custo estimado, além das esperas por arquivo e das integrações recusadas, com os conflitos.",
+      "verification": "tests/runner/test_report.py: dois ciclos sobrepostos com espera, um isolado e uma integração recusada por conflito, com valores calculados à mão, JSON e Markdown. tests/runner/test_versions.py e fixture 0.14.0 para os eventos novos; os formatos anteriores continuam legíveis."
+    },
+    {
+      "id": "C8",
+      "criterion": "A falha ou a espera de uma tarefa não encerra as demais, nenhuma tarefa nova abre depois dela, e um sinal encerra todas com o estado preservado.",
+      "verification": "tests/worktrees/test_runtime_consumer.py: com `--parallel 2`, uma tarefa falha (fixture `crash`) enquanto a outra, presa, termina DONE na main; a terceira elegível não abre e o código é 1. SIGTERM no controlador com duas sessões abertas deixa as duas execuções retomáveis e devolve 130. Máximo de execuções 1 com N 2 não trava."
+    },
+    {
+      "id": "C9",
+      "criterion": "ADR 0044, workflow, configuração e dogfooding descrevem a opção, a ordem, o marcador, a espera por arquivos, as paradas e os limites.",
+      "verification": "Revisão dos documentos contra o código e docs/evidence/T081.md com o teste de cada critério."
+    }
+  ],
+  "steps": [
+    "RED no gate worktrees-consumer: teste novo ao lado de test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees, com um só controlador `run --parallel 2`, hold_in nos dois worktrees, until e release_held. Hoje o controlador sai com 2 e `unrecognized arguments: --parallel`, que a asserção de processo vivo mostra pelo log.",
+    "backlog.py: ler [SEPARAR:Txxx] com reason_after, como parse_profile, e validate_separations com BacklogViolation. Chamar em cycle.check_backlog e em Flow._read_result, ao lado de validate_profiles.",
+    "parallel.py, parte pura: ligação por fecho das dependências, obstáculo entre duas tarefas, próxima tarefa e grupos do dry-run. O dry-run e o controlador usam a mesma função de obstáculo. A simulação marca o grupo como DONE com dataclasses.replace e reaplica effective e eligible_task.",
+    "parallel.py, reserva de arquivos: em .git/flexus-executions/<id>/files.json, criado por executions.reserve com null e trocado pela lista sob executions._mutex quando a tarefa pode seguir. Escrita atômica como executions._write.",
+    "integration.py: método que atualiza a branch com a ponta da origem depois do plano, reusando _update, _move e integration_ref com o handoff do planner. Sem commit novo na origem, nada é criado. Conflito para o ciclo para uma pessoa.",
+    "delivery.py: chamar a espera em Flow._stage, depois de _reopen ou authorize, só quando a única etapa aceita é o plano e não há papel pendente. O início do papel passa a ser o commit de atualização, quando houver. measured passa a considerar a origem recebida no plano. resumption.check_record encadeia a etapa seguinte a partir dessa atualização, confirmada pela ref.",
+    "cycle.py: em finish, comparar o backlog com o da origem recebida, como já ocorre depois de uma integração recusada. Registrar o evento da integração e o aviso de C5. No dry-run com parallel, imprimir os grupos.",
+    "controller.py: laço do modo paralelo com start(wait=not running), finish e Signals, no molde de tick_every_project, e a regra do código de saída extraída de lá. start repete por último `--tasks T --max-tasks 1` nos argumentos do worker. flexus-worktree.py: opção, recusas e dry-run.",
+    "versions.py e telemetry.py: EVENT_VERSION 0.14.0 com os eventos files_wait e integration. report_sections.py: seção de simultaneidade a partir dos intervalos dos ciclos.",
+    "Escrever ADR 0044, linha em DECISIONS, workflow, configuração, dogfooding e evidência."
+  ],
+  "files": [
+    {
+      "path": "runner/parallel.py",
+      "symbols": [
+        "linked",
+        "obstacle",
+        "following",
+        "groups",
+        "Files"
+      ],
+      "reason": "Escolha das tarefas que executam juntas e reserva dos arquivos dos planos.",
+      "new": true
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "launch",
+        "start",
+        "tick_every_project"
+      ],
+      "reason": "Abrir e acompanhar até N execuções em worktree, com vagas e sinais. launch desvia para o modo paralelo quando não é dry-run."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "add_cycle_options",
+        "run_cycle",
+        "run_target"
+      ],
+      "reason": "Opção --parallel, recusas de combinação, inclusão em fixed para --resume e ligação da espera com Delivery."
+    },
+    {
+      "path": "runner/backlog.py",
+      "symbols": [
+        "Task",
+        "parse_row",
+        "parse_tasks",
+        "validate_profiles"
+      ],
+      "reason": "Marcador [SEPARAR:Txxx] e a recusa de mudança por sessão."
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "check_backlog",
+        "run"
+      ],
+      "reason": "Dry-run dos grupos, backlog de comparação depois da atualização do plano e registro da integração."
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__",
+        "Flow.__init__",
+        "Flow._stage",
+        "Flow._facts",
+        "Flow._read_result"
+      ],
+      "reason": "Espera entre o plano e o papel seguinte, medida da mudança contra a origem recebida e recusa do marcador por papel."
+    },
+    {
+      "path": "runner/integration.py",
+      "symbols": [
+        "Integration"
+      ],
+      "reason": "Atualizar a branch com a origem depois do plano, com ref do Runner."
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "check_record"
+      ],
+      "reason": "Encadear a etapa seguinte ao plano a partir da atualização confirmada pela ref e presente no HEAD."
+    },
+    {
+      "path": "runner/refs.py",
+      "symbols": [
+        "integration_ref",
+        "update_commits"
+      ],
+      "reason": "Função única que devolve a atualização do plano e a origem dela, usada por delivery, cycle e resumption."
+    },
+    {
+      "path": "runner/executions.py",
+      "symbols": [
+        "reserve",
+        "records",
+        "_open",
+        "_locked",
+        "_mutex"
+      ],
+      "reason": "Criar files.json na reserva de uma tarefa com plano e listar as execuções abertas com os arquivos em uso."
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "Eventos files_wait e integration, na versão 0.14.0."
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.gate_wait"
+      ],
+      "reason": "Gravar os dois eventos."
+    },
+    {
+      "path": "runner/report_sections.py",
+      "symbols": [
+        "lifecycle"
+      ],
+      "reason": "Função nova da seção de simultaneidade, junto das demais seções."
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "build",
+        "markdown"
+      ],
+      "reason": "Incluir a seção no documento e no Markdown."
+    },
+    {
+      "path": "tests/runner/test_parallel.py",
+      "symbols": [],
+      "reason": "C2 a C6 com funções puras, Git real e sessões simuladas.",
+      "new": true
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.14.0.ndjson",
+      "symbols": [],
+      "reason": "Fixture exigida para a versão nova de evento.",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "Incluir parallel no grupo cycle, sem o que o gate recusa a divisão."
+    },
+    {
+      "path": "tests/runner/test_backlog.py",
+      "symbols": [],
+      "reason": "C4, gramática do marcador."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [],
+      "reason": "C7."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "EXPECTED",
+        "VERSIONS"
+      ],
+      "reason": "Histórico com os eventos novos; os testes que usam 0.14.0 como versão futura passam a 0.15.0."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "test_task_start_is_a_0_3_0_event"
+      ],
+      "reason": "Versão atual e eventos ausentes nas versões anteriores."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "ConsumerTests"
+      ],
+      "reason": "RED de C1 e C8 pela CLI."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [],
+      "reason": "C6 pela CLI e recusas de combinação de opções."
+    },
+    {
+      "path": "docs/adr/0044-tarefas-sem-correlacao.md",
+      "symbols": [],
+      "reason": "Decisões desta tarefa.",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "Linha do ADR 0044."
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "Marcador [SEPARAR:Txxx] e seleção em paralelo. Texto curto, porque entra em todo prompt."
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "Opção --parallel, relação com --max-tasks e com o máximo de execuções da máquina."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "Operação em `Execuções simultâneas no mesmo projeto`, códigos de saída e seção nova do relatório."
+    },
+    {
+      "path": "docs/evidence/T081.md",
+      "symbols": [],
+      "reason": "Evidência por critério e limites.",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/controller.py tick_every_project: vários workers com start(wait=False), limits.Full devolvido à fila, finish e sinal repassado por Signals.",
+    "runner/integration.py Integration._wait e _turn: espera com mensagem única, execution.attend() a cada volta e sleep de limits.POLL.",
+    "runner/integration.py _require_principal: parar retomável, com a execução a resolver na mensagem, quando nenhum processo a executa.",
+    "runner/backlog.py parse_profile e validate_profiles: gramática estrita do marcador e recusa de mudança por sessão, também antes de uma espera humana.",
+    "runner/telemetry.py gate_wait: evento gravado ao fim da espera, com started_at e duration_seconds.",
+    "tests/runner/test_integration.py IntegrationTests: self.root como worktree da execução, person(), then() e resume(). Reusar como base dos testes com Git."
+  ],
+  "constraints": [
+    "Sem --parallel, nenhuma espera por arquivo nem atualização depois do plano, inclusive em `run --worktree`. O worker decide só pela existência de files.json, que também vale em --resume e tick.",
+    "--parallel recusa --worktree e --resume e vale de 1 a 35. Sem --tasks, --max-tasks tem como padrão N; com --tasks, o tamanho da lista. A lista passa por validate_selection.",
+    "A versão escolhida para o projeto precisa conter runner/parallel.py. Conferir como executions.supported, antes de reservar e também no dry-run.",
+    "O controlador não pode esperar vaga da máquina enquanto tem worker aberto, porque segura a vaga dele até finish: com máximo 1 travaria para sempre.",
+    "execution-0.1.0, status-0.4.0 e handoff-0.4.0 não mudam. A atualização do plano é provada pela ref em integration/Txxx/<handoff do planner>.",
+    "Nenhum texto livre em evento: só IDs, caminhos, contagens e valores de lista fechada."
+  ],
+  "dependencies": [
+    "T078: vagas e vez dos gates em runner/limits.py.",
+    "T079: executions.reserve, Claims e worktree por execução.",
+    "T080: Integration, tracking.merge e correção por integração."
+  ],
+  "decisions": [
+    "A escolha acontece em dois momentos. Antes de abrir: dependência, proibição e perfil sem planner. Depois do plano: arquivos em comum, no próprio worker. Assim os planners rodam juntos e nenhum plano é refeito.",
+    "Uma tarefa de perfil sem technical_planner, como lightweight e [TRIVIAL], não tem arquivos previstos e executa sozinha. Ela é reservada sem files.json.",
+    "Estados de files.json: null é planejando e não bloqueia; lista é em uso até a execução terminar; ausente é execução sem --parallel ou sem plano e bloqueia todas, porque não há prova de que não há correlação.",
+    "Dois caminhos coincidem quando são iguais ou um é pasta do outro. Só tracking.DOCUMENTS fica fora da comparação. docs/DECISIONS.md conta, porque a integração não o une por linha.",
+    "Depois da reserva, a branch é sempre atualizada com a origem, se ela andou, mesmo sem espera: outra tarefa pode ter integrado os mesmos arquivos durante o plano.",
+    "Detentora aberta sem processo: em waiting_quota ou waiting_provider, a que espera levanta Waiting com a mesma causa e horário, e o tick retoma as duas; em outro estado, para retomável e indica a execução a continuar ou cancelar.",
+    "Marcador `[SEPARAR:Txxx] motivo`, um por tarefa separada, em qualquer das duas linhas.",
+    "O controlador segura runtimes.single_cycle do checkout principal, o que recusa outro run dele e outro --parallel no projeto, e recusa começar com execução principal ou sem files.json não encerrada.",
+    "Código do conjunto como no tick: 130 por sinal, 1 se alguma falhou, 3 se alguma espera, 2 se há pendência, senão 0. Só 0 e 2 permitem abrir tarefa nova.",
+    "Tempo ganho = soma dos intervalos dos ciclos, sem as esperas gate_wait e files_wait, menos a união desses intervalos. É estimativa, dita no relatório. integration traz result (entered, conflict ou gates), conflicts e shared, os arquivos de C5."
+  ],
+  "test_strategy": [
+    "RED único pela CLI no gate worktrees-consumer. O planner simulado declara o arquivo `x` em toda tarefa, então o mesmo teste também passa pela espera de C3 depois da liberação.",
+    "Regras de seleção como funções puras com parse_tasks, sem Git. Espera, atualização e retomada em tests/runner com Git real e outra execução criada por executions.reserve.",
+    "Pela CLI, só o que depende de processos: simultaneidade, falha, sinal, vaga da máquina e dry-run.",
+    "Para provar C3, inverter a comparação de arquivos deve fazer falhar o caso com arquivo em comum e o sem."
+  ],
+  "edge_cases": [
+    "Dois planos aceitos no mesmo instante: a decisão e a gravação da lista ficam sob o mesmo mutex.",
+    "Interrupção entre a gravação da lista, a ref, o avanço da branch e a abertura do papel: na retomada, a espera e a atualização se repetem sem efeito duplo.",
+    "Commit de configuração aceito por --accept-config entre o plano e a atualização.",
+    "Integração recusada numa tarefa que já recebeu a atualização do plano: as duas atualizações se encadeiam na retomada.",
+    "Outra tarefa integrada muda aceite, dependência ou marcador: a comparação do backlog da que esperou não pode acusar a sessão dela.",
+    "Pausa ou cancelamento pedido durante a espera por arquivos.",
+    "Tarefa selecionada presa por outra execução: não abre, e o motivo aparece.",
+    "Lock do checkout principal tomado por um instante, como em outra integração ou numa promoção do Flexus: esperar, sem parar."
+  ],
+  "invariants": [
+    "A branch de origem só avança pela integração em série de T080, com gates aprovados.",
+    "A mesma tarefa nunca está em duas execuções.",
+    "Uma execução com lista gravada nunca volta a esperar arquivos, então não há espera circular.",
+    "O estado registrado não escolhe commits: toda atualização é confirmada por ref do Runner."
+  ],
+  "out_of_scope": [
+    "Mostrar as execuções e a espera no painel e no status (T082).",
+    "Continuar a fila de tarefas ainda não abertas depois de cota, falha ou queda do controlador. As execuções abertas seguem retomáveis (T095 trata de roteiros).",
+    "Refazer o plano depois da espera, prever arquivos antes do plano e escolher por modelo ou entre máquinas.",
+    "Reservar os arquivos alterados fora do plano ou avisar a sessão da outra tarefa."
+  ],
+  "risks": [
+    "É a primeira atualização da branch no meio da entrega. O encadeamento em check_record e a medida da mudança são os pontos com maior chance de defeito na retomada.",
+    "O plano de quem esperou foi feito sobre o código anterior. Os papéis seguintes leem o código atual, e o developer declara os desvios.",
+    "No Flexus, muitos planos citam scripts/flexus-worktree.py e docs/DOGFOODING.md, então o ganho nele pode ser pequeno."
+  ]
+}
