@@ -569,7 +569,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         if args.dry_run:
             return None
         return lambda: limits.gate_turn(worktrees.common,
-                                        lambda since, seconds: records.gate_wait(stage, commit, since, seconds))
+                                        lambda since, seconds: records.gate_wait(stage, commit, since, seconds),
+                                        lambda: records.gates_waiting(stage, commit))
 
     def round_progress(stage: str, commit: str) -> dict:
         """Callbacks that record a round of gates while it runs."""
@@ -1016,12 +1017,13 @@ def show_versions(worktrees: Worktrees) -> None:
 def show_execution(worktrees: Worktrees, target: Target, args: argparse.Namespace) -> int:
     """Describe the recorded execution. It takes no lock and writes nothing, so a cycle may be running."""
     import datetime
-    from runner import status
+    from runner import executions, status
 
     runtime = {"commit": worktrees.active() if worktrees.runtime.exists() else None}
 
     def read() -> dict:
-        found = status.snapshot(status.collect(target.common, target.home), datetime.datetime.now(datetime.timezone.utc))
+        inputs = status.collect(target.common, target.home, target.execution or executions.PRINCIPAL)
+        found = status.snapshot(inputs, datetime.datetime.now(datetime.timezone.utc))
         return {**found, "runtime": runtime}
 
     key = None
@@ -1290,7 +1292,7 @@ def main() -> int:
         "status", help="mostra o runtime e o andamento da execução registrada, mesmo durante um ciclo, sem gravar")
     add_project_option(query)
     add_execution_option(query)
-    query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.3.0")
+    query.add_argument("--json", action="store_true", help="imprime o andamento no formato de status-0.4.0")
     query.add_argument("--follow", action="store_true",
                        help="reimprime o andamento quando ele muda e termina com 0 no fim do ciclo")
     query.add_argument("--interval", type=interval, default=5, metavar="SEGUNDOS",

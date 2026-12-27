@@ -8,8 +8,9 @@ export const ROLE_NAMES = {
   second_reviewer: "Segundo reviewer",
 };
 // The steps of a diagram: the roles and what the Runner does between them.
-export const STEP_NAMES = { ...ROLE_NAMES, red: "RED", gates: "Gates", integration: "Integração" };
+export const STEP_NAMES = { ...ROLE_NAMES, check: "Conferência", red: "RED", gates: "Gates", integration: "Integração" };
 export const DOES = {
+  check: "Confere o projeto antes da primeira tarefa do ciclo.",
   technical_planner: "Planeja a entrega e define os critérios.", tester: "Escreve o teste que falha.",
   red: "Confirma que o teste novo falha pela causa informada.", developer: "Implementa e corrige.",
   gates: "Verificações automáticas sobre a entrega.", reviewer: "Aprova ou pede correção.",

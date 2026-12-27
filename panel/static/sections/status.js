@@ -233,6 +233,42 @@ const listed = (entries, page, flow, heading) => entries.map((entry, index) => f
 /** A task that did not start, in the form of the ones that ran. */
 const ahead = task => ({ ...task, task: task.id, plan: true });
 
+function checkText({ state, cause, failed }) {
+  if (state === "stopped") {
+    const [name] = say.CAUSES[cause] || ["causa não registrada"];
+    const refused = failed.length ? ` Gates reprovados: ${failed.join(", ")}.` : "";
+    return `A conferência inicial parou: ${name}.${refused} Nenhuma tarefa começou.`;
+  }
+  if (state === "lost") {
+    return "O Runner da conferência inicial não existe mais e não registrou o fim. Nenhuma tarefa começou.";
+  }
+  return state === "unknown" ? "Não foi possível verificar se o Runner ainda está ativo." : null;
+}
+
+/** A cycle that checks the project before its first task, or that stopped there. */
+function checking(check, page) {
+  const { state, waiting_since: waiting, since: start, usual, pending, task } = check;
+  const running = state === "running";
+  const text = checkText(check);
+  return el("section", { class: `card${running ? " live" : state === "stopped" || state === "lost" ? " alert" : ""}` },
+    el("div", { class: "row spread" }, el("h2", {}, "Conferência do projeto"),
+      el("span", {}, badge(state, check.cause))),
+    text && notice(state === "unknown" ? "warning" : "critical", el("p", {}, text)),
+    running && el("p", { class: "phase" }, waiting
+      ? since(waiting, time => `Esperando a vez dos gates há ${time}`)
+      : since(start, time => `Conferindo o projeto antes da primeira tarefa há ${time}`)),
+    running && !waiting && pace({ since: start, usual }),
+    !running && el("p", {}, `A conferência durou ${say.duration(check.seconds)}.`),
+    check.gates.length > 0 && empty(`Gates terminados: ${check.gates.map(item => `${item.gate} ${item.status}`).join(", ")}.`),
+    pending.length > 0 && el("p", {}, `Faltam: ${pending.join(", ")}.`),
+    task ? el("p", {}, "Próxima tarefa: ", taskLink(task, check.title))
+      : empty("Nenhuma tarefa está elegível."),
+    path(expected(check), page, "conferencia"));
+}
+
+/** The diagram of the task that a check expects to start. */
+const expected = check => ({ ...check, plan: true });
+
 function following(found, page) {
   const { next: task, blocking } = found;
   const active = found.cycles.find(cycle => OPEN.includes(cycle.state) && own(found, cycle));
@@ -241,6 +277,8 @@ function following(found, page) {
     return card("Na fila deste ciclo", `O Runner abre cada tarefa sozinho quando a anterior termina.`,
       listed(queue, page, "fila", ({ id, title }) => `${id} ${title || ""}`));
   }
+  // The card of the check already shows it.
+  if (found.checks.some(check => check.state === "running" && check.task === (task && task.id))) return null;
   if (!task) {
     const open = Object.keys(found.states).some(name => name !== "DONE");
     return card("Próxima tarefa", null, empty(open
@@ -255,7 +293,8 @@ function following(found, page) {
     empty(task.summary), lost && ignored(),
     typical.cost && typical.seconds && el("p", {}, `Uma entrega típica custa ${say.usd(typical.cost)} e leva `
       + `${say.duration(typical.seconds)}, sem contar esperas.`),
-    before ? empty(`Ela pode começar quando ${before} terminar.`) : found.commands.run && command(found.commands.run),
+    before ? empty(`Ela pode começar quando ${before} terminar.`)
+      : !found.checks.some(check => check.state === "running") && found.commands.run && command(found.commands.run),
     task.diagram_error ? notice("warning", `Sem diagrama: ${task.diagram_error}`)
       : path(ahead(task), page, "proxima"));
 }
@@ -280,7 +319,8 @@ function progress({ states, experiment }) {
 }
 
 /** Every diagram that the page may show. */
-const entries = found => [...found.cycles.filter(cycle => OPEN.includes(cycle.state)),
+const entries = found => [...found.checks.filter(check => check.task).map(expected),
+  ...found.cycles.filter(cycle => OPEN.includes(cycle.state)),
   ...stops(found).map(({ cycle }) => cycle), ...found.previous, ...found.queued.map(ahead),
   ...(found.next ? [ahead(found.next)] : [])];
 
@@ -304,6 +344,7 @@ export default {
   draw(found, page) {
     const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
     const halted = stops(found);
+    const busy = found.checks.some(check => check.state === "running");
     // A session of an earlier delivery, which no diagram shows, still opens by its address.
     const orphan = page.chosen && !entries(found).some(entry => holds(entry, page));
     return [
@@ -311,7 +352,8 @@ export default {
       answered(page),
       alerts(found, page, halted.map(({ item }) => item)),
       halted.map(stop => stopped(stop, found, page)),
-      !open.length && card(null, null, empty("Nenhum ciclo em execução.")),
+      found.checks.map(check => checking(check, page)),
+      !open.length && !busy && card(null, null, empty("Nenhum ciclo em execução.")),
       open.map(cycle => shown(found, cycle, page)),
       orphan && card(null, null, detail(page, HOME)),
       following(found, page), waiting(found),

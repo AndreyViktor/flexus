@@ -120,7 +120,8 @@ class Notices:
             self._send("human", event, reason="human_wait")
         elif name == "task_end" and event["acceptance_pending"]:
             self._send("human", event, reason="acceptance")
-        elif name == "cycle_end":
+        # A cycle that opened no task ends without a notice.
+        elif name == "cycle_end" and event["task"]:
             cause = event["cause"]
             if event["result"] == FINISHED:
                 self._send("end", event, code=event["code"])

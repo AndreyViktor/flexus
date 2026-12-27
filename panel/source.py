@@ -120,7 +120,7 @@ class Source:
         self.usual = live.usual_times(self.events, self.rows)
         # The experiment repeats the same tasks, so their first review and time would mix its executions.
         self.trials = {event["cycle"] for event in self.events
-                       if event["event"] == "task_start" and event.get("purpose") == EXPERIMENT}
+                       if event["event"] in ("cycle_start", "task_start") and event.get("purpose") == EXPERIMENT}
         kept = {key: self._delivered(inputs[key]) for key in ("records", "events")}
         self.document = report.build({**inputs, **kept})
         self.delivered = self._delivered(self.rows)
@@ -153,7 +153,8 @@ class Source:
     def experimenting(self) -> bool:
         """Whether the cycle that runs now belongs to the experiment, whose protocol nobody may interrupt."""
         running = self._open(self._cycles())
-        return bool(running and running["purpose"] == EXPERIMENT)
+        checking = live.checks(self.events, state.now())
+        return any(item["purpose"] == EXPERIMENT for item in [running, *checking] if item)
 
     def _commands(self, following: str | None) -> dict:
         """What a person writes in the terminal, or nothing without the promoted runtime."""
@@ -201,6 +202,10 @@ class Source:
         cycles, found, at = self._cycles(), self._board(), state.now()
         tasks = {task["id"]: task for task in found["tasks"]}
         trial, recorded = self._experiment(cycles), live.recorded(self.common)
+        checks = live.checks(self.events, at)
+        if live.current_check(checks, recorded):
+            # The record still says how the previous cycle ended.
+            recorded = None
         configured = workflows.agents(self.project, self._runtime(), workflows.harness_in_use(self.delivered))
         flows, usual = {flow["id"]: flow for flow in configured["flows"]}, self._step_usual(found)
 
@@ -219,6 +224,10 @@ class Source:
         integrated = live.worktrees(self.common, {entry["task"] for entry in [*cycles, *previous]})
         defaults, latest = declared.defaults(), set()
 
+        def checked(entry: dict, diagrammed: dict) -> dict:
+            found = live.opened_with(self.events, entry, at)
+            return diagram.checked(diagrammed, found) if found else diagrammed
+
         def drawn(entry: dict, current: bool) -> dict | None:
             events, name = entry.pop("events"), entry["task"]
             start = next((event for event in reversed(events) if event["event"] == "task_start"), None)
@@ -227,12 +236,12 @@ class Source:
             kept = current and recorded and recorded["task"] == name and entry["purpose"] != EXPERIMENT
             workflow = entry["workflow"]["name"]
             flow = {**defaults[workflow], **(start.get("workflow") or {}), "roles": entry["workflow"]["roles"]}
-            return diagram.steps(
+            return checked(entry, diagram.steps(
                 flow, events, entry["sessions"], entry["state"], entry["cause"],
                 recorded=recorded["state"] if kept else None,
                 worktree=(name, start.get("task_attempt")) in integrated,
                 concluded=tasks.get(name, {}).get("state") == "DONE",
-                agents=recorded["agents"] if kept else flows.get(workflow, {}).get("agents"), usual=usual(workflow))
+                agents=recorded["agents"] if kept else flows.get(workflow, {}).get("agents"), usual=usual(workflow)))
 
         for cycle in cycles:
             cycle["diagram"] = drawn(cycle, cycle["task"] not in latest)
@@ -255,9 +264,16 @@ class Source:
         if recorded:
             queued = [ahead(tasks.get(name) or {"id": name, "title": None}) for name in recorded["queue"]]
             recorded["queue"] = [{"id": task["id"], "title": task["title"]} for task in queued]
+        def expected(check: dict) -> dict:
+            """The task that an opening expects to start, with the box of the check before its steps."""
+            name = check["next"]
+            task = ahead(tasks.get(name) or {"id": name, "title": None}) if name else None
+            drawn = task and task["diagram"] and diagram.checked(task["diagram"], check)
+            return {**check, "task": name, "title": task and task["title"], "diagram": drawn}
+
         states = [task["state"] for task in found["tasks"]]
         following = tasks.get(found["next"])
-        return {"at": at, "cycles": cycles, "previous": previous, "attention": attention,
+        return {"at": at, "checks": [expected(check) for check in checks], "cycles": cycles, "previous": previous, "attention": attention,
                 "next": following and ahead(following), "blocking": found["blocking"],
                 "states": {name: states.count(name) for name in dict.fromkeys(states)},
                 "execution": live.open_execution(recorded), "queued": queued if live.open_execution(recorded) else [],
@@ -406,4 +422,5 @@ class Source:
         return {"tasks": sum(found["states"].values()), "done": found["states"].get("DONE", 0),
                 "next": queue[0] if queue else found["next"] and found["next"]["id"],
                 "sessions": len(self.rows), "cost": total(self.rows, "cost"),
-                "attention": len(found["attention"]), "running": running and running["task"]}
+                "attention": len(found["attention"]), "running": running and running["task"],
+                "checking": any(check["state"] == live.RUNNING for check in found["checks"])}

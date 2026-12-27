@@ -11,11 +11,13 @@ import sys
 import time
 from typing import Callable
 
-from runner import state, telemetry
+from runner import opening, state, telemetry
+from runner.executions import PRINCIPAL
+from runner.opening import open_round
 from runner.report import TOKENS
 from runner.report_sections import ABSENT, MEASURED, REPORTED, _value
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 # Minutes without activity of a running cycle after which the status warns.
 IDLE_MINUTES = 10
 ROLES = ("technical_planner", "tester", "developer", "reviewer")
@@ -42,20 +44,12 @@ def _readable(load: Callable[[Path], list], path: Path) -> list:
         return []
 
 
-def collect(common: Path, home: Path | None = None) -> dict:
+def collect(common: Path, home: Path | None = None, execution_id: str = PRINCIPAL) -> dict:
     """Read the state and the request of an execution and the records of the shared Git directory. Nothing is written.
 
     An unreadable state raises state.StateError, as the other commands refuse it.
     """
     common = Path(common)
-    execution = state.Execution(Path(home or common) / state.DIRECTORY)
-    document, request = execution.load(), execution.requested()
-    active = None
-    if document and document["state"] == "running":
-        try:
-            active = state.recorded_process_active(document.get("runner"))
-        except (state.StateError, OSError):
-            active = None
     records, events, usage = [], [], {}
     runs = common / telemetry.DIRECTORY
     if runs.is_dir() and not runs.is_symlink():
@@ -70,8 +64,16 @@ def collect(common: Path, home: Path | None = None) -> dict:
                 pass
         for path in sorted(runs.glob("*." + telemetry.CYCLE_EVENTS)):
             events += _readable(telemetry.load_events, path)
+    execution = state.Execution(Path(home or common) / state.DIRECTORY)
+    document, request = execution.load(), execution.requested()
+    active = None
+    if document and document["state"] == "running":
+        try:
+            active = state.recorded_process_active(document.get("runner"))
+        except (state.StateError, OSError):
+            active = None
     return {"execution": document, "request": request, "active": active, "records": records, "events": events,
-            "usage": usage}
+            "usage": usage, "execution_id": execution_id}
 
 
 def _activity(document: dict, events: list[dict], usage: dict, cycles: set[str]) -> dict:
@@ -92,24 +94,8 @@ def _tokens(records: list[dict]) -> dict:
     return values
 
 
-def open_round(events: list[dict]) -> dict | None:
-    """The round of gates still running, from the events of a task, oldest first. Also read by the panel.
-
-    A round is open while its opening is followed only by provisional results: any other event ends it. The caller
-    knows whether the cycle still runs.
-    """
-    finished = []
-    for event in reversed(events):
-        if event["event"] == "gate_provisional":
-            finished.insert(0, {"gate": event["gate"], "status": event["status"]})
-            continue
-        if event["event"] != "gates_open":
-            return None
-        ran = {item["gate"] for item in finished}
-        return {"stage": event["gate_stage"], "commit": event["commit"], "red": event["red"],
-                "opened_at": event["at"], "pending": [name for name in event["gates"] if name not in ran],
-                "provisional": finished}
-    return None
+CHECK = ("cycle", "state", "cause", "started_at", "queue", "next", "limit", "waiting_since", "gates", "pending",
+         "failed", "usual")
 
 
 def snapshot(inputs: dict, now: datetime.datetime) -> dict:
@@ -118,7 +104,12 @@ def snapshot(inputs: dict, now: datetime.datetime) -> dict:
     request = inputs["request"]
     result = {"version": VERSION, "at": _stamp(now), "runtime": None, "execution": None,
               "request": {"action": request["action"], "requested_at": request["requested_at"]} if request else None,
-              "last_activity": None, "idle_minutes": None}
+              "last_activity": None, "idle_minutes": None, "check": None}
+    # While a new cycle checks the project, or stopped there, the recorded execution is the previous one.
+    if found := opening.current(inputs["events"], inputs.get("execution_id", PRINCIPAL),
+                                document and document["updated_at"], _stamp(now)):
+        result["check"] = {**{key: found[key] for key in CHECK}, "elapsed_seconds": found["seconds"]}
+        return result
     if not document:
         return result
     task = document["task"]
@@ -170,6 +161,31 @@ def _shown(value: dict) -> str:
     return NOT_INFORMED if value["origin"] == ABSENT else str(value["value"])
 
 
+def _checking(check: dict) -> list[str]:
+    """Lines of the check of the project before the first task."""
+    lines = [f"Conferência do projeto antes da primeira tarefa · ciclo {check['cycle']}"]
+    if check["state"] == opening.STOPPED:
+        lines.append(f"A conferência parou · causa: {check['cause']} · nenhuma tarefa começou.")
+        if check["failed"]:
+            lines.append(f"Gates reprovados: {', '.join(check['failed'])}")
+    elif check["state"] == opening.LOST:
+        lines.append("O Runner da conferência não está ativo e não registrou o fim. Nenhuma tarefa começou.")
+    elif check["state"] == opening.UNKNOWN:
+        lines.append("Atividade do Runner não verificada.")
+    lines.append(f"Próxima tarefa: {check['next'] or 'nenhuma elegível'}")
+    if check["waiting_since"]:
+        lines.append(f"Esperando a vez dos gates desde {check['waiting_since']}")
+    took = f"Tempo de conferência: {check['elapsed_seconds'] // 60} min"
+    if usual := check["usual"]:
+        took += f" · usual {int(usual['median'] // 60)} min, de {usual['of']} conferência(s)"
+    lines.append(took)
+    done = " · ".join(f"{gate['gate']} {gate['status']}" for gate in check["gates"])
+    lines.append(f"Gates terminados: {done or 'nenhum'}")
+    if check["pending"]:
+        lines.append(f"Faltam: {', '.join(check['pending'])}")
+    return lines
+
+
 def text(snapshot: dict) -> str:
     """Lines of the execution, starting with those of the earlier status."""
     lines = []
@@ -214,6 +230,8 @@ def text(snapshot: dict) -> str:
         activity = snapshot["last_activity"]
         idle = f" · sem atividade há {snapshot['idle_minutes']} min" if snapshot["idle_minutes"] is not None else ""
         lines.append(f"Última atividade: {activity['kind']} em {activity['at']}{idle}")
+    if check := snapshot["check"]:
+        lines += _checking(check)
     request = snapshot["request"]
     if request:
         lines.append(f"Pedido pendente: {request['action']}, de {request['requested_at']}")
@@ -222,6 +240,8 @@ def text(snapshot: dict) -> str:
 
 def ended(snapshot: dict) -> bool:
     """Nothing more will change: no execution, a state other than running or a recorded Runner that is gone."""
+    if check := snapshot["check"]:
+        return check["state"] in (opening.STOPPED, opening.LOST)
     execution = snapshot["execution"]
     return not execution or execution["state"] != "running" or execution["runner_active"] is False
 

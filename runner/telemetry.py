@@ -31,9 +31,9 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.12.0"
-# Events of a round of gates while it runs. They only tell its progress, so the measures leave them out.
-ROUND = ("gates_open", "gate_provisional")
+EVENT_VERSION = "0.13.0"
+# Events of a round of gates while it waits or runs. They only tell its progress, so the measures leave them out.
+ROUND = ("gates_waiting", "gates_open", "gate_provisional")
 # Events of the lifecycle of a cycle, from 0.7.0.
 LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
 # Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
@@ -298,11 +298,13 @@ class Telemetry:
         self._metrics: IO[str] | None = None
         self._log: IO[str] | None = None
         self._events: IO[str] | None = None
-        # Events stay in memory until a task opens, so that a refused command writes nothing.
+        # Events stay in memory until the cycle starts or a task opens, so that a refused command writes nothing.
         self.events: list[dict] = []
         self._written = 0
         self._context = dict.fromkeys(EVENT_COMMON[3:])
         self._open_task = False
+        # A new cycle records its opening before any task.
+        self._started = False
         self._ended = True
         self._code: int | None = None
         # Configuration accepted before the task is adopted, written after its resumption.
@@ -344,6 +346,15 @@ class Telemetry:
             self._metrics.write(json.dumps({key: values[key] for key in KEYS}) + "\n")
             self._metrics.flush()
 
+    def start(self, purpose: str, execution: str, runner: dict, queue: list[str] | None, following: str | None,
+              limit: int) -> None:
+        """Record that a new cycle began, after every refusal. From now on each event is written at once, without a
+        task until one opens."""
+        self._context = {**dict.fromkeys(EVENT_COMMON[3:]), "cycle": self.name}
+        self._started = True
+        self._event("cycle_start", purpose=purpose, execution=execution, runner=runner, queue=queue, next=following,
+                    limit=limit)
+
     def begin(self, task: str, document: dict | None = None, resumed: dict | None = None,
               workflow: dict | None = None) -> None:
         """Open or adopt a task. Events kept so far, such as the gates of the initial commit, are written now.
@@ -384,9 +395,12 @@ class Telemetry:
         if self._open_task:
             self._event(action, **values)
             return
+        # The request names its task only in its own event: the cycle has not opened it.
+        context = self._context
         self._context = {**dict.fromkeys(EVENT_COMMON[3:]), "cycle": self.name, "task": document["task"]["id"],
                          "attempt": document["task"]["attempt"]}
         self._event(action, **values)
+        self._context = context
         self._flush()
 
     def session(self, role: str, stage: int, session: int, attempt: int) -> None:
@@ -406,6 +420,10 @@ class Telemetry:
         """A round of gates waited for its turn. The wait is not part of the duration of any gate."""
         self._event("gate_wait", gate_stage=stage, commit=commit, started_at=started_at,
                     duration_seconds=round(seconds, 3))
+
+    def gates_waiting(self, stage: str, commit: str) -> None:
+        """A round of gates began to wait for its turn."""
+        self._event("gates_waiting", gate_stage=stage, commit=commit)
 
     def gates_open(self, stage: str, commit: str, red: bool, gates: list[str]) -> None:
         self._event("gates_open", gate_stage=stage, commit=commit, red=red, gates=gates)
@@ -448,7 +466,7 @@ class Telemetry:
         from runner.state import now
         self.events.append({"version": EVENT_VERSION, "event": name, "at": now(), **self._context,
                             "cycle": self.name, **values})
-        if self._open_task:
+        if self._open_task or self._started:
             self._flush()
         if self.observer:
             self.observer(self.events[-1])
@@ -466,7 +484,7 @@ class Telemetry:
         return self
 
     def __exit__(self, kind, error=None, *_) -> None:
-        if self._open_task:
+        if self._open_task or self._started:
             try:
                 if isinstance(error, Waiting):
                     self._event("wait", cause=error.cause, provider=error.provider, resumes_at=error.resumes_at,
@@ -481,7 +499,7 @@ class Telemetry:
                 # The original error matters more than its record.
                 print(f"Aviso: falha ao registrar o fim do ciclo: {exc.strerror}.", file=sys.stderr, flush=True)
             # The cycle ends once. A later call only prints the summary.
-            self._open_task = False
+            self._open_task = self._started = False
         if self.records:
             self._summarize()
         for file in (self._metrics, self._log, self._events):

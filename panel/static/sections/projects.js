@@ -19,7 +19,9 @@ export default {
         table(["Projeto", "Agora", number("Pendências"), number("Concluídas"), "Próxima", number("Sessões"),
           number("Custo"), wide("Pasta")],
         listed.filter(item => !item.error).map(item => [open(item),
-          item.running ? el("span", {}, badge("running"), ` ${item.running}`) : "parado", String(item.attention),
+          item.running ? el("span", {}, badge("running"), ` ${item.running}`)
+            : item.checking ? el("span", {}, badge("running"), " conferência inicial") : "parado",
+          String(item.attention),
           item.tasks ? `${item.done} de ${item.tasks}` : say.NONE, item.next || say.NONE, String(item.sessions),
           say.usd(item.cost), known.get(item.id).path]))),
       broken.length > 0 && card("Projetos ilegíveis", null,

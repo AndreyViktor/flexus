@@ -14,6 +14,7 @@ from providers import HarnessError
 from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, cause_of
 from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, parse_tasks, validate_acceptance,
                             validate_profiles, validate_trivial)
+from runner.executions import PRINCIPAL
 from runner.delivery import (BACKLOG, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              NoProgress, discard_confirmations, ref_at, task_base_ref)
 from runner.integration import Integration, Rejection
@@ -473,6 +474,15 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         execution.require_free(selected)
     if not resume:
         check_profiles(candidates(tasks, selected))
+        # A dirty tree is refused before the record of the cycle, which every refusal above also precedes.
+        BASELINE["check_clean_git"](root)
+        ready = effective(tasks)
+        by_id = {task.id: task for task in ready}
+        following = (eligible_task(ready) if selected is None
+                     else next((by_id[name] for name in selected if not unmet(by_id[name], by_id)), None))
+        records.start(execution.cycle.get("purpose", telemetry.PURPOSE),
+                      getattr(execution.claims, "own", None) or PRINCIPAL, state.current_process(),
+                      None if selected is None else list(selected), following and following.id, maximum)
     if check_base and not resume:
         check_base()
     while index < maximum:

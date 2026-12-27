@@ -187,6 +187,17 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
         self.assertEqual(report.markdown(first), report.markdown(second))
 
+    def test_a_cycle_that_opened_no_task_changes_nothing(self):
+        # T100 C8
+        records = [record("T900", "developer", 1)]
+        events = [event("task_start", "2026-01-01T00:00:00Z", task_attempt=1, purpose="implementation"),
+                  event("task_end", "2026-01-01T00:01:00Z")]
+        idle = [event("cycle_start", "2026-01-02T00:00:00Z", task=None, cycle="c9", purpose="implementation"),
+                event("gate", "2026-01-02T00:01:00Z", task=None, cycle="c9", gate="stable", status="FAIL"),
+                event("cycle_end", "2026-01-02T00:01:00Z", task=None, cycle="c9", result="stopped",
+                      cause="configuration")]
+        self.assertEqual(report.build(inputs(records, events + idle)), report.build(inputs(records, events)))
+
     def test_groups_count_records_and_missing_values(self):
         records = [record("T900", "developer", 1, cycle=None), record("T901", "tester", 1, input_tokens=None)]
         document = report.build(inputs(records))

@@ -18,7 +18,7 @@ from runner.status import open_round
 
 from worktree_case import BACKLOG, CATALOG, GATE, ROLES, WorktreeCase
 
-STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.3.0.schema.json"
+STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.4.0.schema.json"
 
 
 class CycleGateTests(WorktreeCase):
@@ -454,6 +454,97 @@ class CycleGateTests(WorktreeCase):
             self.assertNotIn("task_start", names)
             hold.unlink()
             self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
+
+    def shown_check(self, root):
+        """The check as status, its JSON and the panel show it, which have to agree."""
+        text = self.cli(self.runtime, "status", "--project-dir", str(root))
+        document = json.loads(self.cli(self.runtime, "status", "--json", "--project-dir", str(root)))
+        Draft202012Validator(json.loads(STATUS_SCHEMA.read_text(encoding="utf-8"))).validate(document)
+        source = Source(root)
+        source.refresh()
+        panel = source.status()
+        check, = panel["checks"]
+        self.assertEqual((document["execution"], document["check"]["state"], document["check"]["next"]),
+                         (None, check["state"], check["task"]))
+        self.assertIsNone(panel["execution"])
+        self.assertIn("Conferência do projeto", text)
+        return text, document["check"]
+
+    def held_opening(self):
+        """A consumer whose initial gates are held while the hold file exists."""
+        self.init()
+        self.hold = self.root / "gate-hold"
+        self.hold.write_text("")
+        code = (f"import time; from pathlib import Path; hold = Path({str(self.hold)!r}); "
+                "started = any(Path('docs/handoffs').glob('*/*.json'))\n"
+                "while hold.exists() and not started: time.sleep(0.05)\n" + GATE)
+        return self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]},
+                                                  {"id": "quick", "python": ["-c", "pass"]}]))
+
+    def quick_done(self, root):
+        return any(event["event"] == "gate_provisional" and event["gate"] == "quick"
+                   for event in self.rounds_of(root)[::-1][:1])
+
+    def test_status_and_panel_show_the_check_and_not_the_previous_cycle(self):
+        # T100 C2 and C7
+        consumer = self.held_opening()
+        self.cli(self.runtime, "run", "--project-dir", str(consumer), "--harness", "codex", "--dry-run")
+        self.assertFalse((consumer / ".git/flexus-runs").exists())
+        for task, usual in (("T001", False), ("T002", True)):
+            with self.subTest(task=task):
+                self.hold.write_text("")
+                for path in (consumer / "docs/handoffs").glob("*/*.json"):
+                    self.git(consumer, "rm", "-q", str(path.relative_to(consumer)))
+                if usual:
+                    self.git(consumer, "commit", "-qm", "chore(T001): retirar handoffs do consumidor")
+                log = self.root / "opening.log"
+                command = self.command(self.runtime, "run", "--project-dir", str(consumer), "--harness", "codex",
+                                       "--tasks", task)
+                with log.open("w") as output, subprocess.Popen(command, cwd=self.root, env=self.env, stdout=output,
+                                                              stderr=subprocess.STDOUT) as controller:
+                    try:
+                        self.until(lambda: self.quick_done(consumer), "o gate rápido não terminou", 40)
+                        text, check = self.shown_check(consumer)
+                        self.assertEqual((check["state"], check["next"], check["pending"]),
+                                         ("running", task, ["stable"]))
+                        self.assertIn(f"Próxima tarefa: {task}", text)
+                        self.assertIn("Faltam: stable", text)
+                        self.assertEqual(check["usual"] is not None, usual)
+                    finally:
+                        self.hold.unlink()
+                    self.assertEqual(controller.wait(timeout=60), 0, log.read_text())
+
+    def test_a_refused_initial_gate_says_that_no_task_started(self):
+        # T100 C4
+        self.init()
+        consumer = self.consumer(files={"fail-gate": "x\n"})
+        self.run_consumer(consumer)
+        text, check = self.shown_check(consumer)
+        self.assertEqual((check["state"], check["failed"]), ("stopped", ["stable"]))
+        self.assertIn("nenhuma tarefa começou", text)
+        self.assertIn("Gates reprovados: stable", text)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_waiting_for_the_turn_is_not_shown_as_checking(self):
+        # T100 C3
+        first, second = self.timed_consumers(2)
+        (self.root / "gate-hold").write_text(f"{first}\n{second}")
+        with self.background(first) as (holder, _):
+            self.until(lambda: f"start {first}" in self.started(), "o gate do primeiro não começou")
+            with self.background(second) as (waiter, log):
+                self.until(lambda: "Aguardando vez" in log.read_text(), "o segundo não esperou a vez")
+                self.until(lambda: any(event["event"] == "gates_waiting" for event in self.rounds_of(second)),
+                           "a espera não foi gravada")
+                text, check = self.shown_check(second)
+                self.assertEqual((bool(check["waiting_since"]), check["pending"], check["gates"]), (True, [], []))
+                self.assertIn(f"Esperando a vez dos gates desde {check['waiting_since']}", text)
+                time.sleep(1)
+                (self.root / "gate-hold").write_text(str(second))
+                self.until(lambda: f"start {second}" in self.started(), "o segundo não recebeu a vez")
+                _, check = self.shown_check(second)
+                self.assertEqual((check["waiting_since"], check["pending"]), (None, ["stable"]))
+                (self.root / "gate-hold").write_text("")
+                self.assertEqual((holder.wait(timeout=30), waiter.wait(timeout=30)), (0, 0), log.read_text())
 
     def rounds_of(self, root):
         return [event for path in (root / ".git/flexus-runs").glob("*.events.ndjson")

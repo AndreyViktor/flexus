@@ -13,7 +13,7 @@ from runner import state, telemetry
 from runner.state import Execution
 from runner.telemetry import Telemetry
 
-SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.3.0.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.4.0.schema.json"
 ROLES = (PLANNER, TESTER, DEVELOPER, REVIEWER)
 MARKER = "marcador-do-agente-123"
 # The recorded state needs the facts of the cycle and the agent of each role, as in test_state.
@@ -177,6 +177,28 @@ class StatusTests(DeliveryCase):
         # In the second task of the cycle, the base is another commit.
         inputs["execution"]["task"]["base"] = "d" * 40
         self.assertEqual(status.snapshot(inputs, seen["now"])["execution"]["gates"], [])
+
+    def test_a_check_before_the_first_task_replaces_the_previous_execution(self):
+        # T100 C2
+        status = self.module()
+        self.run_task()
+        inputs = status.collect(self.common)
+        updated = inputs["execution"]["updated_at"]
+        inputs["events"] += [{"event": "cycle_start", "at": updated, "cycle": "z", "task": None,
+                              "purpose": "implementation", "execution": "principal", "queue": None, "next": "T002",
+                              "limit": 1, "runner": state.current_process()}]
+        snapshot = status.snapshot(inputs, datetime.now(timezone.utc))
+        self.schema().validate(snapshot)
+        self.assertEqual((snapshot["execution"], snapshot["check"]["state"], snapshot["check"]["next"]),
+                         (None, "running", "T002"))
+        self.assertIn("Próxima tarefa: T002", status.text(snapshot))
+        self.assertFalse(status.ended(snapshot))
+        inputs["events"] += [{"event": "cycle_end", "at": updated, "cycle": "z", "task": None, "result": "stopped",
+                              "code": None, "cause": "configuration"}]
+        snapshot = status.snapshot(inputs, datetime.now(timezone.utc))
+        self.schema().validate(snapshot)
+        self.assertIn("nenhuma tarefa começou", status.text(snapshot))
+        self.assertTrue(status.ended(snapshot))
 
     def test_an_open_round_shows_what_is_missing_until_another_event(self):
         # T072 C3

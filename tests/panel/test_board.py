@@ -142,8 +142,9 @@ class HistoryTest(unittest.TestCase):
         events = recorded_events()
         for task in {item["task"] for item in events if item["task"]}:
             self.assertTrue(history(events, [], task))
-        # The progress of a round has no step of its own.
-        self.assertEqual({item["event"] for item in events} - set(DETAILS), {"session", "gate", *telemetry.ROUND})
+        # The progress of a round has no step of its own, and the start of a cycle is of no task.
+        self.assertEqual({item["event"] for item in events} - set(DETAILS),
+                         {"session", "gate", "cycle_start", *telemetry.ROUND})
 
 
 if __name__ == "__main__":

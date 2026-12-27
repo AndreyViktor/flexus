@@ -138,11 +138,12 @@ def frozen(common: Path):
         yield
 
 
-def occupy(common: Path, kind: str, *, wait: bool = True,
-           stopped: Callable[[], bool] = lambda: False) -> tuple[int, tuple[str, float] | None]:
+def occupy(common: Path, kind: str, *, wait: bool = True, stopped: Callable[[], bool] = lambda: False,
+           waiting: Callable[[], None] | None = None) -> tuple[int, tuple[str, float] | None]:
     """Take a slot, whose owner closes the descriptor. Also return when the wait began and its seconds, if any.
 
     The configuration is read again at every attempt, so a person can change it while someone waits.
+    Waiting is called once, when a wait begins.
     """
     since = None
     while True:
@@ -157,15 +158,17 @@ def occupy(common: Path, kind: str, *, wait: bool = True,
         if since is None:
             since = state.now(), time.monotonic()
             print(f"{full} Aguardando vez.", flush=True)
+            if waiting:
+                waiting()
         if stopped():
             raise KeyboardInterrupt
         time.sleep(POLL)
 
 
 @contextmanager
-def gate_turn(common: Path, record: Callable[[str, float], None]):
-    """Hold a turn of gates. Record receives the start and the seconds of a wait, when there was one."""
-    descriptor, waited = occupy(common, GATES)
+def gate_turn(common: Path, record: Callable[[str, float], None], waiting: Callable[[], None] | None = None):
+    """Hold a turn of gates. Waiting is called when a wait begins, and record receives its start and seconds."""
+    descriptor, waited = occupy(common, GATES, waiting=waiting)
     try:
         if waited:
             record(*waited)

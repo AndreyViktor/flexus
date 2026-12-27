@@ -16,7 +16,7 @@ import sys
 
 from flexus_config import workflows
 from flexus_config.configuration import resolve_config
-from runner import backlog, calibration, ledger, prices, report_sections, telemetry, versions
+from runner import backlog, calibration, ledger, opening, prices, report_sections, telemetry, versions
 from runner.findings import BACKLOGGED
 from runner.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 
@@ -410,7 +410,10 @@ def build(inputs: dict) -> dict:
     """Pure: the same inputs, in any order, give the same document."""
     records = sorted(inputs["records"], key=_canonical)
     # The progress of a round measures nothing, and would move the end of a cycle without task_end.
-    events = sorted((event for event in inputs["events"] if event["event"] not in telemetry.ROUND),
+    # A cycle that only checked the project is not an execution of any task.
+    idle = opening.without_task(inputs["events"])
+    events = sorted((event for event in inputs["events"]
+                     if event["event"] not in telemetry.ROUND and event["cycle"] not in idle),
                     key=lambda event: (event["cycle"], event["at"], _canonical(event)))
     opened_by = _starts(records, events)
     sessions = sorted(_sessions(records, events, inputs["prices"], opened_by), key=lambda s: (

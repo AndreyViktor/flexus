@@ -94,6 +94,11 @@ def process_identity(pid: int) -> str | None:
     raise StateError(f"Não foi possível verificar a identidade do processo {pid}.")
 
 
+def current_process() -> dict:
+    """Identify this process, to tell later whether it still runs."""
+    return {"pid": os.getpid(), "identity": process_identity(os.getpid())}
+
+
 def recorded_process_active(process: dict | None) -> bool:
     """Tell whether a recorded process is still the one running."""
     return bool(process) and process_identity(process["pid"]) == process["identity"]
@@ -432,7 +437,7 @@ class Execution:
     @staticmethod
     def _runner() -> dict:
         """Identify this process, so a command without the lock signals it and no other."""
-        return {"pid": os.getpid(), "identity": process_identity(os.getpid())}
+        return current_process()
 
     def _requested(self) -> tuple[dict | None, bytes | None]:
         if not self.directory:

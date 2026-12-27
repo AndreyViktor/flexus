@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from panel import costs, timeline
 from panel.records import HARMLESS, STEPS as ROLE_ORDER, total
+from runner import opening
 from runner.roles import DEVELOPER, REVIEWERS, TESTER
 from runner.status import open_round
 from runner.telemetry import ACCEPTED, CHANGES_REQUESTED
 
-ROLE, RED, GATES, INTEGRATION = "role", "red", "gates", "integration"
+ROLE, RED, GATES, INTEGRATION, CHECK = "role", "red", "gates", "integration", "check"
 DONE, NOW, RETURNED, HELD, PAUSED, CANCELLED, STOPPED, UNKNOWN, NEXT, SKIPPED = (
     "done", "now", "returned", "held", "paused", "cancelled", "stopped", "unknown", "next", "skipped")
 MEASURES = ("cost", "seconds", "share", "max_context_tokens", "missing")
@@ -44,6 +45,23 @@ def planned(flow: dict, agents: dict, usual: dict, integration: bool = False) ->
 
     return [_step(name, kind, agent(name) if kind == ROLE else None, usual.get(name))
             for name, kind in _order(flow["roles"], flow.get("red", False), integration)]
+
+
+def checked(drawn: dict, found: dict) -> dict:
+    """The diagram with the check of the project before its first step. Found is the description of runner.opening."""
+    usual = found["usual"]
+    step = _step(CHECK, CHECK, None, usual and {"seconds": usual["median"], "cost": None, "of": usual["of"]})
+    how = {opening.RUNNING: HELD if found["waiting_since"] else NOW, opening.UNKNOWN: UNKNOWN,
+           opening.LOST: STOPPED, opening.STOPPED: STOPPED}.get(found["state"], DONE)
+    failed = found["failed"]
+    step.update(state=how, seconds=found["seconds"], passes=1, runs=[{
+        "duration_seconds": found["seconds"], "failed": failed, "of": len(found["gates"]),
+        "passed": sum(gate["status"] == "PASS" for gate in found["gates"])}])
+    if how == DONE:
+        return {**drawn, "steps": [step, *drawn["steps"]]}
+    # The time of the box leaves out the wait for the turn, so it counts from a moment moved by it.
+    since = found["since"] if how == NOW else None
+    return {**drawn, "steps": [step, *drawn["steps"]], "at": CHECK, "since": since}
 
 
 def future(flow: dict, agents: dict, usual: dict) -> dict:

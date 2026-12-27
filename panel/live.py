@@ -9,7 +9,7 @@ import sys
 from typing import Callable
 
 from panel.records import EXPERIMENT, total, usual
-from runner import executions, state
+from runner import executions, opening, state
 from runner.state import parse_moment
 from runner.status import IDLE_MINUTES, open_round
 from runner.telemetry import FAILED, FINISHED, ROUND
@@ -84,10 +84,42 @@ def recorded(common: Path) -> dict | None:
         return None
     cycle, task, request = document["cycle"], document["task"], execution.requested()
     return {"task": task["id"], "state": document["state"], "cause": document["cause"],
+            "updated_at": document["updated_at"],
             "until": document.get("wait", {}).get("resumes_at"), "request": request["action"] if request else None,
             "queue": cycle["queue"] or [], "auto_resume": cycle.get("auto_resume"),
             "agents": {role: {key: agent[key] for key in ("model", "effort")}
                        for role, agent in task["agents"].items()}}
+
+
+def _started_by(active: Callable[[str], bool | None]) -> Callable[[dict], bool | None]:
+    return lambda start: active(start["cycle"])
+
+
+def _description(events: list[dict], members: list[dict], now: str, active: Callable[[str], bool | None]) -> dict:
+    """An opening as runner.opening describes it, with the moment from which its box counts the time."""
+    found = opening.describe(members, events, now, _started_by(active))
+    return {**found, "since": _before(found["ended_at"] or now, found["seconds"])}
+
+
+def checks(events: list[dict], now: str, active: Callable[[str], bool | None] = runner_active) -> list[dict]:
+    """The openings that run now and the latest one that stopped, when no other cycle came after it."""
+    opened = opening.openings(events)
+    cycles = {event["cycle"] for event in events
+              if event["event"] in ("cycle_start", "task_start") and event.get("purpose") != EXPERIMENT}
+    latest = max(cycles, default=None)
+    found = []
+    for name in sorted(opened.keys() & opening.without_task(events), reverse=True):
+        described = _description(events, opened[name], now, active)
+        stopped = described["state"] in (opening.STOPPED, opening.LOST)
+        if described["state"] in (RUNNING, UNKNOWN) or (stopped and name == latest):
+            found.append(described)
+    return found
+
+
+def current_check(found: list[dict], execution: dict | None) -> bool:
+    """Whether one of these openings is what the execution of the main checkout does now, and not its record."""
+    return bool(execution) and any(item["execution"] == executions.PRINCIPAL and item["purpose"] != EXPERIMENT
+                                   and item["started_at"] >= execution["updated_at"] for item in found)
 
 
 def open_execution(execution: dict | None) -> dict | None:
@@ -243,6 +275,17 @@ def _entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active
         "whole": {"tasks": list(dict.fromkeys(event["task"] for event in members if event["event"] == "task_start"))
                   or [task], "sessions": len(whole), "cost": total(whole, "cost")},
         "events": history}
+
+
+def opened_with(events: list[dict], entry: dict, now: str,
+                active: Callable[[str], bool | None] = runner_active) -> dict | None:
+    """The opening of the delivery, when its task is the first one of a cycle that recorded it."""
+    opened = opening.openings(events)
+    for name in entry["cycles"]:
+        first = next((event for event in events if event["cycle"] == name and event["event"] == "task_start"), None)
+        if name in opened and first and first["task"] == entry["task"]:
+            return _description(events, opened[name], now, active)
+    return None
 
 
 def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | None] = runner_active,

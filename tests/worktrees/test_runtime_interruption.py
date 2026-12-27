@@ -1,9 +1,13 @@
 """Interrupted cycles and the execution state that they leave on disk."""
 import json
 import os
+import signal
 import subprocess
 import time
 import unittest
+
+from panel.source import Source
+from runner import telemetry
 
 from worktree_case import BACKLOG, GATE, leaf_values, WorktreeCase
 
@@ -22,6 +26,44 @@ class InterruptionTests(WorktreeCase):
         values = leaf_values(document)
         for expected in ("T001", "developer", "stopped", "delivery", planner, tester):
             self.assertIn(expected, values)
+
+    def test_an_interrupted_or_killed_check_leaves_no_task_session_or_state(self):
+        # T100 C5 and C8
+        self.init()
+        hold = self.root / "gate-hold"
+        hold.write_text("")
+        code = (f"import time; from pathlib import Path; hold = Path({str(hold)!r}); "
+                "[time.sleep(0.05) for _ in range(600) if hold.exists()]\n" + GATE)
+        for signal_number, expected in ((signal.SIGINT, "stopped"), (signal.SIGKILL, "lost")):
+            with self.subTest(signal=signal_number):
+                consumer = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}]))
+                runs = consumer / ".git/flexus-runs"
+
+                def recorded():
+                    return [event for path in runs.glob("*.events.ndjson")
+                            for event in telemetry.load_events(path)]
+
+                with self.background(consumer) as (controller, log):
+                    self.until(lambda: any(event["event"] == "gates_open" for event in recorded()),
+                               "o gate inicial não começou", 40)
+                    os.killpg(controller.pid, signal_number)
+                    controller.wait(timeout=30)
+                events = recorded()
+                names = [event["event"] for event in events]
+                self.assertFalse({"task_start", "session"} & set(names), names)
+                self.assertEqual(list(runs.glob("*.jsonl")), [])
+                self.assertFalse((consumer / ".git/flexus-state").exists())
+                if signal_number == signal.SIGINT:
+                    self.assertEqual((events[-1]["event"], events[-1]["cause"], events[-1]["task"]),
+                                     ("cycle_end", "interrupted", None))
+                else:
+                    self.assertNotIn("cycle_end", names)
+                document = json.loads(self.cli(self.runtime, "status", "--json", "--project-dir", str(consumer)))
+                self.assertEqual(document["check"]["state"], expected)
+                source = Source(consumer)
+                source.refresh()
+                self.assertEqual([check["state"] for check in source.status()["checks"]], [expected])
+        hold.unlink()
 
     def test_killed_cycle_keeps_the_open_session_in_the_state(self):
         self.init()

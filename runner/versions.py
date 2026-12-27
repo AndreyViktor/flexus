@@ -63,6 +63,11 @@ EVENT_HISTORY = {
     # found to have left the project unchanged: only the gate event counts.
     "gates_open": {"0.12.0": ("gate_stage", "commit", "red", "gates")},
     "gate_provisional": {"0.12.0": ("gate_stage", "commit", "gate", "status", "duration_seconds")},
+    # A new cycle began, before the gates of its initial commit and its first task: the execution, the process that
+    # runs it, the selected tasks or null in the order of the backlog, the task expected first and the limit.
+    "cycle_start": {"0.13.0": ("purpose", "execution", "runner", "queue", "next", "limit")},
+    # A round of gates began to wait for the turn of the machine. gate_wait closes it with its duration.
+    "gates_waiting": {"0.13.0": ("gate_stage", "commit")},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c
