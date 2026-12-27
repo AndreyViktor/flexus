@@ -1296,6 +1296,14 @@ def add_experiment_options(parser: argparse.ArgumentParser) -> None:
 
 
 def main() -> int:
+    try:
+        # The runner depends on it. The launcher repeats this message, because it imports nothing of the runtime.
+        import fcntl  # noqa: F401
+    except ImportError:
+        print(("ERRO: o Flexus não roda no Windows nativo, porque o sandbox dos agentes não funciona nele. Instale o "
+              "WSL2 e use o Flexus dentro dele, conforme o guia: "
+              "https://github.com/AndreyViktor/flexus/blob/main/docs/INSTALLATION.md#windows-pelo-wsl2"), file=sys.stderr)
+        return 1
     source = Path(__file__).resolve().parents[1]
     # Modules come from the checkout of this file, which must stay free of bytecode when it is the runtime.
     # The cycle starts in isolated mode, so no other checkout is importable there.

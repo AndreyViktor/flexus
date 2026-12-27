@@ -281,8 +281,10 @@ Com retomada autorizada, `run` procura o agendador do Flexus por `launchctl prin
 | Resultado | Significado |
 | --- | --- |
 | `OK` | O item funciona com o ambiente da definição. |
-| `AVISO` | Pode funcionar, conforme o detalhe: Node ausente ou assinatura que depende do agente de chaves. |
-| `FALHA` | Python sem as dependências, Git ou harness sem uso possível, ou assinatura que exige uma pessoa. O comando sai com 1. |
+| `AVISO` | Pode funcionar, conforme o detalhe: Node ausente, assinatura que depende do agente de chaves ou, em Linux, cron não instalado ou parado, que deixa a retomada automática desligada. |
+| `FALHA` | Python sem as dependências, Git ou harness sem uso possível, assinatura que exige uma pessoa ou, em Linux e WSL, WSL1, projeto em um disco do Windows, harness do Windows ou programa do sandbox ausente. O comando sai com 1. |
+
+**Linux e WSL.** `check` confere também o WSL, a pasta do projeto, `bubblewrap` e `socat` quando o harness os exige e o processo do cron. Cada falta traz o comando que a resolve, e nada é instalado nem ligado. Com retomada autorizada, `run` avisa quando o cron não está instalado ou não está em execução, mesmo com a linha no crontab. O [guia de instalação](INSTALLATION.md#windows-pelo-wsl2) cobre o WSL2.
 
 A assinatura é testada pelo próprio Git, com a chave configurada, em um commit temporário fora do repositório. Um agente gráfico pode abrir um pedido de senha ou biometria. Sem resposta em 20 segundos, o item falha. O teste não passa pela sandbox do harness nem verifica o login dele. O cron pode não ter acesso às credenciais guardadas no sistema.
 

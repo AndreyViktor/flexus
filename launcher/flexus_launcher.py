@@ -6,12 +6,16 @@ used, and nothing of the runtime is imported.
 """
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+
+try:
+    import fcntl
+except ImportError:  # Native Windows, which main refuses.
+    fcntl = None
 
 BUNDLE = Path(__file__).resolve().parent / "flexus_data"
 SCRIPT = "scripts/flexus-worktree.py"
@@ -112,6 +116,11 @@ def arguments(folder: Path, given: list) -> list:
 
 
 def main() -> int:
+    if fcntl is None:
+        print(("ERRO: o Flexus não roda no Windows nativo, porque o sandbox dos agentes não funciona nele. Instale o "
+              "WSL2 e use o Flexus dentro dele, conforme o guia: "
+              "https://github.com/AndreyViktor/flexus/blob/main/docs/INSTALLATION.md#windows-pelo-wsl2"), file=sys.stderr)
+        return 1
     try:
         folder = data_folder()
         if code := install(folder):

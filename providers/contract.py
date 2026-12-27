@@ -243,6 +243,9 @@ class Harness:
     # Model and effort of each review when the project declares no model for it. Without a pair, the alias applies.
     reviews: dict[str, tuple[str, str]] = {}
     transcript: type[Transcript]
+    # Programs that the sandbox needs on Linux, each with the package that installs it.
+    linux_sandbox: tuple[tuple[str, str], ...] = ()
+
     def command(self, model: str, effort: str | None = None) -> list[str]:
         """Build the launch command. Without an effort, the CLI applies its own default."""
         raise NotImplementedError

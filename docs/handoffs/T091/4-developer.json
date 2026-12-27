@@ -1,0 +1,34 @@
+{
+  "version": "0.4.0",
+  "task": "T091",
+  "role": "developer",
+  "summary": "Windows nativo recebe o caminho pelo WSL2; schedule check ganhou os itens de Linux e WSL; run avisa quando o cron está ausente ou parado; guia do WSL2 escrito. Linux, WSL e Windows foram simulados.",
+  "evidence": ["docs/evidence/T091.md"],
+  "decisions": [
+    "Os programas do sandbox são declarados em Harness.linux_sandbox e só o Claude Code os declara.",
+    "runner/linux.py é importado por scheduler.py apenas quando a plataforma é linux.",
+    "O item Cron de schedule check olha o comando crontab e o processo, não a linha instalada.",
+    "Em Linux, a falha do item Git de schedule check acrescenta o comando de instalação. No macOS o texto não muda."
+  ],
+  "deviations": [
+    {"reason": "vínculo da evidência na linha da tarefa e estado atual no handoff do projeto", "paths": ["docs/TASKS.md", "docs/PROGRESS.md"]}
+  ],
+  "components": [
+    {"path": "runner/linux.py", "symbols": ["wsl_version", "cron_running", "cron_problem", "findings"]},
+    {"path": "runner/scheduler.py", "symbols": ["advice", "check"]},
+    {"path": "providers/contract.py", "symbols": ["Harness"]},
+    {"path": "providers/claude_code.py", "symbols": ["ClaudeCode"]},
+    {"path": "launcher/flexus_launcher.py", "symbols": ["main"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["main"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_linux.py", "symbols": ["FindingTests"]},
+    {"path": "tests/runner/test_scheduler.py", "symbols": ["InstalledTests.test_linux_line_with_cron_running_says_nothing", "InstalledTests.test_linux_line_with_cron_stopped_warns", "InstalledTests.test_linux_without_the_line_prints_its_installation", "InstalledTests.test_linux_without_crontab_starts_by_installing_cron", "EnvironmentTests.test_linux_items_appear_only_on_linux"]},
+    {"path": "tests/runner/test_launcher.py", "symbols": ["InstallTests.test_command_without_git_says_so"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_launcher.py", "reason": "acrescenta o caso sem Git no PATH, de C2; os casos anteriores, inclusive o do tester, não mudaram"},
+    {"path": "tests/runner/test_scheduler.py", "reason": "acrescenta os casos de Linux de C2 e C3 e o import de linux; os casos anteriores não mudaram"},
+    {"path": "tests/run_group.py", "reason": "inclui test_linux.py no grupo cycle, sem o que os grupos reprovam"}
+  ]
+}

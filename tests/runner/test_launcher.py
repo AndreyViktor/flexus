@@ -79,6 +79,13 @@ class InstallTests(RepositoryCase):
         self.assertEqual(flexus_launcher.install(self.folder), 0)
         self.assertEqual([path.name for path in self.folder.iterdir()], ["runtime"])
 
+    def test_command_without_git_says_so(self):
+        # Without Git the environment check cannot run, so the command itself says what is missing.
+        with mock.patch.dict(os.environ, {"PATH": str(self.folder), "HOME": str(self.root)}), \
+                mock.patch.object(sys, "argv", ["flexus", "status"]), mock.patch.object(sys, "stderr") as stderr:
+            self.assertEqual(flexus_launcher.main(), 1)
+        self.assertIn("Git não foi encontrado", "".join(call.args[0] for call in stderr.write.call_args_list))
+
 
 # Sem fcntl, como no Windows nativo. Cada ponto de entrada roda como __main__ num processo próprio.
 NO_FCNTL = "import runpy, sys; sys.modules['fcntl'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"

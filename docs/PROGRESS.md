@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `runner`, `providers` e `worktrees-tick`.
 
 **Possíveis bloqueios.** A suíte em Linux limpo depende de autorização para usar o Docker e a rede, e o aceite do guia, de um Windows real. Os dois critérios passam para T110, que espera uma pessoa. Nesta tarefa, o comportamento em Linux é simulado.
+
+**Implementação.** C1 a C4 implementados, com Linux, WSL e Windows simulados. [Evidências](evidence/T091.md). Próximo passo: revisão.

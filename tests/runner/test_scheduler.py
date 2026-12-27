@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from providers import HARNESSES
-from runner import scheduler
+from runner import linux, scheduler
 
 ROOT = Path("/tmp/meu projeto/it's 100% R&D")
 DECLARED = {"PATH": "/opt/git bin:/usr/bin", "HOME": "/Users/x"}
@@ -142,6 +142,39 @@ class InstalledTests(unittest.TestCase):
         self.assertIn("schedule cron --harness NOME", text)
         self.assertNotIn("launchctl", text)
 
+    def linux(self, running):
+        """Simulate Linux, with cron among the processes or not."""
+        proc = self.root / f"proc {running}"
+        (proc / "1").mkdir(parents=True, exist_ok=True)
+        (proc / "1/comm").write_text("cron\n" if running else "init\n")
+        for patcher in (patch.object(scheduler.sys, "platform", "linux"), patch.object(linux, "PROC", proc)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return "\n".join(scheduler.advice(self.development, self.entry, "codex"))
+
+    def test_linux_line_with_cron_running_says_nothing(self):
+        self.tools(crontab=self.listing(self.job()))
+        self.assertEqual(self.linux(running=True), "")
+
+    def test_linux_line_with_cron_stopped_warns(self):
+        self.tools(crontab=self.listing(self.job()))
+        text = self.linux(running=False)
+        self.assertIn("retomada automática está desligada", text)
+        self.assertIn("sudo service cron start", text)
+        self.assertNotIn("schedule cron", text)
+
+    def test_linux_without_the_line_prints_its_installation(self):
+        self.tools(crontab=self.NONE)
+        text = self.linux(running=True)
+        self.assertIn("schedule cron --harness codex", text)
+        self.assertNotIn("sudo", text)
+
+    def test_linux_without_crontab_starts_by_installing_cron(self):
+        self.tools()
+        text = self.linux(running=False)
+        self.assertIn("retomada automática está desligada", text)
+        self.assertLess(text.index("apt-get install cron"), text.index("schedule cron"))
+
 
 class EnvironmentTests(unittest.TestCase):
     def setUp(self):
@@ -227,6 +260,24 @@ echo '{" ".join(HARNESSES["claude-code"].capabilities)}'""")
         del self.bin["git"]
         self.assertEqual({key: value for key, value in self.statuses().items() if value != scheduler.OK},
                          {"Git": scheduler.FAILURE, "Assinatura": scheduler.WARNING})
+
+    def test_linux_items_appear_only_on_linux(self):
+        self.assertNotIn("Cron", self.statuses())
+        # In a system directory, which the declared PATH always has.
+        for name in ("bwrap", "socat", "crontab"):
+            (self.root / "system" / name).symlink_to(shutil.which("true"))
+        proc = self.root / "proc"
+        (proc / "7").mkdir(parents=True)
+        (proc / "7/comm").write_text("crond\n")
+        with patch.object(scheduler.sys, "platform", "linux"), patch.object(linux, "PROC", proc):
+            found = self.statuses()
+            self.assertEqual({found[item] for item in ("Projeto", "bubblewrap", "socat", "Cron")}, {scheduler.OK})
+            (proc / "7/comm").write_text("init\n")
+            self.assertEqual(self.statuses()["Cron"], scheduler.WARNING)
+            del self.bin["git"]
+            status, detail = self.check()["Git"]
+        self.assertEqual(status, scheduler.FAILURE)
+        self.assertIn("apt-get install git", detail)
 
     def test_generation_refuses_an_absent_tool(self):
         declared = {"PATH": str(self.bin["git"])}

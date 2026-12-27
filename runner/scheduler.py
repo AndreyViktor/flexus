@@ -133,10 +133,18 @@ def installed(development: Path, entry: Path) -> str:
 def advice(development: Path, entry: Path, harness: str | None) -> list[str]:
     """Lines to show when the authorized resumptions may have nobody to make them."""
     found = installed(development, entry)
+    problem = None
+    if sys.platform == "linux":
+        from . import linux
+
+        # A line in the crontab does nothing while cron is stopped.
+        problem = linux.cron_problem()
+    stopped = [f"AVISO: {problem[0]} Para ligar:", f"  {problem[1]}"] if problem else []
     if found == PRESENT:
-        return []
+        return stopped
     if found == UNKNOWN:
-        return ["AVISO: não foi possível verificar o agendador do Flexus. Confira com launchctl print ou crontab -l."]
+        return [*stopped,
+                "AVISO: não foi possível verificar o agendador do Flexus. Confira com launchctl print ou crontab -l."]
     generate = (f"{shlex.join([sys.executable, str(entry)])} schedule {{}} "
                 f"--harness {shlex.quote(harness) if harness else 'NOME'}")
     if shutil.which("launchctl"):
@@ -144,7 +152,7 @@ def advice(development: Path, entry: Path, harness: str | None) -> list[str]:
         commands = [f"{generate.format('launchd')} > {plist}", f"launchctl bootstrap gui/$(id -u) {plist}"]
     else:
         commands = [generate.format("cron"), "crontab -e  # acrescente a linha impressa"]
-    return ["AVISO: nenhum agendador do Flexus reconhecido nesta máquina. Sem ele, as retomadas automáticas só "
+    return [*stopped, "AVISO: nenhum agendador do Flexus reconhecido nesta máquina. Sem ele, as retomadas automáticas só "
             "acontecem quando alguém chama tick. Para instalar:", *(f"  {command}" for command in commands)]
 
 
@@ -215,6 +223,8 @@ def check(declared: dict[str, str], harnesses: Sequence[Harness], root: Path, co
     os.environ.clear()
     os.environ.update(declared)
     has_git, detail = check_version("git")
+    if not has_git and sys.platform == "linux":
+        detail += ". Instale: sudo apt-get install git"
     findings = [(OK if has_git else FAILURE, "Git", detail)]
     has_node, detail = check_version("node")
     findings.append((OK, "Node", detail) if has_node else
@@ -228,4 +238,8 @@ def check(declared: dict[str, str], harnesses: Sequence[Harness], root: Path, co
             findings.append((OK, harness.label, f"{shutil.which(harness.executable)} · login não verificado"))
     findings.append(check_signature(root, common, agent) if has_git else
                     (WARNING, "Assinatura", "não verificada, porque depende do Git."))
+    if sys.platform == "linux":
+        from . import linux
+
+        findings += linux.findings(harnesses, root)
     return findings

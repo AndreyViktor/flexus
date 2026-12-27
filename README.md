@@ -53,7 +53,7 @@ The main checkout receives tasks, commits and evidence. A Git worktree in the us
 
 ## Getting started
 
-Requirements: Python 3.9 or later, Git, and an authenticated Claude Code CLI.
+Requirements: macOS, Linux or Windows through WSL2 (native Windows is not supported), Python 3.9 or later, Git, and an authenticated Claude Code CLI. Linux also needs `bubblewrap` and `socat` for the sandbox. Windows users can follow the [WSL2 guide](docs/INSTALLATION.md#windows-pelo-wsl2) (in Portuguese).
 
 ```sh
 python3 -m venv .venv

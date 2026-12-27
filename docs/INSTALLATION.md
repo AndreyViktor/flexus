@@ -6,7 +6,7 @@ O comando `flexus` é instalado uma vez por máquina e usado dentro de qualquer 
 
 ## Instalar
 
-Requisitos: macOS ou Linux, Python 3.9 ou mais novo, Git 2.31 ou mais novo, o harness escolhido e [uv](https://docs.astral.sh/uv/).
+Requisitos: macOS, Linux ou Windows pelo [WSL2](#windows-pelo-wsl2), Python 3.9 ou mais novo, Git 2.31 ou mais novo, o harness escolhido e [uv](https://docs.astral.sh/uv/). Em Linux, o sandbox do Claude Code exige também `bubblewrap` e `socat`, e a retomada automática, o `cron`.
 
 ```sh
 uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.12.0'
@@ -20,6 +20,83 @@ Também é possível instalar um pacote gerado por `release`:
 ```sh
 uv tool install ./flexus-0.12.0-py3-none-any.whl
 ```
+
+## Windows pelo WSL2
+
+No Windows, o Flexus roda dentro do WSL2. O Windows nativo não é atendido, porque o sandbox dos agentes não funciona nele. Salvo indicação, os comandos abaixo são digitados no terminal da distribuição Linux. O guia ainda não foi conferido em um Windows real.
+
+1. **WSL2.** No PowerShell como administrador, instale e reinicie o computador. Depois, abra o Ubuntu, crie o usuário e confira no PowerShell que a coluna `VERSION` mostra 2. Se mostrar 1, converta com `wsl --set-version Ubuntu 2`.
+
+   ```powershell
+   wsl --install
+   wsl -l -v
+   ```
+
+2. **systemd.** Faz o cron iniciar junto com a distribuição. Em `/etc/wsl.conf` (`sudo nano /etc/wsl.conf`), acrescente as linhas abaixo, se ainda não existirem. Depois, rode `wsl --shutdown` no PowerShell e abra o Ubuntu de novo. [Documentação do WSL](https://learn.microsoft.com/en-us/windows/wsl/systemd).
+
+   ```ini
+   [boot]
+   systemd=true
+   ```
+
+3. **Pacotes.**
+
+   ```sh
+   sudo apt-get update
+   sudo apt-get install git curl python3 bubblewrap socat cron
+   ```
+
+   O Ubuntu pode impedir o `bubblewrap` de abrir o sandbox pelo AppArmor. Se `sysctl kernel.apparmor_restrict_unprivileged_userns` mostrar `1`, crie o perfil descrito na [documentação do Claude Code](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap). O diagnóstico do Flexus não confere isso.
+
+4. **Harness.** Instale o Claude Code dentro do WSL, mesmo que ele já exista no Windows, abra um terminal novo e faça o login com `claude`. [Documentação](https://code.claude.com/docs/en/setup).
+
+   ```sh
+   curl -fsSL https://claude.ai/install.sh | bash
+   claude
+   ```
+
+5. **Flexus.** Instale o [uv](https://docs.astral.sh/uv/getting-started/installation/), abra um terminal novo e instale o comando, como em [Instalar](#instalar). Se o terminal não encontrar `flexus`, rode `uv tool update-shell` e abra outro.
+
+   ```sh
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.12.0'
+   flexus --version
+   ```
+
+6. **Projeto.** Clone em uma pasta do Linux, como `~/projetos`, e não em `/mnt/c`. Configure nome e e-mail do Git (`git config --global user.name` e `user.email`). Se os commits forem assinados, a chave precisa funcionar sem pedir senha.
+
+7. **Diagnóstico.** Dentro do projeto, rode antes do primeiro ciclo. Cada `FALHA` diz o que fazer, e o comando termina com 1 enquanto houver alguma. Um `AVISO` não impede o ciclo.
+
+   ```sh
+   flexus schedule check --harness claude-code
+   ```
+
+8. **Cron.** Para as retomadas automáticas, imprima a linha e acrescente-a com `crontab -e`. Sem systemd, rode `sudo service cron start` a cada vez que o WSL iniciar.
+
+   ```sh
+   flexus schedule cron --harness claude-code
+   crontab -e
+   ```
+
+   O WSL encerra a distribuição ociosa, e o cron para junto. Durante uma espera de cota, mantenha um terminal do WSL aberto. A alternativa é desligar o encerramento em `%UserProfile%\.wslconfig`, no Windows, e rodar `wsl --shutdown` ([documentação](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)). Com o computador suspenso, nada roda.
+
+   ```ini
+   [general]
+   instanceIdleTimeout=-1
+   ```
+
+9. **Primeiro ciclo.** Com o backlog e a configuração do projeto prontos, confira sem abrir sessão e depois rode uma tarefa. O ciclo consome a cota da sua conta.
+
+   ```sh
+   flexus run --harness claude-code --dry-run
+   flexus run --harness claude-code --tasks T001
+   ```
+
+10. **Painel.** Rode no WSL e abra `http://127.0.0.1:8790` no navegador do Windows. Se o navegador não abrir sozinho, digite o endereço.
+
+    ```sh
+    flexus panel
+    ```
 
 ## Usar
 
