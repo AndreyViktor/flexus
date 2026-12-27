@@ -108,15 +108,18 @@ function delivery(found) {
     }));
 }
 
+/** Box of an open detail, with its title and the button that closes it. */
+export const frame = (closed, title, ...children) => el("div", { class: "detail" },
+  el("div", { class: "row spread head" }, title, el("a", { class: "button close", href: closed }, "Fechar")), children);
+
 /** The detail that the address asks for. Closed is the address of the same page without it. */
 export function detail({ detail: found }, closed) {
-  const close = el("a", { class: "button close", href: closed }, "Fechar");
-  const frame = (title, ...children) => el("div", { class: "detail" },
-    el("div", { class: "row spread head" }, title, close), children);
-  if (!found || found.error) return frame(notice("critical", found ? found.error : "Sessão não encontrada."));
+  if (!found || found.error) {
+    return frame(closed, notice("critical", found ? found.error : "Sessão não encontrada."));
+  }
   const { phase } = found;
   const live = Boolean(phase && phase.kind === "session" && phase.session === found.number);
-  return frame(el("h3", {}, role(found.role), el("span", { class: "plain" }, ` · ${agent(found)}`)),
+  return frame(closed, el("h3", {}, role(found.role), el("span", { class: "plain" }, ` · ${agent(found)}`)),
     summary(found, live), delivery(found), context(found),
     el("div", { class: "pair" }, cost(found), tools(found)), files(found));
 }

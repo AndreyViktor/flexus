@@ -60,16 +60,30 @@ setInterval(() => {
   }
 }, 1000);
 
-/** Text that follows the pointer over a mark. Every chart also has a table with the same values. */
+/**
+ * Text that follows the pointer over a mark, or stands over it when the keyboard reaches it. Every chart also has a
+ * table with the same values.
+ */
 export function tip(node, text) {
   const box = byId("tip");
-  node.addEventListener("pointermove", event => {
-    box.textContent = typeof text === "function" ? text(event) : text;
+  const show = (content, x, y) => {
+    box.textContent = content;
     box.hidden = false;
     const { width, height } = box.getBoundingClientRect();
-    box.style.left = `${Math.max(8, Math.min(event.clientX + 12, innerWidth - width - 8))}px`;
-    box.style.top = `${Math.max(8, event.clientY - height - 12)}px`;
-  });
+    box.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
+    box.style.top = `${Math.max(8, y - height - 12)}px`;
+  };
+  node.addEventListener("pointermove", event => show(typeof text === "function" ? text(event) : text,
+    event.clientX + 12, event.clientY));
   node.addEventListener("pointerleave", () => { box.hidden = true; });
+  // A mouse click also gives the focus, and then the pointer already said what it had to.
+  if (typeof text === "string") {
+    node.addEventListener("focus", () => requestAnimationFrame(() => {
+      if (!node.matches(":focus-visible")) return;
+      const { left, top } = node.getBoundingClientRect();
+      show(text, left, top);
+    }));
+    node.addEventListener("blur", () => { box.hidden = true; });
+  }
   return node;
 }

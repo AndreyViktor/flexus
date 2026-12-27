@@ -1,6 +1,7 @@
 // How the panel writes values and the words that it gives to the names of the records.
 
 export const NONE = "—";
+export const UNMEASURED = "não medido";
 export const ROLES = ["technical_planner", "tester", "developer", "reviewer", "second_reviewer"];
 export const ROLE_NAMES = {
   technical_planner: "Planner", tester: "Tester", developer: "Developer", reviewer: "Reviewer",

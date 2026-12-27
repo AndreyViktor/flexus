@@ -232,9 +232,12 @@ class Source:
         lines = {task: found["estimated_cost_usd"] if isinstance(found, dict) else None
                  for task, found in changed.items()}
         trial = [row for row in self.rows if row["cycle"] in self.trials]
-        return {"delivery": costs.costs(self.delivered, lines, self._board()["done"]),
-                "experiment": costs.costs(trial, {}),
-                "all": costs.costs(self.rows, {}) if trial and self.delivered else None}
+        found = self._board()
+        names = {task["id"]: task["workflow"]["name"] for task in found["tasks"]}
+        # Only the deliveries are compared with each other: the experiment repeats the same tasks.
+        return {"delivery": costs.costs(self.delivered, lines, found["done"], names, self.events),
+                "experiment": costs.costs(trial, {}, events=self.events),
+                "all": costs.costs(self.rows, {}, events=self.events) if trial and self.delivered else None}
 
     def performance(self) -> dict:
         found = performance.performance(self.document, self._delivered(self.events), self.delivered)

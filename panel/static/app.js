@@ -29,7 +29,7 @@ const STANDING = ["human", "acceptance"];
 const view = byId("view");
 const state = {
   overview: null, project: null, status: null, section: status, argument: [], path: null, found: null, seen: null,
-  chosen: null, detail: null, menu: null, turn: 0,
+  chosen: null, opened: null, detail: null, menu: null, turn: 0,
 };
 
 const stored = {
@@ -52,13 +52,15 @@ const stored = {
 const urgent = found => found.attention.filter(item => !STANDING.includes(item.kind));
 const running = found => found.cycles.find(cycle => cycle.state === "running");
 
-/** The address says the section, what it shows and the session whose detail is open in it. */
+/** The address says the section, what it shows and the detail that is open in it. */
 function route() {
   const [id, ...argument] = decodeURIComponent(location.hash.slice(1)).split("/");
   const section = SECTIONS.find(item => item.id === id) || status;
   const path = section.path(argument);
   Object.assign(state, {
     section, argument, chosen: (section.chosen && section.chosen(argument)) || null,
+    // A detail that the data of the section already has needs no other reading.
+    opened: (section.opened && section.opened(argument)) || null,
     path: path && !path.startsWith("/") ? `/api/projects/${state.project}/${path}` : path,
   });
 }
@@ -227,12 +229,13 @@ async function read(entering) {
 
 async function enter() {
   if (!state.project) return nothing();
-  const { path, chosen } = state;
+  const { path, chosen, opened } = state;
   route();
   if (state.found && state.path === path && state.chosen === chosen) {
     // Another view of the same data does not wait for the reading.
     frame();
     draw();
+    if (state.opened !== opened) settle(state.opened || opened);
     await read(false);
     return;
   }
@@ -247,6 +250,8 @@ async function enter() {
   view.replaceChildren(el("p", { class: "soft" }, "Lendo os registros…"));
   scrollTo(0, 0);
   await read(true);
+  // An address that already asks for a detail shows it.
+  if (state.opened) settle(state.opened);
 }
 
 /** Open the project of the state in the place where the person is. */

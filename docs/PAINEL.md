@@ -61,7 +61,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Status | `#status` | Progresso do backlog, atenção agora, ciclo ativo com fase, ritmo, custo e etapas, próxima tarefa, o que espera uma pessoa, ciclos anteriores |
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
-| Custos | `#custos` | Totais, custo por workflow, por tarefa, por tipo de token, do retrabalho e por modelo |
+| Custos | `#custos` | Totais, custo por workflow, por tarefa com o detalhe de cada etapa, por tipo de token, do retrabalho e por modelo |
 | Desempenho | `#desempenho` | Tempo de cada entrega, rodadas de gates, tempo de cada gate e contexto de cada papel |
 | Qualidade | `#qualidade` | Aprovação na primeira revisão, categorias, origem e lista de problemas |
 | Experimento | `#experimento` | Só aparece em projeto com experimento |
@@ -69,6 +69,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Configuração | `#configuracao` | Valores do projeto, quem definiu cada um e gates |
 | Runtime | `#runtime` | Versão ativa, responsabilidades, aliases e preços |
 | Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais, e como ocultar um |
+
+**Detalhe da etapa.** Em Custos, o segmento de uma etapa no gráfico "Custo por tarefa" mostra, ao passar o mouse ou receber o foco, o modelo, o esforço, o custo, a parte da tarefa e a comparação com o usual. Clique, toque ou Enter abre sob a tarefa os agentes, a duração, as sessões, o refeito por motivo, os tokens, o cache, as chamadas, o pico de contexto e, nas revisões, o parecer e os achados, com link para cada sessão. A tabela do gráfico abre as mesmas etapas, também as sem custo. O usual é a mediana da mesma etapa nas outras entregas concluídas do workflow, a partir de 5. O que não foi medido aparece como "não medido". O endereço guarda a etapa aberta, e Esc fecha.
 
 **Detalhe da sessão.** Abre sob a etapa clicada, em Status e em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
 
@@ -137,7 +139,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 
 ## Pedidos em aberto
 
-Pedidos da pessoa responsável em 2026-12-25. O [desenho](design/painel/README.md) já existe para os itens 1, 2 e 4.
+Pedidos da pessoa responsável em 2026-12-25. O [desenho](design/painel/README.md) já existe para os itens 1 a 3.
 
 ### 1. Workflows como diagramas
 
@@ -160,21 +162,7 @@ Hoje o ciclo ativo mostra as sessões como uma fila de blocos, e as etapas futur
 
 Uma etapa repetida precisa caber no diagrama sem esconder as passagens. Com o Flexus rodando várias tarefas do mesmo projeto ao mesmo tempo, a tela também terá mais de uma tarefa atual.
 
-### 3. Detalhes de cada etapa no custo por tarefa
-
-No gráfico "Custo por tarefa", o detalhe ao passar o mouse mostra só tarefa, papel e valor. Ele precisa responder por que a etapa custou aquilo.
-
-| Nível | O que mostrar |
-| --- | --- |
-| Resumo, no detalhe do gráfico | Modelo, esforço, custo, parte do custo da tarefa e comparação com o usual da etapa |
-| Completo, com um clique | Duração, sessões, quanto foi refeito e por quê, tokens de entrada e saída, parte lida do cache, chamadas, pico de contexto e, nas revisões, resultado e número de achados |
-
-- **Dados:** o Runner já registra tudo por sessão, mas `/costs` agrupa a tarefa só por papel. É preciso ampliar `panel/costs.py`.
-- A mesma etapa pode ter usado mais de um modelo e mais de uma sessão na mesma tarefa. O desenho precisa mostrar essa divisão.
-- O detalhe hoje depende do mouse. Ele também precisa funcionar por teclado e em tela de toque.
-- Um valor não medido aparece como não medido, nunca como zero.
-
-### 4. Comparação entre modelos e entre tarefas
+### 3. Comparação entre modelos e entre tarefas
 
 Os gráficos atuais são quase só barras somadas. O pedido é comparar modelos e tarefas com gráficos mais dinâmicos.
 

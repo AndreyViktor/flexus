@@ -187,7 +187,13 @@ td.run .badge { white-space: normal; }
 .track { display: flex; align-items: center; gap: 2px; }
 .segment { width: calc((100% - var(--end)) * var(--share)); min-width: 1px; height: 16px; }
 .segment:nth-last-child(2) { border-radius: 0 4px 4px 0; }
-.segment:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+.segment:hover, .segment[aria-expanded=true] { outline: 2px solid var(--ink); outline-offset: 1px; }
+/* A segment that opens a detail has no arrow, and takes the touch beyond its thin drawing. */
+a.segment { position: relative; }
+a.segment[aria-expanded]::after {
+  content: ""; position: absolute; inset: -6px -2px; width: auto; height: auto; border: 0; transform: none;
+}
+.under { grid-column: 1 / -1; min-width: 0; }
 .end { margin-left: 6px; white-space: nowrap; }
 /* With a reference line, the values stay in a column of their own, so that the line never crosses a text. */
 .marked .track { position: relative; }

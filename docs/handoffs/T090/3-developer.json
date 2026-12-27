@@ -1,0 +1,45 @@
+{
+  "version": "0.4.0",
+  "task": "T090",
+  "role": "developer",
+  "summary": "Em Custos, cada etapa de uma tarefa traz agentes, custo, parte, comparação com o usual, medidas, refeito por motivo e revisões. O segmento mostra o resumo e abre o detalhe sob a tarefa.",
+  "evidence": ["docs/evidence/T090.md"],
+  "decisions": [
+    "A lista de sessões de uma etapa chama-se runs, porque sessions é a contagem nas medidas da etapa e do agente.",
+    "O parecer e os achados são colunas da tabela de sessões nas etapas de revisão, sem uma tabela à parte.",
+    "Uma nova chave opened da seção, separada de chosen, abre a etapa sem pedir o detalhe de uma sessão à API.",
+    "O resumo pelo teclado só aparece com focus-visible, para o mouse não o receber de volta.",
+    "Sem navegador, a página foi conferida no Node sobre um DOM mínimo. Aparência, toque real e largura estreita ficam como limite."
+  ],
+  "deviations": [
+    {"reason": "Estado, plano e link das evidências, como o papel pede.", "paths": ["docs/TASKS.md", "docs/PROGRESS.md"]}
+  ],
+  "components": [
+    {"path": "panel/costs.py", "symbols": ["costs", "_measures", "_steps", "_usual", "_comparable", "_run"]},
+    {"path": "panel/source.py", "symbols": ["Source.costs"]},
+    {"path": "panel/static/step.js", "symbols": ["stepSummary", "stepDetail"]},
+    {"path": "panel/static/sections/costs.js", "symbols": ["byTask", "opening"]},
+    {"path": "panel/static/charts.js", "symbols": ["bars", "segment"]},
+    {"path": "panel/static/dom.js", "symbols": ["tip"]},
+    {"path": "panel/static/detail.js", "symbols": ["frame", "detail"]},
+    {"path": "panel/static/app.js", "symbols": ["route", "enter"]},
+    {"path": "panel/static/format.js", "symbols": ["UNMEASURED"]}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_steps.py", "symbols": [
+      "StepsTest.test_one_model_in_two_efforts_is_two_agents",
+      "StepsTest.test_step_is_compared_only_with_enough_other_deliveries_of_the_workflow",
+      "StepsTest.test_step_that_may_still_grow_or_is_not_whole_has_no_change",
+      "StepsTest.test_repeated_work_has_its_reason",
+      "StepsTest.test_consumption_of_a_step_is_the_one_of_the_report",
+      "StepsTest.test_review_has_its_verdict_and_findings",
+      "StepsTest.test_what_was_not_measured_is_null_and_counted"
+    ]},
+    {"path": "tests/panel/test_source.py", "symbols": ["SourceTest.test_steps_have_the_reviews_and_the_usual_of_their_workflow"]}
+  ],
+  "test_changes": [
+    {"path": "tests/panel/test_steps.py", "reason": "Casos de C1 a C6 acrescentados ao RED do tester, que ficou como estava."},
+    {"path": "tests/panel/test_numbers.py", "reason": "A fixture delivery ganhou o id que panel.board sempre dá, usado na comparação."},
+    {"path": "tests/panel/test_source.py", "reason": "Um caso novo: eventos de revisão e workflow chegam à etapa. Os existentes não mudaram."}
+  ]
+}

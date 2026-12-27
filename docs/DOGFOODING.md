@@ -467,7 +467,7 @@ O menu separa o que é do projeto aberto do que o Flexus define para todos.
 | Status | O que roda, o que precisa de uma pessoa e o que vem depois. Clique em uma etapa para abrir o detalhe do agente, com contexto, ferramentas, leituras e entrega. Outro clique, **Fechar** ou Esc fecha. Uma tarefa retomada soma os ciclos da entrega, sem as esperas. |
 | Tarefas | Backlog com o motivo de cada espera, e custo, tempo e revisões das concluídas. Filtra por workflow quando há mais de um. |
 | Assistente | Conversa com a skill mais adequada ao pedido. |
-| Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, a entrega típica de cada workflow e o que as revisões mais reprovam. |
+| Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, a entrega típica de cada workflow e o que as revisões mais reprovam. Em Custos, cada etapa de uma tarefa abre com modelo, esforço, tempo, tokens, contexto, retrabalho e a comparação com o usual. |
 | Experimento | Execuções por condição e a decisão do relatório, em projeto com experimento. |
 | Workflows | Leve, Padrão e Crítico lado a lado, com modelo, versão e esforço de cada etapa em cada um, e a preparação da troca. |
 | Configuração | Valores e gates do projeto, quem definiu cada valor e o que falta para o Runner aceitar um ciclo. |

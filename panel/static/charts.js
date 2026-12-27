@@ -9,9 +9,15 @@ export const legend = (names, reference) => el("div", { class: "row legend" },
   Object.entries(names).map(([color, label]) => el("span", {}, swatch(color), label)),
   reference && el("span", {}, el("span", { class: "reference" }), reference));
 
+const segment = ({ color, text, link }, share) => el(link ? "a" : "div", {
+  class: "segment", css: { "--share": share, background: `var(--${color})` },
+  ...(link && { href: link.href, "data-key": link.key, "aria-expanded": String(link.open), "aria-label": text }),
+});
+
 /**
- * Horizontal bars. Rows: {label, parts: [{color, value, text}], end, note}. Width and end reserve space for texts, and
- * reference is a value that a line marks on every bar.
+ * Horizontal bars. Rows: {label, parts: [{color, value, text, link}], end, note, under}. Width and end reserve space for
+ * texts, and reference is a value that a line marks on every bar. A part with a link, {href, key, open}, opens something,
+ * and under is what stays open below its row.
  */
 export function bars(rows, width = "56px", end = "190px", reference = null) {
   const longest = Math.max(...rows.map(row => total(row.parts.map(part => part.value))), 1e-9);
@@ -22,11 +28,9 @@ export function bars(rows, width = "56px", end = "190px", reference = null) {
     return el("div", { class: "bar" },
       el("span", { class: "label" }, row.label),
       el("div", { class: "track" },
-        parts.map(part => tip(el("div", {
-          class: "segment",
-          css: { "--share": part.value / longest, background: `var(--${part.color})` },
-        }), part.text)),
-        el("span", { class: "end num" }, row.end, row.note && el("span", { class: "soft" }, ` · ${row.note}`))));
+        parts.map(part => tip(segment(part, part.value / longest), part.text)),
+        el("span", { class: "end num" }, row.end, row.note && el("span", { class: "soft" }, ` · ${row.note}`))),
+      row.under && el("div", { class: "under" }, row.under));
   }));
 }
 

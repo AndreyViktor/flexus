@@ -16,4 +16,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limites.** A página não tem teste automatizado. Sem navegador na sessão, a conferência de C7 fica parcial e declarada. Os testes do servidor abrem portas locais, e a sandbox pode exigir escalada.
 
-**Próximo passo.** Tester escreve o RED de C1.
+**Entregue.** C1 a C6 com testes, e a página conferida no Node sobre um DOM mínimo. [Evidências](evidence/T090.md).
+
+**Próximo passo.** Revisão.

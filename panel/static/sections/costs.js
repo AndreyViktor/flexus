@@ -3,6 +3,7 @@ import { el } from "../dom.js";
 import { bars, legend } from "../charts.js";
 import * as say from "../format.js";
 import { asTable, card, empty, number, stats, table, taskLink } from "../parts.js";
+import { stepDetail, stepSummary } from "../step.js";
 
 const VIEWS = { entregas: ["delivery", "Entregas"], experimento: ["experiment", "Experimento"], tudo: ["all", "Tudo"] };
 const WHY = {
@@ -86,10 +87,26 @@ function passes({ passes: found, total }) {
   })), "132px"));
 }
 
-function byTask({ tasks, typical }, redraw) {
-  const shown = everything ? tasks : tasks.slice(0, SHOWN);
+/** The step that the address asks to see open: #custos/{view}/{task}/{role}. */
+function opening([view, task, name]) {
+  const id = VIEWS[view] ? view : "entregas";
+  return { view: id, task, role: name, key: task && name ? `custos/${id}/${task}/${name}` : null };
+}
+
+function byTask({ tasks, typical }, { argument, redraw }) {
+  const at = opening(argument);
+  const closed = `#custos/${at.view}`;
+  const address = (task, name) => `${closed}/${task}/${name}`;
+  const open = (task, name) => at.task === task && at.role === name;
+  const link = (task, name) => ({
+    href: open(task, name) ? closed : address(task, name), key: address(task, name).slice(1), open: open(task, name),
+  });
+  const shown = everything ? [...tasks] : tasks.slice(0, SHOWN);
+  const chosen = tasks.find(item => item.task === at.task);
+  // The open task stays in sight, also when it is not one of the latest.
+  if (chosen && !shown.includes(chosen)) shown.push(chosen);
   const lines = tasks.some(item => item.per_thousand_lines != null);
-  const cost = item => (item.sessions > item.without_cost ? sum(item.roles) : null);
+  const measured = value => (value == null ? say.UNMEASURED : say.usd(value));
   const more = el("button", { class: "button", type: "button" },
     everything ? "Mostrar só as recentes" : `Mostrar as ${tasks.length}`);
   more.addEventListener("click", () => {
@@ -97,20 +114,35 @@ function byTask({ tasks, typical }, redraw) {
     redraw();
   });
   const usual = typical.all.cost;
-  const names = present(tasks.map(item => item.roles));
-  const note = item => [item.again > 0 && `${say.usd(item.again)} refeito`,
+  const names = say.ROLES.filter(name => tasks.some(item => item.steps.some(step => step.role === name)));
+  const note = item => [item.again == null && `refeito ${say.UNMEASURED}`,
+    item.again > 0 && `${say.usd(item.again)} refeito`,
     item.without_cost > 0 && `${say.sessionsOf(item.without_cost)} sem custo`].filter(Boolean).join(" · ");
+  const under = item => at.task === item.task && stepDetail(item, at.role, { closed, address: name => link(item.task, name) });
+  const cell = (item, name) => {
+    const step = item.steps.find(found => found.role === name);
+    if (!step) return say.NONE;
+    const { href, key } = link(item.task, name);
+    // A step without a segment in the chart gets the focus back here when its detail closes.
+    return el("a", { href, "data-key": step.cost > 0 ? null : key, "aria-expanded": String(open(item.task, name)) },
+      measured(step.cost));
+  };
+  const missing = at.task && !(chosen && chosen.steps.some(step => step.role === at.role));
   return card("Custo por tarefa", "Da mais recente à mais antiga. Refeito é o que veio depois da primeira sessão de "
-    + "cada papel, em correção, recuperação, continuação ou recomeço.",
+    + "cada papel, em correção, recuperação, continuação ou recomeço. Uma etapa abre os detalhes dela.",
   legend(colors(names), usual != null && `Entrega típica, ${say.usd(usual)}`),
+    missing && empty("A etapa deste endereço não está nos registros contados aqui."),
     bars(shown.map(item => ({
-      label: taskLink(item.task), parts: byRole(item.roles, item.task), end: say.usd(cost(item)), note: note(item),
+      label: taskLink(item.task), end: measured(item.cost), note: note(item), under: under(item),
+      parts: item.steps.map(step => ({
+        color: step.role, value: step.cost, text: stepSummary(item, step), link: link(item.task, step.role),
+      })),
     })), "56px", "210px", usual),
     tasks.length > SHOWN && el("div", { class: "more" }, more),
     asTable("tarefas", ["Tarefa", ...heads(names), number("Total"), number("Refeito"), number("Sessões"),
       ...(lines ? [number("Por mil linhas de produto e teste")] : [])],
-    tasks.map(item => [taskLink(item.task), ...cells(names, item.roles), say.usd(cost(item)), say.usd(item.again),
-      String(item.sessions),
+    tasks.map(item => [taskLink(item.task), ...names.map(name => cell(item, name)), measured(item.cost),
+      measured(item.again), String(item.sessions),
       ...(lines ? [say.usd(item.per_thousand_lines)] : [])])));
 }
 
@@ -135,11 +167,12 @@ export default {
   id: "custos",
   title: "Custos",
   path: () => "costs",
+  opened: argument => opening(argument).key,
   draw(all, page) {
     const [key] = VIEWS[page.argument[0]] || VIEWS.entregas;
     const found = all[key];
     if (!found) return [choice(key, all), card(null, null, empty("Nenhuma sessão registrada."))];
-    return [choice(key, all), totals(found), byWorkflow(found), byTask(found, page.redraw),
+    return [choice(key, all), totals(found), byWorkflow(found), byTask(found, page),
       composition(found.parts, found.total),
       passes(found), byModel(found)];
   },

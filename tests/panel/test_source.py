@@ -120,6 +120,23 @@ class SourceTest(Case):
         self.assertEqual(found.quality()["first_review"], {"approved": 0, "tasks": 0})
         self.assertEqual([cycle["purpose"] for cycle in found.task("T001")["history"]], ["experiment", "implementation"])
 
+    def test_steps_have_the_reviews_and_the_usual_of_their_workflow(self):
+        self.backlog.write_text("| T001 | DONE | — | A | Faz. |\n")
+        self.cycle(CYCLE, "implementation")
+        path = self.runs / f"{CYCLE}.events.ndjson"
+        items = [json.loads(line) for line in path.read_text().splitlines()]
+        review = {**items[1], "event": "review", "round": 1, "verdict": "approved", "handoff_version": "0.4.0",
+                  **dict.fromkeys(("criteria", "category", "origin", "basis", "previous"), {}),
+                  "severity": {"high": 0, "medium": 1, "low": 0, "note": 0}}
+        write(path, [*items[:-1], review, items[-1]])
+        found = Source(self.project)
+        found.refresh()
+        step = found.costs()["delivery"]["tasks"][0]["steps"][0]
+        self.assertEqual([(run["verdict"], run["findings"] and run["findings"]["medium"]) for run in step["runs"]],
+                         [("approved", 1), (None, None)])
+        # A delivery of a known workflow, alone in it, has nothing to be compared with.
+        self.assertEqual(step["usual"], {"cost": None, "of": 0, "change": None})
+
     def test_project_without_experiment_and_with_it(self):
         found = Source(self.project)
         found.refresh()

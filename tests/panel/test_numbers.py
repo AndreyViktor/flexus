@@ -14,7 +14,7 @@ from runner import report
 
 def delivery(cost, workflow="standard", approved=True, corrections=0):
     """A finished task as panel.board gives it."""
-    return {"cost": cost, "seconds": 60.0, "workflow": {"name": workflow}, "first_review_approved": approved,
+    return {"id": "T900", "cost": cost, "seconds": 60.0, "workflow": {"name": workflow}, "first_review_approved": approved,
             "corrections": corrections}
 
 
