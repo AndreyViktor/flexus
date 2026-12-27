@@ -24,6 +24,8 @@ DEPENDENCY = re.compile(r"(T\d{3})(?::(\w+))?")
 TRIVIAL = re.compile(r"\[TRIVIAL\](\s+[^|\s])?")
 # Profile declared by a person: any [FLUXO...] is a marker, and only the names of the profiles are valid.
 PROFILE = re.compile(r"\[FLUXO([^\]\n|]*)\]")
+# A person forbids two tasks from running together: any [SEPARAR...] is a marker.
+SEPARATE = re.compile(r"\[SEPARAR([^\]\n|]*)\]")
 # The reason of a marker: its text up to the first period, the next marker or the end of the cell.
 REASON = re.compile(r"\s*([^|]*?)\s*(?:\.|\s\[|\||$)")
 RECORD = re.compile(r"\[Aceite\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
@@ -53,6 +55,8 @@ class Task:
     profile: str | None = None
     profile_reason: str | None = None
     trivial_reason: str | None = None
+    # Each task that must not run with this one, with the reason.
+    separations: tuple[tuple[str, str], ...] = ()
 
     @property
     def awaits_person(self) -> bool:
@@ -92,7 +96,24 @@ def parse_row(match: re.Match) -> Task:
                 # A repeated dependency keeps its strictest kind.
                 frozenset(kinds[TECHNICAL] - kinds[MANUAL] - kinds[""]), frozenset(kinds[MANUAL]), bool(trivial),
                 tuple(dict.fromkeys(found for found in CORRECTS.findall(text) if found != task_id)),
-                profile, profile_reason, reason_after(text, trivial.start() + len("[TRIVIAL]")) if trivial else None)
+                profile, profile_reason, reason_after(text, trivial.start() + len("[TRIVIAL]")) if trivial else None,
+                parse_separations(task_id, text))
+
+
+def parse_separations(task_id: str, text: str) -> tuple[tuple[str, str], ...]:
+    """The tasks named by [SEPARAR:Txxx] motivo, refusing a malformed, repeated or self marker."""
+    found: dict[str, str] = {}
+    for marker in SEPARATE.finditer(text):
+        name = marker.group(1)[1:] if marker.group(1).startswith(":") else ""
+        if not re.fullmatch(r"T\d{3}", name):
+            raise RuntimeError(f"{task_id}: marcador [SEPARAR] inválido; use [SEPARAR:Txxx] motivo.")
+        if name == task_id or name in found:
+            raise RuntimeError(f"{task_id}: [SEPARAR:{name}] repete a tarefa ou aponta para ela mesma.")
+        reason = reason_after(text, marker.end())
+        if not reason:
+            raise RuntimeError(f"{task_id}: [SEPARAR:{name}] exige o motivo.")
+        found[name] = reason
+    return tuple(found.items())
 
 
 def reason_after(text: str, position: int) -> str | None:
@@ -128,6 +149,9 @@ def parse_tasks(markdown: str) -> list[Task]:
         for dependency in sorted(task.manual):
             if dependency in by_id and by_id[dependency].acceptance is None:
                 raise RuntimeError(f"{task.id}: {dependency} não declara aceite manual; use {dependency} sem tipo.")
+        for other, _ in task.separations:
+            if other not in by_id:
+                raise RuntimeError(f"{task.id}: [SEPARAR:{other}] aponta para uma tarefa que não existe.")
     return tasks
 
 
@@ -176,6 +200,16 @@ def validate_profiles(before: list[Task], after: list[Task]) -> None:
     changed = sorted(task_id for task_id in old.keys() | new.keys() if old.get(task_id) != new.get(task_id))
     if changed:
         raise BacklogViolation(f"{', '.join(changed)}: a sessão alterou o marcador [FLUXO]; somente uma pessoa pode "
+                               "fazê-lo.")
+
+
+def validate_separations(before: list[Task], after: list[Task]) -> None:
+    """Refuse sessions that include, remove or change a separation of any task."""
+    old = {task.id: task.separations for task in before}
+    new = {task.id: task.separations for task in after}
+    changed = sorted(task_id for task_id in old.keys() | new.keys() if old.get(task_id, ()) != new.get(task_id, ()))
+    if changed:
+        raise BacklogViolation(f"{', '.join(changed)}: a sessão alterou o marcador [SEPARAR]; somente uma pessoa pode "
                                "fazê-lo.")
 
 

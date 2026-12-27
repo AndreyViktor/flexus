@@ -79,11 +79,13 @@ def _admit(resources: contextlib.ExitStack, target, occupy: Callable[..., int],
 
 
 def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait: bool,
-          announce: Callable[[], None] = lambda: None) -> Worker:
+          announce: Callable[[], None] = lambda: None, planning: bool = False,
+          extra: tuple[str, ...] = ()) -> Worker:
     """Open the worker of one project, with its lock, a slot of the machine and on its version.
 
     Without wait, a full machine raises Full. A dry run uses no slot. With --worktree, the execution is reserved
-    first and the worker runs it, while the principal checkout is only read.
+    first and the worker runs it, while the principal checkout is only read. Planning marks an execution of
+    run --parallel that will reserve files, and extra arguments are repeated last to the worker.
     """
     resources = contextlib.ExitStack()
     dry_run = getattr(args, "dry_run", False)
@@ -108,7 +110,8 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
             slot = occupy()
             data = home.data(worktrees.common)
             record, lease = resources.enter_context(executions.reserve(
-                target.common, target.root, args.tasks[0], data and home.task_prefix(data, target.root)))
+                target.common, target.root, args.tasks[0], data and home.task_prefix(data, target.root),
+                planning=planning))
             target = replace(target, root=record.worktree, base=record.base, home=record.directory,
                              execution=record.id, origin=record.project)
             passed = (lease, slot)
@@ -127,6 +130,9 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
                     raise RuntimeError(f"A execução {target.execution} não tem mais o worktree {target.root}.")
             revision = (worktrees.active() if args.command == "experiment"
                         else select(worktrees, target, args.command == "tick" or args.resume))
+        if getattr(args, "parallel", None) and not executions.git(
+                worktrees.development, "ls-tree", revision, "--", "runner/parallel.py"):
+            raise RuntimeError(f"A versão {revision[:12]} não executa --parallel. Use uma versão mais nova.")
         # Recorded before the installation, so that a removal sees the use or the worktree is created again.
         resources.enter_context(installations.using(worktrees.common, target.root, target.home, revision))
         if args.command == "run" and not dry_run:
@@ -138,7 +144,7 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
         command, directory = worker_command(
             worktrees, target, revision,
             ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
-             *_forwarded(sys.argv[2:]), *project, *chosen, *scheduled])
+             *_forwarded(sys.argv[2:]), *project, *chosen, *scheduled, *extra])
         announce()
         process = subprocess.Popen(command, cwd=directory, pass_fds=passed)
     except BaseException:
@@ -171,7 +177,97 @@ def finish(worktrees, args: argparse.Namespace, worker: Worker, signals: Signals
 
 def launch(worktrees, args: argparse.Namespace, target, signals: Signals) -> int:
     """Run the worker of one project to its end. Tick never waits for a slot."""
+    if getattr(args, "parallel", None) and not args.dry_run:
+        return run_parallel(worktrees, args, target, signals)
     return finish(worktrees, args, start(worktrees, args, target, signals, wait=args.command != "tick"), signals)
+
+
+def run_parallel(worktrees, args: argparse.Namespace, target, signals: Signals) -> int:
+    """Run up to args.parallel tasks of one project at the same time, each as an execution in a worktree.
+
+    After a task that failed or waits, no other one opens, and those already open go on.
+    """
+    from flexus_config import workflows as profiles
+    from flexus_config.configuration import resolve_config
+
+    from runner import parallel
+    from runner.backlog import effective, parse_tasks
+    from runner.cycle import validate_selection
+
+    running: dict[str, Worker] = {}
+    tried: set[str] = set()
+    codes: list[int] = []
+
+    def backlog() -> list:
+        return parse_tasks(executions.git(target.root, "show", "HEAD:docs/TASKS.md"))
+
+    # Refuses another run of this checkout, and another --parallel, while this one is open.
+    with single_cycle(target.home, target.root):
+        parallel.require_compatible(target.common)
+        workflows = resolve_config(target.root)["workflows"]
+        if args.tasks:
+            validate_selection(effective(backlog()), args.tasks)
+        maximum = args.max_tasks if args.max_tasks is not None else len(args.tasks or ()) or args.parallel
+        if not 1 <= maximum <= 35:
+            raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
+        opened = 0
+        while True:
+            while (len(running) < args.parallel and opened < maximum and not signals.received
+                   and all(code in (0, 2) for code in codes)):
+                tasks = backlog()
+                # A task that a person runs by itself also counts while its process is alive.
+                busy = [*running, *(record.task for record, _, _ in parallel.others(target.common, "")
+                                    if executions._locked(record.directory) and record.task not in running)]
+                task_id = parallel.following(tasks, args.tasks, tried, busy, workflows)
+                if task_id is None:
+                    break
+                if held := executions.holder(target.common, task_id, None):
+                    tried.add(task_id)
+                    codes.append(2)
+                    print(f"{task_id}: não aberta, está na execução {held}.", flush=True)
+                    continue
+                task = next(task for task in tasks if task.id == task_id)
+                planned = parallel.PLANNER in workflows[profiles.selected(task)[0]]["roles"]
+                own = argparse.Namespace(**{**vars(args), "worktree": True, "tasks": [task_id]})
+                try:
+                    # With a worker open, waiting for a slot of the machine could wait for its own.
+                    running[task_id] = start(worktrees, own, target, signals, wait=not running, planning=planned,
+                                             extra=("--tasks", task_id, "--max-tasks", "1"))
+                except limits.Full:
+                    if not running:
+                        raise
+                    break
+                except KeyboardInterrupt:
+                    break
+                except (RuntimeError, OSError, ValueError, ImportError) as exc:
+                    if not running:
+                        raise
+                    tried.add(task_id)
+                    codes.append(1)
+                    print(f"ERRO: {task_id}: {exc}", file=sys.stderr, flush=True)
+                    break
+                tried.add(task_id)
+                opened += 1
+            if not running:
+                break
+            while all(worker.process.poll() is None for worker in running.values()):
+                time.sleep(0.05)
+            for task_id, worker in list(running.items()):
+                if worker.process.poll() is None:
+                    continue
+                del running[task_id]
+                codes.append(finish(worktrees, args, worker, signals))
+                print(f"Tarefa encerrada: {task_id} · código {codes[-1]}", flush=True)
+    if signals.received:
+        return 130
+    left = [task_id for task_id in args.tasks or () if task_id not in tried]
+    if left:
+        print(f"Não abertas: {', '.join(left)}.", flush=True)
+    if any(code not in EXPECTED_CODES for code in codes):
+        return 1
+    if 3 in codes:
+        return 3
+    return 2 if 2 in codes or left else 0
 
 
 def remember(worktrees, root: Path) -> None:

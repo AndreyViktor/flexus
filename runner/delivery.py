@@ -21,7 +21,7 @@ from providers.contract import MODEL_ACCESS, PROVIDER, Harness, Metrics, Waiting
 from runner import findings as backlogged, telemetry
 from fnmatch import fnmatchcase
 
-from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles
+from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles, validate_separations
 from runner.gates import GateFailure, fingerprint, versionable
 from runner.handoffs import (HANDOFF_VERSION, PLAN_WITH_FILES, blocking, plan_criteria, read_handoff,
                              review_counts)
@@ -29,8 +29,8 @@ from runner.outcomes import (DeliveryError, HumanWait, ModelUnavailable, NoProgr
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
-from runner.refs import (CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, ref_at, task_base_ref,
-                         update_commits)
+from runner.refs import (CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, plan_update, ref_at,
+                         task_base_ref, update_commits)
 from flexus_config import workflows as profiles
 from flexus_config.workflows import MAX_RECOVERIES
 from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
@@ -74,8 +74,11 @@ class Delivery:
                  recoveries: int = 0, allow_overage: bool = False,
                  records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None,
                  workflows: dict | None = None, check_feature: Callable[[Path], None] | None = None,
-                 agents_of: Callable[[str], dict[str, Agent]] | None = None):
+                 agents_of: Callable[[str], dict[str, Agent]] | None = None,
+                 after_plan: Callable[[set[str], str], None] | None = None):
         self.root = root
+        # Reserves the planned files and brings the source branch, before the role that follows the plan.
+        self.after_plan = after_plan
         # Validates HEAD in the feature stage, for a profile whose gates include it.
         self.check_feature = check_feature
         self.workflows = workflows if workflows is not None else profiles.defaults()
@@ -289,6 +292,24 @@ class Flow:
         self.rejections = rejections(resumption.document) if resumption else {}
         self.integrations = list(self.rejections.values())
         self.measured = self.integrations[-1]["source"] if self.integrations else self.base
+        self._receive()
+
+    def _receive(self) -> None:
+        """Measure the change against the source that entered after the plan, which is not of this task."""
+        stages = self.stages or [stage for stage, _ in self.recorded]
+        if self.integrations or not stages or stages[0]["role"] != PLANNER:
+            return
+        found = plan_update(self.root, self.task.id, stages[0]["handoff"], self.delivery.execution.refs)
+        if found:
+            self.measured = found[1]
+
+    def _follow_plan(self, start: str) -> str:
+        """Run what comes between the plan and the next role, and return where that role starts."""
+        before = git(self.root, "rev-parse", "HEAD")
+        self.delivery.after_plan(self.planned or set(), self.stages[0]["handoff"])
+        self._receive()
+        head = git(self.root, "rev-parse", "HEAD")
+        return start if head == before else head
 
     def _workflow(self, record: dict | None) -> dict:
         """The profile recorded by the task, checked against the backlog and the floor, or the one that it selects."""
@@ -431,6 +452,9 @@ class Flow:
         else:
             start = git(self.root, "rev-parse", "HEAD")
             self.delivery.authorize(self.task.id, role)
+        if (self.delivery.after_plan and len(self.stages) == 1 and self.stages[0]["role"] == PLANNER
+                and not (resumption and resumption.pending)):
+            start = self._follow_plan(start)
         failures: set[tuple[str, str]] = set()
         scope = [f"Commit inicial do papel: {start}"] if role not in REVIEWERS or resumption else []
         justified = altered_tests(self.root, self.stages) if role == DEVELOPER else {}
@@ -669,8 +693,9 @@ class Flow:
             raise ScopeViolation(f"{self.task.id}: {role} alterou o campo agents de {CONFIG}. Parado.")
         if BACKLOG in changed:
             # Checked before the state, so that a human wait does not skip it.
-            validate_profiles(parse_tasks(git(self.root, "show", f"{before}:{BACKLOG}")),
-                              parse_tasks(git(self.root, "show", f"HEAD:{BACKLOG}")))
+            known, updated = (parse_tasks(git(self.root, "show", f"{commit}:{BACKLOG}")) for commit in (before, "HEAD"))
+            validate_profiles(known, updated)
+            validate_separations(known, updated)
         try:
             state = self._state()
         except HumanWait:
@@ -819,7 +844,7 @@ class Flow:
             files += 1
             added += int(plus) if plus.isdigit() else 0
             removed += int(minus) if minus.isdigit() else 0
-        since = f"da tarefa sobre a origem {self.measured}" if self.integrations else "desde o commit inicial"
+        since = f"da tarefa sobre a origem {self.measured}" if self.measured != self.base else "desde o commit inicial"
         lines += [f"Diferença {since}: {files} arquivo(s) · +{added} · -{removed}", self.red]
         lines += [f"Integração recusada: {item['review']} · origem {item['source']} · atualização {item['commit']} · "
                   f"conflitos: {listed(item['conflicts'])}" for item in self.integrations]

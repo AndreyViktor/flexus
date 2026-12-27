@@ -22,6 +22,8 @@ from runner.runtimes import Busy, exclusive, lock_path
 
 DIRECTORY = "flexus-executions"
 RECORD = "execution.json"
+# Files that the plan of an execution of run --parallel reserved. Null while it plans.
+FILES = "files.json"
 VERSION = "0.1.0"
 # The execution of the principal checkout.
 PRINCIPAL = "principal"
@@ -63,6 +65,16 @@ def _write(record: Record) -> None:
     finally:
         temporary.unlink(missing_ok=True)
     state.sync_directory(record.directory)
+
+
+def keep_files(directory: Path, files: list[str] | None) -> None:
+    temporary = directory / f"{FILES}.{os.getpid()}.tmp"
+    try:
+        temporary.write_text(json.dumps(files) + "\n", encoding="utf-8")
+        os.replace(temporary, directory / FILES)
+    finally:
+        temporary.unlink(missing_ok=True)
+    state.sync_directory(directory)
 
 
 def records(common: Path) -> list[Record]:
@@ -222,11 +234,11 @@ class Claims:
 
 
 @contextmanager
-def reserve(common: Path, root: Path, task: str, prefix: Path | None = None):
+def reserve(common: Path, root: Path, task: str, prefix: Path | None = None, *, planning: bool = False):
     """Create the execution of a task with its lock, worktree and branch, and close it at the end.
 
     Yield the record and the descriptor of the lock. The principal checkout is only read. The worktree is named
-    after the prefix, which is the root itself by default.
+    after the prefix, which is the root itself by default. Planning marks an execution that will reserve files.
     """
     if not TASK.fullmatch(task):
         raise RuntimeError(f"Tarefa inválida: {task}.")
@@ -252,6 +264,8 @@ def reserve(common: Path, root: Path, task: str, prefix: Path | None = None):
             try:
                 lease = held.enter_context(exclusive(record.directory, root))
                 _write(record)
+                if planning:
+                    keep_files(record.directory, None)
                 git(root, "worktree", "add", "-b", record.branch, str(record.worktree), base)
             except BaseException:
                 shutil.rmtree(record.directory, ignore_errors=True)

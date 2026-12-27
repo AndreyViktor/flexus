@@ -13,12 +13,13 @@ from typing import Callable, Protocol
 from providers import HarnessError
 from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, cause_of
 from runner.backlog import (BASELINE, PENDING, Task, check_records, effective, parse_tasks, validate_acceptance,
-                            validate_profiles, validate_trivial)
+                            validate_profiles, validate_separations, validate_trivial)
 from runner.executions import PRINCIPAL
 from runner.delivery import (BACKLOG, DEVELOPER, MAX_CORRECTIONS, PLANNER, DeliveryError, completed_ref,
                              NoProgress, discard_confirmations, ref_at, task_base_ref)
 from runner.integration import Integration, Rejection
-from runner.refs import cycle_ref
+from runner import parallel as together
+from runner.refs import cycle_ref, plan_update
 from runner.roles import changes
 from flexus_config import workflows as profiles
 from runner import state
@@ -184,6 +185,7 @@ def check_backlog(known: list[Task], updated: list[Task], task_id: str, done: bo
     validate_acceptance(known, updated)
     validate_trivial(known, updated)
     validate_profiles(known, updated)
+    validate_separations(known, updated)
     if done:
         validate_split(known, updated, task_id)
 
@@ -222,13 +224,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         check_base: Callable[[], None] | None = None,
         prepare_resume: Callable[[str | None], None] | None = None,
         records: telemetry.Telemetry | None = None, workflows: dict | None = None,
-        integration: Integration | None = None) -> int:
+        integration: Integration | None = None, parallel: int | None = None) -> int:
     """check_clean_git also applies the gates to a HEAD that has not passed them yet.
 
     Resume is the recorded execution to continue. Maximum and selected are then the ones that it recorded.
     Check_base judges the initial commit of a new cycle, after its backlog is accepted and before any session.
     Workflows are the effective profiles of the configuration, or the defaults when absent.
     Integration is that of an execution in a worktree, whose task enters the source branch before it is DONE.
+    Parallel is the number of tasks of a preview of run --parallel, which shows groups instead of one sequence.
     """
     workflows = workflows if workflows is not None else profiles.defaults()
     for name, profile in workflows.items():
@@ -324,7 +327,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         if resume:
             print("\n".join(preview))
             return 0
-        tasks = effective(opening_backlog())
+        known = opening_backlog()
+        tasks = effective(known)
+        if parallel:
+            if selected is not None:
+                validate_selection(tasks, selected)
+                execution.require_free(selected[:maximum])
+            print("\n".join(together.describe(known, selected, maximum, parallel, workflows)))
+            return 0
         if selected is not None:
             validate_selection(tasks, selected)
             execution.require_free(selected[:maximum])
@@ -374,10 +384,20 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         check_backlog(known, updated, task_id, current.state == "DONE")
         return current, after
 
+    def received(task_id: str, known: list[Task], document: dict | None) -> list[Task]:
+        """The backlog of the source that entered after the plan, when there is one, or else the known one."""
+        recorded = (execution.document or document or {}).get("task", {})
+        stages = recorded.get("roles") if recorded.get("id") == task_id else None
+        if stages and stages[0]["role"] == PLANNER and stages[0]["handoff"]:
+            if found := plan_update(root, task_id, stages[0]["handoff"], execution.refs):
+                return backlog_at(root, found[1])
+        return known
+
     def finish(task: Task, known: list[Task], before: str, document: dict | None = None,
                verified: tuple[Task, str] | None = None) -> None:
         """Verify and, in a worktree, integrate. A rejected integration delivers a correction and verifies it again."""
         task_id = task.id
+        known = received(task_id, known, document)
         current, after = verified or verified_result(task_id, known, before)
         while True:
             if current.state == "BLOCKED":
@@ -416,7 +436,16 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             check_records(updated, task_file.parent)
             check_backlog(backlog_at(root, source), updated, task_id, True)
 
-        return integration.integrate(execution.document["task"]["roles"][-1]["handoff"], verify)
+        stages = execution.document["task"]["roles"]
+        used = together.borrowed(integration.common, integration.record, stages)
+        for other, paths in used.items():
+            print(f"{task_id}: arquivos fora do plano em uso por {other}: {', '.join(paths)}.", flush=True)
+        result = integration.integrate(stages[-1]["handoff"], verify)
+        rejected = isinstance(result, Rejection)
+        records.integration(("conflict" if result.conflicts else "gates") if rejected else "entered",
+                            list(result.conflicts) if rejected else [],
+                            sorted({path for paths in used.values() for path in paths}))
+        return result
 
     def correct(task: Task, rejection: Rejection) -> None:
         """Spend a correction on a rejected integration and reopen the delivery from the record of the execution."""
@@ -455,7 +484,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
                 skipped.append(f"{task_id} (depende de {', '.join(unmet(item, by_id))})")
         if concluded:
             if record["stage"] == HUMAN_WAIT:
-                _, concluded_head = verified_result(resumed.id, initial, record["base"])
+                _, concluded_head = verified_result(resumed.id, received(resumed.id, initial, resume), record["base"])
             else:
                 concluded_head = git(root, "rev-parse", "HEAD")
             print(f"{resumed.id}: encerrada antes da interrupção.", flush=True)

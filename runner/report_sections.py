@@ -10,6 +10,7 @@ import json
 
 from providers.contract import TOKEN_CATEGORIES
 from runner import prices, telemetry
+from runner.state import parse_moment
 
 # Origin of each value: measured by the Runner, reported by the harness or estimated from the price table.
 MEASURED, REPORTED, ESTIMATED, ABSENT = "measured", "harness", "estimated", "absent"
@@ -97,6 +98,56 @@ def lifecycle(events: list[dict], sessions: list[dict]) -> dict:
                         "wait_seconds": _value(round(sum(waits), 3), MEASURED),
                         "session_seconds": session_seconds}
     return result
+
+
+# Waits that a serial run would not have, so they do not count as time of work.
+CONTENTION = ("gate_wait", "files_wait")
+
+
+def parallelism(events: list[dict], sessions: list[dict]) -> dict:
+    """Groups of cycles that overlapped in time, the waits for files and the refused integrations.
+
+    The time gained is an estimate: the intervals of the cycles without their waits, less the time the group took.
+    """
+    cycles = defaultdict(list)
+    for event in events:
+        cycles[event["cycle"]].append(event)
+    spans = []
+    for name, own in cycles.items():
+        moments = [parse_moment(event["at"]) for event in own]
+        waited = sum(event["duration_seconds"] for event in own if event["event"] in CONTENTION)
+        spans.append((min(moments), max(moments), name, waited, {event["task"] for event in own if event["task"]}))
+    grouped: list[dict] = []
+    for start, end, name, waited, tasks in sorted(spans, key=lambda span: span[:3]):
+        if not grouped or start >= grouped[-1]["end"]:
+            grouped.append({"start": start, "end": end, "cycles": [], "tasks": set(), "serial": 0.0})
+        group = grouped[-1]
+        group["end"] = max(group["end"], end)
+        group["cycles"].append(name)
+        group["tasks"] |= tasks
+        group["serial"] += (end - start).total_seconds() - waited
+    groups = []
+    for group in grouped:
+        if len(group["cycles"]) < 2:
+            continue
+        elapsed = (group["end"] - group["start"]).total_seconds()
+        costs = [session["estimated_cost_usd"] for session in sessions
+                 if session["cycle"] in group["cycles"] and session["estimated_cost_usd"] is not None]
+        groups.append({"cycles": group["cycles"], "tasks": sorted(group["tasks"]),
+                       "elapsed_seconds": _value(round(elapsed, 3), MEASURED),
+                       "serial_seconds": _value(round(group["serial"], 3), ESTIMATED),
+                       "gained_seconds": _value(round(group["serial"] - elapsed, 3), ESTIMATED),
+                       "estimated_cost_usd": _value(round(sum(costs), 6) if costs else None, ESTIMATED)})
+
+    def listed(name: str, keys: tuple[str, ...], keep) -> list[dict]:
+        rows = [{"task": event["task"], "cycle": event["cycle"], **{key: event[key] for key in keys}}
+                for event in events if event["event"] == name and keep(event)]
+        return sorted(rows, key=lambda row: json.dumps(row, sort_keys=True))
+
+    return {"groups": groups,
+            "files_waits": listed("files_wait", ("holders", "files", "duration_seconds"), lambda event: True),
+            "refused_integrations": listed("integration", ("result", "conflicts"),
+                                           lambda event: event["result"] != "entered")}
 
 
 # The role whose sessions are the additional verification of a profile with a second review.

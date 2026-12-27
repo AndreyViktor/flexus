@@ -72,6 +72,20 @@ def update_commits(root: Path, task_id: str, prefix: str | None = None) -> dict[
     return found
 
 
+def plan_update(root: Path, task_id: str, plan: str, prefix: str | None = None) -> tuple[str, str] | None:
+    """The update applied after an accepted plan and the commit of the source that it brought, or None.
+
+    Its ref is named by the handoff of the plan. An update that did not reach HEAD does not count.
+    """
+    commit = git(root, "for-each-ref", "--format=%(objectname)", integration_ref(task_id, plan, prefix))
+    updates = update_commits(root, task_id, prefix)
+    while commit in updates:
+        if ancestor(root, commit, "HEAD"):
+            return commit, updates[commit]
+        commit = git(root, "rev-parse", f"{commit}^1")
+    return None
+
+
 def accepted_prefix(task_id: str, prefix: str | None = None) -> str:
     """Name the refs of the handoffs that the Runner accepted in the current attempt of a task."""
     return f"{prefix or ROOT}/accepted/{task_id}/"

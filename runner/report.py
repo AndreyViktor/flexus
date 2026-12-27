@@ -473,6 +473,7 @@ def build(inputs: dict) -> dict:
             "workflows": report_sections.profiles(events),
             "additional_verification": report_sections.additional_verification(sessions),
             "escalations": report_sections.escalations(events),
+            "parallel": report_sections.parallelism(events, sessions),
             "calibration": calibration.build(
                 sessions, events, {task for task in task_ids if inputs["tasks"].get(task, [None])[0] == "DONE"},
                 inputs.get("profiles", {}), inputs.get("workflows") or _workflows(workflows.defaults())),
@@ -580,6 +581,22 @@ def markdown(document: dict) -> str:
         lines += _table(["tarefa", "ciclo", "sessão", "papel", "original", "usado", "motivo", "contagem"],
                         [[row["task"], row["cycle"], row["session"], row["role"], agent(row["original"]),
                           agent(row["used"]), row["reason"], row["count"]] for row in document["escalations"]])
+    together = document["parallel"]
+    if any(together.values()):
+        lines += ["", "## Execuções simultâneas", "",
+                  "Tempo em série e tempo ganho são estimativas pelos intervalos dos ciclos.", ""]
+        lines += _table(["ciclos", "tarefas", "decorrido s", "em série s", "ganho s", "custo estimado"],
+                        [[", ".join(row["cycles"]), ", ".join(row["tasks"]), row["elapsed_seconds"],
+                          row["serial_seconds"], row["gained_seconds"], row["estimated_cost_usd"]]
+                         for row in together["groups"]])
+        lines += ["", "### Esperas por arquivos", ""]
+        lines += _table(["tarefa", "ciclo", "execuções", "arquivos", "espera s"],
+                        [[row["task"], row["cycle"], ", ".join(row["holders"]), ", ".join(row["files"]),
+                          row["duration_seconds"]] for row in together["files_waits"]])
+        lines += ["", "### Integrações recusadas", ""]
+        lines += _table(["tarefa", "ciclo", "motivo", "conflitos"],
+                        [[row["task"], row["cycle"], row["result"], ", ".join(row["conflicts"])]
+                         for row in together["refused_integrations"]])
     lines += calibration.markdown(document["calibration"], _table)
     quality = document["quality"]
     lines += ["", "## Qualidade", "", f"- Aprovação na primeira revisão: {_cell(quality['first_review'])}",

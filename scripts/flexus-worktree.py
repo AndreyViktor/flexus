@@ -475,7 +475,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     records = (telemetry.Telemetry(directory, observer=notifier and notifier.observe)
                if not args.dry_run else telemetry.Telemetry())
     # A preview of --worktree belongs to no execution yet, so every one of them may keep its task.
-    claims = executions.Claims(target.common, None if args.worktree and args.dry_run
+    claims = executions.Claims(target.common, None if (args.worktree or args.parallel) and args.dry_run
                                else target.execution or executions.PRINCIPAL)
     recorded_state = state.Execution(target.home / state.DIRECTORY, settled=records.request)
     if not args.dry_run:
@@ -667,7 +667,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                           "overage": args.allow_overage}
     else:
         harness, selected = args.harness, args.tasks
-        maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks) if args.tasks else 1)
+        maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks or ()) or args.parallel or 1)
         authorizations = {"recoveries": args.recoveries or 0, "logs": args.logs, "overage": args.allow_overage}
     if not 1 <= maximum <= 35:
         raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
@@ -681,6 +681,18 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         # These limits do come from the record, so the person who resumes sees them.
         print(f"Ciclo registrado: {', '.join(selected) if selected else 'ordem do backlog'} · limite {maximum} · "
               f"recuperações {recoveries}", flush=True)
+    integration = None
+    after_plan = None
+    if isolated:
+        from runner import parallel
+
+        files = parallel.Files(target.common, isolated)
+        if files.reserved:
+            def after_plan(planned: set[str], plan: str) -> None:
+                """Only an execution of run --parallel waits for files and receives the source after its plan."""
+                files.wait(planned, execution.attend, records.files_wait)
+                integration.refresh(plan)
+
     delivery = None
     execution = state.Execution(target.home / state.DIRECTORY, claims=claims)
     workflows = None
@@ -734,7 +746,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
                             workflows=workflows, check_feature=check_feature,
-                            agents_of=cache(lambda name: resolve_agents(settings, harness, name)))
+                            agents_of=cache(lambda name: resolve_agents(settings, harness, name)),
+                            after_plan=after_plan)
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
         settings = resolve_config(worktrees.development if experiment else target.root)
@@ -756,13 +769,14 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                   turn=gate_turn("task", target.base),
                   **round_progress("task", target.base))
 
-    integration = (integrations.Integration(isolated, target.common, execution, check_with_gates)
-                   if isolated else None)
+    if isolated:
+        integration = integrations.Integration(isolated, target.common, execution, check_with_gates)
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,
                            check_base=check_base if target.consumer or experiment else None, prepare_resume=prepare_resume,
-                           records=records, workflows=workflows, integration=integration)
+                           records=records, workflows=workflows, integration=integration,
+                           parallel=None if args.resume else args.parallel)
     worktrees.require_active(revision)
     return result
 
@@ -928,6 +942,11 @@ def chosen_target(worktrees: Worktrees, args: argparse.Namespace) -> Target:
 
 def run_target(worktrees: Worktrees, args: argparse.Namespace) -> Target:
     """Project of run, tick or experiment. A new cycle starts on the principal checkout, even with --worktree."""
+    if (number := getattr(args, "parallel", None)) is not None:
+        if args.command != "run" or args.resume or args.worktree:
+            raise RuntimeError("--parallel vale só em run, sem --resume nem --worktree.")
+        if not 1 <= number <= 35:
+            raise RuntimeError("--parallel deve estar entre 1 e 35.")
     if args.command == "tick" or args.command == "run" and args.resume:
         if getattr(args, "worktree", False):
             raise RuntimeError("--worktree começa um ciclo novo e não vale com --resume.")
@@ -1229,6 +1248,9 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
     parser.add_argument("--worktree", action="store_true",
                         help="executa a única tarefa de --tasks num worktree e numa branch próprios, ao lado de outras "
                              "execuções do projeto")
+    parser.add_argument("--parallel", type=int, metavar="N",
+                        help="executa ao mesmo tempo até N tarefas sem dependência, separação nem arquivos em comum "
+                             "nos planos, cada uma em worktree")
     parser.add_argument("--purpose", choices=purposes,
                         help="finalidade do ciclo, registrada no estado e nos eventos. Padrão: implementation")
     parser.add_argument("--context-builder", action="store_true",

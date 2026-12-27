@@ -135,6 +135,28 @@ class Integration:
                 if self._advance(task, head, tip):
                     return head
 
+    def refresh(self, plan: str) -> None:
+        """Bring the source branch into the branch of the execution after its plan, confirmed by a ref of the Runner.
+
+        Nothing is created when the source has nothing new, and an interrupted movement is only finished.
+        """
+        task = self.execution.document["task"]["id"]
+        ref = integration_ref(task, plan, self.execution.refs)
+        head = _output(self.root, "rev-parse", "HEAD")
+        left = _output(self.root, "for-each-ref", "--format=%(objectname)", ref)
+        if left and left != head and ancestor(self.root, head, left):
+            _move(self.root, left)
+            head = left
+        tip = self._tip()
+        if ancestor(self.root, tip, head):
+            return
+        commit, conflicts = self._update(task, head, tip)
+        if conflicts:
+            raise DeliveryError(f"{task}: {self.source} conflita com o plano em {', '.join(conflicts)}. Uma pessoa "
+                                f"ajusta {self.source} e usa run --resume, ou cancela a execução.")
+        _git(self.root, "update-ref", ref, commit)
+        _move(self.root, commit)
+
     def reject(self, rejection: Rejection) -> None:
         """Record a rejection, which spends a correction, and only then move the branch to the conflicts."""
         self.execution.reject(rejection.recorded())

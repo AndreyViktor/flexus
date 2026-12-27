@@ -17,8 +17,8 @@ from runner.backlog import BASELINE
 from runner.handoffs import read_handoff
 from runner.outcomes import refused
 from runner.prompt import listed
-from runner.refs import (accepted_ref, ancestor, confirmations, cycle_ref, integration_ref, ref_at, task_base_ref,
-                         update_commits)
+from runner.refs import (accepted_ref, ancestor, confirmations, cycle_ref, integration_ref, plan_update, ref_at,
+                         task_base_ref, update_commits)
 from runner.roles import (DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND_REVIEWER, TESTER, changes, handoff_number, handoff_path,
                           outside_role)
 from runner.state import DONE, VERIFICATION
@@ -289,6 +289,9 @@ def check_record(root: Path, task_id: str, document: dict, refs: str | None = No
             raise refused(task_id, f"o Runner não confirma o aceite de {role} em {commit[:12]}")
         accepted.append((stage, handoff))
         last, number = commit, found
+        # The source branch may have entered after the plan, and the next stage starts from that update.
+        if role == PLANNER and (updated := plan_update(root, task_id, path, refs)) and ancestor(root, commit, updated[0]):
+            last = updated[0]
         if rejection:
             # The record alone rejects nothing, and the next stage starts from the update.
             update = rejection["commit"]

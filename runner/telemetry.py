@@ -31,7 +31,7 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.13.0"
+EVENT_VERSION = "0.14.0"
 # Events of a round of gates while it waits or runs. They only tell its progress, so the measures leave them out.
 ROUND = ("gates_waiting", "gates_open", "gate_provisional")
 # Events of the lifecycle of a cycle, from 0.7.0.
@@ -420,6 +420,15 @@ class Telemetry:
         """A round of gates waited for its turn. The wait is not part of the duration of any gate."""
         self._event("gate_wait", gate_stage=stage, commit=commit, started_at=started_at,
                     duration_seconds=round(seconds, 3))
+
+    def files_wait(self, holders: list[str], files: list[str], started_at: str, seconds: float) -> None:
+        """An execution waited, after its plan, for others that use the same files."""
+        self._event("files_wait", holders=holders, files=files, started_at=started_at,
+                    duration_seconds=round(seconds, 3))
+
+    def integration(self, result: str, conflicts: list[str], shared: list[str]) -> None:
+        """One attempt to enter the source branch, with the files used by other executions outside the plan."""
+        self._event("integration", result=result, conflicts=conflicts, shared=shared)
 
     def gates_waiting(self, stage: str, commit: str) -> None:
         """A round of gates began to wait for its turn."""

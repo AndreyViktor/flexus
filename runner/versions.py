@@ -68,6 +68,10 @@ EVENT_HISTORY = {
     "cycle_start": {"0.13.0": ("purpose", "execution", "runner", "queue", "next", "limit")},
     # A round of gates began to wait for the turn of the machine. gate_wait closes it with its duration.
     "gates_waiting": {"0.13.0": ("gate_stage", "commit")},
+    # An execution of run --parallel waited after its plan for the executions that use the same files.
+    "files_wait": {"0.14.0": ("holders", "files", "started_at", "duration_seconds")},
+    # One attempt of an execution in a worktree to enter the source branch: entered, conflict or gates.
+    "integration": {"0.14.0": ("result", "conflicts", "shared")},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c

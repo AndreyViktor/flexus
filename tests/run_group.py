@@ -18,7 +18,7 @@ GROUPS = {
              "test_declaration workflow_flow",
     "recovery": "causes gates recovery requests reuse state status validity waits",
     "cycle": "backlog calibration context cycle events executions experiment experiment_decision experiment_report "
-             "findings home installations integration ledger limits notices opening prices profile_agents_flow profile_marker "
+             "findings home installations integration ledger limits notices opening parallel prices profile_agents_flow profile_marker "
              "profile_selection releases launcher report runtime_files schedule scheduler task_runner telemetry token_divergence "
              "tracking versions",
 }
