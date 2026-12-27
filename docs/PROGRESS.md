@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T092 · diagramas no painel
 
-**Estado:** `IN_PROGRESS`, implementada e aguardando revisão. Plano no [handoff do planner](handoffs/T092/1-technical_planner.json), com os critérios C1 a C10, e [evidências](evidence/T092.md).
+**Estado:** `IN_PROGRESS`, com correção pedida na [primeira revisão](handoffs/T092/4-reviewer.json). Plano no [handoff do planner](handoffs/T092/1-technical_planner.json), com os critérios C1 a C10, e [evidências](evidence/T092.md).
 
 **Objetivo.** Mostrar workflows e tarefas como diagramas de caixas clicáveis, com o detalhe de cada etapa, onde a tarefa está ou parou, as anteriores e as próximas.
 
@@ -16,4 +16,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Limite.** A página foi conferida no Node, sem navegador: aparência, toque, larguras e tema escuro não foram vistos.
 
-**Próximo passo.** Revisão.
+**Próximo passo.** Correção de R1 e R2: a classe `track` do diagrama coincide com a dos gráficos, tira da vista o retorno ao Developer e altera o gráfico de Custos.

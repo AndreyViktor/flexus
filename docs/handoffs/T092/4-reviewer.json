@@ -1,0 +1,140 @@
+{
+  "version": "0.4.0",
+  "task": "T092",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Pede correção por uma classe CSS repetida, com dois efeitos: o retorno ao Developer fica fora da tela (R1) e o gráfico de Custos regrediu (R2). Abri a página num navegador Chromium sem janela, com perfil temporário e sem rede, com os registros deste projeto e cinco projetos descartáveis, em larguras de 375 a 1600 px e nos dois temas. Isso cobre boa parte dos limites de docs/evidence/T092.md: mouse, teclado, toque emulado, foco e nova leitura funcionam. Nas 48 entregas reais, a soma das etapas é igual à das sessões. R3 a R5 não bloqueiam. Não testei leitor de tela, celular físico nem execução real com worktree.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/panel/test_diagram.py: etapas dos três perfis e limite ajustado em flexus.yaml. No navegador, os três cartões trazem marca, RED, gates, correções, recuperações e escalonamento em texto, e cada caixa o seu agente."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "No navegador, com Source.propose deste projeto: a troca do Developer do Padrão marcou a caixa, mostrou custo, diferença e comando; Desfazer escolhas voltou ao agente em uso; dois revisores iguais deram a mensagem do servidor e desligaram Preparar mudança. test_workflows.py não mudou."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_diagram.py: sessão, RED, gates e entre etapas, com um só passo now. Sonda própria: um ciclo com duas tarefas dá uma entrega para cada em previous, sem misturar passagens. No navegador, a atual, a fila e as anteriores aparecem com diagrama."
+    },
+    {
+      "criterion": "C4",
+      "status": "not_proven",
+      "evidence": "Os dados estão certos: RED, recuperação e soma do custo em tests/panel/test_diagram.py e nas 48 entregas reais. Falta a página mostrar o retorno ao Developer com as correções usadas e o limite: no Padrão e no Crítico ele fica fora da área visível em 800, 1000, 1280 e 1600 px (R1)."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "No navegador: mouse e foco trocam o resumo e a saída o devolve; clique, Enter e toque emulado abrem o detalhe; em T080 a lista tem as três passagens e a primeira troca a sessão; Esc e Fechar fecham e devolvem o foco à caixa."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_diagram.py e navegador, com registros das classes do Runner: falha e Runner encerrado marcam parou aqui; cota vencida, em espera; pausa, pausada. O cartão traz o motivo, e outra caixa abre. Sonda com o runtime promovido: o comando de retomada existe."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/panel/test_diagram.py: sem marca, critical e TRIVIAL, só com next, sem passagem nem custo. No navegador, as tarefas da fila aparecem tracejadas, com a seguir e sem valores gastos."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "tests/panel/test_style.py: cores nos dois temas, contraste de 4,5 e nenhum .js com cor. Leitura do código: só parts.js desenha a caixa, usada por status.js e workflows.js."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "No navegador, em 1280 px claro e 375 px escuro, a página não rola para o lado em Status e Workflows. Tab segue a ordem das caixas, cada uma com aria-label de nome, estado, tempo, custo, agente e passagens, e o retorno existe em texto. Leitor de tela não foi usado."
+    },
+    {
+      "criterion": "C10",
+      "status": "proven",
+      "evidence": "tests/panel/test_diagram.py: outra sequência de papéis e integração pendente, feita e recusada. Sonda com registro em flexus-executions: a caixa só aparece com ele. No navegador, uma leitura com dados novos manteve etapa aberta, foco e posição horizontal."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "panel/static/style.css",
+      "problem": "O diagrama usa a classe track, que as barras de charts.js já usavam. A regra antiga, mais abaixo no arquivo, aplica display: flex, e o retorno ao Developer fica ao lado das caixas, e não sob elas. Em T080, a 1280 px, a área visível termina em 1239 px e o retorno, com correções 1 de 2 e recuperações 1 de 1, começa em 1362 px. As caixas também não ocupam a largura do cartão, e o diagrama de seis etapas rola para o lado até em 1600 px. Em 375 px, o retorno divide a largura com as caixas.",
+      "correction": "Dar ao diagrama uma classe própria. Com display: block no elemento, conferi em 1280 px que as caixas ocupam o cartão, o retorno fica sob elas, do Developer ao Reviewer, e a rolagem some. Conferir a posição num navegador, em larguras de computador e em 375 px, e impedir por teste que a classe do diagrama volte a coincidir com a dos gráficos.",
+      "consequence": "Quem abre Status ou Workflows no Padrão ou no Crítico não vê o retorno, as correções usadas nem o limite no diagrama, porque nada indica que é preciso rolar para o lado. É parte expressa do aceite.",
+      "cause": {
+        "description": "Nome de classe repetido em style.css: a regra .track dos gráficos vem depois e vence a do diagrama.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "high",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/style.css",
+      "problem": "A mesma repetição aplica overflow-x: auto e padding: 3px a todas as barras dos gráficos. Comparei Custos com o commit inicial da tarefa, com os mesmos dados, em 1280 px: o texto de T081, não medido · 1 sessão sem custo, agora aparece cortado ao meio na altura e no fim; a linha da entrega típica, antes contínua, virou traços soltos; e 12 das 20 barras viraram áreas com rolagem vertical. As barras de Desempenho também ganharam o espaço interno.",
+      "correction": "Os gráficos voltam a ter a aparência do commit inicial, com overflow visible e sem padding em .track. A classe própria do diagrama, pedida em R1, resolve os dois. Comparar Custos e Desempenho com o commit inicial num navegador.",
+      "consequence": "Quem abre Custos não consegue ler o valor de uma tarefa sem custo medido, e a linha de referência do gráfico principal fica quebrada. Os dois funcionavam antes desta entrega.",
+      "cause": {
+        "description": "A regra .track nova, do diagrama, também alcança as barras de charts.js.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C10",
+      "file": "tests/panel/test_diagram.py",
+      "problem": "Casos previstos no plano não têm teste, e o desvio não foi declarado. Em cópias, alterei uma coisa de cada vez e os testes do painel que rodei passaram: live.worktrees sem achar nada, integração em toda entrega, tarefa do meio lendo o ciclo inteiro, agentes da execução ignorados, marca que o runtime ignora, usual sem amostra mínima ou pelo máximo, usual de gates e RED trocados, rodada aberta fora de checks, experimento em anteriores, tarefa parada concluída à mão, espera humana e conferência final contada como passagem de gates. Sondei a integração e a tarefa do meio, e o código está certo.",
+      "correction": "Casos em Source.status com registro em flexus-executions, ciclo de duas tarefas, amostra de cinco entregas, marca ignorada e experimento, e em diagram.steps com espera humana, tarefa concluída à mão e conferência final.",
+      "cause": {
+        "description": "Os testes cobrem diagram.steps com worktree informado à mão e pouco da ligação em source.py e live.py.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C10",
+      "file": "panel/static/sections/workflows.js",
+      "problem": "Escolher um modelo redesenha os diagramas e perde a posição horizontal: em 800 px, com o Padrão rolado em 200 px e o Reviewer aberto, a escolha voltou a rolagem para 0. A caixa que mudou pode sair da vista. Além disso, trocar para a aba Em todos leva o foco do teclado da aba para a caixa.",
+      "correction": "Guardar e repor a posição horizontal também nesse redesenho, e manter o foco na aba escolhida.",
+      "cause": {
+        "description": "O redesenho de cards não passa por draw de app.js, que repõe a posição, e box ignora a aba do endereço.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/sections/workflows.js",
+      "problem": "A função steps, antes de calibration, não é mais chamada e repete escalated, com o mesmo comentário.",
+      "correction": "Remover steps.",
+      "cause": {
+        "description": "A tabela que a usava saiu e a função ficou.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "O diff do developer só amplia os imports e acrescenta casos. O teste do RED e as suas asserções estão iguais aos do tester."
+    }
+  ]
+}
