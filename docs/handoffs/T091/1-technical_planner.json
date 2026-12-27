@@ -1,0 +1,174 @@
+{
+  "version": "0.4.0",
+  "task": "T091",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Fora do WSL2, o Windows recebe uma mensagem com o caminho a seguir, e não um erro de importação, no comando flexus e na CLI do runtime.",
+      "verification": "tests/runner/test_launcher.py (RED): processo separado com sys.modules['fcntl'] = None executa launcher/flexus_launcher.py e scripts/flexus-worktree.py como __main__. Cada um sai com 1, sem Traceback, cita WSL2 e o guia de instalação, e nada é criado no HOME temporário."
+    },
+    {
+      "id": "C2",
+      "criterion": "schedule check diz o que falta antes do primeiro ciclo: WSL1, bubblewrap ausente, socat ausente, Git, CLI do harness e projeto em /mnt/c. Cada falta sai como FALHA, com o que fazer, e o comando termina com 1.",
+      "verification": "tests/runner/test_linux.py: um caso por falta, em que só ela é relatada, e um caso completo sem falha. Git e harness ausentes já estão em test_scheduler.py, test_each_absent_tool_is_the_only_one_reported. test_launcher.py: sem Git no PATH, o comando flexus diz isso, porque sem Git o diagnóstico não chega a rodar. Um caso em test_scheduler.py prova que scheduler.check inclui os itens de Linux com sys.platform simulado, e que no macOS eles não aparecem."
+    },
+    {
+      "id": "C3",
+      "criterion": "Em Linux e WSL2, run e schedule check avisam que a retomada automática está desligada quando o cron não está instalado ou não está em execução, com o comando para resolver. Com o cron em execução e a linha instalada, run não avisa.",
+      "verification": "tests/runner/test_scheduler.py, com sys.platform e a pasta /proc simulados: linha no crontab com o processo do cron, linha sem o processo (sem systemd), crontab sem a linha e nenhum comando crontab. Conferir advice nos quatro e o item Cron de check. No macOS, os textos atuais de advice não mudam."
+    },
+    {
+      "id": "C4",
+      "criterion": "O guia cobre da instalação do WSL2 ao painel aberto no navegador do Windows, e os aceites que dependem de uma pessoa ficam em T110.",
+      "verification": "Revisão de docs/INSTALLATION.md contra a tabela da especificação: WSL2, systemd, pacotes, harness, Flexus, projeto fora de /mnt/c, diagnóstico, cron, primeiro ciclo e endereço do painel no Windows. Cada comando do Flexus citado existe em --help. T110 está em TODO, depende de T091, traz [AGUARDA_HUMANO] e os dois aceites restantes: suíte em Linux limpo e guia em um Windows real."
+    }
+  ],
+  "steps": [
+    "RED em tests/runner/test_launcher.py, no gate runner: o launcher sem fcntl deve sair com 1 e citar WSL2. Hoje termina em ModuleNotFoundError na linha import fcntl.",
+    "launcher/flexus_launcher.py: import fcntl tolerante a ImportError, e main recusa antes de data_folder e install. scripts/flexus-worktree.py: a mesma conferência no início de main, antes de 'from runner import controller, limits', que carrega fcntl.",
+    "providers/contract.py: Harness ganha um campo com os programas que o sandbox exige em Linux e o pacote de cada um, vazio por padrão. ClaudeCode declara bwrap, do pacote bubblewrap, e socat.",
+    "runner/linux.py: versão do WSL por /proc/sys/kernel/osrelease, caminho em unidade do Windows, programas do sandbox por shutil.which, harness resolvido em /mnt/<letra> e processo do cron em /proc/*/comm. As leituras de /proc recebem a pasta como parâmetro, para o teste.",
+    "scheduler.check acrescenta os itens de runner/linux.py só quando sys.platform é linux. Reusar Finding, OK, WARNING e FAILURE, sem outro formato de saída nem outro comando.",
+    "scheduler.advice: em Linux, linha presente com o cron parado passa a avisar. Sem crontab, os comandos começam pela instalação do cron. Reusar installed e cron_job, sem mudar o que contam como instalado.",
+    "Guia em docs/INSTALLATION.md, tabela de resultados e trecho do cron em docs/DOGFOODING.md, requisitos no README, T110 no docs/ROADMAP.md (linha da fase N e item 11 da ordem) e docs/evidence/T091.md."
+  ],
+  "files": [
+    {
+      "path": "launcher/flexus_launcher.py",
+      "symbols": ["main"],
+      "reason": "C1: mensagem no Windows nativo antes de qualquer gravação"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": ["main"],
+      "reason": "C1: a mesma recusa na CLI do runtime"
+    },
+    {
+      "path": "runner/linux.py",
+      "symbols": [],
+      "reason": "C2 e C3: o que só existe em Linux e WSL, separado das definições de launchd e cron",
+      "new": true
+    },
+    {
+      "path": "runner/scheduler.py",
+      "symbols": ["check", "advice"],
+      "reason": "C2 e C3: incluir os itens de Linux e o aviso do cron parado"
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": ["Harness"],
+      "reason": "C2: programas do sandbox declarados pelo adaptador"
+    },
+    {
+      "path": "providers/claude_code.py",
+      "symbols": ["ClaudeCode"],
+      "reason": "C2: bubblewrap e socat"
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "symbols": [],
+      "reason": "RED e C1, e Git ausente de C2"
+    },
+    {
+      "path": "tests/runner/test_linux.py",
+      "symbols": [],
+      "reason": "C2: um caso por falta",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "symbols": ["InstalledTests", "EnvironmentTests"],
+      "reason": "C3 e a ligação de C2 com scheduler.check"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": ["GROUPS"],
+      "reason": "test_linux.py no grupo cycle, sem o que todos os grupos reprovam"
+    },
+    {
+      "path": "docs/INSTALLATION.md",
+      "symbols": [],
+      "reason": "C4: seção Windows pelo WSL2 e requisitos de Linux"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "novos itens de schedule check e o cron no WSL2"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "Windows pelo WSL2 nos requisitos, em inglês, com link para o guia"
+    },
+    {
+      "path": "docs/ROADMAP.md",
+      "symbols": [],
+      "reason": "T110 na fase N e na ordem de execução"
+    },
+    {
+      "path": "docs/evidence/T091.md",
+      "symbols": [],
+      "reason": "evidência por critério, com o que é simulado",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/scheduler.py: check_version e check_signature mostram o formato de cada item, com o que fazer no detalhe.",
+    "panel/live.py, process_start, e tests/panel/test_live.py, test_linux_start_counts_ticks_since_the_boot: comportamento de Linux provado no macOS com sys.platform e /proc simulados.",
+    "tests/runner/test_scheduler.py: InstalledTests.tools simula launchctl e crontab por scripts no PATH, e EnvironmentTests monta um ambiente só com ferramentas simuladas.",
+    "runner/state.py, process_identity: leitura de /proc/<pid> que tolera um processo encerrado no meio."
+  ],
+  "constraints": [
+    "Não usar Docker, máquina virtual nem download para provar Linux nesta tarefa: o socket do Docker está fora da sandbox e ninguém autorizou. Uma recusa do mecanismo de aprovação para o ciclo. Essa prova é de T110.",
+    "Nada é instalado, ligado ou gravado pelo diagnóstico: ele só lê e mostra o comando para a pessoa.",
+    "O launcher usa só a biblioteca padrão e não importa runner. Por isso a mensagem de C1 fica nos dois arquivos.",
+    "scripts/run-codex-tasks.py continua idêntico a v0.1.0.",
+    "Os testes novos simulam a plataforma por completo. Nenhum pode depender de haver WSL, bwrap, socat ou cron na máquina, senão falham em T110.",
+    "Python 3.9."
+  ],
+  "dependencies": [
+    "T088, DONE: comando flexus, launcher e docs/INSTALLATION.md.",
+    "Nenhum pacote Python novo. bubblewrap, socat e cron são pacotes que a pessoa instala no Linux dela."
+  ],
+  "decisions": [
+    "Dois aceites saem para T110, conforme a espera humana do workflow: a suíte em Linux limpo, que exige Docker e rede sem autorização, e o guia em um Windows real. A linha de T091 já traz [CONTINUA:T110]. O ID evita T103 a T109, já reservados para tarefas a registrar.",
+    "O diagnóstico é o schedule check que já existe, chamado no guia como flexus schedule check antes do primeiro ciclo. Um comando novo repetiria Python, Git, harness e assinatura.",
+    "WSL1 é a versão do kernel que contém Microsoft com maiúscula, como 4.4.0-19041-Microsoft. A do WSL2 traz microsoft-standard. A documentação consultada não descreve essa regra: registrar como limite e conferir em T110.",
+    "Projeto em /mnt/<letra> dentro do WSL é FALHA só no diagnóstico, e run não passa a recusar. Os modos de arquivo privados do Flexus não valem ali por padrão, e o acesso é lento.",
+    "Cron ausente ou parado é AVISO, porque o ciclo funciona e só a retomada automática fica desligada. O texto usa essas palavras.",
+    "O cron vale com ou sem systemd: o que conta é o processo cron ou crond em execução. Não há definição de timer do systemd.",
+    "A conferência de Windows é a falta de fcntl, a causa real da falha, e não o nome da plataforma."
+  ],
+  "test_strategy": [
+    "C1 em processo separado, porque o módulo já está carregado no processo dos testes. HOME temporário e lista de arquivos antes e depois.",
+    "C2 e C3 por unidade, com /proc em pasta temporária e PATH só com ferramentas simuladas.",
+    "Rodar tests/runner, tests/providers e tests/worktrees/test_runtime_tick.py, que confere advice e schedule check pela CLI.",
+    "Registrar na evidência que Linux, WSL e Windows foram simulados e que a prova real é de T110."
+  ],
+  "edge_cases": [
+    "O WSL herda o PATH do Windows: claude pode resolver para o script do npm em /mnt/c. O harness existe, mas não é o de Linux, e o diagnóstico precisa dizer isso.",
+    "/mnt/c em Linux comum, fora do WSL, é uma pasta qualquer e não falha. /mnt/cache no WSL também não.",
+    "Harness sem exigência declarada, como o Codex: bwrap e socat ausentes não viram falha.",
+    "Dois harnesses no projeto: cada programa do sandbox aparece uma vez.",
+    "Processo que termina durante a leitura de /proc é ignorado, sem erro.",
+    "Definição por launchd reconhecida: o estado do cron não importa.",
+    "Console do Windows com página de código antiga: a mensagem de C1 usa só caracteres de cp1252."
+  ],
+  "invariants": [
+    "No macOS, a saída de run, schedule check, launchd e cron não muda.",
+    "O diagnóstico não abre sessão, não chama modelo e não grava.",
+    "Não há execução sem sandbox: failIfUnavailable continua ligado em providers/claude_code.py."
+  ],
+  "out_of_scope": [
+    "Windows nativo e execução sem sandbox.",
+    "Executar a suíte em Linux e corrigir o que ela mostrar, da T110.",
+    "Workflow de integração contínua, imagem de contêiner e timer do systemd.",
+    "Provar que o bubblewrap consegue abrir o sandbox. O guia cita a restrição do AppArmor no Ubuntu e liga para a documentação do Claude Code.",
+    "Instalar pacotes ou ligar o systemd pela pessoa."
+  ],
+  "risks": [
+    "T091 termina sem nenhuma execução real em Linux. A suíte pode ter dependências do macOS que só T110 mostra.",
+    "O WSL encerra a instância ociosa, por padrão em segundos, e serviços do systemd não a mantêm aberta. Numa espera de cota com o terminal fechado, o cron não roda. O guia precisa dizer para manter um terminal do WSL aberto ou ajustar instanceIdleTimeout em .wslconfig, e o item Cron do diagnóstico, no WSL2, lembra isso."
+  ]
+}
