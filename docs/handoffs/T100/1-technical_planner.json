@@ -1,0 +1,349 @@
+{
+  "version": "0.4.0",
+  "task": "T100",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O início do ciclo, com a fila de tarefas, e cada resultado dos gates iniciais são gravados assim que acontecem.",
+      "verification": "tests/worktrees/test_runtime_gates.py: consumidor com o gate inicial preso por um arquivo e outro gate rápido. Outro processo lê .git/flexus-runs/*.events.ndjson com telemetry.load_events e acha cycle_start (queue, next, limit), gates_open e o gate_provisional do rápido, sem task_start. É o RED."
+    },
+    {
+      "id": "C2",
+      "criterion": "status e o painel mostram que o ciclo confere o projeto, a tarefa seguinte, os gates terminados, os que faltam, o tempo decorrido e o usual, quando há histórico. A execução anterior não aparece como a atual.",
+      "verification": "tests/worktrees/test_runtime_gates.py: com o gate preso no primeiro ciclo e no ciclo depois de outro concluído, status, status --json (schema 0.4.0), status --follow e Source.status() trazem a conferência. No segundo, execution é null, a tarefa anterior não aparece como atual e há tempo usual; no primeiro, não há. Casos puros em tests/runner/test_opening.py e tests/panel/test_opening.py."
+    },
+    {
+      "id": "C3",
+      "criterion": "Esperar a vez dos gates aparece como espera, separada da conferência.",
+      "verification": "tests/worktrees/test_runtime_gates.py: dois consumidores com uma só vez. Enquanto o primeiro segura a vez, status e o painel do segundo dizem que ele espera, desde quando, e não listam gates em andamento. Depois da vez, dizem que confere, e o tempo decorrido não inclui a espera."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um gate inicial reprovado mostra qual foi e que nenhuma tarefa começou.",
+      "verification": "tests/worktrees/test_runtime_gates.py ou test_runtime_consumer.py: consumidor com fail-gate. Depois da parada, status e o painel nomeiam o gate stable e dizem que nenhuma tarefa começou, e nenhum prompt foi aberto."
+    },
+    {
+      "id": "C5",
+      "criterion": "Uma interrupção nessa fase fica registrada como tal, sem tarefa, sessão, custo ou tentativa.",
+      "verification": "tests/worktrees/test_runtime_interruption.py: SIGINT com o gate inicial preso grava cycle_end stopped/interrupted com task null; SIGKILL do grupo não grava fim, e status e o painel dizem que o Runner sumiu. Nos dois, não há task_start, session, *.jsonl nem estado novo em flexus-state."
+    },
+    {
+      "id": "C6",
+      "criterion": "No diagrama, a conferência é uma caixa antes da primeira etapa da primeira tarefa, uma vez por ciclo. O tempo dela não entra no da tarefa.",
+      "verification": "tests/panel/test_opening.py: ciclo com duas tarefas. Só o diagrama da primeira começa com a caixa check, com o tempo da rodada; a segunda não a tem; counted_from da primeira é o task_start. Durante a conferência, a caixa está em andamento no diagrama da tarefa seguinte."
+    },
+    {
+      "id": "C7",
+      "criterion": "Uma prévia continua sem gravar nada, e os registros anteriores continuam legíveis.",
+      "verification": "tests/worktrees: run --dry-run não cria .git/flexus-runs. tests/runner/test_versions.py: fixture 0.13.0 e todas as anteriores são lidas; os dois eventos novos são recusados com versão anterior."
+    },
+    {
+      "id": "C8",
+      "criterion": "O relatório, a calibração e a contagem de retomadas não contam um ciclo sem tarefa como execução.",
+      "verification": "tests/runner/test_report.py: o documento de report.build, com a calibração, é igual com e sem os eventos de um ciclo que só conferiu e parou. O estado registrado e auto_resume ficam iguais depois de uma conferência interrompida, no caso de C5."
+    },
+    {
+      "id": "C9",
+      "criterion": "O guia do painel, o de dogfooding e a versão do formato de eventos descrevem a conferência inicial.",
+      "verification": "Leitura de docs/PAINEL.md e docs/DOGFOODING.md contra o comportamento, e tests/runner/test_versions.py, que falha sem a fixture da versão nova."
+    }
+  ],
+  "steps": [
+    "RED: em tests/worktrees/test_runtime_gates.py, reutilizar consumer, background e until para prender o gate inicial e exigir que o arquivo de eventos exista e comece por cycle_start. Hoje o arquivo não existe nessa fase, e a falha deve ser uma asserção do teste.",
+    "runner/versions.py e runner/telemetry.py: versão 0.13.0 com cycle_start (purpose, execution, runner, queue, next, limit) e gates_waiting (gate_stage, commit). Incluir gates_waiting em ROUND. Criar a fixture 0.13.0.",
+    "runner/telemetry.py: Telemetry.start(...) limpa o contexto, emite cycle_start e liga a gravação imediata dos eventos seguintes, com task null. __exit__ grava cycle_end também para um ciclo iniciado sem tarefa, sem interruption, porque nenhuma tarefa abriu. begin() continua igual e só abre a tarefa.",
+    "runner/cycle.py: em run(), sem resume, depois de validate_selection, require_free e check_profiles e antes de check_base, conferir a árvore limpa com BASELINE['check_clean_git'] e chamar records.start. next é a primeira tarefa da seleção sem dependência pendente (unmet) ou eligible_task. purpose vem de execution.cycle e o id, de execution.claims.own ou executions.PRINCIPAL.",
+    "runner/limits.py e scripts/flexus-worktree.py: occupy e gate_turn recebem um callback opcional chamado uma vez, quando a espera começa, e gate_turn do script o liga a records.gates_waiting. gate_wait continua gravado no fim da espera.",
+    "runner/opening.py: a partir dos eventos, achar os ciclos com cycle_start e sem task_start e descrever cada um: estado, causa, início, fila, próxima, espera, tempo decorrido sem a espera, rodada por status.open_round, gates finais, reprovados e tempo usual. Funções puras, usadas por status e pelo painel.",
+    "runner/status.py e schemas: versão 0.4.0 com o campo check (null ou objeto). collect lê os eventos antes do estado e recebe o id da execução. Com a conferência atual, execution é null e text mostra só a conferência. ended() não termina o --follow durante ela.",
+    "panel/live.py e panel/source.py: /status ganha checks, com as conferências abertas e a última que parou sem outro ciclo depois dela. A conferência atual do checkout principal tira de recorded o estado do ciclo anterior. trials e experimenting também leem o purpose de cycle_start.",
+    "panel/diagram.py: uma função que insere a caixa check no começo de um diagrama pronto, de steps ou de future, sem mudar _Walk. live._entry entrega os eventos da conferência só à primeira tarefa do ciclo dela.",
+    "Página: cartão da conferência em status.js com since e pace, a tarefa seguinte com o diagrama e a caixa, sem o comando de iniciar outro ciclo enquanto ela roda; nomes em format.js. Em Projetos, a coluna Agora diz conferência inicial.",
+    "runner/notices.py: ignorar cycle_end sem tarefa, para manter o comportamento documentado de não avisar antes da primeira tarefa.",
+    "Guias e docs/evidence/T100.md com o critério, o teste e os limites. Rodar os módulos afetados."
+  ],
+  "files": [
+    {
+      "path": "runner/opening.py",
+      "symbols": [
+        "checks",
+        "current",
+        "usual"
+      ],
+      "reason": "descrição única da conferência inicial, para status e painel",
+      "new": true
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "Telemetry.start",
+        "Telemetry.gates_waiting",
+        "Telemetry._event",
+        "Telemetry.__exit__",
+        "EVENT_VERSION",
+        "ROUND"
+      ],
+      "reason": "gravar o início e os gates iniciais na hora e o fim sem tarefa"
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "cycle_start e gates_waiting em 0.13.0"
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run"
+      ],
+      "reason": "abrir o registro do ciclo depois das recusas e antes dos gates"
+    },
+    {
+      "path": "runner/limits.py",
+      "symbols": [
+        "occupy",
+        "gate_turn"
+      ],
+      "reason": "avisar quando a espera pela vez começa"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle",
+        "show_execution"
+      ],
+      "reason": "ligar o callback da espera, passar o id da execução a status.collect e corrigir a versão na ajuda de --json"
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "collect",
+        "snapshot",
+        "text",
+        "ended",
+        "VERSION"
+      ],
+      "reason": "conferência no lugar da execução anterior e --follow que continua nela"
+    },
+    {
+      "path": "schemas/status-0.4.0.schema.json",
+      "symbols": [],
+      "reason": "status-0.3.0.schema.json renomeado, com version 0.4.0 e check obrigatório, null ou objeto",
+      "new": true
+    },
+    {
+      "path": "schemas/status-0.3.0.schema.json",
+      "symbols": [],
+      "reason": "removido pelo renome, como nas versões anteriores"
+    },
+    {
+      "path": "runner/notices.py",
+      "symbols": [
+        "Notices.observe"
+      ],
+      "reason": "não avisar o fim de um ciclo sem tarefa"
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "_entry",
+        "cycles"
+      ],
+      "reason": "conferências do projeto e a da primeira tarefa de cada ciclo"
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "CHECK",
+        "_step"
+      ],
+      "reason": "caixa da conferência no começo do diagrama"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.status",
+        "Source.refresh",
+        "Source.experimenting",
+        "Source.summary"
+      ],
+      "reason": "entregar checks, ocultar o estado do ciclo anterior e reconhecer o experimento"
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "draw",
+        "following",
+        "entries"
+      ],
+      "reason": "cartão da conferência e diagrama da tarefa seguinte"
+    },
+    {
+      "path": "panel/static/format.js",
+      "symbols": [
+        "STEP_NAMES",
+        "DOES"
+      ],
+      "reason": "nome e descrição da caixa"
+    },
+    {
+      "path": "panel/static/sections/projects.js",
+      "symbols": [
+        "draw"
+      ],
+      "reason": "projeto em conferência não aparece como parado"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [],
+      "reason": "RED de C1; C2, C3, C4 e C7; caminho do schema de status"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [],
+      "reason": "C5 e estado inalterado de C8"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "SCHEMA"
+      ],
+      "reason": "caminho do schema de status"
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "symbols": [
+        "SCHEMA"
+      ],
+      "reason": "caminho do schema e casos de snapshot, text e ended com a conferência"
+    },
+    {
+      "path": "tests/runner/test_opening.py",
+      "symbols": [],
+      "reason": "casos puros da conferência",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "test_opening.py entra em um grupo; fora deles a rodada reprova"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED"
+      ],
+      "reason": "eventos e versão 0.13.0"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.13.0.ndjson",
+      "symbols": [],
+      "reason": "todos os eventos da versão nova",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [],
+      "reason": "C8: relatório e calibração iguais"
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "symbols": [],
+      "reason": "C2 e C6 no painel",
+      "new": true
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "eventos 0.13.0, status 0.4.0, avisos e o que a retomada não mostra"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "cartão, caixa e campo checks de /status"
+    },
+    {
+      "path": "docs/evidence/T100.md",
+      "symbols": [],
+      "reason": "evidência por critério",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/status.py: open_round já lê a rodada aberta e serve à conferência, que tem no máximo uma",
+    "runner/state.py: Execution._runner e recorded_process_active dizem se o Runner registrado vive, mesmo com o PID reutilizado; o painel usa live.runner_active pelo nome do ciclo",
+    "panel/timeline.py: gates_round soma o tempo de uma rodada e dá passed, of e failed, o formato que figures e passText da página já leem",
+    "panel/diagram.py: _step, planned e _standing dão a forma e o estado de uma caixa",
+    "panel/static/parts.js: since conta o tempo na página e pace compara com o usual em median, longest e of",
+    "tests/worktrees/test_runtime_gates.py: held_consumer_gates e timed_consumers prendem gates e a vez; rounds_of e panel_cycles leem os registros",
+    "docs/evidence/T092.md: evidência por critério com limites"
+  ],
+  "constraints": [
+    "O relatório, a calibração e a contagem de retomadas não mudam por causa de um ciclo sem tarefa.",
+    "Um comando recusado antes dos gates continua sem gravar evento: records.start fica depois de todas as recusas de run().",
+    "Nada da conferência entra em flexus-state: sem tarefa não há execução, tentativa nem sessão.",
+    "runner não importa panel; o que os dois usam fica em runner/opening.py.",
+    "Um evento não traz saída de gate, mensagem de erro nem texto livre.",
+    "Um evento ou versão nova pede entrada em EVENT_HISTORY, EVENT_VERSION e fixture.",
+    "Não ampliar gates, sessões ou permissões e não alterar docs/FINDINGS.md."
+  ],
+  "dependencies": [
+    "T072: gates_open, gate_provisional e open_round",
+    "T092: diagrama de Status"
+  ],
+  "decisions": [
+    "A conferência fica só nos eventos. cycle_start traz purpose, para separar o experimento; execution, porque execuções em worktree gravam na mesma pasta; e runner, com pid e identity, para status saber se o processo vive.",
+    "queue é a seleção, ou null quando vale a ordem do backlog. next é a tarefa que o ciclo espera abrir, ou null.",
+    "gates_waiting é gravado em toda rodada que espera, porque gate_turn é uma só função. A apresentação da espera muda só na conferência inicial.",
+    "A conferência é a atual quando seu ciclo é o último cycle_start da execução, não tem task_start, não terminou bem e começou no updated_at do estado ou depois. Uma retomada ou um cancelamento posterior volta a mostrar a execução.",
+    "collect lê os eventos antes do estado: begin grava o estado antes do task_start, e a ordem inversa mostraria a execução anterior por um instante.",
+    "O tempo usual é a mediana das conferências anteriores aprovadas com os mesmos gates executados, do menor started_at ao maior finished_at, a partir de uma, com a quantidade. Registros antigos servem: são os gates com task null. Assim a espera não conta, e uma rodada curta por reaproveitamento não distorce outra completa.",
+    "A caixa só existe em ciclo com cycle_start. Os ciclos antigos continuam com o diagrama de hoje.",
+    "A retomada fica como está: a tarefa já abriu, e uma retomada recusada não pode gravar nada. O guia mantém esse limite.",
+    "Um ciclo sem tarefa não gera notificação, como o guia já diz."
+  ],
+  "test_strategy": [
+    "RED no gate worktrees-gates, com o consumidor simulado e o gate inicial preso.",
+    "Casos puros em tests/runner/test_opening.py para estados, espera, usual e escolha da conferência atual, com eventos montados e horário fixo.",
+    "Painel por Source.status() com eventos gravados por Telemetry, como runner_cycle em panel_case.py, sem abrir porta.",
+    "CLI real só para o que depende de processo: leitura concorrente, duas execuções, SIGINT, SIGKILL e --dry-run.",
+    "A página é conferida no navegador se a sandbox permitir. Se não, a evidência registra o limite."
+  ],
+  "edge_cases": [
+    "nenhuma tarefa elegível: os gates rodam, next é null e o ciclo termina sem tarefa; status volta à execução anterior",
+    "todos os gates reaproveitados: não há gates_open, só os gate finais",
+    "gate que altera o projeto: só provisórios e cycle_end com security",
+    "conferência reprovada seguida de outro ciclo: a antiga some de status e do painel",
+    "ciclo anterior terminado no mesmo segundo do início do novo",
+    "conferência de uma execução em worktree enquanto o principal está parado ou roda outra",
+    "conferência de um ciclo do experimento, que não aparece em status",
+    "primeira tarefa selecionada pulada por dependência",
+    "processo que não pode ser verificado: estado desconhecido, sem dizer que parou",
+    "pedido de pausa durante a conferência: continua pendente até a primeira tarefa, como hoje"
+  ],
+  "invariants": [
+    "task_start continua sendo o único sinal de que uma tarefa começou",
+    "counted_from e o tempo da entrega não incluem a conferência",
+    "gate_provisional não conta como resultado",
+    "a ordem e o conteúdo dos eventos depois de task_start não mudam, exceto gates_waiting",
+    "o reaproveitamento de T101 continua lendo só eventos gate",
+    "--dry-run não grava nada"
+  ],
+  "out_of_scope": [
+    "reduzir ou pular os gates iniciais",
+    "mostrar os gates repetidos antes de uma retomada",
+    "mostrar a espera pela vez nas rodadas dentro da tarefa",
+    "mudar o atendimento de pausa e cancelamento",
+    "corrigir achados abertos de T072 e T092"
+  ],
+  "risks": [
+    "Testes que esperam a lista exata de eventos ou task_start como primeiro evento precisam de ajuste, justificado em test_changes.",
+    "Uma versão anterior do Flexus que leia o mesmo repositório recusa eventos 0.13.0, como em toda subida de versão.",
+    "A caixa a mais alarga o diagrama; entre 1181 px e 1280 px ele já rola em fluxos longos, no achado T092/7#R7."
+  ]
+}
