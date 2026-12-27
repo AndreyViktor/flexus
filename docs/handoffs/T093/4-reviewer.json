@@ -1,0 +1,69 @@
+{
+  "version": "0.4.0",
+  "task": "T093",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "C5 falha no toque: em cerca de metade dos toques nas faixas, a página fixa uma tarefa e destaca outra. Com o mouse, a troca aparece depois de uma nova leitura. Conferi a página no Brave sem janela, fora da sandbox, sem rede e sem porta, com os registros reais: ponteiro, foco, setas, fixar, filtro, etapas, medidas, agente, 375 px e os dois temas funcionam, sem erro no console. Também rodei test_comparison, test_style e test_source, e apliquei 15 mutações numa cópia: 11 foram pegas. Os cálculos estão corretos na leitura do código e nos valores deste projeto.",
+  "criteria": [
+    {"criterion": "C1", "status": "proven", "evidence": "test_stage_gives_one_line_per_agent_and_one_point_per_task e, na página real, cinco agentes no Developer com as três faixas na mesma ordem. Soma e pico em test_each_measure_has_its_own_minimum_and_a_partial_sum_is_not_measured."},
+    {"criterion": "C2", "status": "proven", "evidence": "test_medians_and_the_difference_need_the_minimum_sample: reduzir a amostra mínima na cópia fez o teste falhar. Na página, '1 tarefa, amostra pequena' mantém o ponto e não tem mediana."},
+    {"criterion": "C3", "status": "proven", "evidence": "test_a_task_of_two_agents_is_mixed_only_in_that_step falha sem a separação. Na página, T008 aparece à parte com os dois agentes."},
+    {"criterion": "C4", "status": "proven", "evidence": "test_approval_and_corrections_are_the_ones_of_the_report compara com groups.configuration de report.build, com uma tarefa sem revisão."},
+    {"criterion": "C5", "status": "not_proven", "evidence": "Mouse e teclado destacam a mesma tarefa em todos os gráficos. No toque emulado, 45 de 89 toques em 1280 px e 47 de 89 em 375 px, no centro do ponto, fixaram uma tarefa e destacaram outra. Veja R1."},
+    {"criterion": "C6", "status": "proven", "evidence": "test_evolution_follows_the_order_of_the_runs_and_the_workflow. Na página, troquei as três medidas e o agente em destaque, e os eixos e os pontos cheios acompanharam."},
+    {"criterion": "C7", "status": "proven", "evidence": "compare.js usa ceiling, grid, rules, scale, linked e points de charts.js. test_style.py confere o contraste nos dois temas, e vi as telas clara e escura."},
+    {"criterion": "C8", "status": "proven", "evidence": "test_experiment_changes_no_value falha quando Source entrega também o experimento. Na página, o filtro foi conferido em Padrão, Crítico e Todos, e as tarefas sem custo e sem contexto são listadas fora do gráfico."},
+    {"criterion": "C9", "status": "proven", "evidence": "panel/comparison.py concentra as medianas e diferenças. A frase sobre tarefas diferentes está sob o título, o destaque é ponto cheio contra vazado, e docs/PAINEL.md e docs/DOGFOODING.md descrevem a seção."}
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "panel/static/charts.js",
+      "problem": "Em points, o foco destaca o botão atingido, e o clique fixa o ponto mais próximo. Onde os pontos se cobrem, são tarefas diferentes. No toque, a saída do ponteiro vem antes do foco, e nada desfaz o destaque: 45 de 89 toques no centro de um ponto, em 1280 px, e 47 de 89, em 375 px, fixaram uma tarefa e mostraram outra. Com o mouse, a nova leitura devolve o foco ao botão atingido: em 1 de 8 cliques, T057 estava fixada, e a página passou a mostrar T045 sem ação da pessoa.",
+      "correction": "Depois de um toque ou clique, a tarefa destacada, a do resumo, a fixada e a do foco são a mesma, também depois de uma nova leitura. Por exemplo, o clique leva o foco ao ponto escolhido. Conferir na página com toque e mouse em pontos que se cobrem, comparando .lit com aria-pressed, e registrar na evidência.",
+      "consequence": "Quem toca num ponto de uma faixa cheia, o caso comum com 42 tarefas em um agente, lê os valores de uma tarefa enquanto outra fica fixada. Ao tocar fora, ou após uma nova leitura com o mouse, o destaque e os valores mudam de tarefa, e a pessoa compara a tarefa errada.",
+      "cause": {"description": "focus usa o botão atingido, click usa closest, e linked dá prioridade ao foco sobre o fixado", "basis": "confirmed"}
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "tests/panel/test_comparison.py",
+      "problem": "Quatro mutações passam em test_comparison: linhas na ordem dos pontos em vez da de primeiro uso, compared pelo primeiro uso em vez do último, tarefas mistas de todos os workflows em cada visão, e Source entregando as tarefas em ordem numérica. Os casos usam agentes e tarefas em que as duas ordens coincidem, e nenhum tem tarefa mista em dois workflows. O código atual está correto.",
+      "correction": "Um caso com uma tarefa antiga que rodou de novo por último e um agente antigo que voltou a ser usado, um com tarefa mista em um só workflow, e um por Source com tarefas fora da ordem numérica.",
+      "cause": {"description": "as quatro mutações foram aplicadas numa cópia, e o módulo passou", "basis": "confirmed"}
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/sections/compare.js",
+      "problem": "Sem contexto medido, o resumo do ponto diz 'pico de não medido tokens'. Ocorre em 14 das 64 tarefas do Developer deste projeto. O módulo também importa table sem usar.",
+      "correction": "Escrever 'pico de contexto não medido' nesse caso e remover a importação.",
+      "cause": {"description": "described põe o texto de valor ausente dentro da frase com a unidade", "basis": "confirmed"}
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/style.css",
+      "problem": "Em 1280 px, os valores do meio e do fim da escala de custo se encostam e aparecem como 'US$ 7,50US$ 15,00'. Os de tempo, '2 h 5 min' e '4 h 10 min', quase se tocam.",
+      "correction": "Deixar espaço entre os valores da escala, por exemplo só com o início e o fim na faixa.",
+      "cause": {"description": "o valor do fim é alinhado à direita, e a faixa tem cerca de 180 px", "basis": "confirmed"}
+    }
+  ],
+  "test_changes": [
+    {"path": "tests/panel/test_comparison.py", "approved": true, "reason": "o caso do RED ficou igual; o developer só acrescentou casos e as importações deles"},
+    {"path": "tests/panel/test_style.py", "approved": true, "reason": "só acrescenta o contraste de single e mute sobre card, sem mudar os casos existentes"}
+  ]
+}
