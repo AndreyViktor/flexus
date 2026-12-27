@@ -14,7 +14,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Entrega do developer.** Implementada, com as provas e os limites em [T082](evidence/T082.md). Próximo passo: revisão. Falta a conferência no navegador, que a sessão do developer não tinha como fazer.
 
-**Revisão.** A [primeira revisão](handoffs/T082/4-reviewer.json) pediu correção de R1: uma execução em worktree aparece como parada durante a conferência inicial. Próximo passo: correção pelo developer.
+**Revisão.** A [primeira revisão](handoffs/T082/4-reviewer.json) pediu correção de R1: uma execução em worktree aparece como parada durante a conferência inicial. R1 está [corrigido](handoffs/T082/5-developer.json). Próximo passo: nova revisão.
 
 **Gates.** Os da etapa task. Os mais afetados são `panel` e `runner`.
 

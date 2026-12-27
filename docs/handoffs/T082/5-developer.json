@@ -1,0 +1,42 @@
+{
+  "version": "0.4.0",
+  "task": "T082",
+  "role": "developer",
+  "summary": "Correção de R1: uma execução em worktree na conferência inicial deixa de gerar alerta de parada no painel.",
+  "evidence": [
+    "docs/evidence/T082.md"
+  ],
+  "decisions": [
+    "Execução reservada sem estado gravado não gera alerta: o cartão da conferência inicial já diz o que acontece com ela."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "_stop"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_executions.py",
+      "symbols": [
+        "CardsTest.checking",
+        "CardsTest.test_the_initial_check_of_a_worktree_is_not_a_stop"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_executions.py",
+      "reason": "Acrescenta o caso de R1, com uma e com duas conferências abertas, e importa BASE e telemetry para ele. Os casos anteriores não mudaram."
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "_stop devolve nada para a execução sem estado gravado. O teste novo falha sem a mudança e passa com ela, com attention vazia e o cartão da conferência em andamento."
+    }
+  ]
+}

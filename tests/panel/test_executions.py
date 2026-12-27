@@ -10,12 +10,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-from panel_case import at, repository, runner_cycle
+from panel_case import BASE, at, repository, runner_cycle
 
 from panel.__main__ import Panel
 from panel.source import Source
 from providers.contract import Waiting
-from runner import executions, state
+from runner import executions, state, telemetry
 from runner.outcomes import DeliveryError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "worktrees"))
@@ -110,6 +110,29 @@ class CardsTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in found["executions"]], ["principal"])
         commands = self.status(promoted=self.runtime)
         self.assertNotIn("--execution", str([commands["commands"], commands["executions"]]))
+
+    def checking(self, task, second):
+        """A reserved execution whose Runner still checks the initial commit."""
+        record = self.reserve(task)
+        records = telemetry.Telemetry(self.project / ".git" / telemetry.DIRECTORY)
+        records.name = alive(second)
+        with mock.patch.object(state, "now", lambda: at(0)):
+            records.start("implementation", record.id, state.current_process(), None, task, 1)
+            records.gates_open("task", BASE, False, ["runner"])
+        self.addCleanup(records._events.close)
+        return record
+
+    def test_the_initial_check_of_a_worktree_is_not_a_stop(self):
+        # The origin branch keeps the task to do while its worktree works on it.
+        (self.project / "docs/TASKS.md").write_text(BACKLOG.replace("IN_PROGRESS", "TODO"))
+        opened = []
+        for second, task in enumerate(("T001", "T002"), 1):
+            opened.append(self.checking(task, second).id)
+            with self.subTest(len(opened)):
+                found = self.status()
+                self.assertEqual(found["attention"], [])
+                self.assertEqual(sorted((check["execution"], check["state"]) for check in found["checks"]),
+                                 [(name, "running") for name in opened])
 
     def test_each_wait_holds_its_box(self):
         for kind, wait, box in (("gates", lambda records: records.gates_waiting("task", "0" * 40), "gates"),

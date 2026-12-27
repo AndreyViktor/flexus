@@ -437,7 +437,8 @@ def _of_cycle(cycle: dict, at: str) -> dict | None:
 
 def _stop(found: dict, recent: list[dict], at: str, execution: dict | None) -> dict | None:
     """The alert of the recorded execution when no process continues it. Only a failure is urgent."""
-    if not execution:
+    # A reservation without state has not started its task: the card of its initial check says what happens to it.
+    if not execution or execution["state"] is None:
         return None
     task, name, until = execution["task"], execution["state"], execution["until"]
     identity = execution.get("id", executions.PRINCIPAL)
