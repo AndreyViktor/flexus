@@ -1,0 +1,229 @@
+{
+  "version": "0.4.0",
+  "task": "T090",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O detalhe de cada etapa começa por modelo, esforço, custo e parte do custo da tarefa. Dois agentes na mesma etapa aparecem separados.",
+      "verification": "tests/panel/test_steps.py: tarefa com dois modelos no developer e outra com o mesmo modelo em dois esforços. Cada agente traz custo, parte e sessões próprios, e as partes da tarefa somam 1."
+    },
+    {
+      "id": "C2",
+      "criterion": "A etapa é comparada com o custo mediano da mesma etapa nas entregas do mesmo workflow, só com amostra suficiente.",
+      "verification": "Mesmo módulo: com 4 outras entregas a mediana é nula e a contagem é 4; com 5, há mediana e diferença. Entrega de outro workflow, a própria tarefa e etapa com sessão sem custo ficam fora da amostra. test_source.py: Source.costs passa o workflow e as entregas concluídas."
+    },
+    {
+      "id": "C3",
+      "criterion": "Mostra duração, número de sessões e quanto foi refeito, por motivo: correção, recuperação, continuação ou recomeço.",
+      "verification": "Mesmo módulo: tarefa com correção e com retomada, montada com record e records.sessions, traz sessões e custo de cada motivo. A primeira passagem não conta como refeita."
+    },
+    {
+      "id": "C4",
+      "criterion": "Mostra tokens de entrada e saída, parte lida do cache, chamadas ao modelo e pico de contexto.",
+      "verification": "Mesmo módulo: para uma tarefa com várias sessões por papel, cada valor da etapa é igual ao de report.build em groups.role, inclusive o pico, que é o máximo e não a soma."
+    },
+    {
+      "id": "C5",
+      "criterion": "Nas revisões, mostra o resultado e o número de achados.",
+      "verification": "Mesmo módulo: revisão aprovada com achados e notas, revisão com correção pedida, aprovada sem achados, com zero, e sem evento de revisão, com contagem nula. test_source.py: os eventos chegam à etapa."
+    },
+    {
+      "id": "C6",
+      "criterion": "A soma das etapas é igual ao custo da tarefa, e o que não foi medido aparece como tal, nunca como zero.",
+      "verification": "Mesmo módulo: soma das etapas e dos agentes igual a cost da tarefa. Sessão sem custo e sem tokens deixa valores nulos e contados em missing; se a etapa tem outra sessão medida, a soma é só dela. Refeito sem custo conhecido é nulo. Na página, esses valores são lidos como não medido."
+    },
+    {
+      "id": "C7",
+      "criterion": "O resumo cabe no detalhe do gráfico, e o restante abre com um clique, com link para as sessões da etapa. Funciona com teclado, toque e tela estreita.",
+      "verification": "Conferência no navegador, ou os módulos reais da página no Node sobre um DOM mínimo, registrada na evidência: focar o segmento mostra o resumo, Enter e toque abrem o detalhe, Esc e Fechar o fecham e devolvem o foco, cada sessão numerada leva a #tarefas, e o endereço reabre a etapa depois de uma leitura. O que só um navegador mostra, como largura abaixo de 760 px, vai para os limites se não houver um."
+    }
+  ],
+  "steps": [
+    "RED no gate panel, em tests/panel/test_steps.py: costs.costs(rows, {}) com dois modelos no developer. Pegue a tarefa em tasks e compare item.get('steps') com o esperado por agente, para falhar por asserção e não por KeyError ou assinatura. Use row e as constantes de panel_case.py.",
+    "panel/costs.py: uma função de medidas para uma lista de sessões, usada pela etapa e por cada agente dela: sessions, cost, share, seconds, input_tokens, output_tokens, cache_share, calls, max_context_tokens, passes e missing. Reusar records.total, que já devolve nulo sem nenhum valor, _groups e o cálculo de cache_share de costs, extraído para os dois usos.",
+    "Cada item de tasks ganha cost e steps, na ordem de records.STEPS. A etapa tem role, as medidas, usual, agents, separados por harness, modelo e esforço, e sessions, com cycle, number, model, effort, pass, result, cause, cost, duration_seconds, verdict e findings. roles, sessions, without_cost e per_thousand_lines continuam, porque panel/context.py e a página os usam.",
+    "Comparação: usual traz cost, of e change. costs recebe o workflow de cada tarefa e usa done para saber quais terminaram. Mínimo: records.MINIMUM.",
+    "Revisão: costs recebe os eventos, e o evento review de mesmo cycle, task e session dá verdict e severity. Sem evento, o verdict fica nulo e a página usa format.outcome.",
+    "panel/source.py, costs: passar os workflows de _board()['tasks'] e self.events. Calcular _board uma vez só. Nas visões experiment e all, sem workflows, usual é nulo.",
+    "panel/static/step.js, novo: o texto do resumo e o detalhe da etapa. O detalhe abre com agentes, custo e parte, depois a comparação, as medidas, o refeito por motivo, as revisões e a tabela de sessões com link. Reusar stats, table, role, agent, taskLink e fold de parts.js, nomes e formatos de format.js, e o quadro com Fechar de detail.js, exportado.",
+    "charts.js, bars: uma parte com href vira link com data-key, aria-expanded e aria-label com o resumo; uma linha pode trazer um conteúdo aberto sob ela, na largura toda. Sem href, o segmento continua como hoje nos outros gráficos.",
+    "dom.js, tip: mostrar também no foco visível, na posição do elemento, e esconder ao perder o foco.",
+    "sections/costs.js, byTask: segmentos e células da tabela levam a #custos/{visão}/{tarefa}/{papel}. A tarefa aberta aparece mesmo fora das 12 recentes. No detalhe, links para as outras etapas da tarefa, inclusive as sem custo, que não têm segmento.",
+    "app.js: a seção informa a etapa aberta pelo endereço, e enter chama settle ao abrir e ao fechar no ramo que já redesenha os mesmos dados. Estilos em style.css, só com as variáveis atuais.",
+    "Documentos e docs/evidence/T090.md."
+  ],
+  "files": [
+    {
+      "path": "tests/panel/test_steps.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C1 a C6",
+      "new": true
+    },
+    {
+      "path": "panel/costs.py",
+      "symbols": [
+        "costs",
+        "_groups"
+      ],
+      "reason": "medidas, agentes, comparação e revisões de cada etapa"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.costs"
+      ],
+      "reason": "passar workflows e eventos"
+    },
+    {
+      "path": "panel/static/step.js",
+      "symbols": [],
+      "reason": "resumo e detalhe da etapa, que T094 também abre",
+      "new": true
+    },
+    {
+      "path": "panel/static/sections/costs.js",
+      "symbols": [
+        "byTask",
+        "byRole"
+      ],
+      "reason": "links do gráfico e da tabela, detalhe sob a tarefa"
+    },
+    {
+      "path": "panel/static/charts.js",
+      "symbols": [
+        "bars"
+      ],
+      "reason": "segmento como link e conteúdo sob a linha"
+    },
+    {
+      "path": "panel/static/dom.js",
+      "symbols": [
+        "tip"
+      ],
+      "reason": "resumo pelo teclado"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "detail"
+      ],
+      "reason": "exportar o quadro com título e Fechar"
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "route",
+        "enter",
+        "settle"
+      ],
+      "reason": "foco e posição ao abrir e fechar a etapa"
+    },
+    {
+      "path": "panel/static/format.js",
+      "symbols": [],
+      "reason": "texto de valor não medido"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [],
+      "reason": "segmento como link, área de toque e detalhe em tela estreita"
+    },
+    {
+      "path": "tests/panel/test_numbers.py",
+      "symbols": [
+        "delivery",
+        "CostsTest"
+      ],
+      "reason": "a fixture delivery ganha o id que panel.board sempre dá; declarar em test_changes"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "symbols": [
+        "SourceTest"
+      ],
+      "reason": "workflow e eventos chegam à etapa; declarar em test_changes"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "linha de Custos, detalhe da etapa e item 3 dos pedidos, que deixa de estar em aberto"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "linha de Custos em Painel local"
+    },
+    {
+      "path": "docs/evidence/T090.md",
+      "symbols": [],
+      "reason": "evidência por critério, com limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "panel/costs.py: cache_share de costs só conta sessões com os dois valores.",
+    "panel/records.py: classify já dá o motivo de cada repetição em pass, e format.js PASSES dá o nome.",
+    "runner/report.py: _total soma os valores conhecidos e usa max em max_context_tokens.",
+    "runner/handoffs.py: review_counts grava zero para cada severidade ausente, então severity com zeros é diferente de evento ausente.",
+    "panel/static/sections/tasks.js: cycle abre o detalhe sob a linha com toggle, sessionKey e o endereço #tarefas/{tarefa}/{ciclo}/{número}.",
+    "tests/panel/test_records.py: rows passa records por report.build e records.sessions; test_numbers.py compara tentativas com o relatório."
+  ],
+  "constraints": [
+    "Só o que o Runner já registra: nenhum campo novo em telemetria, evento ou handoff.",
+    "Cálculo e regra em panel/costs.py, com teste. A página só escolhe palavras e desenha.",
+    "Sem biblioteca, estilo embutido ou cor fixa: css de dom.js e variáveis de style.css. Texto entra como texto, nunca como HTML.",
+    "charts.js não pode importar parts.js, que já o importa.",
+    "style.css desenha uma seta em todo [aria-expanded]::after: anular no segmento, que é estreito.",
+    "A sandbox da sessão recusa bind em 127.0.0.1, e test_server.py e test_single_panel.py falham por isso. Peça a escalada normal e não mude os testes.",
+    "Não rodar flexus panel com o HOME real. Para ver a página, python -B -m panel --port 8792 --project-dir ., encerrado ao fim."
+  ],
+  "dependencies": [
+    "T064, DONE. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "Etapa é o papel dentro da tarefa. Os agentes são uma divisão dela, e a comparação com o usual é da etapa inteira.",
+    "A comparação usa as outras entregas concluídas do workflow, sem a própria tarefa, que puxaria a mediana para si. Só entram etapas com todas as sessões com custo.",
+    "change é nulo sem amostra, com sessão da etapa sem custo ou com a tarefa ainda não concluída, porque o custo ainda pode subir. A mediana continua visível.",
+    "share é a parte do custo medido da tarefa. Com sessão sem custo, a página diz que a conta é só do que foi medido.",
+    "missing conta, por medida, as sessões sem valor, e só traz as que faltam. A página mostra o valor parcial com essa contagem, ou não medido quando não há nenhum.",
+    "Os achados vêm do evento review, e não do handoff: ele distingue zero de não registrado e cobre o experimento. Nota aparece à parte, como em Qualidade.",
+    "again da tarefa passa a nulo quando houve repetição sem nenhum custo conhecido, e continua 0 sem repetição.",
+    "Tudo vai em /costs, sem rota nova: a página já o lê, e o resumo precisa de quase tudo.",
+    "No toque, um toque abre o detalhe, que começa pelo mesmo resumo. Não há gesto separado para o resumo."
+  ],
+  "test_strategy": [
+    "Unidade em panel.costs com row e record, sem servidor, para C1 a C6.",
+    "Comparação com report.build em vez de números copiados para C4.",
+    "Um caso em test_source.py com registros reais do Runner, para a ligação entre eventos, workflow e etapa.",
+    "O tester entrega só o RED de C1; o developer acrescenta os demais casos.",
+    "Rodar test_steps, test_numbers, test_source, test_records e test_agency. O resto do gate panel fica com o Runner.",
+    "Conferir a página com os registros deste projeto: T016 tem dois modelos no reviewer e 11 sessões sem custo; T089 é o caso simples."
+  ],
+  "edge_cases": [
+    "Etapa ou tarefa inteira sem custo: não há segmento, e o acesso é pela tabela e pelos links dentro do detalhe.",
+    "Sessão antiga sem number, 84 de 364 neste projeto: aparece sem link para o detalhe, com link para a tarefa.",
+    "Segmento de 1 px: a área de toque é maior que o desenho, e a tabela dá o mesmo acesso.",
+    "Etapa em andamento: valores parciais e sem percentual de diferença.",
+    "Revisão que falhou ou foi recusada pelo Runner: mostra como terminou, sem parecer nem contagem.",
+    "Endereço com tarefa ou papel que não existe: aviso curto, sem erro na página.",
+    "Esforço ausente continua como esforço do harness e separa agentes.",
+    "Nova leitura com o detalhe aberto: etapa, foco e posição continuam, e o resumo não reaparece sobre o detalhe para quem usa o mouse."
+  ],
+  "invariants": [
+    "total, models, passes, parts, typical e workflows de costs não mudam, e toda visão continua com o mesmo total.",
+    "Entrega e experimento não se misturam na comparação.",
+    "Os outros gráficos de bars e a linha de contexto mantêm o comportamento do ponteiro.",
+    "O painel só lê."
+  ],
+  "out_of_scope": [
+    "Trocar ou redesenhar gráficos, de T092 a T094.",
+    "Comparar por modelo, de T093, e abrir a etapa pelo mapa de calor, de T094.",
+    "Mudar o que o assistente recebe em panel/context.py.",
+    "Achados abertos de T072 e T089 em docs/FINDINGS.md."
+  ],
+  "risks": [
+    "A página não tem teste automatizado no projeto. Sem navegador na sessão, aparência, toque real e largura estreita ficam como limite declarado.",
+    "/costs cresce com o número de sessões e é lido a cada 10 s. Medir o tamanho com os 364 registros deste projeto e registrar."
+  ]
+}
