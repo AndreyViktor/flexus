@@ -1,0 +1,34 @@
+{
+  "version": "0.4.0",
+  "task": "T094",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_endpoint_gives_one_entry_for_each_finished_task",
+    "cause": "AssertionError: unexpectedly None"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_difference.py",
+      "symbols": ["TasksTest.test_endpoint_gives_one_entry_for_each_finished_task"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/panel/test_comparison.py",
+      "symbols": ["DONE", "ComparisonTest.developer"]
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "symbols": ["Case"]
+    }
+  ],
+  "limitations": [
+    "Prova só que Panel.get responde a comparison/tasks com uma entrada por tarefa concluída, pelo ID. Não prova workflow, custo, tempo, contexto nem null: são C1 e C2 ao completo, a cargo do developer.",
+    "C2 a C8 não têm teste de RED nesta etapa: par, diferença, etapa que só uma tem, mapa de calor, níveis de cor, endereço com duas tarefas, saída de Custos e restrições de T093.",
+    "A interação da página (clique, toque, teclado, recarga, voltar e temas) não tem teste versionado, pois o repositório não tem ferramenta de teste de JavaScript. Fica para a conferência descrita na evidência.",
+    "Na sandbox, test_server.py (13 erros) e test_single_panel.py (5 falhas) falham com PermissionError, Operation not permitted, ao abrir porta. Essas falhas são do ambiente e não deste RED; ficam para o Runner.",
+    "O fixture ComparisonTest.developer grava workflow=None, então a forma por workflow de C1 não é exercitada aqui."
+  ]
+}

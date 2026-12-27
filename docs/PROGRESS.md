@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. O afetado é `panel`.
 
 **Possíveis bloqueios.** A sandbox recusa abrir portas, o que afeta `test_server.py`, `test_single_panel.py` e a conferência no navegador.
+
+**RED.** `tests/panel/test_difference.py` (`TasksTest.test_endpoint_gives_one_entry_for_each_finished_task`) falha no gate `panel` com `AssertionError: unexpectedly None`, porque `Panel.get` ainda não responde a `comparison/tasks`. O handoff está em [2-tester.json](handoffs/T094/2-tester.json).
