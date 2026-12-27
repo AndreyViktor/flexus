@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os afetados são `runner`, `panel`, `worktrees-gates`, `worktrees-interruption`, `worktrees-consumer` e `worktrees-control`.
 
 **Possíveis bloqueios.** A sandbox recusa abrir portas, o que afeta parte de `tests/panel` e a conferência no navegador.
+
+**Situação.** Implementação do developer concluída, com [evidências](evidence/T100.md). Próximo passo: gates do Runner e revisão. A página não foi conferida no navegador.

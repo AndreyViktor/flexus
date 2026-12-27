@@ -58,7 +58,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 
 | Tela | Endereço | Conteúdo, na ordem |
 | --- | --- | --- |
-| Status | `#status`, `#status/T080/developer` | Progresso do backlog, atenção agora, execuções paradas, ciclo ativo com fase, ritmo, custo e diagrama, próxima tarefa ou fila, o que espera uma pessoa, tarefas anteriores |
+| Status | `#status`, `#status/T080/developer` | Progresso do backlog, atenção agora, execuções paradas, conferência inicial, ciclo ativo com fase, ritmo, custo e diagrama, próxima tarefa ou fila, o que espera uma pessoa, tarefas anteriores |
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
 | Custos | `#custos` | Totais, custo por workflow, por tarefa com o detalhe de cada etapa, por tipo de token, do retrabalho e por modelo |
@@ -73,6 +73,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 **Detalhe da etapa.** Em Custos, o segmento de uma etapa no gráfico "Custo por tarefa" mostra, ao passar o mouse ou receber o foco, o modelo, o esforço, o custo, a parte da tarefa e a comparação com o usual. Clique, toque ou Enter abre sob a tarefa os agentes, a duração, as sessões, o refeito por motivo, os tokens, o cache, as chamadas, o pico de contexto e, nas revisões, o parecer e os achados, com link para cada sessão. A tabela do gráfico abre as mesmas etapas, também as sem custo. O usual é a mediana da mesma etapa nas outras entregas concluídas do workflow, a partir de 5. O que não foi medido aparece como "não medido". O endereço guarda a etapa aberta, e Esc fecha.
 
 **Diagrama.** Cada etapa é uma caixa com estado, tempo, custo e agente: os papéis, o RED, os gates e, em execução com worktree, a integração. Uma etapa repetida continua uma só caixa, com o número de passagens, e a linha sob as caixas mostra as correções usadas e o limite. Passar o mouse ou focar uma caixa mostra o resumo no próprio cartão. Clique, toque ou Enter abre o detalhe: a sessão da última passagem, com links para as outras, ou, no RED, nos gates, na integração e em etapa sem sessão numerada, só o que o Status já tem. Uma tarefa futura mostra o previsto e o usual, a mediana da etapa no workflow a partir de 5. RED e gates têm só o tempo usual, e a integração, nenhum. Uma execução parada ganha um cartão com o motivo, o comando e o cancelamento. Só falha e Runner encerrado marcam a caixa como parada. Cota, provedor, pausa e cancelamento aparecem como espera, pausa ou cancelamento. O endereço guarda a caixa aberta pela tarefa e etapa, ou pela sessão. Abaixo de 760 px as caixas ficam em coluna.
+
+**Conferência inicial.** Antes da primeira tarefa, um cartão mostra que o ciclo confere o projeto, há quanto tempo, o usual, os gates terminados e os que faltam, e a tarefa esperada com o diagrama. A espera pela vez dos gates aparece separada. Se um gate reprovar ou o Runner sumir, o cartão diz qual foi e que nenhuma tarefa começou, até outro ciclo. No diagrama, a conferência é a caixa **Conferência**, só na primeira tarefa do ciclo, e o tempo dela não entra no da tarefa. Em Projetos, a coluna Agora diz conferência inicial.
 
 **Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
 
@@ -133,7 +135,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | --- | --- |
 | `/api/overview` | Projetos, versão do painel, ações permitidas e opções do assistente. A lista de projetos muda com o painel aberto, e a página recarrega quando `version` muda |
 | `/api/projects` | Resumo de cada projeto |
-| `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram`, alertas, próxima tarefa, fila (`queued`) e medianas |
+| `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram`, conferências iniciais (`checks`), alertas, próxima tarefa, fila (`queued`) e medianas |
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |

@@ -429,7 +429,7 @@ class CycleGateTests(WorktreeCase):
         self.init()
         hold = self.root / "gate-hold"
         hold.write_text("")
-        code = (f"import time; from pathlib import Path; hold = Path({str(hold)!r}); "
+        code = (f"import time; from pathlib import Path; hold = Path({str(hold)!r})\n"
                 "while hold.exists(): time.sleep(0.05)\n" + GATE)
         consumer = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]},
                                                       {"id": "quick", "python": ["-c", "pass"]}]))
@@ -571,8 +571,11 @@ class CycleGateTests(WorktreeCase):
         consumer = self.held_consumer_gates()
 
         def held():
-            found = open_round(self.rounds_of(consumer))
-            return found and not found["red"] and found["pending"] == ["stable"]
+            # The round of the initial commit is also on disk while it runs, before the task opens.
+            events = self.rounds_of(consumer)
+            found = open_round(events)
+            return (any(event["event"] == "task_start" for event in events)
+                    and found and not found["red"] and found["pending"] == ["stable"])
 
         with self.background(consumer) as (controller, log):
             self.until(held, "o gate rápido não terminou com o outro preso", 40)

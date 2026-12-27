@@ -1,0 +1,176 @@
+{
+  "version": "0.4.0",
+  "task": "T100",
+  "role": "developer",
+  "summary": "O ciclo grava o início e os gates iniciais na hora, e status 0.4.0 e o painel mostram a conferência do projeto, a espera pela vez e a parada sem tarefa.",
+  "evidence": [
+    "docs/evidence/T100.md"
+  ],
+  "decisions": [
+    "status.open_round passou para runner/opening.py e status o reexporta",
+    "o relatório descarta os ciclos com cycle_start e sem task_start",
+    "gates_waiting entra em ROUND, fora das medidas",
+    "um pedido aplicado durante a conferência não passa a tarefa dele para os eventos seguintes do ciclo",
+    "a conferência que parou aparece no painel enquanto for o ciclo mais recente"
+  ],
+  "deviations": [
+    {
+      "reason": "o relatório precisa ignorar o ciclo sem tarefa (C8)",
+      "paths": [
+        "runner/report.py"
+      ]
+    },
+    {
+      "reason": "identidade do processo compartilhada com cycle_start",
+      "paths": [
+        "runner/state.py"
+      ]
+    },
+    {
+      "reason": "testes existentes que conferem a versão e os eventos, e o teste novo do tempo usual no painel",
+      "paths": [
+        "tests/runner/test_events.py",
+        "tests/panel/test_board.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/opening.py",
+      "symbols": [
+        "openings",
+        "describe",
+        "current",
+        "usual",
+        "open_round",
+        "without_task"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "Telemetry.start",
+        "Telemetry.gates_waiting"
+      ]
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "snapshot",
+        "text",
+        "ended"
+      ]
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "run"
+      ]
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "checks",
+        "opened_with",
+        "current_check"
+      ]
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "checked"
+      ]
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.status",
+        "Source.summary"
+      ]
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "checking"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_opening.py",
+      "symbols": [
+        "OpeningTests"
+      ]
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "symbols": [
+        "OpeningPanelTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "symbols": [
+        "StatusTests.test_a_check_before_the_first_task_replaces_the_previous_execution"
+      ]
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [
+        "BuildTests.test_a_cycle_that_opened_no_task_changes_nothing"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.test_status_and_panel_show_the_check_and_not_the_previous_cycle",
+        "CycleGateTests.test_a_refused_initial_gate_says_that_no_task_started",
+        "CycleGateTests.test_waiting_for_the_turn_is_not_shown_as_checking"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [
+        "InterruptionTests.test_an_interrupted_or_killed_check_leaves_no_task_session_or_state"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "o gate do RED tinha SyntaxError e não ficava preso; held() passa a esperar task_start, porque a rodada inicial agora está no arquivo; schema 0.4.0 e casos novos de C2 a C4"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "reason": "acrescenta o caso de C5 e C8"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "caminho do schema de status 0.4.0"
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "reason": "caminho do schema 0.4.0 e o caso da conferência"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "acrescenta o caso de C8"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "versão 0.13.0 com cycle_start e gates_waiting"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "versão corrente 0.13.0 e os dois eventos ausentes nas anteriores"
+    },
+    {
+      "path": "tests/panel/test_board.py",
+      "reason": "cycle_start das fixtures não é de nenhuma tarefa e não tem passo na linha do tempo"
+    },
+    {
+      "path": "tests/run_group.py",
+      "reason": "test_opening.py entra no grupo cycle"
+    }
+  ]
+}
