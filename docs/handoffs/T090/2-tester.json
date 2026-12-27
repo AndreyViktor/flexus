@@ -1,0 +1,30 @@
+{
+  "version": "0.4.0",
+  "task": "T090",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_two_models_in_one_step_are_two_agents_with_their_own_cost",
+    "cause": "AssertionError: 'developer' not found in {}"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_steps.py",
+      "symbols": ["StepsTest.test_two_models_in_one_step_are_two_agents_with_their_own_cost"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/panel/panel_case.py",
+      "symbols": ["row", "DEVELOPER", "TESTER"]
+    }
+  ],
+  "limitations": [
+    "O RED cobre só o caso de dois modelos no developer da mesma tarefa (C1). O caso do mesmo modelo em dois esforços de C1 fica para o developer.",
+    "A falha vem da ausência de steps na tarefa, por asserção, antes de qualquer KeyError: não prova que a divisão por agente esteja correta além desse caso.",
+    "As sessões são montadas com panel_case.row, sem registros reais do Runner; a ligação com os registros fica para o caso de test_source.py.",
+    "Não cobre C2 a C7: comparação com o usual, refeito por motivo, medidas de contexto e tokens, revisões, soma sem não medido e a página.",
+    "O gate panel inteiro não foi rodado nesta sessão; foi executado só o módulo test_steps.py, que é o do RED."
+  ]
+}
