@@ -1,0 +1,217 @@
+{
+  "version": "0.4.0",
+  "task": "T093",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Na etapa escolhida, cada modelo e esforço é uma linha, com um ponto por tarefa em custo, tempo de agente e pico de contexto. Os três gráficos usam a mesma ordem de linhas.",
+      "verification": "tests/panel/test_comparison.py: etapa com três agentes dá três linhas em ordem de primeiro uso, e cada tarefa é um só ponto com a soma de custo e tempo e o maior contexto das suas sessões na etapa. Os três gráficos saem da mesma lista agents. O RED pede o endereço comparison a Panel.get."
+    },
+    {
+      "id": "C2",
+      "criterion": "A mediana e a frase de comparação só aparecem com a amostra mínima do painel, de 5 tarefas. Abaixo dela, os pontos continuam e a linha diz \"amostra pequena\".",
+      "verification": "tests/panel/test_comparison.py: agente com 4 tarefas tem medianas null e compared null, com os 4 pontos; com 5, tem medianas e a diferença. Um agente com 5 tarefas e só 4 custos medidos não tem mediana de custo. O texto da linha é conferido na página."
+    },
+    {
+      "id": "C3",
+      "criterion": "Uma tarefa que usou mais de um agente na mesma etapa fica fora das medianas e é informada à parte.",
+      "verification": "tests/panel/test_comparison.py: Developer corrigido por outro modelo aparece em mixed, com os agentes, sem ponto nem linha no Developer, e continua como ponto no Reviewer, que teve um só agente."
+    },
+    {
+      "id": "C4",
+      "criterion": "Ao lado de cada agente aparecem as tarefas aprovadas na primeira revisão e as correções.",
+      "verification": "tests/panel/test_comparison.py: sem tarefa mista nem aberta, approved, reviewed e corrections de cada linha são iguais a first_review e corrections de report.build em groups.configuration para o mesmo papel, modelo e esforço, com uma tarefa sem revisão no meio."
+    },
+    {
+      "id": "C5",
+      "criterion": "Passar o mouse ou focar um ponto destaca a mesma tarefa em todos os gráficos e mostra os valores. Clicar fixa.",
+      "verification": "Módulos reais de panel/static com respostas de Panel.get deste projeto, no navegador ou, sem ele, no Node sobre um DOM mínimo, como em docs/evidence/T092.md: ponteiro, foco, setas, clique, toque, saída e nova leitura com um ponto fixado e focado. A evidência diz o que cada meio provou."
+    },
+    {
+      "id": "C6",
+      "criterion": "A evolução mostra a etapa tarefa a tarefa, em ordem, com a mediana das 5 últimas e o agente escolhido em destaque.",
+      "verification": "tests/panel/test_comparison.py: sete tarefas fora da ordem numérica saem na ordem em que rodaram, e a mediana móvel começa na quinta medida, pula a não medida e muda com o workflow. A troca de medida e de agente é conferida na página, com C5."
+    },
+    {
+      "id": "C7",
+      "criterion": "O ponto e os eixos são peças comuns de charts.js, e a tela funciona nos temas claro e escuro.",
+      "verification": "tests/panel/test_style.py: contraste de pelo menos 3 de --single e --mute sobre --card nos dois temas, nenhuma cor própria em .js e nenhuma classe repetida entre gráficos e diagrama. A revisão confere que sections/compare.js só usa as peças exportadas por charts.js. Os dois temas são vistos na página."
+    },
+    {
+      "id": "C8",
+      "criterion": "Há filtro por workflow. Entrega e experimento nunca se misturam, e o que não foi medido fica fora do gráfico e é contado.",
+      "verification": "tests/panel/test_comparison.py: por Source, um ciclo do experimento na mesma tarefa não muda nenhum valor; cada workflow tem as próprias linhas, medianas e comparação; tarefa com uma sessão sem custo tem cost null, conta em missing e mantém tempo e contexto."
+    },
+    {
+      "id": "C9",
+      "criterion": "Os cálculos ficam em módulo próprio de panel/. A tela diz que tarefas diferentes não provam que um modelo é melhor, e a cor não é o único sinal. O guia do painel e o de dogfooding descrevem a seção.",
+      "verification": "Leitura de docs/PAINEL.md e docs/DOGFOODING.md contra a tela. Na página, a frase está sob o título, e o agente em destaque se distingue sem cor, por ponto cheio contra vazado. Nenhuma mediana é calculada em JavaScript."
+    }
+  ],
+  "steps": [
+    "RED em tests/panel/test_comparison.py, reaproveitando Case e cycle de tests/panel/test_source.py: Panel([projeto]).get('/api/projects/projeto/comparison') devolve None hoje, e o teste exige a etapa com o agente e o ponto da tarefa. Assim a falha é uma asserção, e não um import, e não abre porta. Os casos puros do módulo novo ficam com o developer.",
+    "panel/comparison.py: função pura comparison(rows, tasks, quality, order) com o formato descrito em decisions. Agrupar por papel e tarefa, usar costs.measures para somar e contar o que falta, e median e MINIMUM de panel.records.",
+    "panel/source.py: método comparison com self.delivered, as tarefas de _board(), _quality() e _order(self.delivered). panel/__main__.py: comparison em VIEWS.",
+    "panel/static/charts.js: exportar as peças do ponto e dos eixos, sobre ceiling e grid, que já existem. Uma peça desenha pontos em x e y com dica, foco, clique e destaque por chave; a faixa de um agente e a evolução são usos dela. T094 usa a mesma peça na dispersão.",
+    "panel/static/style.css: classes novas dentro de Charts, sem cor fixa. A grade rola para o lado em tela estreita, com data-flow para guardar a posição.",
+    "panel/static/sections/compare.js: seção Comparar, #comparar/modelos/{etapa}. Abas das etapas como links, filtro por workflow, frase, linhas com três faixas, aprovação e correções, resumo do ponto, o que ficou de fora, evolução com troca de medida e asTable com os mesmos valores.",
+    "panel/static/app.js: a seção em MENUS, primeira do grupo de Custos, e linkOf procurando também controles com data-key, para que ponto, agente, medida e filtro guardem o foco depois de uma leitura.",
+    "Guias e docs/evidence/T093.md, com critério, teste, conferência da página e limites. Rodar os módulos de tests/panel que não abrem porta."
+  ],
+  "files": [
+    {
+      "path": "panel/comparison.py",
+      "symbols": [
+        "comparison"
+      ],
+      "reason": "cálculos da comparação por etapa e agente",
+      "new": true
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.comparison"
+      ],
+      "reason": "entregar só as entregas, com workflow e qualidade do relatório"
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "VIEWS"
+      ],
+      "reason": "endereço /api/projects/{id}/comparison"
+    },
+    {
+      "path": "panel/static/charts.js",
+      "symbols": [
+        "ceiling",
+        "grid"
+      ],
+      "reason": "ponto e eixos comuns"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [],
+      "reason": "classes do ponto, da faixa e da evolução em Charts"
+    },
+    {
+      "path": "panel/static/sections/compare.js",
+      "symbols": [],
+      "reason": "seção Comparar, aba Modelos",
+      "new": true
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "MENUS",
+        "linkOf"
+      ],
+      "reason": "menu e foco nos controles da seção"
+    },
+    {
+      "path": "tests/panel/test_comparison.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C1 a C4, C6 e C8",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest"
+      ],
+      "reason": "contraste das marcas dos gráficos nos dois temas"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "pergunta, tela, endereço, peças e pedido entregue"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "seção Comparar na tabela do painel local"
+    },
+    {
+      "path": "docs/evidence/T093.md",
+      "symbols": [],
+      "reason": "evidência por critério",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "panel/costs.py: measures soma custo e tempo, dá o pico de contexto e conta em missing o que não foi medido; usual_steps só compara etapas com todas as sessões medidas",
+    "panel/quality.py: função pura com valores do relatório e a ordem em que as tarefas rodaram, dada por _order de source.py",
+    "panel/source.py: costs monta names a partir de _board() e usa self.delivered, já sem os ciclos do experimento",
+    "panel/static/parts.js: diagram mostra o resumo da caixa sob o ponteiro ou o foco e volta ao que está aberto; agent escreve modelo e esforço; asTable e taskLink",
+    "panel/static/sections/costs.js: choice faz abas como links com aria-current; panel/static/chooser.js: openProject limpa as escolhas ao trocar de projeto",
+    "docs/design/painel/CompararModelos.dc.html: estrutura, textos e interação aprovados; em medidas e bordas, vale o painel",
+    "docs/evidence/T092.md: conferência da página no Node e no navegador, sem abrir porta"
+  ],
+  "constraints": [
+    "Medianas, diferenças, medianas móveis e contagens são calculadas em Python. A página só filtra pontos por workflow e desenha.",
+    "Sem biblioteca, estilo embutido ou recurso externo: a política da página recusa. As posições entram por css de dom.js.",
+    "Nenhuma cor em .js. Só variáveis de style.css, e nenhuma cor de papel para agente.",
+    "Classes novas ficam em Charts e não repetem as do diagrama: tests/panel/test_style.py recusa.",
+    "Um valor não medido aparece como não medido, nunca como zero.",
+    "O estado da pessoa sobrevive a uma nova leitura: etapa no endereço; filtro, medida, agente e ponto fixado na memória do módulo, limpos ao trocar de projeto.",
+    "Só leitura, sem mudar runner/ nem o relatório."
+  ],
+  "dependencies": [
+    "T092: cores --mute, --single e --accent-text, resumo sob as caixas e data-flow"
+  ],
+  "decisions": [
+    "Formato: {minimum, recent, unfinished: [ids], roles: {papel: {points, views}}}, com papéis na ordem de STEPS e só os que têm sessão. minimum é MINIMUM e recent é 5.",
+    "points: um por tarefa, na ordem em que rodaram, com task, workflow, model, effort, cost, seconds, max_context_tokens, approved e corrections. O tempo é a soma das sessões da etapa e o contexto, o maior delas.",
+    "views: a chave all e uma por workflow presente, cada uma com agents, compared, mixed, missing e evolution. agents: model, effort, tasks, medians por medida, approved, reviewed e corrections.",
+    "mixed: lista de {task, agents}. missing: tarefas sem cada medida. evolution: por medida, lista de {task, median}, só das tarefas medidas, com median null nas quatro primeiras.",
+    "Um agente é modelo e esforço, como no aceite e em groups.configuration do relatório. O harness não separa linhas.",
+    "As linhas ficam em ordem de primeiro uso. compared usa os dois agentes usados por último entre os que têm a amostra mínima: {agent, against, cost, seconds}, com a variação relativa do mais novo contra o anterior e null na medida sem mediana dos dois lados.",
+    "A amostra mínima vale por medida: a mediana exige 5 valores medidos. A linha diz amostra pequena com menos de 5 tarefas.",
+    "Uma medida só existe quando todas as sessões da etapa na tarefa a têm, como em usual_steps. Uma soma parcial pareceria mais barata.",
+    "Tarefa que o backlog mostra em outro estado que não DONE fica fora e vai em unfinished, porque a etapa ainda pode crescer. Tarefa que saiu do backlog continua, sem workflow, só em all.",
+    "Só há entregas. O experimento repete as mesmas tarefas e tem a própria seção, e a tela diz que ele não entra.",
+    "A aba Modelos aparece mesmo sozinha, no endereço #comparar/modelos. T094 acrescenta a segunda.",
+    "Cada gráfico é uma só parada do Tab, e as setas andam entre os pontos: com 60 tarefas, um Tab por ponto daria mais de 200 paradas. O ponteiro escolhe o ponto mais próximo, porque alvos de 24 px sobrepostos repetiriam o achado T090/4#R1.",
+    "O agente em destaque tem pontos cheios em --single, e os outros, vazados em --mute. O padrão é o usado por último, e clicar na linha troca."
+  ],
+  "test_strategy": [
+    "RED no gate panel, por Panel.get sem servidor, porque a sandbox recusa abrir porta.",
+    "Casos puros de comparison com row de panel_case.py: três agentes, 4 e 5 tarefas, mista, sem custo, ordem, workflows e aberta.",
+    "Igualdade com o relatório por report.build sobre inputs de panel_case.py, com eventos de revisão e correção.",
+    "Experimento por Source, com Case.cycle, como em test_experiment_stays_out_of_the_deliveries.",
+    "tests/panel/test_server.py percorre VIEWS e já cobre o projeto sem registros. O Runner roda esse módulo.",
+    "A interação da página é conferida com os registros reais deste projeto, que têm 60 tarefas em um só agente do Tester e tarefas mistas em cada etapa."
+  ],
+  "edge_cases": [
+    "projeto sem sessão: roles vazio, e a tela diz que não há etapa para comparar",
+    "etapa do endereço que não existe no projeto ou no workflow escolhido",
+    "um só agente, ou nenhum par com a amostra mínima: sem frase de diferença",
+    "agente sem esforço registrado, distinto do mesmo modelo com esforço",
+    "tarefas sem revisão registrada: reviewed menor que tasks, e zero vira um traço",
+    "tarefa inteira sem uma medida, como o contexto dos registros antigos",
+    "valores iguais ou muito próximos: pontos que se cobrem",
+    "mediana anterior igual a zero: sem variação",
+    "ponto fixado de uma tarefa que sai do filtro ou da etapa",
+    "segundo reviewer só no workflow Crítico"
+  ],
+  "invariants": [
+    "a soma de tarefas das linhas, mais as mistas, é o número de tarefas concluídas da etapa na visão",
+    "cada tarefa tem no máximo um ponto por etapa e medida",
+    "as três faixas têm a mesma ordem de linhas e a mesma escala por medida em todas as linhas",
+    "os valores de Custos, Qualidade e do histórico em Workflows não mudam",
+    "o painel não grava no projeto"
+  ],
+  "out_of_scope": [
+    "recomendar modelo e prever custo",
+    "a aba Tarefas, a dispersão e o mapa de calor, que são de T094",
+    "remover ou mudar o histórico em Workflows e o custo por modelo em Custos",
+    "mandar a comparação ao assistente, em panel/context.py",
+    "corrigir achados abertos de T090 e T092"
+  ],
+  "risks": [
+    "A interação da página não tem teste versionado: o repositório não tem ferramenta de teste de JavaScript. C5 e parte de C6, C7 e C9 dependem da conferência descrita na evidência.",
+    "Com 60 tarefas em uma faixa, os pontos se cobrem. O deslocamento vertical do desenho, em três níveis, pode não bastar; ajuste a quantidade de níveis olhando os registros reais.",
+    "No tema claro, --single tem o mesmo valor que a cor do Planner. O desenho aprovado usa --single no destaque, e o ponto cheio contra vazado evita depender da cor."
+  ]
+}
