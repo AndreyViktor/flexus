@@ -18,6 +18,13 @@ def themes() -> list[dict]:
     return [light, {**light, **dark}]
 
 
+def alone(start: str, end: str) -> set[str]:
+    """The classes that a part of style.css styles by themselves, so the rule reaches every element with them."""
+    part = (STATIC / "style.css").read_text(encoding="utf-8").split(start)[1].split(end)[0]
+    rules = re.findall(r"^([^\s/@{}][^{}]*)\{", part, re.MULTILINE)
+    return {name.strip() for rule in rules for name in rule.split(",") if re.fullmatch(r"\s*\.[\w-]+\s*", name)}
+
+
 def luminance(color: str) -> float:
     digits = color[1:] if len(color) == 7 else "".join(digit * 2 for digit in color[1:])
     values = (int(digits[index:index + 2], 16) / 255 for index in (0, 2, 4))
@@ -45,6 +52,13 @@ class StyleTest(unittest.TestCase):
             for text, ground in pairs:
                 with self.subTest(text=text, ground=ground, color=theme[text]):
                     self.assertGreaterEqual(contrast(theme[text], theme[ground]), 4.5)
+
+    def test_the_diagram_shares_no_class_with_the_charts(self):
+        diagram = alone("/* Diagram of a task", "/* A link that opens")
+        charts = alone("/* Charts */", "/* Workflows */")
+        self.assertIn(".boxes", diagram)
+        self.assertIn(".bar", charts)
+        self.assertEqual(diagram & charts, set())
 
     def test_no_script_has_a_color_of_its_own(self):
         color = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])|\b(?:rgb|hsl)a?\(")

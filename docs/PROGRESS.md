@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T092 · diagramas no painel
 
-**Estado:** `IN_PROGRESS`, com correção pedida na [primeira revisão](handoffs/T092/4-reviewer.json). Plano no [handoff do planner](handoffs/T092/1-technical_planner.json), com os critérios C1 a C10, e [evidências](evidence/T092.md).
+**Estado:** `IN_PROGRESS`, com a correção da [primeira revisão](handoffs/T092/4-reviewer.json) no [handoff do developer](handoffs/T092/5-developer.json), à espera de nova revisão. Plano no [handoff do planner](handoffs/T092/1-technical_planner.json), com os critérios C1 a C10, e [evidências](evidence/T092.md).
 
 **Objetivo.** Mostrar workflows e tarefas como diagramas de caixas clicáveis, com o detalhe de cada etapa, onde a tarefa está ou parou, as anteriores e as próximas.
 
@@ -14,6 +14,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Os da etapa task. O afetado é `panel`.
 
-**Limite.** A página foi conferida no Node, sem navegador: aparência, toque, larguras e tema escuro não foram vistos.
+**Correção.** R1 e R2 corrigidos: o diagrama deixou de usar a classe dos gráficos, e o retorno saiu da parte que rola. Posição, larguras e gráficos foram conferidos num navegador.
 
-**Próximo passo.** Correção de R1 e R2: a classe `track` do diagrama coincide com a dos gráficos, tira da vista o retorno ao Developer e altera o gráfico de Custos.
+**Limite.** Celular físico, leitor de tela e execução real com worktree não foram usados.
+
+**Próximo passo.** Gates do Runner e nova revisão.

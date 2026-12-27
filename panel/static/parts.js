@@ -185,9 +185,8 @@ export function diagram(data, { flow, label, link, note = () => null, changed = 
     `↩ Retorno ao Developer · correções: ${corrections.used} de ${corrections.limit ?? say.NONE}`,
     recoveries.used > 0 && ` · recuperações: ${recoveries.used} de ${recoveries.limit ?? say.NONE}`));
   return el("div", { class: "flow" },
-    el("div", { class: "track", "data-flow": flow }, el("ol", { class: "boxes", "aria-label": label, css: steps }, boxes),
-      returns),
-    about);
+    el("div", { class: "lane", "data-flow": flow }, el("ol", { class: "boxes", "aria-label": label, css: steps }, boxes)),
+    returns, about);
 }
 
 /** What the cycle does now, in words. */
