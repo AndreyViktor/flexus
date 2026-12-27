@@ -457,7 +457,8 @@ class ConsumerTests(WorktreeCase):
                 (self.root / "prompts.jsonl").unlink(missing_ok=True)
                 self.cli(self.runtime, "limits", "--executions", slots)
                 root = self.independent_tasks("T001", "T003")
-                self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", *options)
+                self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--max-tasks", "2",
+                         *options)
                 order = [re.search(r"^Tarefa: (T\d+)$", record["prompt"], re.M)[1] for record in self.prompts()]
                 self.assertEqual(order, ["T001"] * 4 + ["T003"] * 4)
 

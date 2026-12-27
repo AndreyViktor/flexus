@@ -44,7 +44,8 @@ class ControlTests(WorktreeCase):
         self.assertIn("T002 em série: depende de T001", output)
         self.assertIn("T004 em série: separada de T001 · mesma tela", output)
         self.assertEqual(self.git(root, "for-each-ref"), refs)
-        self.assertEqual(list((root / ".git").glob("flexus-*")), [])
+        # Only the lock of the checkout, as in any preview: no execution, state nor telemetry.
+        self.assertEqual([path.name for path in (root / ".git").glob("flexus-*")], ["flexus-runtime.lock"])
         for options in (("--worktree", "--tasks", "T001"), ("--resume",)):
             with self.subTest(options=options):
                 self.assertIn("--parallel vale só em run", self.cli(

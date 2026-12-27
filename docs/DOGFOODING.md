@@ -114,6 +114,24 @@ Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexu
 
 **Limites.** O worktree é um checkout limpo: dependências ignoradas pelo Git, como `.venv` e `node_modules`, não existem nele, e os gates precisam funcionar assim. Um agendador com `tick --project-dir` falha enquanto o projeto tiver mais de uma execução não encerrada; o `tick` geral não tem esse limite. O painel não escolhe a execução e, com mais de uma, o controle por ele é recusado. Os gates da integração são os do catálogo fixado no início do ciclo, e um gate novo na origem só vale no ciclo seguinte. Um commit na origem que já reprova nos gates faz a tarefa voltar ao developer. Um `SIGKILL` durante o avanço pode deixar arquivos parciais no checkout principal sem mover a branch: confira `git status` antes de retomar. Um runtime anterior não enxerga essas execuções: encerre-as antes de um rollback. Os testes usam harness simulado, então confira na primeira execução real que a CLI do harness faz commit de dentro do worktree.
 
+#### Tarefas em paralelo
+
+`run --parallel N` abre até N execuções em worktree e a seguinte quando uma termina. [Decisão](adr/0044-tarefas-sem-correlacao.md).
+
+```sh
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --parallel 3 --max-tasks 5 --harness codex
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --parallel 3 --max-tasks 5 --dry-run
+```
+
+- **Ordem.** A da lista de `--tasks` ou a do backlog, pulando por ora a tarefa ligada a uma aberta por dependência ou por `[SEPARAR:Txxx]`. Uma dependente só abre depois que a anterior está `DONE` na branch de origem. Tarefa de perfil sem `technical_planner`, como `[TRIVIAL]`, executa sozinha.
+- **Arquivos.** Depois do plano, quem prevê um arquivo já em uso por outra execução espera antes do papel seguinte, com a mensagem `Txxx: aguardando ...`. Liberada, a branch recebe a origem. Uma execução de `run --worktree` sem `--parallel` não declara arquivos e segura todas até encerrar. Se a detentora estiver parada, continue ou cancele a execução indicada e depois retome a que esperou.
+- **Prévia.** `--dry-run` mostra os grupos esperados e o motivo de cada tarefa em série, sem reservar nem gravar. Os arquivos em comum só são conhecidos depois dos planos.
+- **Início.** É recusado com execução não encerrada e sem arquivos reservados, inclusive a principal, e um segundo `run` no checkout é recusado enquanto este está aberto.
+- **Paradas.** Depois de uma falha ou espera, nenhuma tarefa nova abre, e as abertas seguem. Cada execução parada é retomada por `run --resume --execution ID`, ou pelo `tick`, quando autorizado. A fila não aberta não é retomada: rode o comando de novo.
+- **Integração.** Um developer que altera, fora do plano, arquivo em uso por outra execução é informado na integração, sem bloqueio.
+
+**Limites.** Arquivos diferentes não provam ausência de correlação: os gates da integração são a prova. Um conflito entre a origem e o plano, ao fim da espera, pede uma pessoa. O plano de quem esperou foi feito sobre o código anterior.
+
 ### Códigos de saída
 
 | Código de `run` | Significado |
@@ -123,6 +141,8 @@ Os limites valem para todos os projetos e ficam em `.git/flexus-limits` do Flexu
 | 2 | Ciclo concluído com pendências: ação humana ou dependências. Também indica opção inválida na linha de comando. |
 | 3 | [Espera de cota ou de provedor](#espera-de-cota-e-de-provedor). O lock está livre. |
 | 130 | Interrupção por SIGINT ou SIGTERM, ou [pausa e cancelamento](#pausa-cancelamento-e-consulta) pedidos por outro comando. |
+
+Com `--parallel`, o código é o do conjunto: 130 por sinal, 1 se alguma tarefa falhou, 3 se alguma espera, 2 se há pendência ou tarefa não aberta, senão 0.
 
 | | Codex | Claude Code |
 | --- | --- | --- |
@@ -360,7 +380,7 @@ Um erro antes de a primeira tarefa abrir não avisa, exceto a decisão do `tick`
 
 Cada ciclo novo, e cada retomada que adota uma tarefa, grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Um ciclo novo grava `cycle_start` depois de todas as recusas e antes dos gates do commit inicial, e dali em diante cada evento vai para o arquivo na hora, com `task` `null` até a primeira tarefa. Um comando recusado continua sem gravar nada, e `--dry-run` também. Na retomada, os eventos ficam em memória até a tarefa ser adotada. Um ciclo que só conferiu o projeto e não abriu tarefa não entra no relatório, na calibração nem nos avisos. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
 
-Todos os eventos têm `version` (`0.13.0`; `load_events` também lê as anteriores: `0.12.0`, sem `cycle_start` nem `gates_waiting`, `0.11.0`, sem `gates_open` nem `gate_provisional`, `0.10.0`, sem `gate_wait`, `0.9.0`, cujo `review` não tem `handoff_version`, `0.8.0`, sem `escalation`, `0.7.0`, cujo `task_start` não tem `workflow`, `0.6.0`, cujo `task_end` não tem `acceptance_pending`, e anteriores, que também não têm os eventos `wait`, `wait_end`, `resume`, `pause`, `cancel` e `configuration`: `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+Todos os eventos têm `version` (`0.14.0`; `load_events` também lê as anteriores: `0.13.0`, sem `files_wait` nem `integration`, `0.12.0`, sem `cycle_start` nem `gates_waiting`, `0.11.0`, sem `gates_open` nem `gate_provisional`, `0.10.0`, sem `gate_wait`, `0.9.0`, cujo `review` não tem `handoff_version`, `0.8.0`, sem `escalation`, `0.7.0`, cujo `task_start` não tem `workflow`, `0.6.0`, cujo `task_end` não tem `acceptance_pending`, e anteriores, que também não têm os eventos `wait`, `wait_end`, `resume`, `pause`, `cancel` e `configuration`: `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
 
 | Evento | Campos próprios |
 | --- | --- |
@@ -370,6 +390,8 @@ Todos os eventos têm `version` (`0.13.0`; `load_events` também lê as anterior
 | `gates_waiting` | `gate_stage` e `commit` de uma rodada que começou a esperar a vez. `gate_wait` fecha a espera |
 | `gate` | `commit`, `gate`, `gate_stage`, `scope`, `required`, `status`, `duration_seconds` (`null` fora da etapa ou na execução reaproveitada), `excused`, `waiver_expires`, `same_as` (gate cuja execução foi reaproveitada), `definition` (hash do gate, do runtime e, desde T101, das versões do Python, dos pacotes, do Git e do Node), `reused_from` (commit do `PASS` reaproveitado, com `duration_seconds` `null`), `started_at` e `finished_at` (UTC, como `at`, `null` quando o gate não rodou) |
 | `gate_wait` | `gate_stage`, `commit`, `started_at` e `duration_seconds` da espera pela vez de uma rodada de gates. Só quando houve espera |
+| `files_wait` | `holders` (execuções), `files`, `started_at` e `duration_seconds` da espera por arquivos em comum. Só quando houve espera |
+| `integration` | `result` (`entered`, `conflict` ou `gates`), `conflicts` e `shared`, os arquivos fora do plano em uso por outra execução. Um por tentativa de integração |
 | `gates_open` | `gate_stage`, `commit`, `red` (`true` na confirmação do RED) e `gates`, os que vão rodar: sem os reaproveitados, os não aplicáveis e os que compartilham a execução de outro. Gravado depois de a rodada tomar a vez, e só quando há o que rodar |
 | `gate_provisional` | `gate_stage`, `commit`, `gate`, `status` e `duration_seconds` de um gate que terminou com a rodada ainda aberta. É provisório: a rodada que altera o projeto não grava nenhum `gate`, e nada além do andamento usa este evento |
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
@@ -434,6 +456,7 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 - **Tamanho da entrega.** Commits com o ID no escopo do título, com linhas por categoria da tabela de caminhos: `product`, `tests`, `documentation` e não classificado. Binários têm contagem própria, renomeações não contam linhas, e a tabela recusa categoria desconhecida. Tokens e custo por mil linhas usam só produto e testes.
 - **Amostra mínima.** Percentuais com menos de `MINIMUM_TASKS` (5) tarefas e valores por mil linhas com menos de `MINIMUM_LINES` (20) linhas mostram "amostra insuficiente". Grupos de modelo e esforço trazem custo por mil linhas, aprovação, correções e retrabalho, sem ordenação pelo custo.
 - **Calibração.** `calibration.comparison` traz uma linha por perfil, papel, alias (ou versão exata, quando o papel a usa), esforço e regra de revisão, com sessões, modelos observados, tarefas aceitas (`DONE`, com ou sem aceite) como amostra, sessões com custo, custo estimado dessas tarefas e por tarefa, aprovação na primeira revisão, retrabalho, rodadas de correção e escalonamentos. O perfil vem de `task_start.workflow.name`; sem ele, do marcador da linha do backlog. Aprovação e correções são da tarefa e valem para todos os papéis dela. Sessões de finalidade `experiment` ou `preparation` e de tentativas reiniciadas por motivo que não é falha de qualidade ficam em `calibration.excluded`, por motivo. `calibration.proposal` traz cada papel de cada perfil com o agente atual (`resolve_config`) e propõe a alternativa mais barata por tarefa aceita, sem aprovação menor, só com `MINIMUM_TASKS` tarefas aceitas nas duas; caso contrário mantém o padrão, com o motivo. Só as linhas da regra de revisão mais recente entram na proposta. Uma pessoa aprova ou recusa cada linha; o relatório não grava nada. Os [critérios de escolha do perfil](WORKFLOW.md#escolha-do-perfil) citam esses dados.
+- **Execuções simultâneas.** Por grupo de ciclos sobrepostos no tempo: tempo decorrido, tempo equivalente em série (soma dos ciclos sem as esperas `gate_wait` e `files_wait`), tempo ganho (a diferença) e custo estimado. Os dois últimos tempos são estimativas. A seção lista ainda as esperas por arquivos e as integrações recusadas, com os conflitos, e não aparece quando não há nada disso.
 - **Limites.** Tarefas diferentes não provam causa, e linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade. O relatório traz os dois avisos.
 
 ### Painel local

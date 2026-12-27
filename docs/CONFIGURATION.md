@@ -98,6 +98,8 @@ Valem para todos os projetos e versões, então não ficam em `flexus.yaml`. A p
 
 Sem opções, `limits` mostra os valores. Só o que foi informado muda, e um valor inválido é recusado sem gravar. A mudança vale para quem já está esperando. Reduzir um limite não encerra ninguém: ninguém novo entra até a contagem baixar. Um `executions` gravado por uma versão anterior continua valendo como máximo. [Operação](DOGFOODING.md#limites-da-máquina).
 
+Quantas tarefas de um projeto executam juntas é opção do comando, não configuração: `run --parallel N`, de 1 a 35, sem `--resume` nem `--worktree`. Sem `--tasks`, `--max-tasks` vale N por padrão; com `--tasks`, o tamanho da lista. Cada tarefa ocupa uma vaga de `--executions`, e com o máximo menor que N as demais abrem quando uma vaga se libera. [Operação](DOGFOODING.md#tarefas-em-paralelo).
+
 ## Notificações
 
 Uma pessoa pode ser avisada por um comando local dela. A política fica em `~/.config/flexus/notifications.json`, no `HOME` de quem roda o Runner, e vale para todos os projetos. Ela não fica em `flexus.yaml`, em variável de ambiente nem em `.git`, onde uma entrega grava, e `flexus.yaml` recusa um campo `notifications`. Sem o arquivo, nada é notificado.

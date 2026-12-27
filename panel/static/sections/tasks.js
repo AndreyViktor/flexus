@@ -9,10 +9,12 @@ import {
 } from "../parts.js";
 
 const EVENTS = {
+  files_wait: "Espera por arquivos em comum", integration: "Integração",
   gates: "Gates", gate_wait: "Espera pela vez dos gates", red: "Confirmação do RED", correction: "Correção pedida", recovery: "Recuperação", review: "Revisão",
   wait: "Início da espera", wait_end: "Fim da espera", resume: "Retomada", pause: "Pausa",
   cancel: "Cancelamento", configuration: "Troca de agentes", escalation: "Escalonamento", cycle_end: "Fim do ciclo",
 };
+const INTEGRATIONS = { entered: "entrou na branch de origem", conflict: "recusada por conflito", gates: "recusada pelos gates" };
 // Kinds that only repeat what the end of the cycle already says.
 const IMPLIED = ["task_start", "task_end", "interruption"];
 const WHY = { delivery: ["falha de entrega", "falhas de entrega"], correction: ["correção", "correções"] };
@@ -114,6 +116,11 @@ function facts(step) {
       return [`rodada ${step.round}`, say.VERDICTS[step.verdict] || step.verdict];
     case "wait":
       return [say.cause(step.cause), step.resumes_at && `pode continuar ${say.moment(step.resumes_at)}`];
+    case "files_wait":
+      return [step.holders.join(", "), step.files.join(", ")];
+    case "integration":
+      return [INTEGRATIONS[step.result] || step.result, step.conflicts.length > 0 && `conflitos: ${step.conflicts.join(", ")}`,
+        step.shared.length > 0 && `fora do plano e em uso: ${step.shared.join(", ")}`];
     case "configuration":
       return (step.roles || []).map(name => say.ROLE_NAMES[name] || name);
     default:

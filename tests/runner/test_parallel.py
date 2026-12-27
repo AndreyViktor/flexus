@@ -169,6 +169,44 @@ class ParallelDeliveryTests(DeliveryCase):
         result, _ = self.run_task(resume=document)
         self.assertEqual((result, self.roles()), (0, FULL[1:]))
 
+    def test_interruption_before_and_after_the_update_resumes_until_done(self):
+        executions.keep_files(self.other.directory, ["other.py"])
+        moved = integration._move
+
+        def between_ref_and_branch(root, commit):
+            raise KeyboardInterrupt
+
+        def during_the_tester():
+            raise KeyboardInterrupt
+
+        def plan_and_person():
+            self.plan()
+            made.append(self.of_project("note.txt", "nota\n"))
+
+        for point, patched, overrides in (("antes do avanço", between_ref_and_branch, {}),
+                                          ("depois do avanço", moved, {TESTER: [during_the_tester]})):
+            with self.subTest(point=point):
+                made = []
+                with patch.object(integration, "_move", patched), self.assertRaises(KeyboardInterrupt):
+                    self.run_task(technical_planner=[plan_and_person], **overrides)
+                document = cycle.recorded_execution(state.Execution(self.directory))
+                self.execution = state.Execution(self.directory, state.fixed_cycle(document), AGENTS,
+                                                 claims=self.claims)
+                self.sessions.clear()
+                result, _ = self.run_task(resume=document)
+                self.assertEqual((result, self.roles()), (0, FULL[1:]))
+                self.assertIn(f"sobre a origem {made[0]}", self.sessions[0]["prompt"])
+                updates = self.git("log", "--format=%s", f"{made[0]}..HEAD").count("atualizar a branch")
+                self.assertEqual(updates, 1)
+                self.tearDown_execution()
+                self.backlog_of_project()
+
+    def backlog_of_project(self):
+        """The task entered the source branch, so the next case starts from a source where it is still TODO."""
+        self.root, worktree = self.project, self.root
+        self.git("reset", "-q", "--hard", self.record.base)
+        self.root = worktree
+
     def test_holder_waiting_for_quota_puts_the_other_one_in_the_same_wait(self):
         executions.keep_files(self.other.directory, ["product.py"])
         wait = {"state": "waiting_quota", "wait": {"cause": "quota", "provider": "claude-code",

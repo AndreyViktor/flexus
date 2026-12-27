@@ -1,0 +1,41 @@
+{
+  "version": "0.4.0",
+  "task": "T081",
+  "role": "developer",
+  "summary": "`run --parallel N` executa juntas, em worktrees, as tarefas sem dependência, separação nem arquivos em comum nos planos; quem divide arquivo espera e recebe a origem. Inclui marcador [SEPARAR:Txxx], dry-run com grupos, seção do relatório, ADR 0044, guias e evidências. Esta sessão retomou os commits 1374afb e 371aed1 e o trabalho parcial.",
+  "evidence": ["docs/evidence/T081.md"],
+  "decisions": [
+    "Execução de run --worktree sem --parallel não declara arquivos e segura as tarefas em paralelo depois do plano delas.",
+    "Os eventos files_wait e integration aparecem na linha do tempo da tarefa no painel; a espera em andamento fica para T082.",
+    "O dry-run cria só o lock do checkout, como qualquer prévia.",
+    "Nesta sessão os testes do painel que abrem porta falharam com PermissionError da sandbox e não foram repetidos fora dela; os demais módulos e grupos passaram."
+  ],
+  "deviations": [
+    {
+      "reason": "O painel exige um passo para todo evento registrado (test_every_recorded_event_has_a_step), e os eventos novos files_wait e integration precisam dele.",
+      "paths": ["panel/timeline.py", "panel/static/sections/tasks.js"]
+    }
+  ],
+  "components": [
+    {"path": "runner/parallel.py", "symbols": ["obstacle", "following", "describe", "Files", "borrowed"]},
+    {"path": "runner/controller.py", "symbols": ["run_parallel", "start", "launch"]},
+    {"path": "runner/integration.py", "symbols": ["Integration.refresh"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow._follow_plan", "Flow._receive"]},
+    {"path": "runner/refs.py", "symbols": ["plan_update"]},
+    {"path": "runner/backlog.py", "symbols": ["parse_separations", "validate_separations"]},
+    {"path": "runner/report_sections.py", "symbols": ["parallelism"]},
+    {"path": "panel/timeline.py", "symbols": ["DETAILS"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_parallel.py", "symbols": ["SelectionTests", "ParallelDeliveryTests"]}
+  ],
+  "test_changes": [
+    {"path": "tests/run_group.py", "reason": "Inclui test_parallel no grupo cycle, sem o que o gate recusa a divisão. Só a lista de nomes e a quebra das linhas mudam."},
+    {"path": "tests/runner/test_backlog.py", "reason": "Acrescenta os casos da gramática do marcador [SEPARAR:Txxx] (C4). Nenhum caso existente mudou."},
+    {"path": "tests/runner/test_events.py", "reason": "A versão atual de evento passou a 0.14.0, e files_wait e integration faltam nas versões anteriores."},
+    {"path": "tests/runner/test_report.py", "reason": "Acrescenta o caso da seção de execuções simultâneas (C7). Nenhum caso existente mudou."},
+    {"path": "tests/runner/test_versions.py", "reason": "Histórico com 0.14.0 e os dois eventos novos; o teste que usava 0.14.0 como versão futura passa a 0.15.0."},
+    {"path": "tests/worktrees/test_runtime_consumer.py", "reason": "Acrescenta os casos de C8 e de C1 com uma vaga: falha, sinal e execução em série. O RED do tester e os casos anteriores não mudaram."},
+    {"path": "tests/worktrees/test_runtime_control.py", "reason": "Acrescenta o dry-run de --parallel e a recusa de opções (C6). Nenhum caso existente mudou."}
+  ]
+}

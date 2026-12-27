@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `runner`, `worktrees-consumer` e `worktrees-control`.
 
 **Possíveis bloqueios.** Nenhum. Maior risco: a retomada de uma tarefa cuja branch recebeu a origem depois do plano.
+
+**Entrega do developer.** C1 a C9 implementados, com [evidências](evidence/T081.md) e [ADR 0044](adr/0044-tarefas-sem-correlacao.md). Uma sessão anterior do developer parou numa recusa do modo automático a um comando fora da sandbox que juntava escrita, `git add` e `git commit`; esta continuou dos commits `1374afb` e `371aed1` e do trabalho parcial. **Próximo passo:** revisão.
