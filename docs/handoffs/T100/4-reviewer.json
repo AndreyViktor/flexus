@@ -1,0 +1,215 @@
+{
+  "version": "0.4.0",
+  "task": "T100",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada: os nove critérios têm prova, sem achado high. Rodei os casos novos, confirmei o RED corrigido no commit do plano, desliguei 18 trechos numa cópia, comparei o relatório nos registros reais, usei a CLI com --worktree, fail-gate e --follow e executei a página em Node. Ficam no backlog a contagem da caixa em andamento, o excesso de linhas de --follow --json, o filtro do relatório que perde um cancelamento, testes ausentes e três itens menores.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_gates.py, que rodei. Com o gate do RED corrigido, o teste também falha pela mesma causa no commit do plano. O arquivo traz cycle_start, gates_open e o provisório enquanto o outro gate está preso."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "docs/evidence/T100.md e sonda pela CLI, no checkout principal e com --worktree: próxima tarefa, terminados, faltantes, tempo e execution null. Retirar a comparação com updated_at reprova o caso do segundo ciclo. A página, executada em Node, mostra o mesmo. R1 e R2 não impedem a leitura."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_waiting_for_the_turn_is_not_shown_as_checking reprova sem o aviso do começo da espera, e test_opening.py reprova sem o desconto dela no tempo. A página diz 'Esperando a vez dos gates'."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Sonda pela CLI com fail-gate: 'A conferência parou', 'nenhuma tarefa começou' e 'Gates reprovados: stable'. O cartão do painel diz o mesmo. test_runtime_gates.py também confere que nenhum prompt foi aberto."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_interruption.py, que rodei: SIGINT grava cycle_end interrupted com task null, SIGKILL aparece como lost, e nos dois não há task_start, session, *.jsonl nem flexus-state."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_opening.py reprova quando a caixa entra na segunda tarefa. Um ciclo com --worktree, concluído na sonda, também traz check antes do planner. counted_from continua em task_start, sem mudança em live._entry."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "test_runtime_gates.py: --dry-run não cria .git/flexus-runs. tests/runner/test_versions.py lê as fixtures de 0.1.0 a 0.13.0, e o relatório leu os 4.340 eventos reais deste projeto."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "Provei com report.build sobre os registros reais deste projeto: acrescentar um ciclo que só conferiu e parou dá documento igual, com calibração. Sem flexus-state (C5), não há retomada contada. O teste não prova o filtro: R3 e R4."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "docs/DOGFOODING.md, seções Eventos do ciclo e Conferência inicial, e docs/PAINEL.md, lidos contra o código e as sondas. A exceção é a frase de uma linha por mudança em --follow --json, em R2."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "panel/diagram.py",
+      "problem": "Com a conferência em andamento, a caixa e o seu detalhe contam só os gates que já terminaram. Com um de três terminado, a caixa mostrou '1 de 1' e o detalhe '1 de 1 aprovados', como se a rodada estivesse completa. O cartão ao lado lista certo os terminados e os que faltam.",
+      "correction": "Contar em of também os pendentes, por exemplo '1 de 3', ou não mostrar a contagem enquanto a rodada roda.",
+      "cause": {
+        "description": "checked usa len(found['gates']) como total, e gates só tem os resultados provisórios enquanto a rodada está aberta.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "status --follow --json imprime uma linha a cada leitura durante a conferência, sem que nada tenha mudado. Na sonda pela CLI, com o gate preso e intervalo de 1 s, saíram 6 linhas em 6 s. O guia promete uma linha por mudança. Com o intervalo padrão, uma conferência de 13 min dá cerca de 150 linhas. O texto sem --json não tem o problema.",
+      "correction": "Tirar check.elapsed_seconds da chave de comparação, como já se faz com at, ou comparar em minutos.",
+      "cause": {
+        "description": "elapsed_seconds muda a cada segundo, e a chave de --follow só ignora at.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": "C8",
+      "file": "runner/report.py",
+      "problem": "O filtro de ciclos sem tarefa apaga do relatório uma pausa ou um cancelamento que o comando aplicou ao começar, se a conferência depois parar. O evento fica no arquivo do ciclo novo, com a tarefa anterior, e antes entrava em lifecycle. Nos 4.340 eventos deste projeto, um ciclo parado sem esse evento dá o mesmo documento com e sem o filtro. Com um cancel aplicado, só o filtro faz a intervenção sumir.",
+      "correction": "Remover o filtro, já que o relatório não conta eventos sem tarefa, ou descartar só os eventos com task null desses ciclos.",
+      "cause": {
+        "description": "apply_request grava no mesmo Telemetry antes de cycle_start, e o filtro descarta o ciclo inteiro.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C8",
+      "file": "tests/runner/test_report.py",
+      "problem": "Comportamentos sem teste. Numa cópia, desliguei um de cada vez e passaram 15 módulos de runner e panel: o filtro do relatório, que o caso de C8 deveria provar, o aviso ignorado no fim sem tarefa, a ocultação da execução anterior no painel, o experimento reconhecido por cycle_start, checking em Projetos, a caixa em espera e o início deslocado pela espera. Os cinco casos novos de worktrees também passam sem a ocultação no painel e sem o id da execução em status.collect.",
+      "correction": "Um caso para cada um, com o estado anterior cancelado no painel, uma execução em worktree em status e um cycle_end sem tarefa em test_notices.py.",
+      "cause": {
+        "description": "Os casos novos cobrem o caminho principal, e o estado anterior usado já está encerrado, o que esconde a diferença.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "panel/static/sections/status.js",
+      "problem": "Com a conferência parada, perdida ou não verificada, a tarefa esperada aparece no cartão da conferência e em Próxima tarefa, com o mesmo endereço e data-key em cada caixa. Desenhei a página com um DOM mínimo: abrir o Planner abriu dois detalhes iguais, e o foco não distingue as caixas. No estado não verificado, a página ainda diz 'Nenhum ciclo em execução' e pode oferecer o comando de iniciar outro.",
+      "correction": "Dar às caixas da conferência um nome próprio ou mostrar o diagrama num só cartão, e tratar unknown como running nas três comparações.",
+      "cause": {
+        "description": "following e draw só consideram o estado running, e expected usa o prefixo plano- que ahead já usa.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "runner/opening.py",
+      "problem": "Depois de um SIGINT ou da morte do Runner, status diz 'Gates terminados: nenhum' mesmo quando o registro tem um gate rápido já terminado. Na sonda, com quick terminado e stable preso, os dois casos deram essa frase, e o painel não lista nenhum.",
+      "correction": "Mostrar os resultados provisórios como sem conferência do projeto, ou omitir a linha quando a rodada não fechou.",
+      "cause": {
+        "description": "describe só lê a rodada aberta em running e unknown; nos outros estados usa os eventos gate, que ainda não existem.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R7",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/telemetry.py",
+      "problem": "request guarda e repõe o contexto para que o ciclo não herde a tarefa do pedido, mas start já recria o contexto. O pedido só é aplicado antes de start, ou no fim de uma execução com tarefa aberta, que sai antes desse trecho. Sem as duas linhas, os testes de eventos e telemetria passam.",
+      "correction": "Remover a cópia e a reposição do contexto e o comentário.",
+      "cause": {
+        "description": "Proteção para um pedido aplicado durante a conferência, que nenhum caminho atual produz.",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R8",
+      "severity": "note",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C2",
+      "file": "docs/evidence/T100.md",
+      "problem": "A evidência declara que a página não foi conferida num navegador. Nesta revisão executei status.js em Node, com um DOM mínimo e dados de Source.status(), nos estados em andamento, espera, parada, perdida, não verificada e concluída. O conteúdo confere, salvo R1 e R5. Posição, larguras e foco continuam sem conferência visual, e a caixa a mais aproxima mais fluxos do limite de T092/7#R7.",
+      "correction": "Nenhum trabalho pedido nesta entrega.",
+      "cause": {
+        "description": "A sandbox não abre portas.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_board.py",
+      "approved": true,
+      "reason": "Só acrescenta cycle_start aos eventos sem passo na linha do tempo. Ele não pertence a uma tarefa."
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só inclui test_opening.py no grupo cycle."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Versão corrente 0.13.0 e lista explícita dos eventos ausentes nas versões antigas. Não enfraquece a comparação."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Só acrescenta um caso. O caso é correto, mas não prova o filtro, em R4."
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "approved": true,
+      "reason": "Caminho do schema 0.4.0 e um caso novo, com validação do schema e do texto."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Estende a tabela para 0.13.0 e separa os eventos novos por versão, sem retirar comparação."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Só muda o caminho do schema de status."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "Tester: só acrescentou o RED. Developer: a quebra de linha tira um SyntaxError do gate e mantém as asserções, e held() passa a exigir task_start porque a rodada inicial agora está no arquivo. O resto são casos novos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "Só acrescenta os imports e o caso de SIGINT e SIGKILL."
+    }
+  ]
+}
