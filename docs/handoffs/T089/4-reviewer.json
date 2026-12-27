@@ -1,0 +1,153 @@
+{
+  "version": "0.4.0",
+  "task": "T089",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os sete critérios estão provados. O RED falhava porque o comando não existia. Repeti os cinco testes do módulo e sondei com processos reais: seis aberturas simultâneas com um só processo, porta ocupada, ciclo em andamento, rollback, sessão que ignora SIGTERM e o comando flexus instalado por pacote num HOME vazio. Fiz a conferência no navegador que a evidência deixou pendente, com a página real num WebKit do sistema fora da tela, com a aba forçada como visível: vazia, um e dois projetos, projeto aberto ocultado e recarga na versão nova. Não conferi tema claro nem tela estreita. Nada bloqueia: ficam uma aba antiga que perde os botões ao mudar permissões, proteções sem teste e três ajustes menores. Depois de um rollback para uma versão sem panel, o comando não existe e um painel aberto só termina por sinal.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/panel/test_single_panel.py: test_second_open_reuses_the_panel e as duas aberturas simultâneas de test_one_panel_at_a_time_with_the_active_version_and_what_a_person_allowed, que falha sem o flock. Sonda própria: seis chamadas simultâneas saem com 0, um endereço, um só processo _panel e uma só marcada como aberto agora."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/panel/test_single_panel.py: o mesmo teste, depois de promote_next, confere endereço, processo antigo encerrado e versão nova. Sonda própria: rollback também troca no mesmo endereço, e os worktrees de versão ficam limpos. No WebKit, a página aberta recarregou sozinha quando version mudou."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_single_panel.py: test_stop_and_the_next_open_leave_no_process_behind, e tests/panel/test_agency.py: recusa depois de close. Sonda própria: com uma sessão que ignora SIGTERM, --stop levou 5,7 s e não deixou painel nem sessão."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/panel/test_single_panel.py: test_a_process_with_another_identity_is_never_signaled, para painel e sessão. Sonda própria: com StateError em process_identity, single._end não envia sinal. Esse caso não tem teste, em R2."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/panel/test_single_panel.py: test_projects_of_the_machine_appear_and_a_person_hides_them. Sonda própria pelo pacote instalado: lista vazia fora de um projeto, aparece ao rodar flexus panel numa subpasta, --hide e --show com caminho relativo, e --stop não registra. No WebKit, a página passou por nenhum, um e dois projetos e pelo aberto que some."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_single_panel.py: permissões desligadas por padrão e mantidas na reabertura e na troca, e só as ações ligadas a pedido. tests/panel/test_server.py: 127.0.0.1, Host, origem e token. Li o servidor: o endereço continua fixo, e a entrada _panel só recebe versão, porta e permissões."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "docs/adr/0032-painel-local.md, docs/DOGFOODING.md, docs/PAINEL.md e docs/INSTALLATION.md. Conferi cada opção citada no parser e o comportamento descrito nas sondas. A sobra na especificação da fase L é R5."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "panel/static/app.js",
+      "problem": "Pedir uma permissão reinicia o painel com a mesma versão e um token novo, mas a página aberta só recarrega quando version muda. Ela passa a receber actions ou chat ligados e guarda o token antigo. Na sonda, depois de flexus panel --allow-actions, overview trouxe actions verdadeiro com a mesma version, e o POST com o token da página anterior recebeu 403, Pedido recusado. Recarregue a página. É o caminho que a própria tela sugere para ter os botões. O mesmo vale para --stop seguido de nova abertura. Recarregar à mão resolve.",
+      "correction": "Recarregar a página quando o processo do painel mudar, e não só a versão, por exemplo com um identificador da abertura em /api/overview. Teste de que ele muda ao reiniciar com a mesma versão.",
+      "cause": {
+        "description": "A recarga compara só o commit, e o token é sorteado a cada processo.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C4",
+      "file": "tests/panel/test_single_panel.py",
+      "problem": "Proteções corretas não têm teste. Alterei uma de cada vez, em cópias, e os arquivos test_a* e test_s* de tests/panel passaram: StateError em process_identity tratado como processo confirmado, que o plano pedia em C4 e o developer não entregou nem declarou como desvio; a recusa de PID 0 e 1; a comparação da pasta do código, que troca o painel depois de migrate; o encerramento de uma sessão que não pôde ser registrada; e a exclusão do repositório interno na instalação por pacote. A porta ocupada também não tem caso. Sondei StateError, a porta ocupada e o pacote, e o código está certo.",
+      "correction": "Casos de unidade para _read, _confirmed e open_panel com um registro de outra pasta, um para Chat com opened que falha, um para a porta ocupada, e flexus panel no teste do pacote.",
+      "cause": {
+        "description": "Os testes seguiram os caminhos principais, e a verificação de unidade do plano para C4 foi omitida.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "flexus panel dentro de um repositório Git sem nenhum commit não abre o painel. Sai com 1 e a mensagem git rev-parse --verify HEAD^{commit}: fatal: Needed a single revision, mesmo com um painel já aberto. docs/INSTALLATION.md diz que o comando abre em qualquer pasta. Reproduzi com um repositório recém-criado.",
+      "correction": "Abrir o painel sem registrar o projeto, com um aviso claro do motivo.",
+      "cause": {
+        "description": "panel_command usa locate_target, que exige um commit porque serve aos ciclos, e a falha interrompe a abertura.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C3",
+      "file": "panel/single.py",
+      "problem": "Com panel.json ilegível e o painel vivo, --stop avisa, diz Não há painel aberto e apaga o registro. O processo continua, e nenhum comando o encerra mais. A abertura seguinte falha se a porta for a mesma. Reproduzi o --stop truncando o arquivo. A gravação é atômica, então o caso exige edição externa, ou uma versão futura que mude VERSION do registro, que seria lido como ilegível.",
+      "correction": "Não apagar um registro que não foi lido e dizer que o painel pode continuar aberto. Ao mudar VERSION, manter a leitura da anterior.",
+      "cause": {
+        "description": "_read devolve None para registro ausente e para registro ilegível, e _stop trata os dois do mesmo modo.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C7",
+      "file": "docs/specs/fase-l-painel.md",
+      "problem": "A especificação da fase L ainda diz que panel/ fica fora do runtime. Desde esta tarefa ele está em PACKAGES e entra na conferência da promoção, como o ADR 0032 descreve.",
+      "correction": "Trocar a frase pela situação atual, com ligação para o ADR 0032.",
+      "cause": {
+        "description": "A especificação antiga não estava nos arquivos do plano.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_agency.py",
+      "approved": true,
+      "reason": "Só acrescenta um caso, com o início e o fim da sessão e a recusa depois de close. Nenhum caso existente mudou."
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "approved": true,
+      "reason": "Só acrescenta um caso, com a lista que muda, vazia, com pasta ausente e com nomes estáveis."
+    },
+    {
+      "path": "tests/panel/test_single_panel.py",
+      "approved": true,
+      "reason": "O teste do RED está igual ao do tester. O developer acrescentou auxiliares e quatro casos com processos reais, e as asserções conferem PID, endereço, versão e permissões pela API."
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "approved": true,
+      "reason": "A lista da migração ganhou flexus-panel, com as mesmas conferências de link e modo 0700. Nada foi retirado."
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "approved": true,
+      "reason": "Só acrescenta um caso, com lembrar, ocultar, mostrar e pasta que saiu do lugar."
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "approved": true,
+      "reason": "panel entrou nas duas listas, com projeto dentro de um repositório e sem ele fora. status continua conferido."
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "approved": true,
+      "reason": "A camada mínima ganhou panel/__init__.py, exigido pela declaração nova. As asserções não mudaram."
+    }
+  ]
+}
