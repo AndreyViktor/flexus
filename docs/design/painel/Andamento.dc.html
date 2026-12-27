@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Andamento do projeto por milestone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#4fb56a;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#28763d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;--good:#5cc474;color-scheme:dark;
+--mute:#757575;--good-text:#93dba4;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+button:hover{background:var(--hover)}
+button.box:hover{background:var(--hover)}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="todos">Todos os projetos</option><option value="flexus">flexus</option><option value="outro-projeto">outro-projeto</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status">Status</a><a href="#status">Ciclos</a><a href="#status">Tarefas</a><a href="#status">Assistente</a></div>
+<div><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status" aria-current="page" style="font-weight: 600">Andamento</a><a href="#status">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px"><h1 style="margin: 0; font-size: 20px">Andamento do projeto</h1><span style="color: var(--soft)">Dados de exemplo · lido às 14:32</span></div>
+<section aria-label="Resumo do projeto" style="padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; gap: 10px 40px; align-items: flex-end"><div><div style="font-size: 12px; color: var(--soft)">{{ project }}</div><div style="font-size: 34px; line-height: 1.2; font-weight: 650">{{ pct }}</div><div style="color: var(--soft)">{{ total }}</div></div><sc-for list="{{ top }}" as="f" hint-placeholder-count="4"><div><div style="font-size: 12px; color: var(--soft)">{{ f.label }}</div><div style="font-weight: 650">{{ f.value }}</div><div style="font-size: 12px; color: var(--soft)">{{ f.sub }}</div></div></sc-for></div>
+<div role="img" aria-label="{{ total }}" style="display: flex; gap: 2px; height: 12px"><sc-for list="{{ bar }}" as="b" hint-placeholder-count="4"><span style="flex: {{ b.n }} 0 0; border-radius: 3px; background: {{ b.c }}"></span></sc-for></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 12px"><sc-for list="{{ legend }}" as="k" hint-placeholder-count="5"><span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 3px; background: {{ k.c }}"></span>{{ k.name }} · {{ k.n }}</span></sc-for></div>
+</section>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px"><h2 style="margin: 0; font-size: 15px">Milestones do roadmap</h2><button type="button" onClick="{{ toggle }}" aria-pressed="{{ showing }}" style="min-height: 34px; padding: 0 10px; font: inherit; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer">{{ toggleText }}</button></div>
+<sc-for list="{{ stones }}" as="m" hint-placeholder-count="6">
+<article style="background: var(--card); border: {{ m.border }}; border-radius: 8px">
+<button type="button" class="box" onClick="{{ m.pick }}" aria-expanded="{{ m.open }}" style="width: 100%; box-sizing: border-box; padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; text-align: left; font: inherit; color: var(--ink); background-color: transparent; border: 0; border-radius: 8px; cursor: pointer">
+<span style="flex: 1 1 260px"><span style="display: block; font-weight: 650">{{ m.name }}</span><span style="display: block; color: var(--soft)">{{ m.goal }}</span></span>
+<span style="flex: 2 1 260px; display: flex; flex-direction: column; gap: 5px"><span aria-hidden="true" style="display: flex; gap: 2px; height: 10px"><sc-for list="{{ m.bar }}" as="b" hint-placeholder-count="3"><span style="flex: {{ b.n }} 0 0; border-radius: 3px; background: {{ b.c }}"></span></sc-for></span><span style="font-size: 12px; color: {{ m.tone }}">{{ m.note }}</span></span>
+<span style="flex: 0 0 96px; text-align: right"><span style="display: block; font-size: 18px; font-weight: 650">{{ m.pct }}</span><span style="display: block; font-size: 12px; color: var(--soft)">{{ m.count }}</span></span></button>
+<sc-if value="{{ m.open }}" hint-placeholder-val="{{ false }}"><div style="padding: 0 16px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px">
+<sc-for list="{{ m.tasks }}" as="t" hint-placeholder-count="4"><div style="padding: 8px 10px; border: {{ t.border }}; border-radius: 6px; font-size: 12px; line-height: 18px"><div style="font-size: 13px; font-weight: 650">{{ t.id }}</div><div>{{ t.text }}</div><div style="color: {{ t.tone }}; font-weight: 650">{{ t.status }}</div></div></sc-for>
+</div></sc-if>
+</article></sc-for>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["Escuro","Claro"],"default":"Claro"},"$preview":{"width":1360,"height":1010}}'>
+class Component extends DCLogic {
+  state = { open: 'N', all: false };
+  renderVals() {
+    const time = (m) => m < 1 ? Math.max(1, Math.round(m * 60)) + ' s' : m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + Math.round(m % 60) + ' min' : '');
+    const edge = { done: '1px solid var(--line)', reused: '1px solid var(--line)', now: '2px solid var(--good)', wait: '2px solid var(--warning)', fail: '2px solid var(--critical)', next: '1px dashed var(--soft)' };
+    const tone = { done: 'var(--soft)', reused: 'var(--soft)', now: 'var(--good-text)', wait: 'var(--warning-text)', fail: 'var(--critical-text)', next: 'var(--soft)' };
+    const paint = (state, on) => ({ border: edge[state], tone: tone[state], on, ground: on ? 'var(--hover)' : 'var(--card)', shadow: on ? '0 0 0 2px var(--ink)' : 'none' });
+
+    // Dados de exemplo. Tarefa: [id, descrição, estado].
+    const s = this.state, ink = { done: 'var(--good)', now: 'var(--single)', person: 'var(--warning)', next: 'var(--line)' };
+    const words = { done: '✓ Concluída', now: '● Em andamento', person: '‖ Espera uma pessoa', next: '○ A fazer' }, names = { done: 'Concluídas', now: 'Em andamento', person: 'Esperam uma pessoa', next: 'A fazer' };
+    const many = (from, n, text) => Array.from({ length: n }, (_, i) => ['T' + String(from + i).padStart(3, '0'), text, 'done']);
+    const data = [
+      ['F', 'F · Piloto em outros projetos', 'Provar que o Flexus funciona fora do próprio repositório.', [['T008', 'Ensaio do piloto', 'done'], ['T012', 'Concluir o piloto no Meeting Copilot', 'person'], ['T009', 'Validar no ZapBoy', 'next']]],
+      ['M', 'M · Execução simultânea', 'Rodar projetos e tarefas ao mesmo tempo.', [...many(77, 4, 'Execução simultânea'), ['T083', 'Gestão das versões', 'done'], ['T081', 'Tarefas independentes ao mesmo tempo', 'next'], ['T082', 'Execuções simultâneas no painel', 'next']]],
+      ['N', 'N · Instalação única', 'Usar o mesmo comando em todos os projetos e melhorar o painel.', [['T085', 'Projetos sem interferência', 'done'], ['T086', 'Modelo fora do plano', 'done'], ['T102', 'Rodada de gates mais curta', 'done'], ['T101', 'Conferência inicial sem repetição', 'now'], ['T087', 'Pasta de dados do Flexus', 'next'], ['T088', 'Comando flexus', 'next'], ['T089', 'Painel único', 'next'], ['T092', 'Diagramas no painel', 'next']]],
+      ['O', 'O · Roteiros', 'Encadear ciclos e promoções com uma só autorização.', [['T095', 'Roteiro no Runner', 'next'], ['T096', 'Ações pelo painel', 'next'], ['T098', 'Editor de roteiros', 'next']]],
+      ['L', 'L · Painel local', 'Acompanhar e comparar as execuções em uma página local.', many(58, 11, 'Painel local')], ['K', 'K · Eficiência do ciclo', 'Gastar menos tempo e contexto por tarefa.', many(49, 9, 'Eficiência do ciclo')],
+    ];
+    const order = ['done', 'now', 'person', 'next'], count = (list, k) => list.filter((t) => t[2] === k).length;
+    const split = (list) => order.map((k) => ({ n: count(list, k), c: ink[k], name: names[k] })).filter((b) => b.n);
+    const rate = (list) => Math.floor(count(list, 'done') / list.length * 100) + '%';
+    const every = data.flatMap((m) => m[3]), closed = data.filter((m) => count(m[3], 'done') === m[3].length);
+    const stones = data.filter((m) => s.all || !closed.includes(m)).map(([id, name, goal, list]) => {
+      const now = list.find((t) => t[2] === 'now'), person = list.find((t) => t[2] === 'person'), next = list.find((t) => t[2] === 'next'), done = count(list, 'done');
+      return { name, goal, pct: rate(list), count: done + ' de ' + list.length, bar: split(list), open: s.open === id, border: now ? '1px solid var(--single)' : '1px solid var(--line)', pick: () => this.setState({ open: s.open === id ? null : id }),
+        tone: person ? 'var(--warning-text)' : 'var(--soft)', note: now ? 'Agora: ' + now[0] + ' · ' + now[1] : person ? 'Espera você: ' + person[0] + ' · ' + person[1] : next ? (done ? 'A seguir: ' : 'Não começou. Primeira: ') + next[0] + ' · ' + next[1] : 'Concluído',
+        tasks: list.map(([t, text, k]) => ({ id: t, text, status: words[k], border: k === 'now' ? '2px solid var(--single)' : k === 'person' ? '2px solid var(--warning)' : k === 'next' ? '1px dashed var(--soft)' : '1px solid var(--line)', tone: k === 'now' ? 'var(--accent-text)' : k === 'person' ? 'var(--warning-text)' : k === 'done' ? 'var(--good-text)' : 'var(--soft)' })) };
+    });
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', proj: 'flexus', setProj: () => {}, project: 'flexus', pct: rate(every), total: count(every, 'done') + ' de ' + every.length + ' tarefas concluídas', bar: split(every), legend: split(every), stones,
+      top: [{ label: 'Milestones', value: closed.length + ' de ' + data.length, sub: 'concluídos' }, { label: 'Últimos 7 dias', value: '9 tarefas', sub: 'concluídas' }, { label: 'Agora', value: 'N · Instalação única', sub: 'T101 em andamento' }],
+      showing: s.all, toggle: () => this.setState({ all: !s.all }), toggleText: s.all ? 'Esconder concluídos' : 'Mostrar ' + closed.length + ' concluídos' };
+  }
+}
+</script>
+</body>
+</html>

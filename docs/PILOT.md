@@ -87,7 +87,7 @@ Nenhum item abaixo foi cumprido no consumidor real. O ensaio de [T008](evidence/
 
 ## Protocolo de comparação
 
-A comparação mede a entrada da fase A, como baseline, e o ciclo por papéis em tarefas equivalentes. O ensaio não mede nada: seu registro é simulado e só mostra de onde sai cada número. Nenhum ganho é afirmado. A medição real fica em T012.
+A comparação mede a entrada da fase A, como baseline, e o ciclo por papéis em tarefas equivalentes. O ensaio não mede nada: seu registro é simulado e só mostra de onde sai cada número. Nenhum ganho é afirmado. Por decisão de uma pessoa em 2026-12-26, T012 terminou sem essa comparação, que não foi feita.
 
 | Aspecto | Regra |
 | --- | --- |

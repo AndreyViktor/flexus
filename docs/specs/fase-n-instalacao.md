@@ -246,3 +246,104 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 - **Restrições.** O ciclo usa o catálogo da versão ativa até a próxima promoção. Os testes continuam em `tests/runner` e o comando anterior do gate continua encontrando todos. O máximo de uma rodada por vez não muda.
 - **Documentação.** Padrões locais e dogfooding.
 - **Fora do escopo.** Remover testes, reduzir cobertura e permitir duas rodadas simultâneas.
+
+## T103
+
+**Retomada sem gates repetidos.** Estende a regra de [T101](#t101) à retomada e aos projetos consumidores. Num consumidor, um gate estourou 900 s três vezes seguidas antes da sessão, sobre um commit que já tinha sido aprovado.
+
+| Aceite | Verificação |
+| --- | --- |
+| Antes da sessão, um gate de comando reaproveita o último `PASS` do mesmo commit, com a mesma definição e o mesmo runtime, mesmo que venha de outra tarefa, ciclo ou promoção. Vale para o Flexus e para consumidores, no início e na retomada. | Um caso por origem, nos dois tipos de projeto. |
+| Num consumidor só vale o mesmo commit: a lista de documentos de T101 é do Flexus. | Consumidor com mudança só em documento: tudo roda. |
+| Commit diferente, árvore suja, versão de ferramenta diferente ou registro ilegível: tudo roda. Um `FAIL` ou `BLOCKED` mais recente impede o reaproveitamento. | Um caso por condição. |
+| Um gate que excede o tempo antes da sessão é repetido uma vez. O segundo excesso encerra o ciclo e conta no limite de retomadas. | Um e dois excessos. |
+| Terminal, evento e `status` dizem o que foi reaproveitado, de qual commit, e o que foi repetido. | Os três lugares. |
+
+- **Restrições.** As de T101, com a mesma função de decisão, sem uma segunda regra. Um excesso de tempo nunca vira `PASS`.
+- **Fora do escopo.** Escolher gates pelos caminhos alterados e mudar o limite de tempo de um gate.
+
+## T104
+
+**Testes que não falham com a máquina ocupada.** Nas medições de T102, 4 de 7 rodadas falharam, todas em `worktrees-*` e por limites de 20 ou 25 s. Um ciclo parou nos gates iniciais por um teste que passou sozinho.
+
+| Aceite | Verificação |
+| --- | --- |
+| Os testes de `tests/worktrees` esperam o evento que provam, com um limite só para detectar travamento. | Lista dos limites curtos antes e depois. |
+| Um travamento real continua reprovando, com o nome do teste. | Processo que nunca responde. |
+| Quando um gate reprova, o terminal mostra os testes que falharam, pela mesma leitura mascarada de T049, também nos gates iniciais. | Gate com teste que falha e segredo fictício na saída. |
+| Os grupos `worktrees-*` passam com a máquina carregada. | Uma rodada desses grupos com carga artificial, com a carga registrada na evidência. |
+
+- **Restrições.** Nenhum teste sai, nenhuma asserção enfraquece, e uma falha não é repetida até passar.
+- **Fora do escopo.** Reduzir a duração dos testes, que é T105.
+
+## T105
+
+**Gates com menos chamadas ao Git.** Os gates do Flexus demoram mais que os de outros projetos porque os testes criam repositórios reais e abrem milhares de processos. Em `test_role_flow.py`, 13 testes abrem 2.898, que tomam 28,3 dos 31,1 s. Um teste de uso faz 645 chamadas ao Git, 100 delas `rev-parse HEAD`.
+
+| Aceite | Verificação |
+| --- | --- |
+| O Runner não repete uma consulta ao Git quando nada pode ter mudado o resultado. | Contagem de processos antes e depois nos dois casos acima. |
+| Depois de sessão, gate, commit ou troca de branch, a consulta é refeita. | Um caso por evento, com mudança externa entre duas consultas. |
+| As conferências de segurança, como árvore limpa, HEAD e escopo, continuam lendo o Git no momento da decisão. | Alteração feita durante a sessão e durante o gate. |
+| Os testes afetados ficam mais rápidos na mesma máquina. Sem ganho, a mudança não entra. | Duração dos módulos afetados antes e depois, sem rodadas completas repetidas. |
+
+- **Restrições.** Os testes continuam com Git real, e nenhum sai.
+- **Fora do escopo.** Rodar mais de uma rodada de gates ao mesmo tempo.
+
+## T106
+
+**Gates por dentro no painel.** Conforme o [desenho](../design/painel/README.md) `Gates`. Hoje o Runner registra a rodada aberta e o fim de cada gate, mas não o início de cada um.
+
+| Aceite | Verificação |
+| --- | --- |
+| O Runner registra o início de cada gate, e os registros anteriores continuam legíveis. | Evento novo com versão de formato, e leitura das versões antigas. |
+| Status mostra, na rodada aberta, os gates rodando com o tempo decorrido, os que esperam, os que passaram, os reaproveitados e os reprovados. | Rodada com gates em cada situação. |
+| Um gate reprovado mostra os testes que falharam, só com os identificadores já mascarados. | Reprovação com segredo fictício. |
+| A espera pela vez da máquina e a conferência inicial aparecem como tais, e não como gate rodando. | Os dois casos. |
+| Sem medida anterior do mesmo gate, o painel não estima quanto falta. | Com e sem histórico. |
+| O verde do painel passa a `--good: #4fb56a` e `--good-text: #28763d` no tema claro, e `#5cc474` e `#93dba4` no escuro. | Contraste dos textos de pelo menos 4,5 nos dois temas. |
+
+- **Restrições.** O painel só lê o que o Runner registra e não mostra saída bruta de comando.
+- **Documentação.** Guia do painel e dogfooding.
+
+## T107
+
+**Ciclos anteriores em diagramas.** Conforme o desenho `Ciclos`.
+
+| Aceite | Verificação |
+| --- | --- |
+| Cada ciclo anterior mostra as tarefas na ordem em que rodaram, com resultado, duração e custo. | Ciclo com tarefas concluídas, parada e não iniciada. |
+| Abrir uma tarefa mostra o diagrama de T092, com correções, retomadas e as rodadas de gates de T106. | Tarefa com correção e com retomada. |
+| Uma parada mostra a causa e onde aconteceu. Um ciclo retomado aparece ligado ao que continua. | Permissão, cota e queda do Runner. |
+| Um ciclo de formato antigo mostra só o que foi registrado e diz o que falta. | Registros de versões anteriores. |
+
+- **Restrições.** Usa as peças de T092, sem outro diagrama. O que não foi medido aparece como tal, nunca como zero.
+
+## T108
+
+**Andamento do projeto.** Seção nova, conforme o desenho `Andamento`, com o progresso de cada milestone do roadmap.
+
+| Aceite | Verificação |
+| --- | --- |
+| Cada milestone mostra a porcentagem de tarefas `DONE` sobre o total, sem as adiadas, e o projeto mostra a soma. | Milestone vazio, parcial e completo, com uma tarefa adiada. |
+| Aceite pendente e espera por uma pessoa aparecem separados da porcentagem. | Tarefa `DONE + ACEITE_PENDENTE` e tarefa com `[AGUARDA_HUMANO]`. |
+| Abrir um milestone lista as tarefas, com a descrição simples e o estado. | Interação com mouse, teclado e toque. |
+| Um projeto sem fases no roadmap mostra só o total. | Consumidor sem roadmap. |
+
+- **Restrições.** A porcentagem conta tarefas, não esforço, e a tela diz isso. A leitura vem do backlog e do roadmap, sem dado novo.
+- **Fora do escopo.** Prever data de conclusão.
+
+## T109
+
+**Seguir depois de uma recusa resolvida.** Hoje qualquer permissão recusada para o ciclo, mesmo quando a sessão resolve por um caminho permitido e entrega tudo. Em 2026-12-26 e 2026-12-27, o ciclo parou duas vezes assim: em T092, por um formato de `rm` que a própria checagem mandava reescrever, e em T081, por documentos gravados fora da sandbox sem necessidade. Pedido de uma pessoa em 2026-12-27.
+
+| Aceite | Verificação |
+| --- | --- |
+| Depois de uma recusa automática, o agente pode tentar uma vez por um caminho permitido: dentro da sandbox, ou na forma que a própria checagem indica. | Instrução dos papéis e um caso de cada. |
+| Com entrega completa e válida, o ciclo segue para os gates e a revisão. | Sessão com recusa e handoff válido. |
+| O ciclo para e espera uma pessoa quando a entrega fica incompleta, quando uma pessoa recusou, ou quando a ação recusada envolve push, credencial, custo, rede ou escrita fora do projeto. | Um caso por condição. |
+| Se o harness não informa o que foi recusado ou quem recusou, o ciclo para. | Recusa sem detalhe. |
+| A revisão recebe cada recusa e confere que a ação recusada não foi feita por outro meio. Relatório e painel mostram as recusas resolvidas. | Prompt da revisão, relatório e painel. |
+
+- **Restrições.** Nenhuma permissão nova. Repetir a mesma ação recusada, dividida ou por outra ferramenta, para o ciclo com causa `permission`. Comando e saída brutos não entram no registro.
+- **Documentação.** ADR, porque a regra "uma recusa encerra a sessão" muda no `AGENTS.md`, no workflow e no dogfooding.

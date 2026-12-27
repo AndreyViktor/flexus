@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Gates da rodada por dentro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.t{--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e3e3e1;--hover:#ececea;--single:#257de0;--technical_planner:#257de0;--tester:#f47230;--developer:#00b894;--reviewer:#f2a600;--second_reviewer:#6a4ce2;--good:#4fb56a;--warning:#fbb315;--critical:#dc3c3d;color-scheme:light;
+--mute:#8b8b87;--good-text:#28763d;--warning-text:#8a5a00;--critical-text:#b3282a;--accent-text:#1d64b3;--heat-1:#edf4fc;--heat-2:#cfe2f8;--heat-3:#a9cbf2;--heat-4:#6fa8e8;--heat-5:#2f77c9;--heat-6:#174f90;--heat-low:#191919;--heat-high:#fff}
+.t.escuro{--bg:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--hover:#242424;--single:#338ced;--technical_planner:#338ced;--tester:#e76624;--developer:#00a888;--reviewer:#d28e05;--second_reviewer:#9887ef;--good:#5cc474;color-scheme:dark;
+--mute:#757575;--good-text:#93dba4;--warning-text:#fbb315;--critical-text:#f07a7b;--accent-text:#6fb1f5;--heat-1:#1b2a3c;--heat-2:#1f3d5f;--heat-3:#245488;--heat-4:#2a68ab;--heat-5:#5a9ae0;--heat-6:#a3c9f4;--heat-low:#efefef;--heat-high:#111}
+body{margin:0}
+a{color:var(--ink)}a:hover{color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;text-decoration:none}
+.nav a:hover,.nav a[aria-current]{background:var(--hover)}
+button:hover{background:var(--hover)}
+button.box:hover{background:var(--hover)}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--single);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{ theme }}" style="min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 200px; box-sizing: border-box; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 0 8px; font-size: 16px; font-weight: 650">Painel do Flexus</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="projeto" style="padding: 0 8px; font-size: 12px; color: var(--soft)">Projeto</label>
+<select id="projeto" value="{{ proj }}" onChange="{{ setProj }}" style="min-height: 34px; padding: 0 8px; font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px">
+<option value="todos">Todos os projetos</option><option value="flexus">flexus</option><option value="outro-projeto">outro-projeto</option>
+</select>
+</div>
+<nav class="nav" aria-label="Seções do projeto" style="display: flex; flex-direction: column; gap: 12px">
+<div><a href="#status" aria-current="page" style="font-weight: 600">Status</a><a href="#status">Ciclos</a><a href="#status">Tarefas</a><a href="#status">Assistente</a></div>
+<div><a href="#status">Custos</a><a href="#status">Desempenho</a><a href="#status">Qualidade</a><a href="#status">Experimento</a></div>
+<div><a href="#status">Andamento</a><a href="#status">Workflows</a><a href="#status">Configuração</a></div>
+</nav>
+<nav class="nav" aria-label="Seções do Flexus" style="padding-top: 14px; border-top: 1px solid var(--line)"><div style="padding: 0 8px 4px; font-size: 12px; color: var(--soft)">Flexus</div><a href="#status">Runtime</a><a href="#status">Projetos</a></nav>
+</aside>
+<main id="status" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px"><h1 style="margin: 0; font-size: 20px">Status</h1><span style="color: var(--soft)">Dados de exemplo · lido às 14:32</span></div>
+<article style="box-sizing: border-box; min-width: 0; padding: 16px; background: var(--card); border: 1px solid {{ edge }}; border-radius: 8px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px"><div style="flex: 1 1 420px"><div style="font-size: 12px; color: var(--soft)">flexus · workflow Padrão</div><h2 style="margin: 0; font-size: 16px; line-height: 1.4">{{ title }}</h2><div><span style="font-weight: 600; color: {{ tone }}">{{ phase }}</span> <span style="color: var(--soft)">{{ why }}</span></div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px"><sc-for list="{{ top }}" as="f" hint-placeholder-count="4"><div><div style="font-size: 12px; color: var(--soft)">{{ f.label }}</div><div style="font-weight: 650">{{ f.value }}</div><div style="font-size: 12px; color: var(--soft)">{{ f.sub }}</div></div></sc-for></div></div>
+<div style="overflow-x: auto; margin: 0 -4px; padding: 4px"><div style="display: flex; width: max-content">
+<sc-for list="{{ steps }}" as="s" hint-placeholder-count="6"><sc-if value="{{ s.linked }}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="22" height="10" viewBox="0 0 22 10" style="flex: none; align-self: center; fill: none; stroke: var(--soft); stroke-width: 1.5"><path d="M2 5H18M14 1.5L18 5L14 8.5"></path></svg></sc-if><button type="button" class="box" onClick="{{ s.pick }}" aria-expanded="{{ s.on }}" style="flex: none; width: {{ s.w }}; height: 90px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; text-align: left; font: 12px/18px system-ui, sans-serif; color: var(--ink); background-color: {{ s.ground }}; border: {{ s.border }}; border-radius: 6px; box-shadow: {{ s.shadow }}; cursor: pointer"><span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; white-space: nowrap"><sc-if value="{{ s.color }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="flex: none; width: 9px; height: 9px; border-radius: 3px; background: {{ s.color }}"></span></sc-if>{{ s.name }}</span><span style="color: {{ s.tone }}; font-weight: 650; white-space: nowrap">{{ s.status }}</span><span style="white-space: nowrap">{{ s.line }}</span><span style="color: var(--soft); white-space: nowrap">{{ s.sub }}</span></button></sc-for>
+</div></div>
+<sc-if value="{{ closed }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 14px; background: var(--bg); border-radius: 6px; color: var(--soft)">{{ closedText }}</p></sc-if>
+<sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+<section aria-label="Gates da rodada" style="padding: 14px; background: var(--bg); border-radius: 6px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px"><h3 style="margin: 0; font-size: 15px">{{ round }}</h3><span style="color: var(--soft)">{{ count }}</span></div>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="font-size: 12px; color: var(--soft)">{{ g.name }}</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px">
+<sc-for list="{{ g.items }}" as="b" hint-placeholder-count="4"><button type="button" class="box" onClick="{{ b.pick }}" aria-expanded="{{ b.on }}" style="min-width: 0; min-height: 78px; box-sizing: border-box; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; text-align: left; font: 12px/18px system-ui, sans-serif; color: var(--ink); background-color: {{ b.ground }}; border: {{ b.border }}; border-radius: 6px; box-shadow: {{ b.shadow }}; cursor: pointer"><span style="font-size: 13px; font-weight: 650">{{ b.id }}</span><span style="color: {{ b.tone }}; font-weight: 650">{{ b.status }}</span><span aria-hidden="true" style="height: 6px; width: 100%; border-radius: 3px; background: var(--line); overflow: hidden"><span style="display: block; height: 6px; width: {{ b.pct }}; background: {{ b.bar }}"></span></span></button></sc-for>
+</div></div></sc-for>
+<sc-if value="{{ g1 }}" hint-placeholder-val="{{ true }}"><div style="padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 10px 32px"><div style="flex: 1 1 260px; max-width: 380px"><div style="font-weight: 650">{{ d.name }}</div><div style="color: var(--soft)">{{ d.text }}</div></div><sc-for list="{{ d.stats }}" as="f" hint-placeholder-count="4"><div><div style="font-size: 12px; color: var(--soft)">{{ f.label }}</div><div style="font-weight: 650">{{ f.value }}</div><div style="font-size: 12px; color: var(--soft)">{{ f.sub }}</div></div></sc-for></div>
+<sc-if value="{{ d.failed }}" hint-placeholder-val="{{ false }}"><div><div style="font-weight: 650; color: var(--critical-text)">Teste que falhou</div><div>test_tick_serves_more_projects_than_slots</div><div style="color: var(--soft)">Passou do limite de 25 s. O mesmo teste passou nas 9 rodadas anteriores.</div></div></sc-if>
+<div><div style="font-size: 12px; color: var(--soft)">Últimas 10 rodadas, da mais antiga à mais recente</div><div style="display: flex; align-items: flex-end; gap: 4px; height: 48px" role="img" aria-label="{{ d.spark }}"><sc-for list="{{ d.past }}" as="p" hint-placeholder-count="10"><span style="width: 18px; height: {{ p.h }}; border-radius: 3px 3px 0 0; background: {{ p.c }}"></span></sc-for></div></div>
+</div></sc-if>
+<sc-if value="{{ started }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 6px"><div style="font-weight: 650">Linha do tempo da rodada</div><div style="color: var(--soft); font-size: 12px">{{ holder }}</div>
+<sc-for list="{{ lanes }}" as="l" hint-placeholder-count="8"><div style="display: grid; grid-template-columns: 160px minmax(0, 1fr) 56px; gap: 10px; align-items: center; font-size: 12px"><span>{{ l.id }}</span><span aria-hidden="true" style="position: relative; height: 12px; border-radius: 3px; background: var(--line)"><span style="position: absolute; top: 0; left: {{ l.x }}; width: {{ l.w }}; height: 12px; border-radius: 3px; background: {{ l.bar }}"></span></span><span style="text-align: right; color: var(--soft)">{{ l.t }}</span></div></sc-for></div></sc-if>
+</section></sc-if>
+</article>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["Escuro","Claro"],"default":"Claro"},"situacao":{"editor":"enum","options":["Rodando","Reprovado","Esperando a vez","Conferência inicial"],"default":"Rodando"},"$preview":{"width":1360,"height":1280}}'>
+class Component extends DCLogic {
+  state = { gate: null, step: 'G' };
+  renderVals() {
+    const time = (m) => m < 1 ? Math.max(1, Math.round(m * 60)) + ' s' : m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + Math.round(m % 60) + ' min' : '');
+    const edge = { done: '1px solid var(--line)', reused: '1px solid var(--line)', now: '2px solid var(--good)', wait: '2px solid var(--warning)', fail: '2px solid var(--critical)', next: '1px dashed var(--soft)' };
+    const tone = { done: 'var(--soft)', reused: 'var(--soft)', now: 'var(--good-text)', wait: 'var(--warning-text)', fail: 'var(--critical-text)', next: 'var(--soft)' };
+    const paint = (state, on) => ({ border: edge[state], tone: tone[state], on, ground: on ? 'var(--hover)' : 'var(--card)', shadow: on ? '0 0 0 2px var(--ink)' : 'none' });
+
+    const mode = this.props.situacao ?? 'Rodando', wait = mode === 'Esperando a vez', bad = mode === 'Reprovado', first = mode === 'Conferência inicial';
+    // Dados de exemplo: [gate, o que confere, estado, início, duração, usual], em minutos.
+    const list = [
+      ['runner-resume', 'Retomada do Runner depois de uma parada.', 'now', 0, 9, 7.3], ['worktrees-tick', 'Agendador que retoma os projetos.', 'now', 0, 9, 10.4],
+      ['worktrees-resumption', 'Retomada entre versões do Flexus.', 'now', 0.7, 8.3, 7.7], ['worktrees-signals', 'Interrupção por sinal.', 'now', 7, 2, 2.8],
+      ['runner-roles', 'Ordem e limites dos papéis.', 'done', 0, 6.9, 6.8], ['worktrees-consumer', 'Uso do Flexus em outro projeto.', 'done', 0, 6, 5.9], ['worktrees-usage', 'Custo e cota.', 'done', 0.3, 1.6, 1.6], ['panel', 'Painel local.', 'done', 0, 0.7, 0.7], ['config', 'Configuração e catálogos.', 'reused', 0, 0.02, 0.02],
+      ['worktrees-interruption', 'Processo morto no meio do ciclo.', 'next', 0, 0, 2.4], ['dependencies', 'Pacotes instalados.', 'next', 0, 0, 0.02],
+    ].map(([id, text, state, from, dur, usual]) => {
+      if (wait) return { id, text, state: 'next', from: 0, dur: 0, usual };
+      if (bad) return id === 'worktrees-tick' ? { id, text, state: 'fail', from, dur, usual } : state === 'now' ? { id, text, state: 'done', from, dur: Math.min(dur, usual), usual } : state === 'next' ? { id, text, state: 'done', from: 7.2, dur: usual, usual } : { id, text, state, from, dur, usual };
+      return { id, text, state, from, dur, usual };
+    });
+    const label = (g) => ({ done: '✓ ' + time(g.dur), reused: '↻ reaproveitado', now: '● há ' + time(g.dur), fail: '✕ reprovou em ' + time(g.dur), next: '○ costuma levar ' + time(g.usual) })[g.state];
+    const bar = { done: 'var(--mute)', reused: 'var(--mute)', now: 'var(--good)', fail: 'var(--critical)', next: 'transparent' };
+    const chosen = this.state.gate ?? (bad ? 'worktrees-tick' : wait ? null : 'worktrees-tick');
+    const make = (g) => ({ ...g, ...paint(g.state, chosen === g.id), status: label(g), bar: bar[g.state], pct: g.state === 'reused' ? '100%' : Math.min(100, g.dur / g.usual * 100) + '%', pick: () => this.setState({ gate: g.id }) });
+    const groups = [['Reprovado', ['fail']], ['Rodando agora · a barra compara com o tempo usual', ['now']], [wait ? 'Vão rodar' : 'Ainda não começaram', ['next']], ['Prontos', ['done', 'reused']]].map(([name, states]) => ({ name, items: list.filter((g) => states.includes(g.state)).map(make) })).filter((g) => g.items.length);
+    const g = list.find((o) => o.id === chosen), ready = list.filter((o) => 'done reused fail'.includes(o.state)).length;
+    const rates = [0.92, 1.05, 0.88, 1.1, 0.97, 1.3, 0.9, 1.02, 0.95, 1.08];
+    const d = g ? { name: g.id, text: g.text, failed: g.state === 'fail', spark: 'Duração nas últimas 10 rodadas, todas aprovadas', past: rates.map((r) => ({ h: Math.round(r * 34) + 'px', c: 'var(--mute)' })),
+      stats: [{ label: 'Situação', value: label(g), sub: 'obrigatório · etapa task' }, { label: 'Começou', value: g.state === 'next' ? 'ainda não' : g.state === 'reused' ? 'não rodou' : time(g.from) + ' depois da rodada', sub: g.state === 'reused' ? 'aprovado antes, no mesmo código' : 'roda junto com os outros' }, { label: 'Costuma levar', value: time(g.usual), sub: 'mediana das aprovações' }] } : { name: '', text: '', stats: [], past: [] };
+    const G = wait ? 'wait' : bad ? 'fail' : first ? 'next' : 'now', done = first ? 'next' : 'done';
+    const base = [['P', 'Planner', done, '9 min', 'US$ 0,92', 'Opus 5.6 · high', 'var(--technical_planner)'], ['T', 'Tester', done, '7 min', 'US$ 0,78', 'Haiku 5.5 · medium', 'var(--tester)'], ['N', 'RED', done, '1 min', '', '', ''], ['D', 'Developer', done, '18 min', 'US$ 1,64', 'Sonnet 5.6 · medium', 'var(--developer)'], ['G', 'Gates', G, '', wait ? '' : ready + ' de ' + list.length, '', ''], ['R', 'Reviewer', 'next', '', '', 'Opus 5.6 · high', 'var(--reviewer)']];
+    if (first) base.unshift(['C', 'Conferência', 'now', '', ready + ' de ' + list.length, 'antes da 1ª tarefa', '']);
+    const mine = first ? 'C' : 'G', step = this.state.step === 'G' ? mine : this.state.step;
+    const words = { done: '✓ ', now: '● há 9 min', wait: '‖ espera há 3 min', fail: '✕ reprovou', next: '○ a seguir' };
+    const steps = base.map(([k, name, state, t, line, sub, color], i) => ({ ...paint(state, step === k), name, color, linked: i > 0, w: 'NG'.includes(k) ? '104px' : '150px', status: words[state] + (state === 'done' ? t : ''), line: state === 'next' ? '' : line, sub, pick: () => this.setState({ step: k === mine ? 'G' : k }) }));
+    const open = step === mine;
+    return { theme: this.props.tema === 'Claro' ? 't' : 't escuro', proj: 'flexus', setProj: () => {}, steps, open, closed: !open, closedText: 'Aqui aparece o resumo desta etapa, como no desenho D. Clique na caixa dos gates para ver a rodada.', groups, g1: !!g, d, started: !wait,
+      title: first ? 'Conferência do projeto antes de T101' : 'T101 Exportar o relatório em CSV', edge: edge[first ? 'now' : G].split(' ').pop(), tone: tone[first ? 'now' : G],
+      phase: wait ? '‖ Espera a vez dos gates há 3 min.' : bad ? '✕ O gate worktrees-tick reprovou.' : first ? '● O ciclo confere o projeto há 9 min.' : '● Gates rodam há 9 min.', why: wait ? 'T014, de outro-projeto, usa a única rodada permitida.' : bad ? 'O Developer recebe a falha e corrige. Recuperações: 1 de 3.' : first ? 'Nenhuma tarefa começou. T101 vem em seguida, e outras 11 esperam.' : 'Faltam ' + (list.length - ready) + ' de ' + list.length + '. Previsão de término em 2 min.',
+      top: [{ label: first ? 'Tempo do ciclo' : 'Tempo até agora', value: first ? '9 min' : wait ? '38 min' : '44 min', sub: '' }, { label: 'Custo até agora', value: first ? 'nenhum' : 'US$ 3,34', sub: '' }],
+      round: first ? 'Conferência inicial' : 'Rodada depois do Developer', count: wait ? list.length + ' gates · ainda não começou' : ready + ' de ' + list.length + ' prontos · ' + (bad ? 'levou 10 min' : 'há 9 min') + ' · costuma levar 10 min',
+      holder: bad ? 'A rodada termina antes de a correção começar.' : 'Quem segura a rodada: worktrees-tick, o mais demorado.',
+      lanes: list.filter((o) => o.state !== 'next' && o.state !== 'reused').map((o) => ({ id: o.id, x: o.from / 11 * 100 + '%', w: Math.max(0.6, o.dur / 11 * 100) + '%', bar: bar[o.state], t: time(o.dur) })) };
+  }
+}
+</script>
+</body>
+</html>
