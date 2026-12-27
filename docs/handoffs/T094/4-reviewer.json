@@ -1,0 +1,121 @@
+{
+  "version": "0.4.0",
+  "task": "T094",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "C2 não está provado por dois motivos. Em contexto, a frase do par aponta uma etapa que não explica a diferença mostrada, já no par inicial deste projeto. E o caso que provaria a escolha no sentido do total não a exercita, embora o teste e a evidência digam que sim. O resto está certo. Dirigi a página no Brave sem janela, sem rede, com os registros reais e com exemplos dos três workflows: mouse, toque emulado, teclado, Esc, recarga, voltar e avançar, 1280, 800 e 375 px, sem erro de script. A aba Modelos continua a fixar e soltar. Custos perdeu só o gráfico por tarefa. Rodei 15 mutações numa cópia: 9 caíram e 6 passaram, tratadas em R2 e R3. Nota: dois nomes escolhidos sem intervalo perdem o primeiro, porque o par ainda é o da leitura anterior; com 150 ms entre eles, não.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_each_task_has_its_workflow_and_the_sum_of_its_sessions e a página com exemplos dos três workflows: círculo vazado, cheio, quadrado e losango, com legenda. Tarefas sem custo total listadas fora do gráfico."
+    },
+    {
+      "criterion": "C2",
+      "status": "not_proven",
+      "evidence": "Custo e tempo certos nos registros reais, com agentes e troca do par por mouse, toque e teclado. Em contexto, a etapa apontada não é a que explica a diferença (R1), e falta o teste da etapa que se move contra o total (R2)."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_each_measure_points_to_its_step_and_an_absent_step_is_not_zero, para a ausência em cells. Na página, Leve contra Crítico: 'US$ 3,39 → não tem', com um ponto só, e 'não medido' na célula sem custo."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Nas 66 tarefas reais, a soma das células de custo é igual ao custo da tarefa quando tudo foi medido. test_values_are_the_ones_of_costs_and_the_experiment_changes_none. A célula abriu por clique, toque e Enter e fechou com Esc, com o foco nela."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_texts_have_contrast_in_both_themes lê fundo e texto de cada nível em style.css. test_levels_follow_the_position_and_equal_values_share_one. Capturas nos dois temas, legíveis."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "test_pair_of_the_address_is_kept_in_the_order_asked. Na página, voltar, avançar e recarregar repuseram par, medida e etapa aberta, e T999 no endereço deu o aviso e o par usual."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "Na página, #custos/entregas/T080/developer abre Custos sem o gráfico por tarefa, e o link abre #comparar/tarefas. Composição, retrabalho e modelo continuam. byWorkflow e costs.py não mudaram no diff."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "test_open_task_stays_out_and_the_latest_to_run_comes_first e o caso do experimento, que cai quando Source entrega todas as sessões. Na página, 12 linhas, o par à vista, o botão que mostra as 66 e o aviso de que tarefas diferentes não provam nada."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C2",
+      "file": "panel/difference.py",
+      "problem": "Em contexto, a diferença do título é entre dois picos, mas _heaviest escolhe a etapa comum que mais mudou, mesmo que ela não seja o pico de nenhuma das duas. No par inicial deste projeto, o pico cai de 284.576 (Developer de T100) para 206.452 (Planner de T093), e a tela diz que a etapa que mais pesou foi Reviewer, de 243.308 para 141.010. Isso ocorre em 445 dos 1.225 pares reais com diferença. Entre T039 e T022, o pico é do Tester, 216.605, que T022 não tem, e a tela aponta Developer. O caso test_each_measure_points_to_its_step fixa o erro: pico de 9.000 no Planner, e a resposta esperada é Developer, que mudou 500.",
+      "correction": "Em contexto, apontar a etapa que tem o pico da tarefa de maior pico, também quando a outra não a tem, com a frase que já avisa a ausência. Com picos iguais, não apontar etapa como causa. Testar os dois casos: etapa comum que muda mais sem ser o pico, e pico em etapa que só uma tem. Ajustar a frase, o guia e a asserção atual.",
+      "consequence": "Quem compara o contexto de duas tarefas lê que a causa é uma etapa sem efeito no número mostrado, em cerca de um terço dos pares e já na primeira tela, e vai reduzir o contexto do papel errado.",
+      "cause": {
+        "description": "o plano aplicou a um pico a regra de maior variação, que só explica somas",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "high",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "tests/panel/test_difference.py",
+      "problem": "test_step_moves_with_the_total diz 'The planner moved more, against the total', mas o Planner muda -9 e o Developer +12: a etapa que mais mudou já vai no sentido do total. Com duas etapas, o caso contrário é impossível. Troquei a regra por abs(delta) numa cópia, e todos os testes passaram. A evidência afirma, em C2, que esse caso está provado, e o plano o exige. O código atual está certo: em 93 dos 2.016 pares reais de custo a maior mudança vai contra o total, e a escolhida é outra.",
+      "correction": "Um par com três etapas em que uma cai mais do que cada uma das outras sobe e o total sobe, por exemplo -9, +6 e +7, com a etapa de +7 como resposta. O teste deve falhar com abs(delta). Corrigir o comentário do caso atual.",
+      "consequence": "A evidência de C2 é falsa: se a regra se perder numa mudança, a tela passa a apontar como causa de uma tarefa mais cara uma etapa que ficou mais barata, sem nenhum teste falhar.",
+      "cause": {
+        "description": "o caso usa só duas etapas, em que a maior mudança sempre acompanha o total",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "tests/panel/test_difference.py",
+      "problem": "Três regras corretas não têm teste, e a mutação de cada uma passa. A principal é a da medida parcial: uma etapa com duas sessões, uma sem custo, deve dar null, mas os casos só têm etapas com uma sessão. As outras são a etapa que mais mudou quando o total é igual e corrections null quando o relatório não tem a tarefa. A tolerância de arredondamento SAME também não é exercitada.",
+      "correction": "Um caso com uma etapa de duas sessões, uma sem a medida, um par de total igual com etapas diferentes e uma tarefa sem qualidade, com corrections null.",
+      "cause": {
+        "description": "cada caso montou uma sessão por etapa e pares com total diferente ou sem nenhuma mudança",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/step.js",
+      "problem": "Os comentários de stepSummary e stepDetail ainda falam do segmento do gráfico que saiu de Custos. Em charts.js, o comentário de points ficou com uma linha de 202 caracteres.",
+      "correction": "Trocar segmento por célula do mapa nos dois comentários e quebrar a linha de points.",
+      "cause": {
+        "description": "os comentários não acompanharam a troca do gráfico pelo mapa",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_difference.py",
+      "approved": false,
+      "reason": "O teste do RED continua com as mesmas asserções, mas um caso novo fixa a etapa errada em contexto (R1) e outro não prova o que o comentário diz (R2)."
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "approved": true,
+      "reason": "O contraste passa a usar a cor de texto que style.css dá a cada nível e exige os seis níveis. É mais forte que a lista fixa anterior."
+    }
+  ]
+}

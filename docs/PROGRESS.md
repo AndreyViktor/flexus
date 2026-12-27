@@ -18,4 +18,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **RED.** `tests/panel/test_difference.py` (`TasksTest.test_endpoint_gives_one_entry_for_each_finished_task`) falha no gate `panel` com `AssertionError: unexpectedly None`, porque `Panel.get` ainda não responde a `comparison/tasks`. O handoff está em [2-tester.json](handoffs/T094/2-tester.json).
 
-**Implementação.** Entregue e conferida na página, com [evidência](evidence/T094.md) e [handoff do developer](handoffs/T094/3-developer.json). Próximo passo: revisão.
+**Implementação.** Entregue e conferida na página, com [evidência](evidence/T094.md) e [handoff do developer](handoffs/T094/3-developer.json).
+
+**Revisão.** Pediu correção no [parecer](handoffs/T094/4-reviewer.json): em contexto, a etapa apontada não explica a diferença do par (R1), e o teste da etapa que se move contra o total não a prova (R2). Próximo passo: correção do developer.
