@@ -482,8 +482,10 @@ class CycleGateTests(WorktreeCase):
                                                   {"id": "quick", "python": ["-c", "pass"]}]))
 
     def quick_done(self, root):
-        return any(event["event"] == "gate_provisional" and event["gate"] == "quick"
-                   for event in self.rounds_of(root)[::-1][:1])
+        # The name of a cycle starts with its moment, and the order of a glob is not that of the cycles.
+        paths = sorted((root / ".git/flexus-runs").glob("*.events.ndjson"))
+        last = telemetry.load_events(paths[-1])[-1:] if paths else []
+        return any(event["event"] == "gate_provisional" and event["gate"] == "quick" for event in last)
 
     def test_status_and_panel_show_the_check_and_not_the_previous_cycle(self):
         # T100 C2 and C7
