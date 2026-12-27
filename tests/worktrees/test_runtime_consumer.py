@@ -358,6 +358,43 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual(self.git(root, "status", "--porcelain"), "")
         self.assertFalse(any(path.exists() for path in worktrees.values()))
 
+    def test_parallel_option_runs_two_independent_tasks_of_one_consumer_at_the_same_time(self):
+        self.init()
+        root = self.consumer()
+        (root / BACKLOG).write_text("| T001 | TODO | — | one | evidence |\n| T003 | TODO | — | three | evidence |\n",
+                                    encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas independentes")
+        head = self.git(root, "rev-parse", "HEAD")
+        tasks = ("T001", "T003")
+        worktrees = {task: self.task_worktree(root, f"{task}-1") for task in tasks}
+        records = {task: root / ".git/flexus-executions" / f"{task}-1" for task in tasks}
+        self.hold_in(*worktrees.values())
+        command = self.command(self.runtime, "run", "--project-dir", str(root), "--harness", "codex",
+                               "--parallel", "2")
+        log = self.root / f"{root.name}-parallel.log"
+        with ExitStack() as stack:
+            output = stack.enter_context(log.open("w"))
+            controller = subprocess.Popen(command, cwd=self.root, env=self.env, stdout=output,
+                                          stderr=subprocess.STDOUT, start_new_session=True)
+            for task in tasks:
+                stack.callback(lambda task=task: controller.poll() is None
+                               and self.kill_held_cycle(controller, records[task] / "flexus-state/current.json"))
+
+            def opened():
+                self.assertIsNone(controller.poll(), log.read_text(encoding="utf-8"))
+                return ((self.root / "prompts.jsonl").exists()
+                        and {record["cwd"] for record in self.prompts()} >= {str(path) for path in worktrees.values()})
+
+            self.until(opened, "as duas sessões não abriram ao mesmo tempo")
+            # Both sessions are open together, and the principal checkout stays as it was.
+            self.assertEqual(self.git(root, "rev-parse", "HEAD"), head)
+            self.release_held(controller)
+        self.assertEqual(self.git(root, "status", "--porcelain"), "")
+        for task in tasks:
+            self.assertIn(f"| {task} | DONE |", (root / BACKLOG).read_text(encoding="utf-8"))
+            cwds = {record["cwd"] for record in self.prompts() if re.search(rf"^Tarefa: {task}$", record["prompt"], re.M)}
+            self.assertEqual(cwds, {str(worktrees[task])})
+
     def test_a_run_of_the_principal_checkout_that_waits_for_a_slot_does_not_block_the_integration(self):
         self.init()
         self.cli(self.runtime, "limits", "--executions", "1")

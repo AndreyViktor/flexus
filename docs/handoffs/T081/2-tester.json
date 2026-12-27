@@ -1,0 +1,36 @@
+{
+  "version": "0.4.0",
+  "task": "T081",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-consumer",
+    "test": "test_parallel_option_runs_two_independent_tasks_of_one_consumer_at_the_same_time",
+    "cause": "AssertionError: 2 is not None : usage: flexus-worktree.py [-h] [--version]"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": ["ConsumerTests.test_parallel_option_runs_two_independent_tasks_of_one_consumer_at_the_same_time"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.hold_in", "WorktreeCase.release_held", "WorktreeCase.consumer", "WorktreeCase.task_worktree"]
+    }
+  ],
+  "limitations": [
+    "A falha esperada é a CLI recusar --parallel: a linha seguinte do log traz 'unrecognized arguments: --parallel 2'.",
+    "Prova só que duas sessões de um controlador abrem juntas, em worktrees próprios, e que ambas terminam DONE na main.",
+    "Não mede a ordem com --parallel 1, a espera por arquivos, dependências, proibições, dry-run, falhas nem sinais (C2 a C8).",
+    "As sessões são simuladas pelo harness de fixture; não prova o comportamento de uma sessão real do Codex.",
+    "Não prova o limite de execuções da máquina nem a abertura de uma tarefa nova quando uma vaga se libera (T078)."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "acrescenta o caso RED de run --parallel 2 com duas tarefas independentes; nenhum caso existente foi alterado"
+    }
+  ]
+}
