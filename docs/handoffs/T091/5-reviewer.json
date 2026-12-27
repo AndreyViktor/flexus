@@ -1,0 +1,90 @@
+{
+  "version": "0.4.0",
+  "task": "T091",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os quatro critérios do plano estão provados com plataforma simulada, e a prova real fica em T110, como o plano decidiu. Rodei as duas entradas sem fcntl, imprimi o diagnóstico de um WSL1 e de um WSL2 sem nada instalado e apliquei 19 mutações nos módulos novos e alterados: as regras centrais de C1 a C3 são pegas por teste. Conferi nas páginas da Microsoft e do Claude Code o instanceIdleTimeout, o localhostForwarding, a restrição do AppArmor e a exigência de WSL2. Não bloqueiam: quatro testes de scheduler falham com a plataforma linux, o que T110 encontraria; bordas sem teste; e a falta de Git no launcher sem dizer como instalar.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_launcher.py: test_native_windows_is_told_the_way_out, nas duas entradas, e falha ao tirar a recusa do launcher. Execução própria sem fcntl: a mensagem sai inteira em cp1252, com WSL2 e o endereço do guia, antes de qualquer gravação."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_linux.py: um caso por falta de WSL1, bubblewrap, socat, projeto e harness em /mnt/c. test_scheduler.py: Git, harness e ligação com check. test_launcher.py: sem Git no PATH. Execução própria: cada FALHA traz o que fazer, e schedule sai com 1 quando há alguma."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_scheduler.py: os quatro casos test_linux_* de InstalledTests e o item Cron em test_linux_items_appear_only_on_linux. Ligar o aviso fora de Linux reprova os casos existentes do macOS."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "docs/INSTALLATION.md#windows-pelo-wsl2: dez passos, da instalação do WSL2 ao painel no navegador do Windows, com os comandos do Flexus conferidos em --help e a porta 8790 no código. T110 está em TODO, depende de T091 e traz [AGUARDA_HUMANO] com os dois aceites restantes."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "tests/runner/test_scheduler.py",
+      "problem": "A mudança faz casos que passavam depender do sistema da máquina. Com scheduler.sys.platform em linux, falham 4 testes: test_all_present_asks_the_harness_only_for_help, test_each_absent_tool_is_the_only_one_reported, test_a_query_without_answer_is_not_taken_as_absence e o novo test_linux_items_appear_only_on_linux, cuja primeira linha supõe macOS sem simular. O plano pedia plataforma simulada por completo. Num Linux limpo a suíte reprova por isso, e a evidência só fala em possível dependência do macOS.",
+      "correction": "Fixar a plataforma em darwin no setUp de InstalledTests e EnvironmentTests, e trocá-la por linux só nos casos de Linux. Rodar o módulo com a plataforma simulada nos dois valores antes de T110.",
+      "cause": {
+        "description": "check e advice passaram a ler sys.platform, e os testes existentes não a simulam",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "tests/runner/test_linux.py",
+      "problem": "Sete mutações passam em test_linux.py e test_scheduler.py: não resolver o link do harness em findings; não tolerar OSError em cron_running; tirar o lembrete de instância ociosa ou mostrá-lo sempre; tirar o início do cron do comando de instalação; mostrar a dica de apt-get do Git também no macOS; perder o aviso do cron parado quando installed responde UNKNOWN. A pasta /proc/8 sem comm, que o comentário diz cobrir o processo encerrado, nem é lida, porque o glob só devolve comm existente. O código atual está certo.",
+      "correction": "Um caso para cada regra, que falhe com a mutação. Para o processo encerrado, um comm que exista no glob e falhe na leitura, como um link quebrado ou uma pasta.",
+      "cause": {
+        "description": "os casos conferem o estado de cada item e quase nunca o detalhe",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "launcher/flexus_launcher.py",
+      "problem": "Sem Git, o comando flexus termina com 'O Git não foi encontrado no PATH.' e não diz como instalar. A dica sudo apt-get install git só existe em schedule check, que não chega a rodar pelo comando flexus nesse caso. O guia instala o Git antes, no passo 3.",
+      "correction": "Acrescentar à mensagem do launcher o que fazer, como instalar o Git pelo gerenciador de pacotes do sistema.",
+      "cause": {
+        "description": "a dica foi posta só em scheduler.check",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "só inclui o módulo linux no grupo cycle, exigido para que ele rode"
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "approved": true,
+      "reason": "nas duas etapas só há acréscimos: o caso do tester, que o developer não alterou, e o caso sem Git"
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "approved": true,
+      "reason": "só acrescenta casos de Linux e o import de linux. Nenhuma asserção existente mudou"
+    }
+  ]
+}
