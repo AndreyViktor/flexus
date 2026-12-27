@@ -1,0 +1,239 @@
+{
+  "version": "0.4.0",
+  "task": "T094",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Um gráfico de dispersão põe cada tarefa por tempo de agente e custo, com o workflow distinguido pela forma.",
+      "verification": "tests/panel/test_difference.py: cada tarefa concluída tem workflow, custo e tempo somados de todas as sessões, com os três workflows, e valor null quando falta a medida em alguma sessão. O RED pede o endereço comparison/tasks a Panel.get. Na página, com dados dos três workflows, cada um tem a sua forma e a legenda."
+    },
+    {
+      "id": "C2",
+      "criterion": "Escolher duas tarefas mostra a diferença por etapa em custo, tempo ou contexto, com o agente de cada uma e a etapa que mais pesou na diferença.",
+      "verification": "tests/panel/test_difference.py: par com etapas e agentes diferentes, em que custo, tempo e contexto apontam etapas diferentes; par em que a maior diferença absoluta vai contra o total e não é a escolhida; medida ausente dá diferença null. Na página, clique, toque e teclado na dispersão e no nome no mapa trocam a mais antiga do par."
+    },
+    {
+      "id": "C3",
+      "criterion": "Uma etapa que só uma das tarefas tem aparece como inexistente, e não como zero.",
+      "verification": "tests/panel/test_difference.py: Leve contra Padrão, em que Planner e Tester não estão em cells da Leve, enquanto uma etapa sem medida está, com null. Na página, a primeira diz \"não tem\", a segunda \"não medido\", e nenhuma das duas desenha ponto em zero."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um mapa de calor, em tabela, mostra tarefa por etapa, com o valor escrito em cada célula, o total e as correções. A etapa abre os detalhes de T090.",
+      "verification": "tests/panel/test_difference.py: soma das células de custo igual ao custo da tarefa em Source.costs e em done do backlog, o mesmo para o tempo, contexto total igual ao maior das etapas, correções iguais às do relatório e steps igual ao de Source.costs. Na página, a célula abre e fecha stepDetail por mouse, toque, teclado e Esc."
+    },
+    {
+      "id": "C5",
+      "criterion": "O mapa de calor é uma peça comum, com escala e texto legíveis nos temas claro e escuro.",
+      "verification": "tests/panel/test_style.py: em style.css, cada um dos seis níveis do mapa tem fundo --heat-N e a cor de texto que ele usa tem contraste de pelo menos 4,5 nos dois temas. tests/panel/test_difference.py: níveis de 1 a 6 crescem com o valor, e valores iguais têm o mesmo nível. Na página, os dois temas."
+    },
+    {
+      "id": "C6",
+      "criterion": "O endereço guarda as duas tarefas e a medida.",
+      "verification": "tests/panel/test_difference.py: Panel.get com duas tarefas devolve esse par na ordem pedida; sem elas, com uma desconhecida, aberta ou repetida, devolve as duas mais recentes e diz quais não serviram. Na página, recarga, voltar e avançar repõem par, medida e etapa aberta."
+    },
+    {
+      "id": "C7",
+      "criterion": "Custos deixa de repetir o gráfico por tarefa e leva a esta aba. Composição do custo, retrabalho e custo por workflow continuam lá.",
+      "verification": "Na página: Custos não tem mais Custo por tarefa, o link abre #comparar/tarefas, e os cartões De que é feito o custo, Quanto custou refazer, Entrega típica de cada workflow e Custo por modelo continuam com os mesmos valores. tests/panel/test_numbers.py e test_steps.py passam sem alteração."
+    },
+    {
+      "id": "C8",
+      "criterion": "Valem as restrições de T093: cálculo em módulo próprio de panel/ com teste, aviso de que tarefas diferentes não provam nada, cor nunca sozinha, entrega e experimento separados e o não medido fora do gráfico e contado. Com dezenas de tarefas, o mapa mostra as recentes primeiro e permite ver todas.",
+      "verification": "tests/panel/test_difference.py: ciclo do experimento não muda nenhum valor, tarefa aberta fica em unfinished e a ordem é da que rodou por último para a mais antiga, com IDs fora da ordem numérica. test_no_script_has_a_color_of_its_own continua passando. Na página, 12 linhas e o botão que mostra todas."
+    }
+  ],
+  "steps": [
+    "RED em tests/panel/test_difference.py: Panel.get de /api/projects/projeto/comparison/tasks devolve None hoje. Use Case e write de test_source.py e o modo de criar ciclos de ComparisonTest.developer.",
+    "panel/difference.py: função pura que recebe as tarefas de costs.costs (com steps de T090), as tarefas do backlog, a qualidade do relatório e o par pedido, e devolve o contrato descrito em decisions. Reutilize MEASURES de panel/comparison.py e a regra de tarefa aberta de comparison, extraída para uma função comum em vez de repetida.",
+    "panel/source.py: um método que entrega só self.costs()[\"delivery\"] à função, e panel/__main__.py com o endereço comparison/tasks e comparison/tasks/T208/T212, no modelo de TASK.",
+    "panel/static/charts.js: points aceita uma forma por ponto e linked aceita mais de uma tarefa marcada, sem mudar o comportamento da aba Modelos. Acrescentar heat, a tabela com nível, texto e link por célula e a legenda dos seis níveis.",
+    "panel/static/sections/deliveries.js, novo, desenha a aba: medida, dispersão com legenda e resumo, cartão do par, mapa de calor, o que ficou de fora e a tabela. compare.js mostra as duas abas em tabs e chama um ou outro conforme argument[0]. O detalhe é stepDetail e o resumo da célula é stepSummary, de step.js.",
+    "panel/static/app.js: trocar o par na aba Tarefas lê os dados novos sem apagar a página, sem voltar ao topo e sem perder o foco. Veja a decisão sobre enter.",
+    "panel/static/sections/costs.js: remover byTask, opening, opened e o que só eles usam, e pôr o link para a aba. Remover de charts.js e de style.css o que ficar sem uso, como referência, link e under de bars, depois de conferir com grep quality.js, performance.js e detail.js.",
+    "Conferir a página como em docs/evidence/T093.md, atualizar docs/PAINEL.md e docs/DOGFOODING.md e gravar docs/evidence/T094.md."
+  ],
+  "files": [
+    {
+      "path": "panel/difference.py",
+      "symbols": [],
+      "reason": "valores por tarefa e etapa, níveis do mapa, par e etapa que mais pesou",
+      "new": true
+    },
+    {
+      "path": "panel/comparison.py",
+      "symbols": [
+        "comparison",
+        "MEASURES"
+      ],
+      "reason": "extrair a regra de tarefa aberta para as duas abas; os valores não mudam"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.comparison",
+        "Source.costs"
+      ],
+      "reason": "método que alimenta a aba Tarefas com as entregas"
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "Panel.get",
+        "VIEW",
+        "TASK"
+      ],
+      "reason": "endereço comparison/tasks, com ou sem o par"
+    },
+    {
+      "path": "panel/static/charts.js",
+      "symbols": [
+        "points",
+        "linked",
+        "bars",
+        "legend"
+      ],
+      "reason": "forma do ponto, par marcado e mapa de calor; retirar o que só o gráfico por tarefa usava"
+    },
+    {
+      "path": "panel/static/sections/deliveries.js",
+      "symbols": [],
+      "reason": "a aba Tarefas",
+      "new": true
+    },
+    {
+      "path": "panel/static/sections/compare.js",
+      "symbols": [
+        "draw",
+        "tabs"
+      ],
+      "reason": "duas abas, path conforme a aba e opened para a etapa aberta"
+    },
+    {
+      "path": "panel/static/sections/costs.js",
+      "symbols": [
+        "byTask",
+        "opening"
+      ],
+      "reason": "retirar o gráfico por tarefa e levar à aba"
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "enter",
+        "route"
+      ],
+      "reason": "trocar o par sem recomeçar a página"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [],
+      "reason": "formas do ponto, linhas do par e níveis do mapa, no trecho Charts"
+    },
+    {
+      "path": "tests/panel/test_difference.py",
+      "symbols": [],
+      "reason": "RED e C1 a C6 e C8",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest.test_texts_have_contrast_in_both_themes"
+      ],
+      "reason": "contraste do texto que cada nível do mapa usa, C5"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "tela Comparar, Custos, detalhe da etapa, peças, endereços e pedido em aberto"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "linhas Comparar e Custos da tabela do painel"
+    },
+    {
+      "path": "docs/evidence/T094.md",
+      "symbols": [],
+      "reason": "evidência por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "panel/comparison.py: _entry só dá a medida que todas as sessões da etapa têm, pela chave missing de costs.measures.",
+    "panel/static/sections/costs.js: byTask já faz o que o mapa precisa: SHOWN de 12, botão Mostrar todas, tarefa aberta mantida à vista, link que abre e fecha a etapa e aviso de etapa inexistente. Mova, em vez de reescrever.",
+    "panel/static/sections/compare.js: escolha que só a página guarda, resumo com aria-live, card O que ficou de fora e asTable.",
+    "panel/static/charts.js: ceiling, grid e scale para os dois eixos da dispersão.",
+    "panel/__main__.py: TASK e SESSION, endereços com argumento conferidos por expressão regular.",
+    "tests/panel/test_comparison.py: session e compared montam sessões de tarefas concluídas sem gravar arquivos.",
+    "docs/evidence/T093.md: conferência no navegador sem janela, com respostas reais de Panel.get, sem rede e sem porta."
+  ],
+  "constraints": [
+    "Regra e cálculo em Python, com teste. A página só desenha, então a diferença, a etapa que mais pesou e o nível da cor vêm da API.",
+    "Só cores que já estão em style.css, nos dois temas. Nenhuma cor em .js.",
+    "Sem biblioteca, build, estilo embutido ou recurso externo, pela política da página.",
+    "Nenhuma classe nova do trecho Charts pode repetir uma do diagrama, conferido por test_the_diagram_shares_no_class_with_the_charts.",
+    "O painel não grava no projeto.",
+    "Uma pessoa altera docs/FINDINGS.md. Achados de T090 que perderem o objeto com a saída do gráfico são citados na evidência, sem mudar a linha."
+  ],
+  "dependencies": [
+    "T093, concluída: aba Modelos, points, linked e scale.",
+    "T090, concluída: stepDetail, stepSummary e steps de costs.costs."
+  ],
+  "decisions": [
+    "Resposta de comparison/tasks: tasks, unfinished, unknown, limits e pair. Cada item de tasks é o de costs.costs, com steps intacto, mais workflow (nome ou null), corrections, values {cost, seconds, max_context_tokens} e cells {papel: {medida: {value, level} ou null}}. Papel ausente de cells é etapa que não existe; medida null é etapa sem medida.",
+    "values soma as etapas em custo e tempo e usa o maior valor em contexto. Fica null se alguma etapa não tiver a medida, porque uma soma parcial pareceria mais barata. Nos registros reais, T008 e T016 ficam sem custo total, e 16 tarefas sem contexto.",
+    "pair é null com menos de duas tarefas concluídas. Senão, traz tasks [A, B] e difference {medida: {change, step} ou null}, com change igual a B menos A. O par usual é a segunda mais recente e a mais recente. unknown lista as tarefas pedidas que não servem, e aí vale o par usual, com aviso na página.",
+    "step é a etapa com a maior diferença no mesmo sentido do total; com total igual, a de maior diferença absoluta, e null se nada mudou. Empate fica com a primeira de STEPS. Em custo e tempo, a etapa que só uma tem conta com o valor inteiro, porque explica o total, e a frase diz que a outra não a tem. Em contexto, que é pico e não soma, só contam etapas das duas. O desenho ignorava as etapas de uma só.",
+    "O nível da cor segue a posição, e não a proporção: limits são os cinco cortes de statistics.quantiles com n=6 e method inclusive sobre as células medidas de todas as tarefas concluídas, e o nível é 1 mais os cortes menores que o valor. O desenho dividia o máximo em seis partes: nos registros reais, 250 das 256 células de custo cairiam nos dois primeiros níveis, por causa de uma etapa de US$ 13,48. Com menos de dois valores, limits é vazio e o nível é 1.",
+    "A legenda do mapa mostra os seis níveis com seus limites. O texto diz que a cor mais forte é o valor maior, e não a mais escura, porque no tema escuro o nível mais alto é o mais claro.",
+    "Endereço: #comparar/tarefas/{A}/{B}/{custo|tempo|contexto}/{tarefa}/{papel}, com as partes finais opcionais. Escolher um ponto ou um nome tira o mais antigo do par e entra como B; escolher quem já está no par não muda nada. A medida é um link com data-key próprio, para não ser confundida com o link Fechar, que tem o mesmo endereço, como no achado T090/4#R3.",
+    "Em app.js, enter hoje apaga a página e volta ao topo quando path muda. A seção diz quando o endereço novo é a mesma vista com outros dados, e só a aba Tarefas o faz, nas duas pontas: a página continua, lê de novo com read(true) e só chama settle se a etapa aberta mudou. Enquanto a leitura não chega, o desenho usa o par da resposta, e não o do endereço.",
+    "Formas, como no desenho: Leve círculo vazado, Padrão círculo cheio, Crítico quadrado. Tarefa fora do backlog, sem workflow conhecido, é losango vazado. A legenda só lista as formas presentes. O par tem anel e o ID ao lado, e A e B se distinguem pelo ponto vazado e cheio no cartão.",
+    "A etapa abre em uma linha própria sob a tarefa, com a largura do cartão e não a da tabela, para não rolar de lado em 375 px.",
+    "A tabela da aba guarda o que a de Custos tinha e o mapa não mostra: refeito, sessões e custo por mil linhas.",
+    "Em Custos, a visão Entregas leva a #comparar/tarefas e a Experimento leva a #experimento. Um endereço antigo, #custos/entregas/T080/developer, abre Custos sem erro. costs.py não muda, porque a aba e panel/context.py usam tasks."
+  ],
+  "test_strategy": [
+    "Unitário de panel/difference.py com sessões de panel_case.row passadas por costs.costs: totais, null, níveis, par e etapa que mais pesou.",
+    "Integração por Panel.get em repositório temporário: endereço com e sem par, experimento, tarefa aberta e igualdade com Source.costs e com done.",
+    "Estilo: contraste dos seis níveis com a cor de texto que o próprio CSS lhes dá.",
+    "Página no navegador sem janela com as respostas reais e com uma resposta de exemplo dos três workflows, porque todas as entregas deste projeto são Padrão: mouse, toque, teclado, recarga, voltar, nova leitura com etapa aberta, temas claro e escuro, 1280 e 375 px."
+  ],
+  "edge_cases": [
+    "nenhuma tarefa concluída, ou uma só: sem par, e a tela diz que faltam duas",
+    "projeto sem sessão, em que costs.costs devolve None",
+    "a mesma tarefa duas vezes no endereço",
+    "par de outro projeto no endereço depois de trocar de projeto",
+    "etapa com dois agentes: os dois aparecem, e a tarefa continua no gráfico e no mapa",
+    "tarefa sem custo ou sem tempo fora da dispersão e contada, mas presente no mapa como não medida",
+    "par com total igual, em uma ou em todas as medidas",
+    "etapa do endereço que não existe na tarefa",
+    "tarefa do par ou com etapa aberta fora das 12 recentes: continua à vista",
+    "pontos que se cobrem na dispersão",
+    "todas as células com o mesmo valor: nível 1"
+  ],
+  "invariants": [
+    "a soma das células medidas de custo é o custo da tarefa em Custos e no backlog",
+    "a resposta de comparison e a aba Modelos não mudam, incluindo fixar e soltar um ponto",
+    "costs.costs devolve o mesmo de hoje, e os outros cartões de Custos têm os mesmos valores",
+    "detalhe de T090 com o mesmo conteúdo",
+    "nível maior nunca tem valor menor"
+  ],
+  "out_of_scope": [
+    "comparar mais de duas tarefas ou tarefas de projetos diferentes",
+    "tarefas abertas na aba: as etapas ainda crescem. Elas são listadas no que ficou de fora, com link para a tarefa",
+    "filtro por workflow na aba Tarefas, que o aceite não pede: a forma e a coluna já o mostram",
+    "mandar a comparação ao assistente",
+    "reduzir a resposta de costs",
+    "corrigir achados abertos de T092 e T093"
+  ],
+  "risks": [
+    "A interação não tem teste versionado, porque o repositório não tem ferramenta de teste de JavaScript. C7 e parte de C1 a C6 dependem da conferência descrita na evidência.",
+    "linked e points servem também à aba Modelos, que teve uma correção de foco e clique em T093 (R1). Repita nela a conferência de clique e toque depois da mudança.",
+    "A resposta da aba leva os detalhes de todas as tarefas, cerca de 340 KB hoje, a cada 10 s no mesmo computador. É menos que a de Custos.",
+    "A sandbox recusa abrir portas: test_server.py e test_single_panel.py falham nela e ficam para o Runner."
+  ]
+}
