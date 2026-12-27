@@ -117,7 +117,7 @@ Execução simultânea de projetos e de tarefas do mesmo projeto. Pedido de uma 
 | T079 | DONE | T077 | M · várias execuções por projeto | Cada tarefa simultânea ganha estado, worktree e branch próprios. Hoje o repositório guarda uma só execução e usa o checkout principal. [Especificação](specs/fase-m-simultaneidade.md#t079). [Evidências](evidence/T079.md) |
 | T080 | DONE | T079 | M · integração em série | Cada tarefa aprovada entra na branch principal uma por vez, com os gates aprovados sobre o resultado integrado. [Especificação](specs/fase-m-simultaneidade.md#t080). [Evidências](evidence/T080.md) |
 | T081 | DONE | T078,T080 | M · seleção de tarefas sem correlação | Executa ao mesmo tempo as tarefas que não mexem nos mesmos arquivos. `run --parallel N` executa juntas só as tarefas sem dependência nem arquivos em comum nos planos. As demais continuam em série. [Especificação](specs/fase-m-simultaneidade.md#t081). [Evidências](evidence/T081.md). |
-| T082 | IN_PROGRESS | T081,T092 | M · execuções simultâneas no painel | Mostra e controla cada tarefa em execução no próprio cartão. O cartão traz o diagrama do workflow e os controles daquela execução. [Especificação](specs/fase-m-simultaneidade.md#t082). [Evidências](evidence/T082.md) |
+| T082 | DONE | T081,T092 | M · execuções simultâneas no painel | Mostra e controla cada tarefa em execução no próprio cartão. O cartão traz o diagrama do workflow e os controles daquela execução. [Especificação](specs/fase-m-simultaneidade.md#t082). [Evidências](evidence/T082.md) |
 
 ## Fase N
 
