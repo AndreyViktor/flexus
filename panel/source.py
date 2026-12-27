@@ -15,6 +15,7 @@ from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
 from panel import board, costs, diagram, live, performance, proposal, quality, runtime, session, timeline, trials
 from panel import workflows
+from panel.comparison import comparison
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total
 from runner import backlog, experiment, experiment_report, ledger, prices, report, state, telemetry
 from runner.roles import DEVELOPER, TESTER
@@ -332,6 +333,10 @@ class Source:
 
     def quality(self) -> dict:
         return quality.quality(self._quality(), _order(self.delivered), quality.findings(self.project))
+
+    def comparison(self) -> dict:
+        """The deliveries only: the experiment repeats the same tasks."""
+        return comparison(self.delivered, self._board()["tasks"], self._quality(), _order(self.delivered))
 
     def experiment(self) -> dict | None:
         """The protocol of the project with what was already executed and, at its end, the decision of the report."""

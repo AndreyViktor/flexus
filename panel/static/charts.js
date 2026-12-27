@@ -34,12 +34,14 @@ export function bars(rows, width = "56px", end = "190px", reference = null) {
   }));
 }
 
-function ceiling(value) {
+/** The round number where a scale ends. */
+export function ceiling(value) {
   const power = 10 ** Math.floor(Math.log10(value || 1));
   return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map(step => step * power).find(step => step >= value * 0.999);
 }
 
-const grid = (top, show) => [0, 0.5, 1].map(share => el("div", { class: "tick", css: { bottom: `${share * 100}%` } },
+/** Horizontal lines of a scale from zero to its end, with their values. */
+export const grid = (top, show) => [0, 0.5, 1].map(share => el("div", { class: "tick", css: { bottom: `${share * 100}%` } },
   el("span", { class: "num" }, show(share * top))));
 
 /** One value along the session, with the point under the pointer. */
@@ -61,4 +63,84 @@ export function line(values, { show, text, color = "single" }) {
   });
   drawing.addEventListener("pointerleave", () => { for (const side of ["x1", "x2"]) cursor.setAttribute(side, -10); });
   return el("div", { class: "plot" }, grid(top, show), drawing);
+}
+
+const SHARES = [0, 0.5, 1];
+
+/** Vertical lines of a scale, behind the points of a strip, and their values under the last strip. */
+export const rules = () => SHARES.map(share => el("div", { class: "rule", css: { left: `${share * 100}%` } }));
+export const scale = (top, show) => el("div", { class: "scale num", "aria-hidden": "true" },
+  SHARES.map(share => el("span", { css: { left: `${share * 100}%` } }, show(share * top))));
+
+/**
+ * What several charts of points share. The task under the pointer or the keyboard, or else the pinned one, stands out in
+ * all of them, and `say` hears which one it is. Pin keeps the choice of a click, which a second click undoes.
+ */
+export function linked({ pinned, pin, say }) {
+  const marks = [];
+  let over = null;
+  let fixed = pinned;
+  const paint = () => {
+    const lit = over || fixed;
+    for (const [key, node] of marks) {
+      node.classList.toggle("lit", key === lit);
+      node.classList.toggle("faded", Boolean(lit) && key !== lit);
+      node.setAttribute("aria-pressed", String(key === fixed));
+    }
+    say(lit);
+  };
+  return {
+    add: (key, node) => marks.push([key, node]),
+    point: key => { over = key; paint(); },
+    pick: key => {
+      fixed = fixed === key ? null : key;
+      pin(fixed);
+      paint();
+    },
+    start: paint,
+  };
+}
+
+const STEPS = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -Infinity, End: Infinity };
+
+/**
+ * Points of one chart, in the order of the arrows. Point: {key, x, y, dy, strong, text}, with x and y from 0 to 1, y
+ * from the bottom. The chart is one stop of Tab, and the pointer takes the closest point, so that points that touch
+ * do not hide each other. Name identifies the chart between readings.
+ */
+export function points(list, link, name) {
+  const marks = list.map(({ key, x, y, dy = 0, strong, text }) => el("button", {
+    type: "button", class: `dot${strong ? " strong" : ""}`, tabindex: "-1", "data-key": `${name}:${key}`,
+    "aria-label": text, css: { left: `${x * 100}%`, bottom: `calc(${y * 100}% + ${dy}px)` },
+  }));
+  const box = el("div", { class: "dots" }, marks);
+  const stop = index => marks.forEach((mark, place) => mark.setAttribute("tabindex", place === index ? "0" : "-1"));
+  const closest = event => {
+    const distances = marks.map(mark => {
+      const { left, top, width, height } = mark.getBoundingClientRect();
+      return Math.hypot(event.clientX - left - width / 2, event.clientY - top - height / 2);
+    });
+    return distances.indexOf(Math.min(...distances));
+  };
+  marks.forEach((mark, index) => {
+    const { key } = list[index];
+    link.add(key, mark);
+    mark.addEventListener("focus", () => { stop(index); link.point(key); });
+    mark.addEventListener("blur", () => link.point(null));
+    mark.addEventListener("keydown", event => {
+      if (!(event.key in STEPS)) return;
+      event.preventDefault();
+      marks[Math.max(0, Math.min(marks.length - 1, index + STEPS[event.key]))].focus();
+    });
+  });
+  if (!marks.length) return box;
+  stop(0);
+  box.addEventListener("pointermove", event => link.point(list[closest(event)].key));
+  box.addEventListener("pointerleave", () => link.point(null));
+  box.addEventListener("click", event => {
+    // A click of the keyboard has no place, and it comes from the point that has the focus.
+    const index = event.detail ? closest(event) : marks.indexOf(event.target);
+    if (index >= 0) link.pick(list[index].key);
+  });
+  return box;
 }

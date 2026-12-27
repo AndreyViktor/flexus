@@ -17,7 +17,8 @@ O painel transforma esses registros em respostas para uma pessoa:
 | Para onde vai o dinheiro? O que dá para reduzir? | Custos |
 | Por que demora? | Desempenho |
 | O que as revisões mais reprovam? | Qualidade |
-| Qual modelo usar em cada etapa? | Workflows |
+| Qual modelo usar em cada etapa? | Comparar e Workflows |
+| Qual modelo custa, demora e reprova menos? | Comparar |
 
 **Quem usa.** Uma pessoa desenvolvedora, no próprio computador, com um ou mais projetos. Ela costuma olhar de relance, entre outras atividades, e só se aprofunda quando algo para ou custa mais do que o esperado. A primeira tela precisa responder em segundos.
 
@@ -61,6 +62,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Status | `#status`, `#status/T080/developer` | Progresso do backlog, atenção agora, execuções paradas, conferência inicial, ciclo ativo com fase, ritmo, custo e diagrama, próxima tarefa ou fila, o que espera uma pessoa, tarefas anteriores |
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
+| Comparar | `#comparar/modelos/developer` | Aba Modelos: etapa e workflow, a frase de comparação, uma linha por modelo e esforço com um ponto por tarefa em custo, tempo de agente e pico de contexto, a evolução da etapa, o que ficou de fora e a tabela |
 | Custos | `#custos` | Totais, custo por workflow, por tarefa com o detalhe de cada etapa, por tipo de token, do retrabalho e por modelo |
 | Desempenho | `#desempenho` | Tempo de cada entrega, rodadas de gates, tempo de cada gate e contexto de cada papel |
 | Qualidade | `#qualidade` | Aprovação na primeira revisão, categorias, origem e lista de problemas |
@@ -77,6 +79,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 **Conferência inicial.** Antes da primeira tarefa, um cartão mostra que o ciclo confere o projeto, há quanto tempo, o usual, os gates terminados e os que faltam, e a tarefa esperada com o diagrama. A espera pela vez dos gates aparece separada. Se um gate reprovar ou o Runner sumir, o cartão diz qual foi e que nenhuma tarefa começou, até outro ciclo. No diagrama, a conferência é a caixa **Conferência**, só na primeira tarefa do ciclo, e o tempo dela não entra no da tarefa. Em Projetos, a coluna Agora diz conferência inicial.
 
 **Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
+
+**Comparação de modelos.** Um agente é modelo e esforço, e cada tarefa concluída é um ponto, com custo e tempo somados e o maior contexto das suas sessões na etapa. A mediana pede 5 tarefas com a medida. Abaixo disso os pontos continuam, e a linha diz "amostra pequena". A frase compara os dois agentes usados por último que têm a amostra. Tarefa com mais de um agente na etapa, tarefa aberta, medida ausente em alguma sessão e experimento ficam fora, e a tela diz quais. Passar o mouse ou focar um ponto destaca a tarefa em todos os gráficos, e o clique fixa. Cada gráfico é uma parada do Tab, e as setas andam entre os pontos.
 
 ## Estados que toda tela precisa prever
 
@@ -125,7 +129,7 @@ Tudo fica em `panel/static/`, em HTML, CSS e JavaScript puros.
 
 - **Texto de estado.** `--good-text`, `--warning-text`, `--critical-text` e `--accent-text`, com contraste de pelo menos 4,5 nos dois temas. `--mute` marca o que não tem destaque, e `--heat-1` a `--heat-6`, com `--heat-low` e `--heat-high`, ficam para o mapa de calor. `tests/panel/test_style.py` confere o contraste e que nenhum `.js` tem cor própria.
 - **Estado.** Sempre com ícone e texto, além da cor: `●` rodando, `✓` concluído, `✕` parou, `◌` pausado, `○` a fazer, `↺` pediu correção, `‖` parou sem falha.
-- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra, comando com botão de copiar e o diagrama com a caixa e o resumo. `chooser.js` tem a escolha do agente. `charts.js` tem barras horizontais, legenda e linha. `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
+- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra, comando com botão de copiar e o diagrama com a caixa e o resumo. `chooser.js` tem a escolha do agente. `charts.js` tem barras horizontais, legenda, linha, eixos e pontos ligados entre gráficos (`linked` e `points`). `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
 
 ## Dados disponíveis
 
@@ -139,6 +143,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |
+| `/api/projects/{id}/comparison` | Por etapa, um ponto por tarefa e, por workflow, as linhas dos agentes, a diferença, as tarefas mistas, o que não foi medido e a evolução |
 | `/api/projects/{id}/workflows` | Workflows resolvidos para o projeto, agentes, modelos, preços e histórico |
 | `/api/projects/{id}/configuration`, `/flexus` | Configuração do projeto e regras do runtime |
 
@@ -150,9 +155,9 @@ Pedido da pessoa responsável em 2026-12-25, com [desenho](design/painel/README.
 
 Os gráficos atuais são quase só barras somadas. O pedido é comparar modelos e tarefas com gráficos mais dinâmicos.
 
-- **Modelos:** por etapa, um ponto por tarefa em custo, tempo e contexto, com mediana, aprovação e evolução. É a T093.
+- **Modelos:** entregue pela [T093](evidence/T093.md), em Comparar.
 - **Tarefas:** dispersão de custo e tempo, diferença entre duas tarefas e mapa de calor por etapa. É a T094.
-- **Dados:** já registrados por sessão. Falta agrupá-los por tarefa, etapa e agente em `panel/*.py`.
+- **Dados:** já registrados por sessão. `panel/comparison.py` os agrupa por tarefa, etapa e agente.
 
 ## Limites técnicos
 

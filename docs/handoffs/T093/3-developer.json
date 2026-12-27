@@ -1,0 +1,89 @@
+{
+  "version": "0.4.0",
+  "task": "T093",
+  "role": "developer",
+  "summary": "Seção Comparar no painel: por etapa, uma linha por modelo e esforço com um ponto por tarefa, medianas, aprovação, correções e evolução, com filtro por workflow",
+  "evidence": [
+    "docs/evidence/T093.md"
+  ],
+  "decisions": [
+    "Os formatos seguem o plano; missing lista as tarefas sem cada medida",
+    "O resumo do ponto aparece sob as linhas e sob a evolução, e só o primeiro é anunciado ao leitor de tela",
+    "Os pontos se espalham em cinco alturas, porque 42 tarefas de um agente se cobriam",
+    "A página foi conferida no navegador sem janela, fora da sandbox, que recusa iniciá-lo, sem rede e sem abrir porta"
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "panel/comparison.py",
+      "symbols": [
+        "comparison"
+      ]
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.comparison"
+      ]
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "VIEWS"
+      ]
+    },
+    {
+      "path": "panel/static/charts.js",
+      "symbols": [
+        "ceiling",
+        "grid",
+        "rules",
+        "scale",
+        "linked",
+        "points"
+      ]
+    },
+    {
+      "path": "panel/static/sections/compare.js",
+      "symbols": [
+        "draw"
+      ]
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "MENUS",
+        "linkOf"
+      ]
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_comparison.py",
+      "symbols": [
+        "ComparisonTest.test_experiment_changes_no_value",
+        "ValuesTest"
+      ]
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest.test_marks_of_the_charts_have_contrast_in_both_themes"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_comparison.py",
+      "reason": "mantém o RED e acrescenta os casos de C1 a C4, C6 e C8 previstos no plano"
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "reason": "acrescenta o contraste das marcas dos gráficos, de C7, sem mudar os casos existentes"
+    }
+  ]
+}

@@ -53,6 +53,12 @@ class StyleTest(unittest.TestCase):
                 with self.subTest(text=text, ground=ground, color=theme[text]):
                     self.assertGreaterEqual(contrast(theme[text], theme[ground]), 4.5)
 
+    def test_marks_of_the_charts_have_contrast_in_both_themes(self):
+        for theme in themes():
+            for mark in ("single", "mute"):
+                with self.subTest(mark=mark, color=theme[mark]):
+                    self.assertGreaterEqual(contrast(theme[mark], theme["card"]), 3)
+
     def test_the_diagram_shares_no_class_with_the_charts(self):
         diagram = alone("/* Diagram of a task", "/* A link that opens")
         charts = alone("/* Charts */", "/* Workflows */")

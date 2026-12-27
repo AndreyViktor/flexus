@@ -257,6 +257,53 @@ svg.line { position: absolute; inset: 0; width: 100%; height: 100%; }
 svg.line polyline { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
 svg.line .area { opacity: .12; }
 svg.line .cursor { stroke: var(--soft); vector-effect: non-scaling-stroke; }
+/* Points: one strip for each agent and measure, and the evolution of one measure */
+.matrix { min-width: 980px; }
+.versus {
+  display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)) 132px; gap: 0 26px; align-items: center;
+  border-top: 1px solid var(--line);
+}
+.versus:first-child { border-top: 0; font-weight: 650; padding-bottom: 8px; }
+.who {
+  display: grid; gap: 2px; min-height: 84px; align-content: center; padding: 8px 4px; font: inherit; color: inherit;
+  text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer;
+}
+.who:hover { background: var(--hover); }
+.who[aria-pressed=true] strong { color: var(--accent-text); }
+.hollow {
+  display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%;
+  border: 2px solid var(--mute);
+}
+.hollow.strong { background: var(--single); border-color: var(--single); }
+.strip { position: relative; height: 84px; margin-right: 12px; }
+.strip .dots { position: absolute; inset: 0 0 24px; }
+.rule { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.middle { position: absolute; top: 8px; height: 48px; border-left: 2px solid var(--ink); }
+.middle span {
+  position: absolute; top: 100%; transform: translateX(-50%); padding: 0 3px; background: var(--card);
+  font-size: 12px; font-weight: 650; white-space: nowrap;
+}
+.scale { position: relative; height: 24px; margin-right: 12px; font-size: 12px; color: var(--soft); }
+.scale span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+/* The values at the ends stay inside their strip, so that two scales side by side do not meet. */
+.scale span:first-child { transform: none; }
+.scale span:last-child { transform: translateX(-100%); }
+.dot {
+  position: absolute; width: 11px; height: 11px; margin: 0 0 -5.5px -5.5px; padding: 0; border-radius: 50%;
+  background: var(--card); border: 2px solid var(--mute); cursor: pointer;
+}
+.dot.strong { background: var(--single); border-color: var(--single); }
+.dot.faded { opacity: .35; }
+.dot.lit { z-index: 1; width: 15px; height: 15px; margin: 0 0 -7.5px -7.5px; box-shadow: 0 0 0 2px var(--ink); }
+.scroll > .plot { min-width: 620px; margin: 18px 24px 34px 72px; }
+.plot .dots { position: absolute; inset: 0; }
+.trend { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.trend path { fill: none; stroke: var(--ink); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.ran {
+  position: absolute; top: 100%; margin-top: 8px; transform: translateX(-50%); font-size: 12px; color: var(--soft);
+  white-space: nowrap;
+}
+.readout { min-height: 44px; margin-top: 12px; padding: 10px 14px; background: var(--bg); border-radius: 6px; }
 #tip {
   position: fixed; z-index: 2; padding: 6px 9px; border-radius: 6px; background: var(--ink); color: var(--card);
   font-size: 13px; white-space: pre-line; pointer-events: none;

@@ -2,6 +2,7 @@
 import { byId, call, el } from "./dom.js";
 import { ROLE_NAMES } from "./format.js";
 import assistant from "./sections/assistant.js";
+import compare from "./sections/compare.js";
 import configuration from "./sections/configuration.js";
 import costs from "./sections/costs.js";
 import experiment from "./sections/experiment.js";
@@ -15,7 +16,7 @@ import workflows from "./sections/workflows.js";
 
 // What belongs to the project that is open, and what Flexus decides for all of them.
 const MENUS = {
-  "of-project": [[status, tasks, assistant], [costs, performance, quality, experiment], [workflows, configuration]],
+  "of-project": [[status, tasks, assistant], [compare, costs, performance, quality, experiment], [workflows, configuration]],
   "of-flexus": [[runtime, projects]],
 };
 const SECTIONS = Object.values(MENUS).flat(2);
@@ -103,7 +104,8 @@ function frame() {
 }
 
 const nameOf = link => link.dataset.key || link.getAttribute("href");
-const linkOf = name => name && [...view.querySelectorAll("a")].find(link => nameOf(link) === name);
+// A link or a control with a name of its own, which takes the focus back after the page is drawn again.
+const linkOf = name => name && [...view.querySelectorAll("a, [data-key]")].find(link => nameOf(link) === name);
 
 function draw() {
   const { project, overview, argument, chosen, opened, detail } = state;
@@ -114,7 +116,7 @@ function draw() {
   view.replaceChildren(...state.section.draw(state.found, page).flat().filter(Boolean));
   for (const node of view.querySelectorAll("[data-flow]")) node.scrollLeft = scrolled.get(node.dataset.flow) || 0;
   byId("tip").hidden = true;
-  // The keyboard stays on the same link after a new reading, and the page stays where the person is reading.
+  // The keyboard stays on the same link or control after a new reading, and the page stays where the person is reading.
   const again = linkOf(held);
   if (again) again.focus({ preventScroll: true });
 }
