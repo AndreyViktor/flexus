@@ -1,0 +1,26 @@
+{
+  "version": "0.4.0",
+  "task": "T082",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_two_worktree_executions_each_get_a_card",
+    "cause": "AssertionError: 0 != 2"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_executions.py",
+      "symbols": ["ExecutionsTest.test_two_worktree_executions_each_get_a_card"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "Prova só a contagem: duas execuções reservadas em worktree do mesmo projeto geram duas entradas em status()['executions'].",
+    "Não prova que cada cartão está ligado ao próprio ciclo, nem o id, a tarefa, a etapa, o custo ou o diagrama de cada execução.",
+    "Não cobre machine.others, os tipos de espera em wait e held, nem os eventos files_waiting, integration_waiting e integration_open do Runner.",
+    "Não cobre a ordem de precisa de pessoa (C2), o resumo da vez dos gates e da integração (C3), a ação por --execution (C4) nem a página sem mudança com uma execução (C5).",
+    "Não há ciclo vivo no teste: as execuções são só reservas com worktree, sem ciclo gravado pelo Runner.",
+    "A suíte tests/panel roda fora do sandbox: no sandbox, os testes que abrem porta local falham com Operation not permitted, o que não é falha do código."
+  ]
+}
