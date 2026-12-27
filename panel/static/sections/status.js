@@ -14,9 +14,11 @@ const WAITS = { quota: "a cota renovar", provider: "o provedor voltar" };
 // What the Runner answered to the last action. It stays until the person closes it.
 let answer = null;
 
-/** The recorded execution, when it is the one of this cycle. */
-const own = (found, cycle) => (found.execution && found.execution.task === cycle.task
-  && cycle.purpose !== "experiment" ? found.execution : null);
+/** The execution that this cycle is the latest one of, while it did not end. */
+const own = (found, cycle) => found.executions.find(item => item.id === cycle.execution) || null;
+
+/** The commands of the execution of an alert, which name it when there is more than one. */
+const commandsOf = (found, item) => (found.executions.find(({ id }) => id === item.execution) || found).commands;
 
 const runKey = (task, run) => run.number != null && `${run.cycle}/${task}/${run.number}`;
 
@@ -32,18 +34,29 @@ function path(entry, page, flow) {
   const { task, diagram: data } = entry;
   if (!data) return null;
   const step = data.steps.find(item => asks(entry, item, page));
+  // The same task may exist in two projects, so the names of another one carry its id.
+  const prefix = page.other ? `${page.other}/` : "";
   const boxes = diagram(data, {
-    flow: `${flow}-${task}`, label: `Etapas de ${task}`,
+    flow: `${prefix}${flow}-${task}`, label: `Etapas de ${task}`,
     link: item => {
       // A role opens its latest session. The others, and a session without record yet, open what the status has.
       const last = item.kind === "role" && item.runs[item.runs.length - 1];
       const session = last && runKey(task, last);
       return {
-        key: `step/${boxName(entry, item)}`, open: asks(entry, item, page), closed: HOME,
+        key: `${prefix}step/${boxName(entry, item)}`, open: asks(entry, item, page), closed: HOME,
         address: `${HOME}/${session || boxName(entry, item)}`,
       };
     },
   });
+  // A box of another project opens that project at the step.
+  if (page.other) {
+    return el("div", { on: { click: event => {
+      const link = event.target.closest("a");
+      if (!link) return;
+      event.preventDefault();
+      page.choose(page.other, link.getAttribute("href"));
+    } } }, boxes);
+  }
   if (!step) return boxes;
   return [boxes, page.chosen ? detail(page, HOME, task, step) : stepDetail(task, step, HOME)];
 }
@@ -68,19 +81,21 @@ function running({ red, opened_at: opened, pending, provisional }) {
 
 const button = (label, listener) => el("button", { class: "button", type: "button", on: { click: listener } }, label);
 
-/** Pause and cancellation of one task. An execution that already stopped can only be cancelled. */
-function buttons(task, page, working) {
+/** Pause and cancellation of one execution. One that already stopped can only be cancelled. */
+function buttons(execution, task, page, working) {
   // Without a first choice, no reason enters the records by accident: one of them counts as a failure of quality.
   const reason = el("select", { "aria-label": "Motivo do cancelamento" },
     el("option", { value: "" }, "Motivo do cancelamento"),
     page.overview.reasons.map(name => el("option", { value: name }, say.REASONS[name] || name)));
   const act = (action, question) => async () => {
     if (!confirm(question)) return;
-    const { project } = page;
+    // The answer shows in the open project, also for a card of another one.
+    const project = page.other || page.project;
     try {
-      answer = { project, text: (await call("/api/action", { project, action, task, reason: reason.value })).output };
+      const sent = { project, action, task, execution, reason: reason.value };
+      answer = { project: page.project, text: (await call("/api/action", sent)).output };
     } catch (error) {
-      answer = { project, text: error.message };
+      answer = { project: page.project, text: error.message };
     }
     page.redraw();
   };
@@ -110,11 +125,16 @@ function controls(found, cycle, page) {
     return notice("warning", execution.request === "pause" ? "Pausa pedida. O ciclo para antes da próxima sessão."
       : "Cancelamento pedido. O ciclo encerra assim que puder.");
   }
-  if (page.overview.actions) return buttons(cycle.task, page, true);
-  return found.commands.pause && fold("controles", "Pausar pelo terminal", [
+  if (page.overview.actions) return buttons(execution.id, cycle.task, page, true);
+  const { pause } = execution.commands;
+  return pause && fold(`controles-${page.other || ""}-${execution.id}`, "Pausar pelo terminal", [
     empty("O ciclo termina a sessão atual e para antes da próxima. "
-      + "Para ter os botões aqui, abra o painel com flexus panel --allow-actions."), command(found.commands.pause)]);
+      + "Para ter os botões aqui, abra o painel com flexus panel --allow-actions."), command(pause)]);
 }
+
+/** The task of a card. One of another project says which, and has no page in this one. */
+const named = ({ task, title }, page) => (page.other ? `${page.name} · ${task} ${title || ""}`
+  : taskLink(task, title));
 
 /** One cycle, from what happens now to the steps of its delivery. The detail of a step opens under them. */
 function shown(found, cycle, page) {
@@ -126,7 +146,7 @@ function shown(found, cycle, page) {
   const usual = found.typical[cycle.workflow.name] || {};
   const typical = usual.seconds && `uma entrega típica leva ${say.duration(usual.seconds)}`;
   return el("section", { class: `card${OPEN.includes(cycle.state) ? " live" : ""}` },
-    el("div", { class: "row spread" }, el("h2", {}, taskLink(cycle.task, cycle.title)),
+    el("div", { class: "row spread" }, el("h2", {}, named(cycle, page)),
       el("span", {}, workflow(cycle.workflow.name, true), badge(cycle.state, cycle.cause),
         el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose] || ""}`))),
     phase && el("p", { class: "phase" }, phaseText(phase)),
@@ -193,9 +213,9 @@ const CARDED = [...CANCELLABLE, "cancelled"];
 
 /** What to run and what to press for an execution that no process continues. */
 function actions(found, item, page) {
-  const way = !item.trial && found.commands[WAY_OUT[item.kind]];
-  return [way && command(way),
-    page.overview.actions && !item.trial && CANCELLABLE.includes(item.kind) && buttons(item.task, page, false)];
+  const way = !item.trial && commandsOf(found, item)[WAY_OUT[item.kind]];
+  return [way && command(way), page.overview.actions && !item.trial && CANCELLABLE.includes(item.kind)
+    && buttons(item.execution, item.task, page, false)];
 }
 
 /** Executions that stopped, each with the delivery of its task. The others stay in the alerts. */
@@ -205,7 +225,7 @@ const stops = found => found.attention.filter(item => item.trial === false && CA
 
 function stopped({ item, cycle }, found, page) {
   return el("section", { class: `card${item.level === "critical" ? " alert" : ""}` },
-    el("div", { class: "row spread" }, el("h2", {}, taskLink(cycle.task, cycle.title)),
+    el("div", { class: "row spread" }, el("h2", {}, named(cycle, page)),
       el("span", {}, workflow(cycle.workflow.name, true), badge(cycle.state, cycle.cause))),
     notice(item.level, el("p", {}, alertText(item)), actions(found, item, page)),
     path(cycle, page, "parada"));
@@ -251,7 +271,8 @@ function checking(check, page) {
   const running = state === "running";
   const text = checkText(check);
   return el("section", { class: `card${running ? " live" : state === "stopped" || state === "lost" ? " alert" : ""}` },
-    el("div", { class: "row spread" }, el("h2", {}, "Conferência do projeto"),
+    el("div", { class: "row spread" },
+      el("h2", {}, page.other ? `${page.name} · Conferência do projeto` : "Conferência do projeto"),
       el("span", {}, badge(state, check.cause))),
     text && notice(state === "unknown" ? "warning" : "critical", el("p", {}, text)),
     running && el("p", { class: "phase" }, waiting
@@ -261,7 +282,7 @@ function checking(check, page) {
     !running && el("p", {}, `A conferência durou ${say.duration(check.seconds)}.`),
     check.gates.length > 0 && empty(`Gates terminados: ${check.gates.map(item => `${item.gate} ${item.status}`).join(", ")}.`),
     pending.length > 0 && el("p", {}, `Faltam: ${pending.join(", ")}.`),
-    task ? el("p", {}, "Próxima tarefa: ", taskLink(task, check.title))
+    task ? el("p", {}, "Próxima tarefa: ", named(check, page))
       : empty("Nenhuma tarefa está elegível."),
     path(expected(check), page, "conferencia"));
 }
@@ -271,7 +292,8 @@ const expected = check => ({ ...check, plan: true });
 
 function following(found, page) {
   const { next: task, blocking } = found;
-  const active = found.cycles.find(cycle => OPEN.includes(cycle.state) && own(found, cycle));
+  // The queue is of the cycle of the principal checkout.
+  const active = found.cycles.find(cycle => OPEN.includes(cycle.state) && cycle.execution === "principal");
   const queue = active ? found.queued.map(ahead) : [];
   if (queue.length) {
     return card("Na fila deste ciclo", `O Runner abre cada tarefa sozinho quando a anterior termina.`,
@@ -324,6 +346,49 @@ const entries = found => [...found.checks.filter(check => check.task).map(expect
   ...stops(found).map(({ cycle }) => cycle), ...found.previous, ...found.queued.map(ahead),
   ...(found.next ? [ahead(found.next)] : [])];
 
+/** Who holds and who waits for the turn of the gates and the integration of each repository. */
+function summary({ total, gates, integration }) {
+  const names = items => items.map(({ name, task }) => `${task || "conferência inicial"} (${name})`).join(", ");
+  const waits = items => items.map(item => el("span", {},
+    since(item.since, time => `${names([item])} espera há ${time}. `)));
+  const turn = ({ using, waiting }, unseen) => [
+    using.length ? names(using) : waiting.length ? unseen : "livre",
+    waiting.length > 0 && waits(waiting)];
+  return card("Agora nesta máquina", null, stats(
+    ["Execuções abertas", String(total)],
+    ["Vez dos gates", ...turn(gates, "em uso por uma execução que o painel não mostra")],
+    ...(integration.length ? integration.map(item => [`Integração de ${item.name}`,
+      ...turn(item, "em uso por uma execução que o painel não mostra")])
+      : [["Integração", "livre"]])));
+}
+
+/** The cards of one project: those that need a person and those that go on by themselves. */
+function cards(found, page) {
+  const halted = stops(found);
+  const stalled = check => check.state !== "running";
+  const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
+  return {
+    needs: [...halted.filter(({ item }) => !item.alone).map(stop => stopped(stop, found, page)),
+      ...found.checks.filter(stalled).map(check => checking(check, page)),
+      ...open.filter(cycle => cycle.state === "unknown").map(cycle => shown(found, cycle, page))],
+    alone: [...found.checks.filter(check => !stalled(check)).map(check => checking(check, page)),
+      ...open.filter(cycle => cycle.state === "running").map(cycle => shown(found, cycle, page)),
+      ...halted.filter(({ item }) => item.alone).map(stop => stopped(stop, found, page))],
+  };
+}
+
+/** With more than one open execution, of this and the other projects, the cards come in two groups. */
+function together(found, page) {
+  const groups = [cards(found, page), ...found.machine.others.map(({ project, name, status }) => cards(status,
+    { ...page, other: project, name, chosen: null, opened: null }))];
+  const group = (title, key) => {
+    const listed = groups.flatMap(item => item[key]);
+    return listed.length > 0 && [el("h2", {}, title), listed];
+  };
+  return [summary(found.machine), group("Precisam de você", "needs"), group("Continuam sozinhas", "alone")]
+    .flat(Infinity);
+}
+
 export default {
   id: "status",
   title: "Status",
@@ -344,6 +409,7 @@ export default {
   draw(found, page) {
     const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
     const halted = stops(found);
+    const many = found.machine.total > 1;
     const busy = found.checks.some(check => check.state === "running");
     // A session of an earlier delivery, which no diagram shows, still opens by its address.
     const orphan = page.chosen && !entries(found).some(entry => holds(entry, page));
@@ -351,10 +417,12 @@ export default {
       progress(found),
       answered(page),
       alerts(found, page, halted.map(({ item }) => item)),
-      halted.map(stop => stopped(stop, found, page)),
-      found.checks.map(check => checking(check, page)),
-      !open.length && !busy && card(null, null, empty("Nenhum ciclo em execução.")),
-      open.map(cycle => shown(found, cycle, page)),
+      ...(many ? together(found, page) : [
+        halted.map(stop => stopped(stop, found, page)),
+        found.checks.map(check => checking(check, page)),
+        !open.length && !busy && card(null, null, empty("Nenhum ciclo em execução.")),
+        open.map(cycle => shown(found, cycle, page)),
+      ]),
       orphan && card(null, null, detail(page, HOME)),
       following(found, page), waiting(found),
       previous(found, page),

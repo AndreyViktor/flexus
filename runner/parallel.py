@@ -160,10 +160,11 @@ class Files:
     def reserved(self) -> bool:
         return _read(self.record.directory)[0]
 
-    def wait(self, planned: set[str], attend, record_wait) -> None:
+    def wait(self, planned: set[str], attend, record_wait, waiting=None) -> None:
         """Reserve the planned files, after waiting for every execution that uses one of them.
 
-        An execution with a recorded list never waits again, so no wait is circular.
+        An execution with a recorded list never waits again, so no wait is circular. Waiting is called once, when a wait
+        begins, with the executions and the files that hold it.
         """
         if _read(self.record.directory)[1] is not None:
             return
@@ -189,7 +190,10 @@ class Files:
                 seen = names
                 print(f"{task}: aguardando {names} por arquivos em comum: "
                       f"{', '.join(sorted(paths)) or 'arquivos desconhecidos'}.", flush=True)
-            since = since or (state.now(), time.monotonic())
+            if since is None:
+                since = state.now(), time.monotonic()
+                if waiting:
+                    waiting(sorted(holders), sorted(paths))
             attend()
             time.sleep(POLL)
         if since:

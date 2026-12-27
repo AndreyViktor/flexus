@@ -69,8 +69,11 @@ def _workflow(task, ran: dict, marks: bool) -> dict:
 
 
 def board(markdown: str, rows: list[dict] = (), quality: dict | None = None, ran: dict | None = None,
-          marks: bool = True) -> dict:
-    """Ran has the recorded workflow of the tasks. Marks tells whether the runtime reads the one of the backlog."""
+          marks: bool = True, held: set[str] = frozenset()) -> dict:
+    """Ran has the recorded workflow of the tasks. Marks tells whether the runtime reads the one of the backlog.
+
+    Held has the tasks that an execution in a worktree keeps, which the backlog of this checkout may still show TODO.
+    """
     tasks = parse_tasks(markdown)
     cells = {match[1]: match[5].split("|") for match in TASK_ROW.finditer(markdown)}
     states = {task.id: task.state for task in tasks}
@@ -94,6 +97,7 @@ def board(markdown: str, rows: list[dict] = (), quality: dict | None = None, ran
     blocking = [task.id for task in tasks if _stops(task)]
     # With a task open, the next one is what can start as soon as it ends.
     ended = [replace(task, state="DONE") if task.id in blocking else task for task in selectable]
-    ready = BASELINE["eligible_task"](ended)
+    ready = BASELINE["eligible_task"]([replace(task, state="DEFERRED") if task.id in held and task.state == "TODO"
+                                       else task for task in ended])
     return {"tasks": found, "next": ready.id if ready else None, "blocking": blocking,
             "done": _done(found, rows, quality or {})}

@@ -72,6 +72,11 @@ EVENT_HISTORY = {
     "files_wait": {"0.14.0": ("holders", "files", "started_at", "duration_seconds")},
     # One attempt of an execution in a worktree to enter the source branch: entered, conflict or gates.
     "integration": {"0.14.0": ("result", "conflicts", "shared")},
+    # The beginning of a wait of an execution in a worktree, which files_wait and integration only tell at its end.
+    "files_waiting": {"0.15.0": ("holders", "files")},
+    "integration_waiting": {"0.15.0": ("reason",)},
+    # The execution took the turn of the integrations of its repository.
+    "integration_open": {"0.15.0": ()},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c

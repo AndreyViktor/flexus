@@ -51,7 +51,7 @@ const stored = {
 };
 
 const urgent = found => found.attention.filter(item => !STANDING.includes(item.kind));
-const running = found => found.cycles.find(cycle => cycle.state === "running");
+const running = found => found.cycles.filter(cycle => cycle.state === "running");
 
 /** The address says the section, what it shows and the detail that is open in it. */
 function route() {
@@ -76,7 +76,7 @@ function available(item) {
 function frame() {
   const { section, status: known, found, argument } = state;
   const heading = (found && section.heading && section.heading(found, argument)) || section.title;
-  const open = known && running(known);
+  const open = known ? running(known).map(cycle => cycle.task) : [];
   const pending = known ? urgent(known) : [];
   const alerts = pending.length;
   const critical = pending.some(item => item.level === "critical");
@@ -84,7 +84,7 @@ function frame() {
   byId("owner").textContent = SHARED.includes(section) ? "Flexus · vale para todos os projetos"
     : `Projeto ${project.name}`;
   byId("title").textContent = heading;
-  document.title = `${alerts ? "! " : ""}${open ? `● ${open.task} · ` : ""}${heading} · Flexus`;
+  document.title = `${alerts ? "! " : ""}${open.length ? `● ${open.join(", ")} · ` : ""}${heading} · Flexus`;
   document.body.classList.toggle("fill", Boolean(section.fill));
   // The menu is only rebuilt when it changes, so that the keyboard does not lose its place at each reading.
   const menu = JSON.stringify([section.id, SECTIONS.filter(available).map(item => item.id), alerts, critical]);
@@ -149,13 +149,14 @@ function notify(before, now) {
   const name = item => [item.kind, item.task, item.cycle, item.phase, item.role].filter(Boolean).join("-");
   const known = new Set(urgent(before).map(name));
   const [fresh] = urgent(now).filter(item => !known.has(name(item)));
-  const ended = !running(now) && running(before);
+  const still = new Set(running(now).map(cycle => cycle.cycle));
+  const ended = running(before).filter(cycle => !still.has(cycle.cycle));
   const body = "Veja a seção Status do painel.";
   if (fresh) {
     const who = ROLE_NAMES[fresh.role] ? ` (${ROLE_NAMES[fresh.role]})` : "";
     new Notification(`${fresh.task}${who} precisa de atenção`, { body, tag: name(fresh) });
-  } else if (ended) {
-    new Notification(`O ciclo de ${ended.task} terminou`, { body, tag: ended.cycle });
+  } else {
+    for (const cycle of ended) new Notification(`O ciclo de ${cycle.task} terminou`, { body, tag: cycle.cycle });
   }
 }
 
@@ -276,11 +277,14 @@ function move() {
   else enter();
 }
 
-function choose(id) {
+function choose(id, address) {
   state.project = id;
   byId("project").value = id;
   stored.set(PROJECT, id);
-  move();
+  if (!address) return move();
+  Object.assign(state, { status: null, found: null });
+  if (location.hash === address) enter();
+  else location.hash = address;
 }
 
 function alerts() {

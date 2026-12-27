@@ -16,7 +16,7 @@ import tempfile
 import time
 from typing import Callable
 
-from runner import executions, state, tracking
+from runner import executions, state, telemetry, tracking
 from runner.backlog import parse_tasks
 from runner.gates import GateFailure
 from runner.limits import POLL
@@ -88,12 +88,14 @@ class Integration:
     """The integration of one execution. Check_gates validates HEAD in the task stage."""
 
     def __init__(self, record: executions.Record, common: Path, execution: state.Execution,
-                 check_gates: Callable[[Path], None]):
+                 check_gates: Callable[[Path], None], records: telemetry.Telemetry | None = None):
         self.record = record
         self.root = record.worktree
         self.common = common
         self.execution = execution
         self.check_gates = check_gates
+        self.records = records or telemetry.Telemetry()
+        self.waiting: str | None = None
 
     @property
     def source(self) -> str:
@@ -115,8 +117,9 @@ class Integration:
                 if ancestor(self.root, head, tip):
                     return head
                 if executions._locked(self.common):
-                    self._wait("o ciclo do checkout principal")
+                    self._wait("principal", "o ciclo do checkout principal")
                     continue
+                self.waiting = None
                 self._require_principal(task, tip)
                 if ancestor(self.root, tip, head):
                     _git(self.root, "update-ref", ref, head)
@@ -169,10 +172,12 @@ class Integration:
                                 "com run --resume.")
         return tip
 
-    def _wait(self, what: str) -> None:
-        if what != getattr(self, "waiting", None):
-            self.waiting = what
+    def _wait(self, reason: str, what: str) -> None:
+        """Say and record a wait once, when it begins."""
+        if reason != self.waiting:
+            self.waiting = reason
             print(f"Integração aguardando {what}.", flush=True)
+            self.records.integration_waiting(reason)
         self.execution.attend()
         time.sleep(POLL)
 
@@ -186,7 +191,9 @@ class Integration:
                     fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     break
                 except BlockingIOError:
-                    self._wait("a vez de outra execução")
+                    self._wait("turn", "a vez de outra execução")
+            self.waiting = None
+            self.records.integration_open()
             yield
         finally:
             os.close(descriptor)
@@ -254,6 +261,7 @@ class Integration:
         while True:
             try:
                 with exclusive(self.common, self.record.project):
+                    self.waiting = None
                     self._require_principal(task, tip)
                     self.execution.attend()
                     if self._tip() != tip:
@@ -274,4 +282,4 @@ class Integration:
                                             "run --resume.") from exc
                     return True
             except Busy:
-                self._wait("o lock do checkout principal")
+                self._wait("lock", "o lock do checkout principal")

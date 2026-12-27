@@ -690,7 +690,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         if files.reserved:
             def after_plan(planned: set[str], plan: str) -> None:
                 """Only an execution of run --parallel waits for files and receives the source after its plan."""
-                files.wait(planned, execution.attend, records.files_wait)
+                files.wait(planned, execution.attend, records.files_wait, records.files_waiting)
                 integration.refresh(plan)
 
     delivery = None
@@ -770,7 +770,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                   **round_progress("task", target.base))
 
     if isolated:
-        integration = integrations.Integration(isolated, target.common, execution, check_with_gates)
+        integration = integrations.Integration(isolated, target.common, execution, check_with_gates, records)
     with records, execution:
         result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
                            check_clean_git=check_with_gates, execution=execution, resume=document,

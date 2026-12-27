@@ -59,7 +59,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 
 | Tela | Endereço | Conteúdo, na ordem |
 | --- | --- | --- |
-| Status | `#status`, `#status/T080/developer` | Progresso do backlog, atenção agora, execuções paradas, conferência inicial, ciclo ativo com fase, ritmo, custo e diagrama, próxima tarefa ou fila, o que espera uma pessoa, tarefas anteriores |
+| Status | `#status`, `#status/T080/developer` | Progresso do backlog, atenção agora, execuções paradas, conferência inicial, ciclo ativo com fase, ritmo, custo e diagrama, próxima tarefa ou fila, o que espera uma pessoa, tarefas anteriores. Com mais de uma execução aberta, o resumo da máquina e os grupos por necessidade de uma pessoa |
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
 | Comparar | `#comparar/modelos/developer` | Aba Modelos: etapa e workflow, a frase de comparação, uma linha por modelo e esforço com um ponto por tarefa em custo, tempo de agente e pico de contexto, a evolução da etapa, o que ficou de fora e a tabela |
@@ -72,6 +72,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Configuração | `#configuracao` | Valores do projeto, quem definiu cada um e gates |
 | Runtime | `#runtime` | Versão ativa, responsabilidades, aliases e preços |
 | Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais, e como ocultar um |
+
+**Várias execuções.** Com mais de uma execução aberta, somando os projetos do painel, Status mostra um cartão por execução. São elas os ciclos que rodam ou não puderam ser verificados, as conferências iniciais e as paradas. No topo, `Agora nesta máquina` diz o total, quem usa e quem espera a vez dos gates e, por repositório, a integração. Depois vêm `Precisam de você` (falha, Runner encerrado, pausa, cancelamento e espera sem retomada autorizada, com o limite usado ou mais de 30 minutos atrasada) e `Continuam sozinhas`. Os cartões de outros projetos dizem o nome deles, e uma caixa abre o outro projeto naquela etapa. O cartão em espera diz o que espera e desde quando, e a caixa correspondente fica marcada: gates ou RED, integração ou, nos arquivos em comum, a etapa seguinte ao plano. Pausar e cancelar valem só para a execução do cartão, e o comando para copiar traz `--execution`. Com uma execução só, não há resumo, grupos nem `--execution`.
 
 **Detalhe da etapa.** No mapa de calor da aba Tarefas, a célula de uma etapa mostra, ao passar o mouse ou receber o foco, o modelo, o esforço, o custo, a parte da tarefa e a comparação com o usual. Clique, toque ou Enter abre sob a tarefa os agentes, a duração, as sessões, o refeito por motivo, os tokens, o cache, as chamadas, o pico de contexto e, nas revisões, o parecer e os achados, com link para cada sessão. A etapa sem medida também abre. O usual é a mediana da mesma etapa nas outras entregas concluídas do workflow, a partir de 5. O que não foi medido aparece como "não medido". O endereço guarda a etapa aberta, e Esc fecha.
 
@@ -142,7 +144,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | --- | --- |
 | `/api/overview` | Projetos, versão do painel, ações permitidas e opções do assistente. A lista de projetos muda com o painel aberto, e a página recarrega quando `version` muda |
 | `/api/projects` | Resumo de cada projeto |
-| `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram`, conferências iniciais (`checks`), alertas, próxima tarefa, fila (`queued`) e medianas |
+| `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram`, conferências iniciais (`checks`), alertas, próxima tarefa, fila (`queued`), medianas, execuções abertas com os comandos de cada uma (`executions`) e o que a máquina faz (`machine`) |
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |
@@ -153,7 +155,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 
 ## Pedidos em aberto
 
-Pedido da pessoa responsável em 2026-12-25, com [desenho](design/painel/README.md). Os pedidos de workflows e tarefas em diagrama foram entregues pela [T092](evidence/T092.md). Com o Flexus rodando várias tarefas do mesmo projeto ao mesmo tempo, Status ainda terá de mostrar mais de uma tarefa atual, o que é da T082.
+Pedido da pessoa responsável em 2026-12-25, com [desenho](design/painel/README.md). Os pedidos de workflows e tarefas em diagrama foram entregues pela [T092](evidence/T092.md). As várias tarefas ao mesmo tempo no Status foram entregues pela [T082](evidence/T082.md).
 
 ### Comparação entre modelos e entre tarefas
 

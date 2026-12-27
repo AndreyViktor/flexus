@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 from flexus_config import workflows as declared  # noqa: E402
 from panel.records import RAW, VALUES  # noqa: E402
-from runner import report, state, telemetry  # noqa: E402
+from runner import executions, report, state, telemetry  # noqa: E402
 
 CYCLE = "20261222T232930-14700"
 PLANNER, TESTER, DEVELOPER, REVIEWER = ROLES = ["technical_planner", "tester", "developer", "reviewer"]
@@ -80,27 +80,36 @@ def critical(reason="mexe em registros gravados"):
     return declared.record(name, declared.defaults()[name], "declared", reason)
 
 
-def runner_cycle(project, error=None, request=None, name=CYCLE, minute=0, queue=("T002",), closed=True, workflow=None):
-    """A cycle of T001 with a session of the developer, written by the classes of the Runner themselves.
+def runner_cycle(project, error=None, request=None, name=CYCLE, minute=0, queue=("T002",), closed=True, workflow=None,
+                 task="T001", record=None, then=None, automatic=(5, 2)):
+    """A cycle of a task with a session of the developer, written by the classes of the Runner themselves.
 
     An open cycle never writes its end. Error is what ends the cycle and request is what a person asked before it.
+    Record is the execution in a worktree that runs it, then writes more events and automatic has the limit and the
+    used automatic resumptions.
     """
     common = project / ".git"
     agents = {role: {"harness": "claude-code", "model": "claude-opus-5-5", "effort": "high"}
               for role in (workflow["roles"] if workflow else ROLES)}
     facts = {"project": str(project), "branch": "main", "base": BASE, "runtime": BASE, "harness": "claude-code",
-             "authorizations": {"recoveries": 1, "logs": False, "overage": False}, "auto_resume": {"limit": 5, "used": 2}}
+             "authorizations": {"recoveries": 1, "logs": False, "overage": False}}
+    if automatic:
+        facts["auto_resume"] = dict(zip(("limit", "used"), automatic))
     records = telemetry.Telemetry(common / telemetry.DIRECTORY)
     records.name = name
-    execution = state.Execution(common / state.DIRECTORY, facts, agents, settled=records.request)
+    execution = state.Execution((record.directory if record else common) / state.DIRECTORY, facts, agents,
+                                settled=records.request,
+                                claims=record and executions.Claims(common, record.id))
     with mock.patch.object(state, "now", lambda: at(minute)):
-        execution.begin("T001", BASE, DEVELOPER, selection=["T001", *queue], queue=list(queue), limit=1 + len(queue),
+        execution.begin(task, BASE, DEVELOPER, selection=[task, *queue], queue=list(queue), limit=1 + len(queue),
                         started=1, corrections=2, workflow=workflow)
-        records.begin("T001", execution.document)
+        records.begin(task, execution.document)
         execution.open(DEVELOPER, BASE, 1, 1)
         records.session(DEVELOPER, 3, 1, 1)
         if request:
             execution.request(request, "scope" if request == state.CANCEL else None)
+        if then:
+            then(records)
         if not closed:
             records._events.close()
             return

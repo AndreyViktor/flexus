@@ -23,3 +23,5 @@
 Prever os arquivos antes do plano exigiria outra sessão e erraria mais. Refazer o plano depois da espera custaria uma sessão por colisão. Os papéis seguintes leem o código atual, e o developer declara os desvios.
 
 Arquivos diferentes não provam ausência de correlação: a prova continua nos gates da integração. O arquivo alterado fora do plano e em uso por outra tarefa só é informado. A fila de tarefas não abertas não sobrevive ao controlador.
+
+**Atualização de T082.** `files_wait` e `integration` só são gravados no fim, e um lock não diz quem o segura. Para o [painel](../PAINEL.md) mostrar a espera em curso, os eventos 0.15.0 `files_waiting`, `integration_waiting` e `integration_open` registram o começo. Eles só informam o andamento e ficam fora das medidas, como os das rodadas de gates.

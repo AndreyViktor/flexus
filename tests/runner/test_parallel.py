@@ -99,7 +99,7 @@ class ParallelDeliveryTests(DeliveryCase):
         files = parallel.Files(self.common, self.record)
 
         def after_plan(planned, plan):
-            files.wait(planned, self.execution.attend, self.records.files_wait)
+            files.wait(planned, self.execution.attend, self.records.files_wait, self.records.files_waiting)
             entering.refresh(plan)
 
         def run(*args, **kwargs):
@@ -132,9 +132,11 @@ class ParallelDeliveryTests(DeliveryCase):
 
     def test_common_files_wait_for_the_other_execution_and_bring_the_source_branch(self):
         executions.keep_files(self.other.directory, ["product.py"])
-        made = []
+        made, began = [], []
 
         def release():
+            # Recorded when the wait begins, while it still goes on.
+            began.extend(self.events("files_waiting"))
             made.append(self.of_project("note.txt", "nota\n"))
             shutil.rmtree(self.other.directory)
 
@@ -146,6 +148,7 @@ class ParallelDeliveryTests(DeliveryCase):
         self.assertIn("aguardando T002", output)
         waited, = self.events("files_wait")
         self.assertEqual((waited["holders"], waited["files"]), ([self.other.id], ["product.py"]))
+        self.assertEqual([(event["holders"], event["files"]) for event in began], [([self.other.id], ["product.py"])])
         # The tester starts from the update, and the change is measured against what it brought.
         update = self.sessions[1]["before"]
         self.assertEqual(self.git("log", "-1", "--format=%s", update), "chore(T001): atualizar a branch com main")

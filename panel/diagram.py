@@ -8,7 +8,7 @@ from __future__ import annotations
 from panel import costs, timeline
 from panel.records import HARMLESS, STEPS as ROLE_ORDER, total
 from runner import opening
-from runner.roles import DEVELOPER, REVIEWERS, TESTER
+from runner.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER
 from runner.status import open_round
 from runner.telemetry import ACCEPTED, CHANGES_REQUESTED
 
@@ -212,8 +212,11 @@ def _checked(step: dict, runs: list[dict]) -> None:
 
 def steps(flow: dict, events: list[dict], rows: list[dict], standing: str, cause: str | None = None,
           recorded: str | None = None, worktree: bool = False, concluded: bool = False, agents: dict | None = None,
-          usual: dict | None = None) -> dict:
-    """The diagram of a delivery. Standing is the state of its latest cycle and recorded the one of its execution."""
+          usual: dict | None = None, wait: str | None = None) -> dict:
+    """The diagram of a delivery. Standing is the state of its latest cycle and recorded the one of its execution.
+
+    Wait is the kind of the wait that goes on, which holds the delivery before a box.
+    """
     agents, usual = agents or {}, usual or {}
     present = {row["role"] for row in rows} | {event["role"] for event in events if event["event"] == "session"}
     roles = [role for role in ROLE_ORDER if role in flow["roles"] or role in present]
@@ -231,7 +234,16 @@ def steps(flow: dict, events: list[dict], rows: list[dict], standing: str, cause
     else:
         at = walk.position()
     how = _standing(standing, cause, recorded, concluded) if at else None
-    red = flow.get("red", False) or bool(walk.reds)
+    held = None
+    if wait == "gates":
+        held = RED if walk.session and walk.session["role"] == TESTER else walk.checking()
+    elif wait == "integration" and worktree:
+        held = INTEGRATION
+    elif wait == "files" and PLANNER in roles[:-1]:
+        held = roles[roles.index(PLANNER) + 1]
+    if held:
+        at, how = held, HELD
+    red = flow.get("red", False) or bool(walk.reds) or at == RED
     found = planned({**flow, "roles": roles, "red": red}, agents, usual, worktree)
     spent = total(rows, "cost")
     reviews = {(event["cycle"], event["session"]): event for event in events if event["event"] == "review"}

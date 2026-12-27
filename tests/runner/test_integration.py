@@ -11,6 +11,7 @@ from unittest.mock import patch
 from runner import cycle, executions, integration, state
 from runner.outcomes import DeliveryError, NoProgress
 from runner.refs import integration_prefix
+from runner.runtimes import exclusive
 from delivery_case import BACKLOG, DEVELOPER, FULL, REVIEWER, DeliveryCase, case
 from test_state import AGENTS, CYCLE
 
@@ -55,7 +56,7 @@ class IntegrationTests(DeliveryCase):
                 check(root)
                 self.passed.append(self.git("rev-parse", "HEAD"))
 
-            entering = integration.Integration(self.record, self.common, self.execution, gates)
+            entering = integration.Integration(self.record, self.common, self.execution, gates, self.records)
             return real(*args, integration=entering, **kwargs)
 
         with patch.object(cycle, "run", run):
@@ -322,6 +323,27 @@ class IntegrationTests(DeliveryCase):
         self.assertIn("Integração aguardando a vez de outra execução", output)
         self.assertEqual(seen, [(made[0], [], 0)])
         self.assertIntegrated(made[0])
+        # The wait is recorded once, when it begins, and then the turn that ends it.
+        waits = [(event["event"], event.get("reason")) for event in self.records.events
+                 if event["event"].startswith("integration")]
+        self.assertEqual(waits, [("integration_waiting", "turn"), ("integration_open", None), ("integration", None)])
+
+    def test_wait_for_the_cycle_of_the_principal_checkout_is_recorded(self):
+        held = []
+
+        def occupy():
+            lock = exclusive(self.common, self.project)
+            lock.__enter__()
+            held.append(lock)
+
+        def release(_):
+            held.pop().__exit__(None, None, None)
+
+        with patch.object(integration, "time", SimpleNamespace(sleep=release)):
+            result, _ = self.run_task(developer=[self.then(occupy)])
+        self.assertEqual(result, 0)
+        self.assertEqual([event.get("reason") for event in self.records.events
+                          if event["event"] == "integration_waiting"], ["principal"])
 
 
 if __name__ == "__main__":

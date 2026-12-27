@@ -1,9 +1,11 @@
 """Controls and assistant, always with simulated commands."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,7 +18,7 @@ from panel_case import repository
 
 from panel import chat, control
 from providers.claude_code import ClaudeCode
-from runner import state
+from runner import executions, state
 
 
 class ControlTest(unittest.TestCase):
@@ -55,6 +57,35 @@ class ControlTest(unittest.TestCase):
             with self.subTest(values), self.assertRaises(ValueError):
                 self.act(document, **values)
         self.assertEqual(self.calls, [])
+
+    def test_the_action_reaches_only_the_execution_that_was_chosen(self):
+        held = ExitStack()
+        self.addCleanup(held.close)
+        common = self.project / ".git"
+        records = [held.enter_context(executions.reserve(common, self.project, task))[0] for task in ("T001", "T002")]
+        for record in records:
+            self.addCleanup(shutil.rmtree, record.worktree, True)
+        documents = {record.directory / state.DIRECTORY: {"state": "running", "task": {"id": record.task}}
+                     for record in records}
+
+        def run(call, **_):
+            self.calls.append(call)
+            return subprocess.CompletedProcess(call, 0, "saida", "")
+
+        def act(execution, task):
+            with mock.patch.object(state.Execution, "load", lambda found: documents.get(found.directory)):
+                return control.act(self.project, self.runtime, common, "pause", task, None, False, run, execution)
+
+        act(records[1].id, "T002")
+        self.assertEqual(self.calls[-1][-2:], ["--execution", records[1].id])
+        # Unknown, of another task and the principal one, which has no execution here.
+        for execution, task in (("T009-1", "T001"), (records[0].id, "T002"), (None, "T001"), ("../x", "T001")):
+            with self.subTest(execution=execution), self.assertRaises(control.Refused):
+                act(execution, task)
+        documents[records[0].directory / state.DIRECTORY]["state"] = "finished"
+        with self.assertRaises(control.Refused):
+            act(records[0].id, "T001")
+        self.assertEqual(len(self.calls), 1)
 
     def test_failure_of_the_command_reaches_the_person(self):
         with self.assertRaisesRegex(control.Refused, "saida"):

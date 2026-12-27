@@ -31,9 +31,9 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.14.0"
-# Events of a round of gates while it waits or runs. They only tell its progress, so the measures leave them out.
-ROUND = ("gates_waiting", "gates_open", "gate_provisional")
+EVENT_VERSION = "0.15.0"
+# Events of a round of gates or of a wait while it goes on. They only tell its progress, so the measures leave them out.
+ROUND = ("gates_waiting", "gates_open", "gate_provisional", "files_waiting", "integration_waiting", "integration_open")
 # Events of the lifecycle of a cycle, from 0.7.0.
 LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
 # Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
@@ -429,6 +429,18 @@ class Telemetry:
     def integration(self, result: str, conflicts: list[str], shared: list[str]) -> None:
         """One attempt to enter the source branch, with the files used by other executions outside the plan."""
         self._event("integration", result=result, conflicts=conflicts, shared=shared)
+
+    def files_waiting(self, holders: list[str], files: list[str]) -> None:
+        """An execution began to wait, after its plan, for others that use the same files."""
+        self._event("files_waiting", holders=holders, files=files)
+
+    def integration_waiting(self, reason: str) -> None:
+        """An integration began to wait: for its turn, or for the cycle or the lock of the principal checkout."""
+        self._event("integration_waiting", reason=reason)
+
+    def integration_open(self) -> None:
+        """An execution took the turn of the integrations of its repository."""
+        self._event("integration_open")
 
     def gates_waiting(self, stage: str, commit: str) -> None:
         """A round of gates began to wait for its turn."""

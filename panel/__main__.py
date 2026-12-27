@@ -13,7 +13,7 @@ import sys
 import threading
 from typing import Callable
 
-from panel import chat, context, control
+from panel import chat, context, control, machine
 from panel.source import Source
 from panel.workflows import models
 from runner import home, prices
@@ -116,6 +116,20 @@ class Panel:
             source.refresh()
         return source
 
+    def _status(self, name: str, source: Source) -> dict:
+        """The status of a project with what the machine does. The caller holds the lock."""
+        found, statuses = source.status(), []
+        for other, item in self.sources.items():
+            if item is source:
+                statuses.append((other, item.project.name, found))
+                continue
+            try:
+                item.refresh()
+                statuses.append((other, item.project.name, item.status()))
+            except FAILURES:
+                continue
+        return {**found, "machine": machine.machine(statuses, name)}
+
     def get(self, path: str) -> object:
         if path == "/api/overview":
             return self.overview()
@@ -126,6 +140,8 @@ class Panel:
                 self._list()
                 return self.summaries()
             if (match := VIEW.fullmatch(path)) and (source := self._source(match[1])):
+                if match[2] == "status":
+                    return self._status(match[1], source)
                 # A project without an experiment has an empty section, not an unknown address.
                 return getattr(source, match[2])() or {}
             if (match := PAIR.fullmatch(path)) and (source := self._source(match[1])):
@@ -155,7 +171,8 @@ class Panel:
             if not self.actions or self.runtime is None:
                 raise control.Refused("Ações desligadas. Inicie o painel com --allow-actions.")
             return {"output": control.act(source.project, self.runtime, source.common, body.get("action"),
-                                          body.get("task"), body.get("reason"), trial)}
+                                          body.get("task"), body.get("reason"), trial,
+                                          execution=body.get("execution"))}
         if self.assistant is None:
             raise control.Refused("Assistente desligado. Inicie o painel com --enable-chat.")
         if path == "/api/chat/stop":

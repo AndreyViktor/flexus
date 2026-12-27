@@ -9,7 +9,7 @@ import sys
 from typing import Callable
 
 from panel.records import EXPERIMENT, total, usual
-from runner import executions, opening, state
+from runner import cycle as cycling, executions, opening, state
 from runner.state import parse_moment
 from runner.status import IDLE_MINUTES, open_round
 from runner.telemetry import FAILED, FINISHED, ROUND
@@ -18,7 +18,11 @@ RECENT = 12
 # A step is slow only well beyond the longest one in the records, and never before the idle time of the status.
 SLOW = 1.5
 RUNNING, LOST, UNKNOWN = "running", "lost", "unknown"
-SESSION, CHECKS, OPENING = "session", "checks", "opening"
+SESSION, CHECKS, OPENING, WAITING = "session", "checks", "opening", "waiting"
+# The events that begin a wait, which is open while one of them is the last event of its cycle.
+WAITS = {"gates_waiting": "gates", "integration_waiting": "integration", "files_waiting": "files"}
+# Two intervals of the scheduler. A resumption later than this did not come by itself.
+LATE = 1800
 # The end of a cycle only says that it stopped. These events, written before it, say that a person asked for it.
 ASKED = {state.PAUSE: "paused", state.CANCEL: "cancelled"}
 # Events that end the checks made after a session.
@@ -73,22 +77,70 @@ def _ended(row: dict | None) -> bool:
     return bool(row and row["ended_at"] and not row["partial"])
 
 
-def recorded(common: Path) -> dict | None:
+def _continues(document: dict, at: str) -> bool:
+    """Whether the recorded wait ends without a person."""
+    if not (event := cycling.scheduled_event(document, at)):
+        return False
+    if event["event"] == cycling.RESUME:
+        return _seconds(event["due"], at) <= LATE
+    # Before its time, the scheduler says to wait also when no resumption is left for it.
+    return event["event"] == cycling.WAIT and event["used"] < event["limit"]
+
+
+def recorded(directory: Path, at: str | None = None) -> dict | None:
     """The execution as the Runner keeps it to continue later.
 
     Only this file says until when a wait lasts, what a person asked, which tasks the same cycle still opens and the
     agent of the roles that did not start.
     """
-    execution = state.Execution(common / state.DIRECTORY)
+    execution = state.Execution(directory / state.DIRECTORY)
     if not (document := execution.load()):
         return None
     cycle, task, request = document["cycle"], document["task"], execution.requested()
-    return {"task": task["id"], "state": document["state"], "cause": document["cause"],
+    return {"task": task["id"], "attempt": task["attempt"], "state": document["state"], "cause": document["cause"],
+            "alone": not request and _continues(document, at or state.now()),
             "updated_at": document["updated_at"],
             "until": document.get("wait", {}).get("resumes_at"), "request": request["action"] if request else None,
             "queue": cycle["queue"] or [], "auto_resume": cycle.get("auto_resume"),
             "agents": {role: {key: agent[key] for key in ("model", "effort")}
                        for role, agent in task["agents"].items()}}
+
+
+def opened_executions(common: Path, principal: dict | None, at: str) -> list[dict]:
+    """Each recorded execution with its identity: the principal one and those in a worktree that did not end.
+
+    One in a worktree that only holds its reservation has no state yet. An unreadable one does not hide the others.
+    """
+    found = [{**principal, "id": executions.PRINCIPAL}] if principal else []
+    for record in executions.records(common):
+        if record.closed:
+            continue
+        try:
+            if not executions._open(record.directory):
+                continue
+            document = recorded(record.directory, at)
+        except (state.StateError, OSError):
+            continue
+        reserved = {"task": record.task, "attempt": int(record.id.rsplit("-", 1)[1]), "state": None, "cause": None,
+                    "updated_at": None, "until": None, "request": None, "alone": True, "queue": [],
+                    "auto_resume": None, "agents": {}}
+        found.append({**(document or reserved), "id": record.id})
+    return found
+
+
+def link(recent: list[dict], opened: list[dict]) -> None:
+    """Say which cycle is the latest one of each recorded execution, by its task and attempt."""
+    for cycle in recent:
+        cycle["execution"] = None
+    for item in opened:
+        for cycle in recent:
+            if (cycle["task"] == item["task"] and cycle["purpose"] != EXPERIMENT
+                    and cycle["task_attempt"] in (item["attempt"], None)):
+                cycle["execution"] = item["id"]
+                # The wait for the provider ends the cycle, and only the record says that it goes on.
+                if item["state"] in state.WAITING.values() and cycle["ended_at"]:
+                    cycle["wait"] = {"kind": item["cause"], "since": item["updated_at"], "until": item["until"]}
+                break
 
 
 def _started_by(active: Callable[[str], bool | None]) -> Callable[[dict], bool | None]:
@@ -102,16 +154,31 @@ def _description(events: list[dict], members: list[dict], now: str, active: Call
 
 
 def checks(events: list[dict], now: str, active: Callable[[str], bool | None] = runner_active) -> list[dict]:
-    """The openings that run now and the latest one that stopped, when no other cycle came after it."""
+    """The openings that run now and those that stopped, while nothing came after them.
+
+    What comes after one is a later cycle of the principal checkout, of its execution or of the task that it expected.
+    """
     opened = opening.openings(events)
-    cycles = {event["cycle"] for event in events
-              if event["event"] in ("cycle_start", "task_start") and event.get("purpose") != EXPERIMENT}
-    latest = max(cycles, default=None)
+    cycles, owners, tasks = set(), {}, defaultdict(set)
+    for event in events:
+        if event["event"] not in ("cycle_start", "task_start") or event.get("purpose") == EXPERIMENT:
+            continue
+        cycles.add(event["cycle"])
+        if event["event"] == "cycle_start":
+            owners[event["cycle"]] = event["execution"]
+        else:
+            tasks[event["cycle"]].add(event["task"])
+
+    def superseded(name: str, described: dict) -> bool:
+        return any(other > name and (owners.get(other, executions.PRINCIPAL)
+                                     in (executions.PRINCIPAL, described["execution"])
+                                     or described["next"] in tasks[other]) for other in cycles)
+
     found = []
     for name in sorted(opened.keys() & opening.without_task(events), reverse=True):
         described = _description(events, opened[name], now, active)
         stopped = described["state"] in (opening.STOPPED, opening.LOST)
-        if described["state"] in (RUNNING, UNKNOWN) or (stopped and name == latest):
+        if described["state"] in (RUNNING, UNKNOWN) or (stopped and not superseded(name, described)):
             found.append(described)
     return found
 
@@ -164,6 +231,21 @@ def usual_times(events: list[dict], rows: list[dict]) -> dict:
                               if event["event"] == "session" else None)
     return {"session": {key: found for key, values in lasted.items() if (found := usual(values))},
             "checks": {role: found for role, values in checked.items() if (found := usual(values))}}
+
+
+def _waiting(since: list[dict]) -> dict | None:
+    """The wait that the last event of a task began."""
+    last = since[-1]
+    if not (kind := WAITS.get(last["event"])):
+        return None
+    return {"kind": kind, "since": last["at"],
+            **{key: last[key] for key in ("reason", "holders", "files") if key in last}}
+
+
+def _integrating(since: list[dict]) -> str | None:
+    """Since when a task holds the turn of the integrations."""
+    found = next((event for event in reversed(since) if event["event"] in ("integration_open", "integration")), None)
+    return found["at"] if found and found["event"] == "integration_open" else None
 
 
 def _phase(members: list[dict], sessions: list[dict], known: dict, checking: dict | None) -> dict:
@@ -254,7 +336,14 @@ def _entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active
     gates = {event["gate"]: event["status"] for event in history if event["event"] == "gate"}
     now_in = (asked or end["result"]) if end else standing(name, active)
     # Only a cycle that may still run has a round open.
-    checking = open_round(since) if now_in in (RUNNING, UNKNOWN) else None
+    alive = now_in in (RUNNING, UNKNOWN)
+    checking = open_round(since) if alive else None
+    wait = _waiting(since) if alive and not end else None
+    phase = None if end else _phase(since, own, known, checking)
+    if wait:
+        # A wait has no usual time, so it is never a slow step.
+        role = next((event["role"] for event in reversed(since) if event["event"] == "session"), None)
+        phase = {"kind": WAITING, "role": role, "session": None, "since": wait["since"], "usual": None, "wait": wait}
     return {
         "cycle": name, "task": task, "purpose": start.get("purpose") if start else None,
         "workflow": start.get("workflow") if start else None,
@@ -267,10 +356,11 @@ def _entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active
         # The consumption of an open session is written between events.
         "last_activity": max(members[-1]["at"], written.get(name, "")),
         "gates": [{"gate": gate, "status": gates[gate]} for gate in sorted(gates)],
-        "round": checking,
+        "round": checking, "wait": wait, "integrating": _integrating(since) if alive and not end else None,
+        "task_attempt": start.get("task_attempt") if start else None,
         "corrections": sum(event["event"] == "correction" for event in history),
         "recoveries": sum(event["event"] == "recovery" for event in history),
-        "sessions": [*earlier, *own], "phase": None if end else _phase(since, own, known, checking),
+        "sessions": [*earlier, *own], "phase": phase,
         # A cycle may hold more than one task.
         "whole": {"tasks": list(dict.fromkeys(event["task"] for event in members if event["event"] == "task_start"))
                   or [task], "sessions": len(whole), "cost": total(whole, "cost")},
@@ -289,10 +379,12 @@ def opened_with(events: list[dict], entry: dict, now: str,
 
 
 def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | None] = runner_active,
-           written: dict[str, str] | None = None, known: dict | None = None) -> list[dict]:
+           written: dict[str, str] | None = None, known: dict | None = None,
+           keep: set[tuple[str, int]] = frozenset()) -> list[dict]:
     """The latest cycles, newest first, each with the delivery of its last task since the first cycle that worked on it.
 
-    Written has the last change of the consumption of each cycle.
+    Written has the last change of the consumption of each cycle. Keep has the task and attempt of the executions whose
+    latest cycle stays, however old.
     """
     known = known or {"session": {}, "checks": {}}
     by_cycle = _by_cycle(events)
@@ -301,8 +393,14 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
     # The section of the experiment lists its executions. Here only the latest one may need attention.
     trials = {event["cycle"] for event in events if event.get("purpose") == EXPERIMENT} - set(opened[:1])
     found = []
-    for name in [name for name in opened if name not in trials][:RECENT]:
-        task = next((event["task"] for event in reversed(by_cycle[name]) if event["event"] == "task_start"), None)
+    missing = set(keep)
+    for index, name in enumerate(name for name in opened if name not in trials):
+        start = next((event for event in reversed(by_cycle[name]) if event["event"] == "task_start"), None)
+        task = start and start["task"]
+        pair = (task, start and start.get("task_attempt"))
+        if index >= RECENT and pair not in missing:
+            continue
+        missing.discard(pair)
         found.append(_entry(by_cycle, rows, name, task, active, written or {}, known))
     return found
 
@@ -342,8 +440,12 @@ def _stop(found: dict, recent: list[dict], at: str, execution: dict | None) -> d
     if not execution:
         return None
     task, name, until = execution["task"], execution["state"], execution["until"]
-    latest = next((cycle for cycle in recent if cycle["task"] == task and cycle["purpose"] != EXPERIMENT), None)
+    identity = execution.get("id", executions.PRINCIPAL)
+    latest = next((cycle for cycle in recent if cycle.get("execution") == identity), None)
+    if not latest and identity == executions.PRINCIPAL:
+        latest = next((cycle for cycle in recent if cycle["task"] == task and cycle["purpose"] != EXPERIMENT), None)
     alert = {"level": "warning", "task": task, "cycle": latest and latest["cycle"], "cause": execution["cause"],
+             "execution": identity, "alone": False,
              "until": until, "auto_resume": execution["auto_resume"], "trial": False}
     if name == RUNNING:
         return {**alert, "kind": LOST, "level": "critical"} if latest and latest["state"] == LOST else None
@@ -354,7 +456,8 @@ def _stop(found: dict, recent: list[dict], at: str, execution: dict | None) -> d
     if name in state.ENDED or any(item["id"] == task and item["state"] == "DONE" for item in found["tasks"]):
         return None
     if name in state.WAITING.values():
-        return {**alert, "kind": "ready" if until and until <= at else "waiting"}
+        return {**alert, "kind": "ready" if until and until <= at else "waiting",
+                "alone": execution.get("alone", False)}
     if name == ASKED[state.PAUSE]:
         return {**alert, "kind": name}
     return {**alert, "kind": "stopped", "level": "critical" if name == "stopped" else "warning"}
@@ -369,12 +472,16 @@ def _trial(recent: list[dict]) -> dict | None:
             "cycle": cycle["cycle"], "cause": cycle["cause"], "until": None, "auto_resume": None, "trial": True}
 
 
-def attention(found: dict, recent: list[dict], at: str, execution: dict | None = None,
+def attention(found: dict, recent: list[dict], at: str, opened: list[dict] = (),
               pending: bool = True) -> list[dict]:
-    """What a person should look at, the most urgent first. Pending tells whether the experiment has executions left."""
-    items = [_stop(found, recent, at, execution), _trial(recent) if pending else None]
+    """What a person should look at: the most urgent first and, then, what does not go on by itself.
+
+    Opened has the recorded executions. Pending tells whether the experiment has executions left.
+    """
+    items = [*(_stop(found, recent, at, execution) for execution in opened), _trial(recent) if pending else None]
     items = [item for item in items if item]
-    items += [alert for cycle in recent if cycle["state"] == RUNNING and (alert := _of_cycle(cycle, at))]
+    items += [{**alert, "execution": cycle.get("execution"), "alone": True}
+              for cycle in recent if cycle["state"] == RUNNING and (alert := _of_cycle(cycle, at))]
     # The alert of the execution already says what to do with its task.
     known = {item["task"] for item in items}
     known |= {cycle["task"] for cycle in recent if cycle["state"] in (RUNNING, UNKNOWN)}
@@ -387,4 +494,4 @@ def attention(found: dict, recent: list[dict], at: str, execution: dict | None =
             text, _, more = (task["action"] or "").partition(". ")
             items.append({"kind": kind, "level": "warning", "task": task["id"], "missing": task["missing"],
                           "text": text + "." if more else text, "more": more})
-    return sorted(items, key=lambda item: item["level"] != "critical")
+    return sorted(items, key=lambda item: (item["level"] != "critical", item.get("alone", False)))

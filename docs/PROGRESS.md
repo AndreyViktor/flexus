@@ -12,6 +12,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Arquivos.** `panel/` (`live.py`, `diagram.py`, `source.py`, `board.py`, `control.py`, `__main__.py`, `machine.py` novo e `static/`), `runner/` (`versions.py`, `telemetry.py`, `integration.py`, `parallel.py`), `scripts/flexus-worktree.py`, testes em `tests/panel` e `tests/runner`, `PAINEL.md`, `DOGFOODING.md` e `docs/evidence/T082.md`.
 
+**Entrega do developer.** Implementada, com as provas e os limites em [T082](evidence/T082.md). Próximo passo: revisão. Falta a conferência no navegador, que a sessão do developer não tinha como fazer.
+
 **Gates.** Os da etapa task. Os mais afetados são `panel` e `runner`.
 
 **Possíveis bloqueios.** Nenhum. Maior risco: um ponto da página que ainda suponha uma só execução ligar o controle de uma ao cartão de outra.

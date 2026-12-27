@@ -189,9 +189,17 @@ export function diagram(data, { flow, label, link, note = () => null, changed = 
     returns, about);
 }
 
+function waitName({ kind, reason, holders }) {
+  if (kind === "gates") return "Esperando a vez dos gates";
+  if (kind === "files") return `Esperando ${holders.join(", ")} por arquivos em comum`;
+  if (reason === "turn") return "Esperando a vez da integração";
+  return `Integração esperando o ${reason === "lock" ? "lock" : "ciclo"} do checkout principal`;
+}
+
 /** What the cycle does now, in words. */
-export function phaseText({ kind, role: name, since: start }) {
+export function phaseText({ kind, role: name, since: start, wait }) {
   const who = say.ROLE_NAMES[name] || "";
+  if (kind === "waiting") return since(start, time => `${waitName(wait)} há ${time}`);
   if (kind === "session") return since(start, time => `${who} trabalha há ${time}`);
   if (kind === "checks") return since(start, time => `Verificações depois do ${who} há ${time}`);
   return since(start, time => `Abrindo a próxima sessão há ${time}`);
