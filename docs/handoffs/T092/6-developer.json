@@ -1,0 +1,57 @@
+{
+  "version": "0.4.0",
+  "task": "T092",
+  "role": "developer",
+  "summary": "R1 e R2 corrigidos em 887cdfa, conferido na retomada: o diagrama deixa de usar a classe das barras dos gráficos, e o retorno ao Developer sai da parte que rola",
+  "evidence": [
+    "docs/evidence/T092.md"
+  ],
+  "decisions": [
+    "Até 1180 px o retorno é uma linha de texto sob as caixas, porque elas podem rolar ou ficar em coluna",
+    "O nome do papel quebra linha na caixa",
+    "A conferência no navegador entrega a página pelo protocolo de depuração, sem abrir porta",
+    "A retomada manteve o código de 887cdfa e não repetiu a conferência no navegador; os resultados dela na evidência são da sessão anterior"
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "panel/static/parts.js",
+      "symbols": [
+        "diagram"
+      ]
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [
+        ".lane",
+        ".loop",
+        ".box .role"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest.test_the_diagram_shares_no_class_with_the_charts",
+        "alone"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_style.py",
+      "reason": "acrescenta o caso pedido em R1, que impede a classe do diagrama de coincidir com a dos gráficos; os casos anteriores não mudam"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "classe lane no lugar de track, retorno fora da parte que rola e linha de texto até 1180 px; posição conferida no navegador de 375 a 1600 px na sessão de 887cdfa"
+    },
+    {
+      "finding": "R2",
+      "action": "sem a classe repetida, as barras voltam à aparência do commit inicial; imagens de Custos e Desempenho idênticas em 375 e 1280 px na sessão de 887cdfa"
+    }
+  ]
+}
