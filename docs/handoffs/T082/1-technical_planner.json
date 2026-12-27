@@ -1,0 +1,337 @@
+{
+  "version": "0.4.0",
+  "task": "T082",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Status mostra um cartão por execução aberta, do projeto e dos outros projetos do painel, com tarefa, etapa, custo, diagrama e a espera em curso: vez dos gates, cota ou provedor, integração e arquivos em comum.",
+      "verification": "tests/panel/test_executions.py (RED): duas execuções em worktree do mesmo projeto aparecem em `executions`, cada uma ligada ao próprio ciclo. No mesmo arquivo, por Panel.get: uma terceira em outro projeto vem em `machine.others`, e cada tipo de espera dá `wait` com tipo e início e a caixa certa em `held`. tests/runner/test_integration.py e test_parallel.py: os eventos de espera são gravados quando ela começa."
+    },
+    {
+      "id": "C2",
+      "criterion": "As execuções que precisam de uma pessoa vêm primeiro, separadas das que continuam sozinhas.",
+      "verification": "tests/panel/test_executions.py: uma execução parada por falha e uma à espera de cota com retomada automática, abertas nas duas ordens. A parada vem antes, com `alone` false, e a da cota com `alone` true. Sem retomada autorizada, com o limite usado ou com a retomada atrasada, a da cota passa a precisar de uma pessoa. Na página, conferir os dois títulos."
+    },
+    {
+      "id": "C3",
+      "criterion": "Um resumo mostra quem usa a vez dos gates e a integração, e quem espera cada uma.",
+      "verification": "tests/panel/test_executions.py: uma execução com rodada aberta e duas esperando a mesma vez, uma delas em outro projeto; uma com a integração e duas esperando no mesmo repositório; espera sem usuário visível. Conferir nomes, projetos e início em `machine`."
+    },
+    {
+      "id": "C4",
+      "criterion": "Pausar e cancelar atuam só na execução escolhida, e o comando para copiar indica a execução.",
+      "verification": "tests/panel/test_agency.py: com duas execuções, `control.act` chama a CLI com `--execution` da escolhida e recusa id desconhecido, encerrado ou de outra tarefa. tests/panel/test_executions.py: pausa de uma entre duas, por POST em /api/action com --allow-actions e a CLI real como runtime, deixa pedido ou estado só na escolhida; os comandos de cada execução trazem o id dela."
+    },
+    {
+      "id": "C5",
+      "criterion": "Com uma execução, a página continua como hoje: mesmos cartões, textos, ordem e comandos, sem resumo nem títulos de grupo.",
+      "verification": "Suíte tests/panel sem mudança de asserção existente. tests/panel/test_executions.py: com uma execução no checkout principal, `machine.others` é vazio, o total é 1 e nenhum comando traz `--execution`. Na página, comparar com o commit inicial os estados rodando, espera de cota e parada."
+    },
+    {
+      "id": "C6",
+      "criterion": "Guias e evidência descrevem os cartões, os grupos, o resumo, os controles por execução, os eventos novos e os limites.",
+      "verification": "Revisão de PAINEL.md, DOGFOODING.md e ADR 0044 contra o código, e docs/evidence/T082.md com a prova de cada critério e a conferência no navegador."
+    }
+  ],
+  "steps": [
+    "RED no gate `panel`, em tests/panel/test_executions.py. Criar as execuções com executions.reserve e gravar os ciclos com runner_cycle de panel_case.py, que ganha parâmetros opcionais de tarefa e de registro da execução (estado em record.directory e claims próprios). Dois ciclos vivos usam nomes com os.getpid() e segundos diferentes. Asserção sobre `status().get(\"executions\")`, para falhar por AssertionError e não por KeyError.",
+    "Runner: gravar o início das esperas. Eventos 0.15.0 `files_waiting` (holders, files), `integration_waiting` (reason: turn, principal ou lock) e `integration_open`, quando a execução toma a vez. `files_wait` e `integration`, que já existem, fecham as esperas. Os três entram em telemetry.ROUND.",
+    "live.py: `recorded` passa a ler uma execução por diretório e id. Função nova lista a principal e as de executions.records que não terminaram. Cada ciclo recebe `execution`, pelo par tarefa e tentativa, só no ciclo mais recente dela. `wait` vem do último evento do ciclo vivo, e a fase de quem espera é própria, sem tempo usual.",
+    "live.attention e _stop: um alerta por execução, com `execution` e `alone`. Usar cycle.scheduled_event para saber se a espera continua sozinha. Ordenar por crítico, precisa de pessoa e continua sozinha.",
+    "diagram.steps: receber a espera e marcar a caixa em `held`: gates ou RED, integração, ou a etapa seguinte ao planner na espera por arquivos.",
+    "source.py: `status` usa a execução de cada ciclo em vez da única registrada, acrescenta `executions` com os comandos de cada uma e mantém `execution` e `commands` do checkout principal. A próxima tarefa exclui as que outra execução segura.",
+    "machine.py: função pura que recebe o status de cada projeto e devolve total, uso da vez dos gates, integração por projeto e as execuções dos outros. Panel.get a acrescenta ao status, sob o mesmo lock, e pula projeto ilegível, como `summaries`.",
+    "control.act e /api/action: receber `execution`, localizar o diretório por executions.find, conferir a tarefa e passar `--execution` à CLI.",
+    "Página: em status.js, resumo e grupos só com mais de uma execução, controles e comandos por execução, e os cartões dos outros projetos com as mesmas funções `shown`, `stopped` e `checking`. app.js: título e aviso de fim por ciclo. projects.js: todas as tarefas que rodam.",
+    "Conferir no navegador os dois temas, abaixo de 760 px e só com teclado. Atualizar guias, ADR 0044 e evidência."
+  ],
+  "files": [
+    {
+      "path": "tests/panel/test_executions.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C1 a C5.",
+      "new": true
+    },
+    {
+      "path": "tests/panel/panel_case.py",
+      "symbols": [
+        "runner_cycle"
+      ],
+      "reason": "Parâmetros opcionais de tarefa e execução, com os padrões atuais."
+    },
+    {
+      "path": "tests/panel/test_agency.py",
+      "symbols": [
+        "ControlTest"
+      ],
+      "reason": "C4: ação por execução. Os casos atuais ficam iguais."
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "recorded",
+        "open_execution",
+        "checks",
+        "_phase",
+        "_entry",
+        "cycles",
+        "_stop",
+        "attention"
+      ],
+      "reason": "Uma execução registrada por ciclo, espera em curso e quem precisa de pessoa."
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "steps",
+        "_Walk.checking"
+      ],
+      "reason": "Caixa em espera por gate, integração ou arquivos."
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.status",
+        "Source._board",
+        "Source._commands",
+        "Source.experimenting",
+        "Source.summary"
+      ],
+      "reason": "Status com todas as execuções do projeto e comandos de cada uma."
+    },
+    {
+      "path": "panel/board.py",
+      "symbols": [
+        "board"
+      ],
+      "reason": "Próxima tarefa sem as que uma execução em worktree segura: o backlog do checkout principal ainda as mostra TODO."
+    },
+    {
+      "path": "panel/machine.py",
+      "symbols": [
+        "machine"
+      ],
+      "reason": "Resumo da vez dos gates e da integração e execuções dos outros projetos.",
+      "new": true
+    },
+    {
+      "path": "panel/control.py",
+      "symbols": [
+        "act",
+        "command"
+      ],
+      "reason": "Ação na execução escolhida."
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "Panel.get",
+        "Panel.post"
+      ],
+      "reason": "Acrescentar `machine` ao status e receber `execution` em /api/action."
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "own",
+        "buttons",
+        "controls",
+        "shown",
+        "alertText",
+        "actions",
+        "stops",
+        "stopped",
+        "following",
+        "entries",
+        "draw"
+      ],
+      "reason": "Cartões, grupos, resumo e controles por execução."
+    },
+    {
+      "path": "panel/static/parts.js",
+      "symbols": [
+        "phaseText"
+      ],
+      "reason": "Texto da espera em curso."
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "running",
+        "frame",
+        "notify",
+        "choose"
+      ],
+      "reason": "Título com mais de uma execução, aviso de fim de cada ciclo e abertura de outro projeto numa caixa."
+    },
+    {
+      "path": "panel/static/sections/projects.js",
+      "symbols": [
+        "draw"
+      ],
+      "reason": "Coluna Agora com todas as tarefas que rodam."
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "Os três eventos novos em 0.15.0."
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "ROUND",
+        "Telemetry.gates_waiting"
+      ],
+      "reason": "Gravar os eventos e mantê-los fora das medidas."
+    },
+    {
+      "path": "runner/integration.py",
+      "symbols": [
+        "Integration.__init__",
+        "Integration.integrate",
+        "Integration._wait",
+        "Integration._turn"
+      ],
+      "reason": "Avisar o começo de cada espera e a tomada da vez."
+    },
+    {
+      "path": "runner/parallel.py",
+      "symbols": [
+        "Files.wait"
+      ],
+      "reason": "Avisar o começo da espera por arquivos."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle"
+      ],
+      "reason": "Ligar os avisos de Integration e Files a records."
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "symbols": [
+        "IntegrationTests"
+      ],
+      "reason": "Eventos da vez e da espera, inclusive com o checkout principal ocupado."
+    },
+    {
+      "path": "tests/runner/test_parallel.py",
+      "symbols": [
+        "ParallelDeliveryTests"
+      ],
+      "reason": "Evento no começo da espera por arquivos."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED"
+      ],
+      "reason": "Coluna 0.15.0; a versão futura dos testes passa a 0.16.0."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "test_task_start_is_a_0_3_0_event"
+      ],
+      "reason": "Versão atual e eventos ausentes nas anteriores."
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.15.0.ndjson",
+      "symbols": [],
+      "reason": "Fixture exigida para a versão nova.",
+      "new": true
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "Tela Status, API e retirada do pedido em aberto que era da T082."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "Tabela de eventos, seção do painel e controles por execução."
+    },
+    {
+      "path": "docs/adr/0044-tarefas-sem-correlacao.md",
+      "symbols": [],
+      "reason": "Atualização de T082 com os eventos do começo das esperas, no molde da nota do ADR 0038."
+    },
+    {
+      "path": "docs/evidence/T082.md",
+      "symbols": [],
+      "reason": "Prova por critério e limites.",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/telemetry.py gates_waiting e gate_wait: um evento abre a espera e outro a fecha com a duração. Os eventos novos seguem esse par.",
+    "runner/limits.py occupy: `waiting` é chamado uma vez, quando a espera começa. Usar a mesma forma em Files.wait e Integration.",
+    "panel/live.py worktrees: tarefa e tentativa identificam a execução, cujo id é `<tarefa>-<tentativa>`.",
+    "panel/__main__.py Panel.summaries: um projeto ilegível não esconde os outros.",
+    "runner/parallel.py others: execuções abertas por executions._open, tolerando StateError.",
+    "docs/design/painel/Workflow.dc.html e Paradas.dc.html: estrutura do resumo e dos grupos `Precisam de você` e `Continuam sozinhas`. Usar `card`, `stats`, `notice` e `command` de parts.js, sem cor nova.",
+    "tests/runner/test_parallel.py setUp: executions.reserve segura o lock como um worker vivo."
+  ],
+  "constraints": [
+    "Regra e cálculo em panel/*.py com teste; a página só desenha. O painel não grava no projeto, não toma lock e não chama a CLI para ler.",
+    "execution-0.1.0, status-0.4.0 e handoff-0.4.0 não mudam. Só o formato de evento sobe, para 0.15.0, e os anteriores continuam legíveis.",
+    "Eventos só com IDs, caminhos e valores de lista fechada.",
+    "`execution`, `commands`, `queued` e `cycles` de /status mantêm o significado atual, porque os testes e o assistente (panel/context.py) os leem.",
+    "Texto do projeto entra como texto, nunca como HTML. `data-key`, `data-flow` e `fold` dos cartões de outro projeto levam o id do projeto, porque T001 pode existir nos dois.",
+    "O id recebido em /api/action só vale se estiver em executions.records ou for `principal`. Nunca montar caminho com o texto do pedido."
+  ],
+  "dependencies": [
+    "T079: executions.records e --execution.",
+    "T080 e T081: integração em série e espera por arquivos.",
+    "T092 e T100: diagrama, cartão de parada e conferência inicial."
+  ],
+  "decisions": [
+    "A integração e a espera por arquivos só deixam evento no fim, e um lock não diz quem o segura. Por isso o Runner passa a gravar o começo. A vez dos gates já tem gates_waiting e gates_open e não precisa de evento novo.",
+    "Uma espera está aberta quando o evento que a abriu é o último do ciclo e o Runner ainda pode estar vivo. Usa a integração quem tem `integration_open` sem `integration` depois. Usa a vez dos gates quem tem rodada aberta por opening.open_round, inclusive na conferência inicial.",
+    "Continua sozinha: execução rodando ou espera em que scheduled_event devolve WAIT ou RESUME, até 30 min, dois intervalos do agendador, depois do horário. O resto precisa de uma pessoa: falha, Runner encerrado, pausa, espera sem retomada autorizada ou com o limite usado.",
+    "Total de execuções é a soma dos cartões abertos em todos os projetos do painel: ciclos rodando ou não verificados, conferências iniciais e paradas. Com total até 1, não há resumo, títulos nem outros projetos.",
+    "As execuções dos outros projetos ficam no Status do projeto aberto, num grupo próprio, sem criar a opção `Todos os projetos` no seletor, que mudaria todas as telas. Uma caixa delas abre o outro projeto naquela etapa.",
+    "O comando leva `--execution` sempre para uma execução em worktree, e para a principal só quando há outra não encerrada. Assim, com uma execução o comando não muda.",
+    "A recusa por experimento em andamento vale só para a execução principal, e passa a olhar todos os ciclos que rodam, não só o primeiro."
+  ],
+  "test_strategy": [
+    "Estado e eventos gravados pelas classes do Runner, com Git real, como em test_stops.py. `machine` também como função pura com status montados.",
+    "C4 com duas provas: comando montado com processo simulado e uma pausa real de uma entre duas, conferindo que o estado e o pedido da outra não mudaram.",
+    "Cada regra de `alone` com um caso que falha se ela for invertida: autorizada, limite usado, sem autorização e atrasada.",
+    "Runner: esperas provadas em test_integration.py e test_parallel.py com o lock seguro pelo teste, sem processo extra.",
+    "A página não tem teste automatizado. Registrar na evidência o que foi visto no navegador e com quais dados simulados."
+  ],
+  "edge_cases": [
+    "Execução aberta cujo ciclo saiu dos 12 mais recentes de live.RECENT: precisa continuar com cartão.",
+    "Espera longa pela vez: não pode gerar o alerta de etapa lenta nem ser medida contra o tempo usual das verificações.",
+    "Alguém espera a vez e nenhum projeto do painel a usa: dizer que está em uso por uma execução que o painel não mostra.",
+    "Ciclo de runtime anterior a 0.15.0: sem os eventos novos, a integração aparece como hoje, sem inventar quem usa a vez.",
+    "Conferência inicial parada em uma de duas execuções: `checks` hoje só mostra a do último ciclo de todos. Comparar com os ciclos da mesma execução ou tarefa.",
+    "Estado ilegível de uma execução ou registro ilegível: as demais continuam na página.",
+    "Execução em worktree cancelada: o backlog principal segue TODO, então não há alerta nem cartão.",
+    "Mesma tarefa em dois projetos, com uma caixa aberta pelo endereço: só a do projeto aberto abre.",
+    "Execução que termina entre a leitura e o clique: a ação é recusada com mensagem e não atinge a outra."
+  ],
+  "invariants": [
+    "Uma ação nunca alcança uma execução diferente da que o cartão mostra.",
+    "Os eventos novos não mudam tempo, custo nem contagem do relatório e de Desempenho.",
+    "Uma falha ao ler outro projeto não derruba o Status do projeto aberto."
+  ],
+  "out_of_scope": [
+    "O comando `status` da CLI, que continua mostrando uma execução por vez.",
+    "Seletor `Todos os projetos`, cota da conta e número de vagas no resumo do desenho.",
+    "Retomar ou iniciar pelo painel.",
+    "Notas de Workflows sobre execução aberta (panel/proposal.py) e situação das tarefas na tela Tarefas.",
+    "Achados abertos de T092, T100 e T081 em FINDINGS.md, e a fila não aberta de `run --parallel`, que não é gravada."
+  ],
+  "risks": [
+    "status.js e Source.status concentram a mudança e supõem uma só execução em vários pontos: `own`, `active`, `_open` e `kept`. Um ponto esquecido liga o controle de uma execução ao cartão de outra.",
+    "Uma pausa real pela CLI no teste precisa de um runtime com scripts/flexus-worktree.py. Se o custo for alto no gate `panel`, usar a base de tests/worktrees/worktree_case.py."
+  ]
+}
