@@ -1,0 +1,132 @@
+{
+  "version": "0.4.0",
+  "task": "T093",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "O R1 está resolvido, e os nove critérios estão provados. Conferi a página com roteiro próprio, fora da sandbox, que impede o navegador de iniciar, com perfil temporário, sem rede e sem porta: 960 cliques e toques sem divergência e sem erro no console, e o mesmo roteiro acusa o defeito no código anterior. A correção só muda points em charts.js, e o teclado continua igual. Rodei test_comparison, test_style e test_source e repeti quatro mutações do R2 numa cópia. R2, R3 e R4 persistem e não bloqueiam. O toque foi emulado, e a interação continua sem teste versionado, como a evidência declara.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_stage_gives_one_line_per_agent_and_one_point_per_task e test_each_measure_has_its_own_minimum_and_a_partial_sum_is_not_measured. Página real no Brave sem janela, com os registros deste projeto: cinco agentes no Developer, com as três faixas em cada linha."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_medians_and_the_difference_need_the_minimum_sample, que falhou numa cópia com a amostra mínima reduzida a 4. Na página, três agentes com '1 tarefa, amostra pequena', ponto e nenhuma mediana."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_a_task_of_two_agents_is_mixed_only_in_that_step. Na página, T008 aparece em 'O que ficou de fora' com os dois agentes."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_approval_and_corrections_are_the_ones_of_the_report, igual a groups.configuration de report.build."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Página real no Brave sem janela, com os registros deste projeto, com roteiro próprio: um clique e um toque emulado no centro de cada um dos 240 pontos, em 1280 e 375 px, sem divergência entre destacado, fixado, focado e resumo, também após nova leitura (12 por combinação) e saída do mouse. O mesmo roteiro no código anterior acusou 81 (toque, 1280 px) e 45 (mouse, 375 px). Setas, End, Enter e Tab funcionam."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "test_evolution_follows_the_order_of_the_runs_and_the_workflow. A troca de medida e de agente foi conferida na página em docs/handoffs/T093/4-reviewer.json, e compare.js não mudou desde então."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "compare.js usa ceiling, grid, rules, scale, linked e points de charts.js. test_style.py confere o contraste, e vi as telas clara e escura no commit atual."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "test_experiment_changes_no_value e as visões por workflow em test_comparison.py. Na página, T016 sem custo e 14 tarefas sem contexto são listadas fora do gráfico. O filtro foi conferido em docs/handoffs/T093/4-reviewer.json, sem mudança posterior no código dele."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "panel/comparison.py calcula as medianas e diferenças. A frase sobre tarefas diferentes está sob o título, o destaque é ponto cheio contra vazado, e docs/PAINEL.md e docs/DOGFOODING.md descrevem a seção."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "tests/panel/test_comparison.py",
+      "problem": "Quatro mutações passam em test_comparison: linhas na ordem dos pontos em vez da de primeiro uso, compared pelo primeiro uso em vez do último, tarefas mistas de todos os workflows em cada visão, e Source entregando as tarefas em ordem numérica. Os casos usam agentes e tarefas em que as duas ordens coincidem, e nenhum tem tarefa mista em dois workflows. O código atual está correto.",
+      "correction": "Um caso com uma tarefa antiga que rodou de novo por último e um agente antigo que voltou a ser usado, um com tarefa mista em um só workflow, e um por Source com tarefas fora da ordem numérica.",
+      "cause": {
+        "description": "as quatro mutações foram aplicadas numa cópia, e o módulo passou",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/sections/compare.js",
+      "problem": "Sem contexto medido, o resumo do ponto diz 'pico de não medido tokens'. Ocorre em 14 das 64 tarefas do Developer deste projeto. O módulo também importa table sem usar.",
+      "correction": "Escrever 'pico de contexto não medido' nesse caso e remover a importação.",
+      "cause": {
+        "description": "described põe o texto de valor ausente dentro da frase com a unidade",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/style.css",
+      "problem": "Em 1280 px, os valores do meio e do fim da escala de custo se encostam e aparecem como 'US$ 7,50US$ 15,00'. Os de tempo, '2 h 5 min' e '4 h 10 min', quase se tocam.",
+      "correction": "Deixar espaço entre os valores da escala, por exemplo só com o início e o fim na faixa.",
+      "cause": {
+        "description": "o valor do fim é alinhado à direita, e a faixa tem cerca de 180 px",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "o mousedown não move o foco, e o clique foca o ponto que fixa: nenhuma divergência em 960 gestos, contra 81 e 45 em 240 no código anterior"
+    },
+    {
+      "finding": "R2",
+      "status": "persists",
+      "reason": "os testes não mudaram: apliquei de novo as quatro mutações numa cópia, e test_comparison passou nas quatro"
+    },
+    {
+      "finding": "R3",
+      "status": "persists",
+      "reason": "compare.js não mudou: 14 tarefas do Developer ainda dizem 'pico de não medido tokens', e table segue importado sem uso"
+    },
+    {
+      "finding": "R4",
+      "status": "persists",
+      "reason": "style.css não mudou: em 1280 px, 1 px separa US$ 7,50 de US$ 15,00, e 3 px separam os dois tempos"
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_comparison.py",
+      "approved": true,
+      "reason": "o caso do RED ficou igual; o developer só acrescentou casos e as importações deles"
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "approved": true,
+      "reason": "só acrescenta o contraste de single e mute sobre card, sem mudar os casos existentes"
+    }
+  ]
+}
