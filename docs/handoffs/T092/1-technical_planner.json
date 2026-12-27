@@ -1,0 +1,293 @@
+{
+  "version": "0.4.0",
+  "task": "T092",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Workflows mostra Leve, Padrão e Crítico como diagramas, com papéis, agente de cada um, RED, gates, limite de correções, recuperações e escalonamento.",
+      "verification": "tests/panel/test_diagram.py: flows de workflows.workflows trazem as etapas na ordem dos três perfis, com red só onde red é verdadeiro e gates com os conjuntos do perfil. Um flexus.yaml com agentes próprios, corrections 1 e escalation muda o diagrama. Na página: três cartões, com marca do backlog, correções, recuperações e escalonamento."
+    },
+    {
+      "id": "C2",
+      "criterion": "A escolha de modelo e esforço parte da caixa da etapa e mantém o que T075 entregou: agente só do workflow ou de todos, custo estimado, diferença, comando e aviso de revisões com o mesmo modelo.",
+      "verification": "test_workflows.py passa sem mudança, porque /api/propose não muda. Na página, com respostas reais de Source.propose: mudança preparada, com caixa alterada, diferença e comando; descartada, com volta ao agente em uso; e recusada, com a mensagem do servidor. Duas revisões iguais avisam no cartão Crítico e não oferecem comando."
+    },
+    {
+      "id": "C3",
+      "criterion": "Status mostra o diagrama da tarefa atual, com a etapa em andamento, e permite ver as tarefas anteriores e as próximas.",
+      "verification": "test_diagram.py: tarefa em andamento em sessão, em rodada de RED, em rodada de gates e entre etapas, cada uma com um só passo now e o since certo. previous traz a tarefa concluída e a do meio de um ciclo com várias tarefas, sem repetir a que tem cartão. next e a fila trazem etapas previstas."
+    },
+    {
+      "id": "C4",
+      "criterion": "Cada caixa mostra estado, tempo, custo e agente. Uma etapa repetida é uma só caixa, com o número de passagens, e o retorno ao Developer mostra as correções usadas e o limite.",
+      "verification": "RED da tarefa. test_diagram.py: tarefa com correção tem um passo developer com 2 passagens, gates com 2 e corrections {used: 1, limit: 2}. Tarefa com recuperação tem 2 passagens e nenhuma correção. A soma do custo dos passos é a das sessões, e o que não foi medido é nulo."
+    },
+    {
+      "id": "C5",
+      "criterion": "Passar o mouse ou focar uma caixa mostra o resumo no próprio cartão. Clicar fixa a etapa e abre o detalhe da sessão com todas as passagens. Esc fecha.",
+      "verification": "Conferência no navegador, ou dos módulos reais no Node sobre um DOM mínimo, registrada na evidência: pointerenter e foco trocam o resumo, a saída volta à etapa fixa ou atual, Enter e toque abrem o detalhe, cada passagem troca a sessão mostrada, e Esc e Fechar fecham e devolvem o foco à caixa."
+    },
+    {
+      "id": "C6",
+      "criterion": "Uma tarefa parada marca a caixa em que parou, com o motivo e o comando para continuar, e as outras caixas continuam abertas para consulta. Espera e pausa não aparecem como falha.",
+      "verification": "test_diagram.py, com runner_cycle e runner_request: falha repetida para em gates como stopped; Runner encerrado para onde estava; pausa é paused na etapa que não começou; cota é held; e espera vencida é held com alerta ready. Só falha e Runner encerrado têm estado stopped. Na página, o cartão traz motivo e comando, e outra caixa abre."
+    },
+    {
+      "id": "C7",
+      "criterion": "Uma tarefa futura mostra só o que está previsto, sem parecer executada.",
+      "verification": "test_diagram.py: tarefa sem marca usa o Padrão, com [FLUXO:critical] usa o Crítico, com [TRIVIAL] usa o Leve, e marca que o runtime ignora usa o Padrão. Todo passo é next, sem passagem, custo ou tempo gasto, e o usual vem separado, nulo abaixo da amostra mínima."
+    },
+    {
+      "id": "C8",
+      "criterion": "As cores novas entram em style.css nos dois temas. A caixa e o diagrama são peças comuns, usadas por Status e Workflows. Nenhuma seção tem cor fixa, e o texto tem contraste de pelo menos 4,5 nos dois temas.",
+      "verification": "tests/panel/test_style.py: os dois temas definem as mesmas cores novas, --ink, --soft e os textos de estado têm contraste de 4,5 ou mais sobre --card, --bg e --hover, --heat-low sobre --heat-1 a 4 e --heat-high sobre 5 e 6, e nenhum .js de panel/static tem cor em hexadecimal, rgb ou hsl. A revisão confere que só parts.js desenha a caixa."
+    },
+    {
+      "id": "C9",
+      "criterion": "O diagrama tem alternativa em texto e funciona com teclado, em tela estreita e no tema escuro.",
+      "verification": "Mesma conferência de C5: lista ordenada com nome, cada caixa com aria-label de nome, estado, tempo, custo, agente e passagens, e o retorno em texto. Tab percorre as caixas na ordem. Em 1280 e 375 px a página não rola para o lado, nos dois temas. O que só um navegador mostra vai para os limites se não houver um."
+    },
+    {
+      "id": "C10",
+      "criterion": "O diagrama vem dos papéis que a API devolve. A etapa aberta sobrevive a uma nova leitura. A caixa de integração só aparece em execução com worktree.",
+      "verification": "test_diagram.py: perfil com outra sequência de papéis muda os passos; o mesmo ciclo só tem integration quando há registro em flexus-executions da tarefa e tentativa, com integração feita, recusada e pendente. Na página, uma leitura com dados novos mantém etapa, passagem, foco e posição horizontal do diagrama."
+    }
+  ],
+  "steps": [
+    "RED no gate panel, em tests/panel/test_diagram.py, para C4. Grave um ciclo concluído com uma correção nos formatos do Runner, como Case.cycle de test_source.py, com workflow de declared.record no task_start e registros de sessão. Leia Source(project).status()['cycles'][0].get('diagram') e compare (id, state, número de passes) com o esperado, para falhar por asserção e não por import ou KeyError.",
+    "panel/diagram.py, novo e sem ler arquivo: planned(flow, agents, usual) dá os passos previstos, e steps(delivery, flow, ...) os preenche com sessões e eventos. Cada passo tem id, kind (role, red, gates ou integration), state, agent, usual {seconds, cost, of}, passes e as medidas cost, seconds, share, max_context_tokens e missing.",
+    "O diagrama é {steps, at, since, corrections {used, limit}, recoveries {used, limit}}. state é done, now, returned, held, paused, cancelled, stopped, unknown, next ou skipped. at é o id do passo atual ou da parada, e nulo quando a entrega terminou. since é o início do passo now.",
+    "Uma só regra diz em que passo a entrega está, pelos fatos e nesta ordem: rodada aberta; última rodada reprovada; sessão aberta ou que falhou; o que segue o último resultado aceito, correção ou recuperação. Depois, o estado do ciclo ou o alerta da execução diz como o passo aparece: now, held, paused, cancelled, stopped ou unknown.",
+    "Rodadas: red vai para o passo red, e gates depois do Developer vão para gates. timeline._gates já soma uma rodada com gates em paralelo: torne-a pública. A conferência depois de uma revisão aprovada vai para integration com worktree. Sem ele, não conta como passagem de gates e só marca gates se reprovar.",
+    "panel/live.py: separar de cycles a montagem de uma entrega, para usá-la também nas tarefas do meio de um ciclo. Nova função com as entregas mais recentes, uma por tarefa, sem experimento, na mesma forma de cycles. _phase diz checks quando há rodada aberta, com since da abertura.",
+    "panel/live.py: função que lê runner.executions.records e o estado de cada execução e devolve os pares (tarefa, tentativa) com worktree. Leia só as tarefas mostradas. Estado ilegível é ignorado.",
+    "panel/costs.py: _measures e _run passam a públicas, e uma função dá a mediana de custo e tempo de cada etapa por workflow, sobre _comparable e com records.MINIMUM. Gates e RED usam o tempo de live.usual_times em checks. A integração não tem usual.",
+    "panel/source.py, status: cada item de cycles ganha diagram, sem mudar workflow; previous traz as entregas anteriores com título e diagram; next e execution.queue ganham workflow e diagram, com os agentes de workflows.agents. panel/workflows.py: cada item de flows ganha diagram.",
+    "panel/static/parts.js: a caixa e o diagrama, só com o que recebem, e a área de resumo do cartão. A caixa é um link com data-key fixo e aria-expanded. style.css: cores novas nos dois temas e estilos do diagrama, no lugar de .steps e .step.",
+    "sections/status.js: o diagrama substitui pipeline e step. A execução parada ganha um cartão antes da atual, com motivo, comando e cancelamento, no lugar do aviso em Atenção agora. Próxima tarefa, fila e Tarefas anteriores usam o mesmo diagrama, com fold nas que não são a primeira.",
+    "detail.js: o detalhe da sessão recebe as passagens da etapa, como links para cada sessão. RED, gates, integração e etapa sem sessão numerada abrem um detalhe só com o que /status já trouxe. Fechar ganha data-key próprio.",
+    "app.js: a seção diz a qual caixa um endereço pertence, para settle devolver o foco a ela ao abrir, trocar de passagem e fechar. draw guarda e repõe a posição horizontal de cada diagrama.",
+    "sections/workflows.js: um cartão com diagrama por workflow, no lugar da tabela. A caixa abre a escolha sob o diagrama, com as abas Só neste workflow e Em todos. Mover escolhas, campos, efeito e proposta para panel/static/chooser.js, sem mudar as regras. Manter histórico e calibração.",
+    "Guias, docs/evidence/T092.md e a conferência da página com registros deste projeto e com projetos descartáveis nos estados que ele não tem."
+  ],
+  "files": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "symbols": [],
+      "reason": "RED de C4 e casos de C1, C3, C4, C6, C7 e C10",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [],
+      "reason": "contraste e cores de C8",
+      "new": true
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "planned",
+        "steps"
+      ],
+      "reason": "passos previstos e preenchidos, e onde a entrega está",
+      "new": true
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "cycles",
+        "_delivery",
+        "_phase",
+        "recorded"
+      ],
+      "reason": "entregas anteriores, rodada aberta como verificação e execuções com worktree"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.status",
+        "Source.workflows",
+        "Source._running"
+      ],
+      "reason": "juntar diagrama, workflow, agentes e usual"
+    },
+    {
+      "path": "panel/costs.py",
+      "symbols": [
+        "_measures",
+        "_run",
+        "_comparable"
+      ],
+      "reason": "medidas públicas e usual por etapa"
+    },
+    {
+      "path": "panel/timeline.py",
+      "symbols": [
+        "_gates"
+      ],
+      "reason": "rodada de gates pública"
+    },
+    {
+      "path": "panel/workflows.py",
+      "symbols": [
+        "workflows"
+      ],
+      "reason": "diagrama de cada workflow"
+    },
+    {
+      "path": "panel/static/parts.js",
+      "symbols": [],
+      "reason": "caixa, diagrama e resumo comuns"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [],
+      "reason": "cores novas nos dois temas e estilos do diagrama"
+    },
+    {
+      "path": "panel/static/format.js",
+      "symbols": [],
+      "reason": "nomes de etapas, estados e o que cada etapa faz"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "detail",
+        "frame"
+      ],
+      "reason": "passagens da etapa e foco em Fechar"
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "route",
+        "draw",
+        "settle",
+        "enter"
+      ],
+      "reason": "foco na caixa e posição do diagrama"
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "pipeline",
+        "step",
+        "shown",
+        "alerts",
+        "following"
+      ],
+      "reason": "diagramas da tarefa atual, parada, próximas e anteriores"
+    },
+    {
+      "path": "panel/static/sections/workflows.js",
+      "symbols": [
+        "flows",
+        "matrix",
+        "views"
+      ],
+      "reason": "diagramas e escolha a partir da caixa"
+    },
+    {
+      "path": "panel/static/chooser.js",
+      "symbols": [
+        "chooser",
+        "effect",
+        "proposal"
+      ],
+      "reason": "escolha de agente, separada do desenho",
+      "new": true
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "telas Status e Workflows, dados novos, peças, cores, e pedidos 1 e 2, que deixam de estar em aberto"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "linhas de Status e Workflows e Trocar o modelo de uma etapa"
+    },
+    {
+      "path": "docs/evidence/T092.md",
+      "symbols": [],
+      "reason": "evidência por critério, com limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "app.js: chosen abre um detalhe que exige leitura, e opened, um que a seção já tem. Status usa os dois: #status/{ciclo}/{tarefa}/{número} para uma sessão e #status/{tarefa}/{etapa} para o resto.",
+    "panel/costs.py: missing conta as sessões sem valor, e a página escreve não medido com say.UNMEASURED.",
+    "panel/records.py: classify já diz se uma passagem é correção, recuperação, continuação ou recomeço.",
+    "parts.js: fold guarda o que está aberto entre leituras, clock e since contam o tempo sem nova leitura, e toggle faz o link que abre e fecha.",
+    "tests/panel/test_stops.py e panel_case.py: runner_cycle, runner_request e critical gravam com as classes do Runner. O nome ALIVE faz o ciclo parecer vivo.",
+    "docs/design/painel: Workflow, Paradas e Workflows dão estrutura, textos e interação. Fonte, espaço e altura de controle são os do painel."
+  ],
+  "constraints": [
+    "Só o que o Runner já registra: nenhum campo novo em evento, estado, telemetria ou handoff. Nada é gravado no projeto.",
+    "Regra em Python, com teste. A página só escolhe palavras e desenha.",
+    "Sem biblioteca, estilo embutido ou cor fixa: css de dom.js e variáveis. Texto do projeto entra como texto.",
+    "workflow de cada ciclo continua só com name e roles, que test_source.py e test_stops.py comparam por igualdade. O limite de correções vai em diagram.",
+    "README do desenho: caixa e diagrama ficam em parts.js. charts.js não pode importar parts.js.",
+    "style.css desenha uma seta em todo [aria-expanded]::after: posicione ou anule na caixa.",
+    "O servidor só entrega os arquivos que existiam ao iniciar: reinicie o painel de teste depois de criar um.",
+    "A sandbox recusa bind em 127.0.0.1, e test_server.py e test_single_panel.py falham por isso. Peça a escalada normal e não mude os testes.",
+    "Não rode flexus panel com o HOME real nem encerre o painel aberto. Use python -B -m panel --port 8792 --project-dir ., encerrado ao fim."
+  ],
+  "dependencies": [
+    "T090, DONE. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "Cada tarefa aparece uma vez em Status, com a entrega mais recente. O endereço de uma caixa usa a tarefa e a etapa, e não o ciclo, que muda numa retomada.",
+    "A posição vem da rodada aberta antes da fase, porque o registro da sessão só ganha o fim depois dos gates. Com isso, o texto do cartão e a caixa concordam, e a rodada deixa de contar como modelo sem resposta, que é o achado T072/4#R1.",
+    "Uma sessão recusada porque os gates ou o RED reprovaram não para no papel, e sim na caixa da verificação. Recusada por outro motivo, para no papel.",
+    "RED dispensado pelo plano deixa Tester e RED como skipped, e não como concluídos.",
+    "Em execução com worktree, a espera pela vez da integração aparece como integração em andamento, porque o Runner não registra essa espera. Separá-la é de T082.",
+    "Workflows não mostra a caixa de integração: um workflow não é uma execução. O escalonamento aparece no resumo da caixa e no cartão.",
+    "A tabela que compara os workflows sai, porque os cartões passam a dizer o mesmo. O agente de todos continua editável, pela segunda aba da caixa.",
+    "Entram todas as cores novas do README do desenho, também as do mapa de calor, porque o aceite as pede em style.css. Os valores de lá já passam de 4,5 nas combinações de C8.",
+    "Entre 760 e 1180 px as caixas encolhem até um mínimo, e só o diagrama rola. Abaixo de 760 px elas ficam em coluna, com o retorno em texto.",
+    "No toque, um toque abre o detalhe, que começa pelo mesmo resumo.",
+    "previous usa live.RECENT como máximo. O resto da história continua na página da tarefa."
+  ],
+  "test_strategy": [
+    "panel.diagram com event, gate e row de panel_case.py para a posição e os estados, um subTest por caso.",
+    "Source.status com arquivos gravados pelas classes do Runner para a ligação de alertas, workflow, worktree e usual.",
+    "Para worktree, grave execution.json e o estado no formato de runner.executions, sem criar um worktree real.",
+    "Casos novos em arquivos novos, para não alterar testes existentes sem necessidade.",
+    "O tester entrega só o RED de C4, e o developer acrescenta os demais.",
+    "Rode test_diagram, test_style, test_live, test_stops, test_source, test_numbers, test_steps e test_workflows. O resto fica com o Runner."
+  ],
+  "edge_cases": [
+    "Evento antigo sem workflow, sem gates_open ou sem red: os papéis vêm do padrão, e a etapa feita aparece como concluída com valor não medido.",
+    "Sessão de um papel fora do workflow registrado: ganha caixa, na ordem de records.STEPS.",
+    "Sessão antiga sem number: a caixa abre o detalhe da etapa, e a passagem aparece sem link.",
+    "Retomada: os gates repetidos antes do task_start não têm tarefa e ficam fora. As sessões do ciclo anterior continuam na caixa.",
+    "Alerta da execução diferente do fim do ciclo, como pausa pedida por comando durante a espera de cota: vale o alerta.",
+    "Tarefa parada que uma pessoa concluiu à mão: vai para anteriores, sem estado de falha urgente nem comando.",
+    "Integração recusada por conflito: só há o evento correction, sem gate. A caixa conta a passagem, e a correção entra no limite.",
+    "Execução do experimento em andamento: tem diagrama, sem controles, e não entra em anteriores.",
+    "flexus.yaml ilegível: Status mostra a próxima tarefa sem diagrama e com o motivo, e Workflows continua com o aviso atual.",
+    "Agente trocado entre passagens ou por escalonamento: a caixa mostra o da última, e o detalhe, o de cada uma.",
+    "Etapa aberta quando começa outra passagem dela: o detalhe fica na sessão escolhida, e a caixa mantém o foco.",
+    "Escolha pendente ao trocar de caixa, de aba ou de seção: continua, e a caixa mostra que mudou."
+  ],
+  "invariants": [
+    "cycles, attention, typical e commands de /status mantêm os campos atuais, usados pelo menu, pelos avisos do navegador e por context.py.",
+    "Os totais de /costs não mudam, e o custo de uma entrega é a soma dos passos dela.",
+    "/api/propose e as recusas de proposal.py não mudam.",
+    "Um alerta aparece uma só vez: no cartão da tarefa ou em Atenção agora.",
+    "Links já existentes para uma sessão em Status continuam abrindo."
+  ],
+  "out_of_scope": [
+    "Várias execuções ao mesmo tempo, comandos por execução e grupos de cartões, de T082.",
+    "Conferência inicial como caixa, de T100.",
+    "Gráficos e mapa de calor, de T093 e T094.",
+    "Diagrama na página da tarefa.",
+    "Os outros achados abertos do painel em docs/FINDINGS.md. O estado das linhas é de uma pessoa."
+  ],
+  "risks": [
+    "A entrega é grande e a página não tem teste automatizado. Se não houver navegador na sessão, aparência, toque e larguras ficam como limite declarado.",
+    "/status é lido a cada 10 s, em qualquer seção. Hoje leva 16 ms e 53 KB com os registros deste projeto. Meça de novo e registre. Se passar de 200 KB, tire sessions de previous."
+  ]
+}
