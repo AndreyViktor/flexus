@@ -104,9 +104,9 @@ class ValuesTest(unittest.TestCase):
                 session("T002", DEVELOPER, 3.0, 400.0, 1500, minute=12, model="claude-sonnet-5-5")]
         found = compared(rows, ["T001", "T002"])
         self.assertEqual(found["pair"]["difference"], {
-            # A step that only one task has counts whole in a sum, and not in a peak.
+            # A step that only one task has counts whole in a sum, and may hold the larger peak.
             "cost": {"change": 7.0, "step": PLANNER}, "seconds": {"change": 320.0, "step": DEVELOPER},
-            "max_context_tokens": {"change": 8000, "step": DEVELOPER}})
+            "max_context_tokens": {"change": 8000, "step": PLANNER}})
         cells = {item["id"]: item["cells"] for item in found["tasks"]}
         self.assertEqual(list(cells["T001"]), [DEVELOPER])
 
@@ -115,12 +115,33 @@ class ValuesTest(unittest.TestCase):
                 session("T002", PLANNER, 1.0, 60.0, minute=10), session("T002", DEVELOPER, 13.0, None, minute=11),
                 session("T003", PLANNER, 1.0, 60.0, minute=20), session("T003", DEVELOPER, 9.0, 60.0, minute=21)]
         found = compared(rows, ["T001", "T002"])["pair"]["difference"]
-        # The planner moved more, against the total.
+        # Each step moved in its own direction.
         self.assertEqual((found["cost"], found["seconds"]), ({"change": 3.0, "step": DEVELOPER}, None))
         found = compared(rows, ["T001", "T003"])["pair"]["difference"]
         self.assertEqual(found["cost"], {"change": -1.0, "step": PLANNER})
         # Nothing moved.
         self.assertEqual(found["seconds"], {"change": 0, "step": None})
+
+    def test_step_that_moved_most_against_the_total_is_not_chosen(self):
+        rows = [session("T001", PLANNER, 10.0), session("T001", TESTER, 1.0), session("T001", DEVELOPER, 1.0),
+                session("T002", PLANNER, 1.0, minute=10), session("T002", TESTER, 7.0, minute=11),
+                session("T002", DEVELOPER, 8.0, minute=12)]
+        found = compared(rows, ["T001", "T002"])["pair"]["difference"]["cost"]
+        self.assertEqual(found, {"change": 4.0, "step": DEVELOPER})
+
+    def test_context_points_to_the_step_of_the_larger_peak(self):
+        rows = [session("T001", PLANNER, context=900), session("T001", DEVELOPER, context=100),
+                session("T002", PLANNER, context=1000, minute=10), session("T002", DEVELOPER, context=800, minute=11),
+                session("T003", TESTER, context=1000, minute=20)]
+
+        def context(*pair):
+            return compared(rows, pair)["pair"]["difference"]["max_context_tokens"]
+
+        # The developer changed the most, and it is the peak of neither task.
+        self.assertEqual(context("T001", "T002"), {"change": 100, "step": PLANNER})
+        self.assertEqual(context("T002", "T001"), {"change": -100, "step": PLANNER})
+        # Equal peaks, in different steps: no step explains a difference.
+        self.assertEqual(context("T002", "T003"), {"change": 0, "step": None})
 
     def test_levels_follow_the_position_and_equal_values_share_one(self):
         values = [1.0, 2.0, 2.0, 3.0, 4.0, 5.0, 100.0]

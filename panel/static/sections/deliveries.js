@@ -101,12 +101,12 @@ function headline([first, second], { key, label, show }, found) {
     seconds: `${second.id} levou ${size} a ${change > 0 ? "mais" : "menos"} que ${first.id}`,
     max_context_tokens: `${second.id} teve um pico ${size} ${change > 0 ? "maior" : "menor"} que o de ${first.id}`,
   }[key];
-  if (!step) {
-    return [said, change ? "O pico vem de uma etapa que só uma das duas tem." : "Nenhuma etapa mudou."];
-  }
+  const peak = key === "max_context_tokens";
+  if (!step) return [said, peak ? "Sem diferença de pico, nenhuma etapa é apontada." : "Nenhuma etapa mudou."];
   const without = [first, second].find(item => !item.cells[step]);
-  return [said, `${change ? "A etapa que mais pesou foi" : "A etapa que mais mudou foi"} ${say.ROLE_NAMES[step]}.`
-    + (without ? ` ${without.id} não tem essa etapa.` : "")];
+  const lead = peak ? `O pico de ${(change > 0 ? second : first).id}, o maior, é da etapa`
+    : change ? "A etapa que mais pesou foi" : "A etapa que mais mudou foi";
+  return [said, `${lead} ${say.ROLE_NAMES[step]}.` + (without ? ` ${without.id} não tem essa etapa.` : "")];
 }
 
 /** The agents of a step of a task, or the words that say that the task does not have it. */

@@ -20,4 +20,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Implementação.** Entregue e conferida na página, com [evidência](evidence/T094.md) e [handoff do developer](handoffs/T094/3-developer.json).
 
-**Revisão.** Pediu correção no [parecer](handoffs/T094/4-reviewer.json): em contexto, a etapa apontada não explica a diferença do par (R1), e o teste da etapa que se move contra o total não a prova (R2). Próximo passo: correção do developer.
+**Revisão.** Pediu correção no [parecer](handoffs/T094/4-reviewer.json): em contexto, a etapa apontada não explica a diferença do par (R1), e o teste da etapa que se move contra o total não a prova (R2).
+
+**Correção.** R1 e R2 corrigidos, com [handoff do developer](handoffs/T094/5-developer.json) e a [evidência](evidence/T094.md#correção-da-revisão). Próximo passo: nova revisão.

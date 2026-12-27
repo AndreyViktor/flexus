@@ -44,11 +44,16 @@ def _leveled(cells: dict, limits: dict) -> dict:
 
 
 def _heaviest(first: dict, second: dict, name: str, change: float) -> str | None:
-    """The step that moved most in the direction of the total or, with the same total, in any of them."""
-    peak = name in PEAKS
-    roles = [role for role in STEPS if (role in first and role in second) or (not peak and (role in first
-                                                                                           or role in second))]
-    moved = {role: second.get(role, {}).get(name, 0) - first.get(role, {}).get(name, 0) for role in roles}
+    """The step that explains the difference.
+
+    A peak comes from one step, so it is the step with the peak of the task with the larger one, and none when the peaks
+    are equal. In a sum, it is the step that moved most in the direction of the total or, with the same total, in any.
+    """
+    if name in PEAKS:
+        larger = second if change > 0 else first
+        return max((role for role in STEPS if role in larger), key=lambda role: larger[role][name]) if change else None
+    moved = {role: second.get(role, {}).get(name, 0) - first.get(role, {}).get(name, 0)
+             for role in STEPS if role in first or role in second}
     weight = {role: abs(delta) if not change else delta * (1 if change > 0 else -1) for role, delta in moved.items()}
     found = max(weight, key=weight.get, default=None)
     return found if found and weight[found] > SAME else None

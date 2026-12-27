@@ -1,0 +1,53 @@
+{
+  "version": "0.4.0",
+  "task": "T094",
+  "role": "developer",
+  "summary": "Correção da revisão: em contexto, a etapa apontada é a que tem o pico da tarefa de maior pico, e um caso com três etapas prova a escolha no sentido do total.",
+  "evidence": [
+    "docs/evidence/T094.md"
+  ],
+  "decisions": [
+    "com picos iguais nenhuma etapa é apontada, mesmo que etapas tenham mudado",
+    "em contexto a frase diz de qual tarefa é o pico maior; o ponto da etapa mantém a nota \"mais pesou\""
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "panel/difference.py",
+      "symbols": [
+        "_heaviest"
+      ]
+    },
+    {
+      "path": "panel/static/sections/deliveries.js",
+      "symbols": [
+        "headline"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_difference.py",
+      "symbols": [
+        "ValuesTest.test_step_that_moved_most_against_the_total_is_not_chosen",
+        "ValuesTest.test_context_points_to_the_step_of_the_larger_peak"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_difference.py",
+      "reason": "R1 e R2: a asserção de contexto passa a esperar a etapa do pico (Planner), os comentários dizem o que os casos provam e entram dois casos novos"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "em contexto, _heaviest aponta a etapa do pico da tarefa de maior pico, também quando a outra não a tem, e nenhuma com picos iguais; frase, guia e asserção ajustados, com casos para os dois pedidos"
+    },
+    {
+      "finding": "R2",
+      "action": "caso com -9, +6 e +7 que espera a etapa de +7 e falha com abs(delta); comentário do caso anterior corrigido"
+    }
+  ]
+}
