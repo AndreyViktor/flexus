@@ -1,0 +1,133 @@
+{
+  "version": "0.4.0",
+  "task": "T090",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Além dos gates, abri a página num navegador Chromium real, sem janela, com perfil temporário, sem rede e com /costs e /status dos registros deste projeto, o que cobre parte dos limites declarados em docs/evidence/T090.md: teclado, mouse, toque emulado e 375 px. Recalculei à parte a mediana das 250 etapas de Entregas, também com workflows misturados, e a soma das etapas nas três visões. Alterei o cálculo em cópias: 5 mudanças falharam e 8 passaram (R2). Quatro defeitos não bloqueiam (R1 a R4), porque cada etapa também abre pela tabela e por Outras etapas. Não testei em celular físico nem com leitor de tela.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/panel/test_steps.py: dois modelos no developer e um modelo em dois esforços e sem esforço, com custo, parte e sessões. No navegador, o detalhe abre com harness, agente, sessões, custo e parte, e T016 mostra dois modelos separados no reviewer."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/panel/test_steps.py: 4 entregas não dão mediana e 5 dão, sem a própria tarefa, outro workflow nem etapa com sessão sem custo. Sonda própria: recálculo independente da mediana e da contagem das 250 etapas de Entregas, sem diferença, com os workflows reais e com um terço das tarefas marcado como critical. A ligação em panel/source.py está certa, mas sem teste que a prove (R2)."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_steps.py: test_repeated_work_has_its_reason, com registros no formato do Runner, dá sessões e custo de correção, recuperação, continuação e recomeço, e zero para a primeira passagem. A página mostra Duração, Sessões, Refeito e Refeito por motivo."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/panel/test_steps.py: test_consumption_of_a_step_is_the_one_of_the_report compara duração, tokens, chamadas, pico e cache com report.build. Trocar o máximo do pico por soma faz a suíte falhar."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/panel/test_steps.py: aprovada com achados e notas, correção pedida, sem achados e sem evento. Sonda nos registros reais: em 123 revisões nenhum parecer contradiz o resultado da sessão, e as 26 aceitas sem evento aparecem como não medido."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_steps.py: test_what_was_not_measured_is_null_and_counted. Sonda nos registros reais: em Entregas, Experimento e Tudo, a soma das etapas e a dos agentes são iguais ao custo de cada tarefa, e as sessões também. No navegador, o Planner de T081 mostra não medido em custo, parte, tempo e tokens."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "Sonda própria em navegador Chromium: Tab até o segmento mostra o resumo, Enter abre o detalhe, uma nova leitura o mantém com o foco, Esc e Fechar o fecham e devolvem o foco ao segmento. O mouse mostra o resumo e abre com um clique. Em 375 px, o toque emulado abre, o detalhe cabe na tela com as tabelas rolando dentro dele, e a sessão leva a #tarefas/T029/{ciclo}/3. Defeitos de borda em R1, R3 e R4."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "panel/static/style.css",
+      "problem": "A área de toque ampliada de um segmento cobre o vizinho fino da esquerda. O ::after tem inset de -2px nos lados, e o segmento seguinte fica por cima. Medi no navegador com os registros reais: das 11 etapas do Tester no gráfico, o centro do desenho responde como Developer em 8 na largura normal e em 10 em 375 px. O toque no Tester de T029 abriu o Developer. Antes, o ponteiro sobre o segmento mostrava o Tester. O detalhe traz o nome da etapa, e o Tester abre pela tabela e por Outras etapas, então ninguém fica sem acesso.",
+      "correction": "O centro de cada segmento responde pela própria etapa, também com 1 px, por exemplo com a área do segmento mais fino por cima da dos vizinhos ou uma largura mínima maior. Conferir com elementFromPoint nos registros reais.",
+      "cause": {
+        "description": "As áreas ampliadas se sobrepõem e vence a do elemento seguinte. O DOM mínimo do developer não calcula layout.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "tests/panel/test_source.py",
+      "problem": "O caso de test_source.py tem uma só entrega e espera of igual a 0, que é o resultado também sem nenhum workflow. Em cópias, alterei uma coisa de cada vez e a suíte panel, menos os dois módulos que abrem portas, passou: Source.costs sem os workflows ou com todos iguais, a mediana sempre de standard, agentes sem separar o harness, etapas em ordem inversa, eventos fora da visão Experimento, evento de revisão com a tarefa trocada e sessão sem número lida como a primeira. A evidência diz que o workflow chega à etapa, e o teste não prova isso. Conferi o código por sonda e leitura, e ele está certo.",
+      "correction": "Em test_source.py, entregas suficientes de dois workflows, com a mediana de cada um, e a revisão na visão Experimento. Em test_steps.py, a tarefa comparada em critical, o mesmo modelo em dois harnesses, a ordem das etapas, a revisão de outra tarefa que não T001 e a sessão sem número.",
+      "cause": {
+        "description": "A fixture tem uma entrega, e zero é igual ao valor de quando a ligação falta.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "panel/static/sections/costs.js",
+      "problem": "O foco do teclado se perde em dois casos, reproduzidos no navegador. Com o foco em Fechar, uma nova leitura com dados novos leva o foco à aba Entregas, no alto da página, porque os dois links têm o mesmo endereço e a busca usa o primeiro. Só ocorre em projeto com experimento, que tem as abas. Ao abrir e fechar uma etapa sem custo, como o Planner de T081, o foco vai para o corpo da página, porque o único link dela está na tabela recolhida. Esc continua fechando.",
+      "correction": "Dar a Fechar um data-key próprio, e devolver o foco de uma etapa sem custo a um elemento visível, como a tarefa ou o resumo da tabela.",
+      "cause": {
+        "description": "linkOf acha o primeiro link com o mesmo endereço, e um link dentro de details fechado não recebe foco.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "panel/static/sections/costs.js",
+      "problem": "Em 375 px, a página de Custos passa a rolar para o lado, com 401 px, quando uma tarefa do gráfico não tem custo. O texto não medido · 1 sessão sem custo, de T081, não quebra a linha. No commit inicial, com os mesmos dados, a página ficava em 375 px, porque o valor era um traço.",
+      "correction": "Deixar o texto ao fim da barra quebrar em tela estreita, ou omitir a contagem quando a tarefa inteira não foi medida.",
+      "cause": {
+        "description": ".end usa white-space: nowrap, e o texto novo é mais longo.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/app.js",
+      "problem": "Ao trocar de projeto com uma etapa aberta, o endereço continua, e a página abre a etapa da tarefa de mesmo número no outro projeto, ou avisa que ela não existe. Em Status e Tarefas, move volta ao início nesse caso. Os dados mostrados são do projeto certo.",
+      "correction": "Nada a fazer agora. Se incomodar, move pode tirar a etapa do endereço, como já faz nas outras seções.",
+      "cause": {
+        "description": "move só trata as seções status e tasks.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_numbers.py",
+      "approved": true,
+      "reason": "Só a fixture delivery ganhou o id que panel.board sempre dá. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "Só um caso novo. Ele prova que os eventos chegam à etapa, mas não o workflow (R2)."
+    },
+    {
+      "path": "tests/panel/test_steps.py",
+      "approved": true,
+      "reason": "O RED do tester ficou intacto, e os sete casos novos cobrem C1 a C6."
+    }
+  ]
+}
