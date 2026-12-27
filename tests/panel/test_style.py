@@ -1,0 +1,56 @@
+"""The colors of the panel live in style.css, in both themes, and their texts stay readable."""
+from __future__ import annotations
+
+import re
+import unittest
+
+from panel_case import ROOT
+
+STATIC = ROOT / "panel/static"
+NEW = {"mute", "good-text", "warning-text", "critical-text", "accent-text", "heat-low", "heat-high",
+       *(f"heat-{level}" for level in range(1, 7))}
+
+
+def themes() -> list[dict]:
+    """The colors of the light theme and of the dark one, which keeps what it does not change."""
+    blocks = re.findall(r":root \{(.*?)\}", (STATIC / "style.css").read_text(encoding="utf-8"), re.DOTALL)
+    light, dark = (dict(re.findall(r"--([\w-]+): (#[0-9a-f]+);", block)) for block in blocks)
+    return [light, {**light, **dark}]
+
+
+def luminance(color: str) -> float:
+    digits = color[1:] if len(color) == 7 else "".join(digit * 2 for digit in color[1:])
+    values = (int(digits[index:index + 2], 16) / 255 for index in (0, 2, 4))
+    red, green, blue = (value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in values)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(first: str, second: str) -> float:
+    high, low = sorted((luminance(first), luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+class StyleTest(unittest.TestCase):
+    def test_both_themes_define_the_new_colors(self):
+        dark = (STATIC / "style.css").read_text(encoding="utf-8").split("prefers-color-scheme: dark")[1].split("}")[0]
+        for theme in (themes()[0], dict(re.findall(r"--([\w-]+): (#[0-9a-f]+);", dark))):
+            self.assertEqual(NEW - set(theme), set())
+
+    def test_texts_have_contrast_in_both_themes(self):
+        for theme in themes():
+            pairs = [(text, ground) for text in ("ink", "soft", "good-text", "warning-text", "critical-text",
+                                                 "accent-text") for ground in ("card", "bg", "hover")]
+            pairs += [("heat-low", f"heat-{level}") for level in range(1, 5)]
+            pairs += [("heat-high", f"heat-{level}") for level in (5, 6)]
+            for text, ground in pairs:
+                with self.subTest(text=text, ground=ground, color=theme[text]):
+                    self.assertGreaterEqual(contrast(theme[text], theme[ground]), 4.5)
+
+    def test_no_script_has_a_color_of_its_own(self):
+        color = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])|\b(?:rgb|hsl)a?\(")
+        found = {path.name: color.findall(path.read_text(encoding="utf-8")) for path in STATIC.rglob("*.js")}
+        self.assertEqual({name: items for name, items in found.items() if items}, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

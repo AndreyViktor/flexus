@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Callable
 
 from jsonschema import Draft202012Validator
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import SCHEMA, ConfigError, read_project_config, resolve_config
-from panel import costs, runtime as promoted
+from panel import costs, diagram, runtime as promoted
 from panel.records import MINIMUM, STEPS, middle
 from providers import HARNESSES, resolve_agent
 from providers.claude_code import EFFORTS
@@ -224,10 +225,15 @@ def calibrated(document: dict) -> dict:
 
 
 def workflows(project: Path, document: dict, rows: list[dict], records: list[dict], table: dict,
-              runtime: dict | None) -> dict:
-    """The document, the rows and the records are the ones of the deliveries, without the experiment."""
+              runtime: dict | None, usual: Callable[[str], dict] = lambda name: {}) -> dict:
+    """The document, the rows and the records are the ones of the deliveries, without the experiment.
+
+    Usual gives what each step of a workflow usually takes.
+    """
     harness = harness_in_use(rows)
     current = agents(project, runtime, harness)
+    current["flows"] = [{**flow, "diagram": diagram.future(flow, flow["agents"], usual(flow["id"]))}
+                        for flow in current["flows"]]
     offered = models(table, runtime)
     exact = any(promoted.accepts(runtime, item["id"]) for item in offered) if runtime else None
     return {**current, "calibration": calibrated(document), "harness": harness, "models": offered,

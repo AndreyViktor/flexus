@@ -9,15 +9,20 @@ import datetime
 import json
 from pathlib import Path
 import subprocess
+from typing import Callable
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import board, costs, live, performance, proposal, quality, runtime, session, timeline, trials, workflows
-from panel.records import EXPERIMENT, middle, sessions, total
+from panel import board, costs, diagram, live, performance, proposal, quality, runtime, session, timeline, trials
+from panel import workflows
+from panel.records import EXPERIMENT, STEPS, middle, sessions, total
 from runner import backlog, experiment, experiment_report, ledger, prices, report, state, telemetry
+from runner.roles import DEVELOPER, TESTER
 
 BACKLOG = "docs/TASKS.md"
 CATALOGS = ("quality-gates/dogfood.json", "quality-gates/project.json")
+# The alerts of the execution that the page shows in the card of its task.
+STOPS = (live.LOST, "stopped", "waiting", "ready", "paused", "cancelled")
 
 
 class Reader:
@@ -182,21 +187,80 @@ class Source:
         name = declared.select(task.get("workflow", {}).get("origin") == "trivial")
         return {"name": name, "roles": declared.defaults()[name]["roles"]}
 
+    def _step_usual(self, found: dict) -> Callable[[str], dict]:
+        """What each step of a workflow usually takes. Gates and RED have only the time of the checks after a session."""
+        names = {task["id"]: task["workflow"]["name"] for task in found["tasks"]}
+        roles = costs.usual_steps(self.delivered, found["done"], names)
+        checks = {step: {"seconds": usual["median"], "cost": None, "of": usual["of"]}
+                  for step, role in ((diagram.GATES, DEVELOPER), (diagram.RED, TESTER))
+                  if (usual := self.usual["checks"].get(role))}
+        return lambda workflow: {**checks, **{role: roles[(workflow, role)] for role in STEPS
+                                              if (workflow, role) in roles}}
+
     def status(self) -> dict:
         cycles, found, at = self._cycles(), self._board(), state.now()
         tasks = {task["id"]: task for task in found["tasks"]}
-        for cycle in cycles:
-            task = tasks.get(cycle["task"], {})
-            cycle.update(title=task.get("title"), workflow=self._running(cycle, task))
-        states = [task["state"] for task in found["tasks"]]
         trial, recorded = self._experiment(cycles), live.recorded(self.common)
-        if recorded:
-            recorded["queue"] = [{"id": name, "title": tasks.get(name, {}).get("title")} for name in recorded["queue"]]
+        configured = workflows.agents(self.project, self._runtime(), workflows.harness_in_use(self.delivered))
+        flows, usual = {flow["id"]: flow for flow in configured["flows"]}, self._step_usual(found)
+
+        def described(entry: dict) -> None:
+            task = tasks.get(entry["task"], {})
+            entry.update(title=task.get("title"), workflow=self._running(entry, task))
+
+        for cycle in cycles:
+            described(cycle)
         attention = live.attention(found, cycles, at, recorded, not trial or trial["done"] < trial["of"])
-        return {"at": at, "cycles": cycles, "attention": attention,
-                "next": tasks.get(found["next"]), "blocking": found["blocking"],
+        shown = {cycle["task"] for cycle in cycles if cycle["state"] in (live.RUNNING, live.UNKNOWN)}
+        shown |= {item["task"] for item in attention if item["kind"] in STOPS and not item.get("trial", True)}
+        previous = live.deliveries(self.events, self.rows, shown)
+        for entry in previous:
+            described(entry)
+        integrated = live.worktrees(self.common, {entry["task"] for entry in [*cycles, *previous]})
+        defaults, latest = declared.defaults(), set()
+
+        def drawn(entry: dict, current: bool) -> dict | None:
+            events, name = entry.pop("events"), entry["task"]
+            start = next((event for event in reversed(events) if event["event"] == "task_start"), None)
+            if not start:
+                return None
+            kept = current and recorded and recorded["task"] == name and entry["purpose"] != EXPERIMENT
+            workflow = entry["workflow"]["name"]
+            flow = {**defaults[workflow], **(start.get("workflow") or {}), "roles": entry["workflow"]["roles"]}
+            return diagram.steps(
+                flow, events, entry["sessions"], entry["state"], entry["cause"],
+                recorded=recorded["state"] if kept else None,
+                worktree=(name, start.get("task_attempt")) in integrated,
+                concluded=tasks.get(name, {}).get("state") == "DONE",
+                agents=recorded["agents"] if kept else flows.get(workflow, {}).get("agents"), usual=usual(workflow))
+
+        for cycle in cycles:
+            cycle["diagram"] = drawn(cycle, cycle["task"] not in latest)
+            latest.add(cycle["task"])
+        brief = ("cycle", "task", "title", "purpose", "workflow", "state", "cause", "started_at", "ended_at",
+                 "counted_from")
+        previous = [{**{key: entry[key] for key in brief}, "cost": total(entry["sessions"], "cost"),
+                     "diagram": drawn(entry, entry["task"] not in latest)} for entry in previous]
+
+        def ahead(task: dict) -> dict:
+            """A task that did not start, with the steps that are only planned."""
+            mark = task.get("workflow") or {"name": declared.STANDARD}
+            name = declared.STANDARD if mark.get("ignored") else mark["name"]
+            flow = flows.get(name)
+            return {**task, "diagram": flow and diagram.future(flow, flow["agents"], usual(name)),
+                    "diagram_error": configured["error"]}
+
+        # The queue keeps its short form, and what each of its tasks has ahead goes beside it.
+        queued = []
+        if recorded:
+            queued = [ahead(tasks.get(name) or {"id": name, "title": None}) for name in recorded["queue"]]
+            recorded["queue"] = [{"id": task["id"], "title": task["title"]} for task in queued]
+        states = [task["state"] for task in found["tasks"]]
+        following = tasks.get(found["next"])
+        return {"at": at, "cycles": cycles, "previous": previous, "attention": attention,
+                "next": following and ahead(following), "blocking": found["blocking"],
                 "states": {name: states.count(name) for name in dict.fromkeys(states)},
-                "execution": live.open_execution(recorded),
+                "execution": live.open_execution(recorded), "queued": queued if live.open_execution(recorded) else [],
                 "commands": self._commands(None if found["blocking"] else found["next"]),
                 "experiment": trial and {key: trial[key] for key in ("done", "of")},
                 "typical": self._typical(found["done"])}
@@ -283,7 +347,7 @@ class Source:
 
     def workflows(self) -> dict:
         return workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
-                                   self.prices, self._runtime())
+                                   self.prices, self._runtime(), self._step_usual(self._board()))
 
     def _gates(self) -> list[dict]:
         for name in CATALOGS:

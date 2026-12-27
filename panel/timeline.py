@@ -32,7 +32,7 @@ def interval(gate: dict) -> tuple[str, str]:
     return gate.get("started_at") or _before(end, gate["duration_seconds"]), end
 
 
-def _gates(events: list[dict]) -> dict:
+def gates_round(events: list[dict]) -> dict:
     """One round of gates. Gates that ran together count once in the duration."""
     spans = [interval(event) for event in events]
     elapsed, reach = 0.0, None
@@ -61,7 +61,7 @@ def _steps(events: list[dict], rows: list[dict]) -> list[dict]:
     # The progress of a round has no step of its own and does not separate the results around it.
     for event in [*(event for event in events if event["event"] not in ROUND), None]:
         if together and (event is None or event["event"] != "gate"):
-            steps.append(_gates(together))
+            steps.append(gates_round(together))
             together = []
         if event is None:
             continue

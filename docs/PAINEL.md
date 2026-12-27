@@ -58,21 +58,23 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 
 | Tela | Endereço | Conteúdo, na ordem |
 | --- | --- | --- |
-| Status | `#status` | Progresso do backlog, atenção agora, ciclo ativo com fase, ritmo, custo e etapas, próxima tarefa, o que espera uma pessoa, ciclos anteriores |
+| Status | `#status`, `#status/T080/developer` | Progresso do backlog, atenção agora, execuções paradas, ciclo ativo com fase, ritmo, custo e diagrama, próxima tarefa ou fila, o que espera uma pessoa, tarefas anteriores |
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
 | Custos | `#custos` | Totais, custo por workflow, por tarefa com o detalhe de cada etapa, por tipo de token, do retrabalho e por modelo |
 | Desempenho | `#desempenho` | Tempo de cada entrega, rodadas de gates, tempo de cada gate e contexto de cada papel |
 | Qualidade | `#qualidade` | Aprovação na primeira revisão, categorias, origem e lista de problemas |
 | Experimento | `#experimento` | Só aparece em projeto com experimento |
-| Workflows | `#workflows` | Comparação dos três workflows em tabela, escolha de modelo por etapa e histórico de cada agente |
+| Workflows | `#workflows`, `#workflows/padrao/developer` | Um cartão com diagrama por workflow, a escolha do agente a partir da caixa e o histórico de cada agente |
 | Configuração | `#configuracao` | Valores do projeto, quem definiu cada um e gates |
 | Runtime | `#runtime` | Versão ativa, responsabilidades, aliases e preços |
 | Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais, e como ocultar um |
 
 **Detalhe da etapa.** Em Custos, o segmento de uma etapa no gráfico "Custo por tarefa" mostra, ao passar o mouse ou receber o foco, o modelo, o esforço, o custo, a parte da tarefa e a comparação com o usual. Clique, toque ou Enter abre sob a tarefa os agentes, a duração, as sessões, o refeito por motivo, os tokens, o cache, as chamadas, o pico de contexto e, nas revisões, o parecer e os achados, com link para cada sessão. A tabela do gráfico abre as mesmas etapas, também as sem custo. O usual é a mediana da mesma etapa nas outras entregas concluídas do workflow, a partir de 5. O que não foi medido aparece como "não medido". O endereço guarda a etapa aberta, e Esc fecha.
 
-**Detalhe da sessão.** Abre sob a etapa clicada, em Status e em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
+**Diagrama.** Cada etapa é uma caixa com estado, tempo, custo e agente: os papéis, o RED, os gates e, em execução com worktree, a integração. Uma etapa repetida continua uma só caixa, com o número de passagens, e a linha sob as caixas mostra as correções usadas e o limite. Passar o mouse ou focar uma caixa mostra o resumo no próprio cartão. Clique, toque ou Enter abre o detalhe: a sessão da última passagem, com links para as outras, ou, no RED, nos gates, na integração e em etapa sem sessão numerada, só o que o Status já tem. Uma tarefa futura mostra o previsto e o usual, a mediana da etapa no workflow a partir de 5. RED e gates têm só o tempo usual, e a integração, nenhum. Uma execução parada ganha um cartão com o motivo, o comando e o cancelamento. Só falha e Runner encerrado marcam a caixa como parada. Cota, provedor, pausa e cancelamento aparecem como espera, pausa ou cancelamento. O endereço guarda a caixa aberta pela tarefa e etapa, ou pela sessão. Abaixo de 760 px as caixas ficam em coluna.
+
+**Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
 
 ## Estados que toda tela precisa prever
 
@@ -119,8 +121,9 @@ Tudo fica em `panel/static/`, em HTML, CSS e JavaScript puros.
 | Reviewer | `--reviewer` | `#f2a600` | `#d28e05` |
 | Segundo reviewer | `--second_reviewer` | `#6a4ce2` | `#9887ef` |
 
+- **Texto de estado.** `--good-text`, `--warning-text`, `--critical-text` e `--accent-text`, com contraste de pelo menos 4,5 nos dois temas. `--mute` marca o que não tem destaque, e `--heat-1` a `--heat-6`, com `--heat-low` e `--heat-high`, ficam para o mapa de calor. `tests/panel/test_style.py` confere o contraste e que nenhum `.js` tem cor própria.
 - **Estado.** Sempre com ícone e texto, além da cor: `●` rodando, `✓` concluído, `✕` parou, `◌` pausado, `○` a fazer, `↺` pediu correção, `‖` parou sem falha.
-- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra e comando com botão de copiar. `charts.js` tem barras horizontais, legenda e linha. `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
+- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra, comando com botão de copiar e o diagrama com a caixa e o resumo. `chooser.js` tem a escolha do agente. `charts.js` tem barras horizontais, legenda e linha. `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
 
 ## Dados disponíveis
 
@@ -130,7 +133,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | --- | --- |
 | `/api/overview` | Projetos, versão do painel, ações permitidas e opções do assistente. A lista de projetos muda com o painel aberto, e a página recarrega quando `version` muda |
 | `/api/projects` | Resumo de cada projeto |
-| `/api/projects/{id}/status` | Ciclos recentes, etapas, alertas, próxima tarefa, fila e medianas |
+| `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram`, alertas, próxima tarefa, fila (`queued`) e medianas |
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |
@@ -139,30 +142,9 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 
 ## Pedidos em aberto
 
-Pedidos da pessoa responsável em 2026-12-25. O [desenho](design/painel/README.md) já existe para os itens 1 a 3.
+Pedido da pessoa responsável em 2026-12-25, com [desenho](design/painel/README.md). Os pedidos de workflows e tarefas em diagrama foram entregues pela [T092](evidence/T092.md). Com o Flexus rodando várias tarefas do mesmo projeto ao mesmo tempo, Status ainda terá de mostrar mais de uma tarefa atual, o que é da T082.
 
-### 1. Workflows como diagramas
-
-Hoje a tela Workflows compara os três em uma tabela, e a sequência das etapas é uma lista. O pedido é mostrar cada workflow como um diagrama.
-
-- Deve mostrar etapas, agente de cada uma (modelo e esforço), gates e o retorno da revisão para o Developer.
-- Precisa diferenciar os três workflows de relance.
-- A escolha de modelo por etapa continua existindo e pode partir do diagrama.
-- **Dados:** prontos em `flows`, em `/workflows`: `roles`, `red`, `gates`, `corrections`, `recoveries`, `escalation` e `agents`.
-
-### 2. Diagrama por tarefa em Status
-
-Hoje o ciclo ativo mostra as sessões como uma fila de blocos, e as etapas futuras tracejadas. O pedido é usar o mesmo diagrama do workflow, preenchido com o que aconteceu, também nas tarefas anteriores e nas próximas.
-
-| Tarefa | O diagrama mostra | Dados |
-| --- | --- | --- |
-| Atual | Etapas feitas, a etapa de agora e as que faltam, com tempo e custo | Prontos, em `cycles` e `execution`, em `/status` |
-| Anteriores | O caminho percorrido, com correções e recuperações | Parciais: `/status` traz só os ciclos recentes. O histórico completo vem de `/tasks/T080`, uma tarefa por vez |
-| Próximas | O caminho previsto e o agente de cada etapa | Combina `next` e `execution.queue`, em `/status`, com `flows`, em `/workflows` |
-
-Uma etapa repetida precisa caber no diagrama sem esconder as passagens. Com o Flexus rodando várias tarefas do mesmo projeto ao mesmo tempo, a tela também terá mais de uma tarefa atual.
-
-### 3. Comparação entre modelos e entre tarefas
+### Comparação entre modelos e entre tarefas
 
 Os gráficos atuais são quase só barras somadas. O pedido é comparar modelos e tarefas com gráficos mais dinâmicos.
 

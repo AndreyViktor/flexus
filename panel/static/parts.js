@@ -105,6 +105,91 @@ export const since = (stamp, text) => clock(el("span", { class: "num" }), node =
   node.textContent = text(say.duration(say.elapsed(stamp)));
 });
 
+const agentText = step => step.agent && step.agent.model && `${step.agent.model} · ${say.effortName(step.agent.effort)}`;
+const measured = (step, key, show) => (step[key] == null ? say.UNMEASURED : show(step[key]));
+
+/** The second line of a box: the cost of a role or the gates that passed, and how many passes it had. */
+function figures(step) {
+  if (!step.passes) return null;
+  const last = step.runs[step.runs.length - 1];
+  const value = step.kind === "role" ? measured(step, "cost", say.usd) : last.of > 0 && `${last.passed} de ${last.of}`;
+  return [value, step.passes > 1 && `${step.passes}×`].filter(Boolean).join(" · ");
+}
+
+/** What a step is and what it took or, before it starts, what it usually takes. */
+export function summary(step, ...more) {
+  const role = step.kind === "role";
+  const { usual } = step;
+  const sample = usual && `mediana de ${usual.of}`;
+  const agent = role && step.agent && step.agent.model
+    && ["Agente", step.agent.model, say.effortName(step.agent.effort)];
+  const items = step.passes ? [
+    ["Duração", step.seconds == null ? say.UNMEASURED : say.duration(step.seconds),
+      step.passes > 1 && `em ${step.passes} passagens`],
+    role && ["Custo", measured(step, "cost", say.usd), step.share != null && `${say.percent(step.share)} da tarefa`],
+    agent,
+    role && ["Pico de contexto", measured(step, "max_context_tokens", say.count), "tokens"],
+  ] : [
+    ["Costuma levar", usual && usual.seconds != null ? say.duration(usual.seconds) : "sem amostra", sample],
+    role && ["Costuma custar", usual && usual.cost != null ? say.usd(usual.cost) : "sem amostra", sample],
+    agent,
+  ];
+  return [el("p", {}, el("strong", {}, say.STEP_NAMES[step.id] || step.id),
+    el("span", { class: "soft" }, ` · ${say.STEP_STATES[step.state]}`)),
+    el("p", { class: "soft" }, say.DOES[step.id]), stats(...items), more];
+}
+
+/**
+ * The steps of a task or of a workflow as boxes, with the way back to the developer under them and the summary of the
+ * box under the pointer or the keyboard. Flow identifies the diagram between readings. Link gives the address of a box,
+ * whether it is open and the address that closes it. Note adds lines to the summary of a step.
+ */
+export function diagram(data, { flow, label, link, note = () => null, changed = () => false }) {
+  const about = el("div", { class: "about", "aria-live": "polite" });
+  const places = data.steps.map(step => ({ step, ...link(step) }));
+  const fixed = places.find(place => place.open) || places.find(({ step }) => step.id === data.at);
+  const show = step => about.replaceChildren(...(step ? [summary(step, note(step))].flat(Infinity).filter(Boolean)
+    : [el("p", { class: "soft" }, "Passe o mouse sobre uma etapa para ver o resumo. Clique para abrir os detalhes.")]));
+  const back = () => show(fixed && fixed.step);
+  const boxes = places.map(({ step, key, address, closed, open }) => {
+    const now = step.state === "now" && data.since;
+    const state = now ? `● há ${say.duration(say.elapsed(data.since))}`
+      : step.state === "done" && step.seconds != null ? `✓ ${say.duration(step.seconds)}`
+        : say.STEP_STATES[step.state];
+    const agent = step.kind === "role" && agentText(step);
+    const name = say.STEP_NAMES[step.id] || step.id;
+    const spoken = [name, say.STEP_STATES[step.state], step.seconds != null && say.duration(step.seconds),
+      step.cost != null && say.usd(step.cost), agent, step.passes > 1 && `${step.passes} passagens`];
+    const box = el("a", {
+      class: ["box", step.state, step.passes > 1 && "again", changed(step) && "changed"].filter(Boolean).join(" "),
+      href: open ? closed : address, "aria-expanded": String(open), "data-key": key,
+      "aria-label": spoken.filter(Boolean).join(", "),
+      on: { pointerenter: () => show(step), pointerleave: back, focus: () => show(step), blur: back },
+    },
+    el("strong", {}, step.kind === "role" ? role(step.id) : name),
+    now ? clock(el("span", { class: "state num" }), node => {
+      node.textContent = `● há ${say.duration(say.elapsed(data.since))}`;
+    }) : el("span", { class: "state num" }, state),
+    el("span", { class: "num" }, figures(step)),
+    el("span", { class: "soft" }, agent));
+    return el("li", {}, box);
+  });
+  back();
+  const steps = { "--steps": String(data.steps.length) };
+  const developer = data.steps.findIndex(step => step.id === "developer");
+  const review = data.steps.reduce((found, step, index) => (step.id.endsWith("reviewer") ? index : found), -1);
+  const { corrections, recoveries } = data;
+  const returns = developer >= 0 && review > developer && el("div", {
+    class: `loop${corrections.used ? " used" : ""}`, css: steps,
+  }, el("span", { css: { "grid-column": `${developer + 1} / ${review + 2}` } },
+    `↩ Retorno ao Developer · correções: ${corrections.used} de ${corrections.limit ?? say.NONE}`,
+    recoveries.used > 0 && ` · recuperações: ${recoveries.used} de ${recoveries.limit ?? say.NONE}`));
+  return el("div", { class: "flow" },
+    el("div", { class: "track", "data-flow": flow }, el("ol", { class: "boxes", "aria-label": label, css: steps }, boxes),
+      returns),
+    about);
+}
+
 /** What the cycle does now, in words. */
 export function phaseText({ kind, role: name, since: start }) {
   const who = say.ROLE_NAMES[name] || "";

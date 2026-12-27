@@ -1,10 +1,9 @@
 // What runs now, whether it goes well, what asks for a person and what comes next.
 import { call, el } from "../dom.js";
 import * as say from "../format.js";
-import { detail } from "../detail.js";
+import { detail, stepDetail } from "../detail.js";
 import {
-  agent, badge, card, command, empty, fold, ignored, notice, number, pace, phaseText, role, sessionKey, since, stats,
-  table, taskLink, toggle, wide, workflow,
+  badge, card, command, diagram, empty, fold, ignored, notice, pace, phaseText, since, stats, taskLink, workflow,
 } from "../parts.js";
 
 const OPEN = ["running", "unknown"];
@@ -15,42 +14,41 @@ const WAITS = { quota: "a cota renovar", provider: "o provedor voltar" };
 // What the Runner answered to the last action. It stays until the person closes it.
 let answer = null;
 
-/** One session of the cycle, as a step that opens the detail of the agent under the steps. */
-function step(row, now, chosen) {
-  const [sign, result] = now ? ["●", "agora"] : [say.outcomeMark(row), say.outcome(row)];
-  const pass = row.pass === "first" ? null : say.PASSES[row.pass];
-  const line = [result, pass].filter(Boolean).join(" · ");
-  const key = sessionKey(row);
-  return toggle(key, chosen, `${HOME}/${key}`, HOME, `step${now ? " now" : ""}`,
-    el("strong", {}, role(row.role)),
-    el("span", { class: "soft" }, `${sign} ${line}`),
-    el("span", {}, agent(row)),
-    el("span", { class: "num" }, `${say.duration(row.duration_seconds)} · ${say.usd(row.cost)}`,
-      now && el("span", { class: "soft" }, " até agora")));
-}
-
 /** The recorded execution, when it is the one of this cycle. */
 const own = (found, cycle) => (found.execution && found.execution.task === cycle.task
   && cycle.purpose !== "experiment" ? found.execution : null);
 
-/** Steps already done and the ones that the workflow still has after the current role. */
-function pipeline(cycle, execution, chosen) {
-  const { phase, sessions } = cycle;
-  const { roles } = cycle.workflow;
-  const last = sessions[sessions.length - 1];
-  const working = phase && phase.kind === "session";
-  const current = (phase && phase.role) || (last && last.role);
-  const open = row => working && row.cycle === cycle.cycle && row.number === phase.session;
-  // The role whose session failed runs again before the next ones.
-  const again = phase && !phase.role && last && last.result === "failed";
-  return el("div", { class: "steps" },
-    sessions.map(row => step(row, open(row), chosen)),
-    working && !sessions.some(open) && el("div", { class: "step now" }, el("strong", {}, role(current)),
-      el("span", { class: "soft" }, "● agora"), el("span", { class: "soft" }, "sem consumo registrado ainda")),
-    phase && roles.slice(roles.indexOf(current) + (again ? 0 : 1)).map(name => el("div", { class: "step ahead" },
-      el("strong", {}, role(name)), el("span", { class: "soft" }, "a seguir"),
-      execution && execution.agents[name] && el("span", {}, agent(execution.agents[name])))));
+const runKey = (task, run) => run.number != null && `${run.cycle}/${task}/${run.number}`;
+
+/** The name of a box in an address. A task ahead has its own, because it may also have an earlier delivery. */
+const boxName = ({ task, plan }, step) => `${task}/${plan ? "plano-" : ""}${step.id}`;
+
+/** Whether the address asks for this step: by one of its sessions or by the name of the box. */
+const asks = (entry, step, { chosen, opened }) => opened === boxName(entry, step)
+  || Boolean(chosen) && step.kind === "role" && step.runs.some(run => runKey(entry.task, run) === chosen);
+
+/** The diagram of a task and, under it, the detail of the box that the address asks for. */
+function path(entry, page, flow) {
+  const { task, diagram: data } = entry;
+  if (!data) return null;
+  const step = data.steps.find(item => asks(entry, item, page));
+  const boxes = diagram(data, {
+    flow: `${flow}-${task}`, label: `Etapas de ${task}`,
+    link: item => {
+      // A role opens its latest session. The others, and a session without record yet, open what the status has.
+      const last = item.kind === "role" && item.runs[item.runs.length - 1];
+      const session = last && runKey(task, last);
+      return {
+        key: `step/${boxName(entry, item)}`, open: asks(entry, item, page), closed: HOME,
+        address: `${HOME}/${session || boxName(entry, item)}`,
+      };
+    },
+  });
+  if (!step) return boxes;
+  return [boxes, page.chosen ? detail(page, HOME, task, step) : stepDetail(task, step, HOME)];
 }
+
+const holds = (entry, page) => Boolean(entry.diagram && entry.diagram.steps.some(step => asks(entry, step, page)));
 
 function gates(cycle) {
   if (!cycle.gates.length) return null;
@@ -118,10 +116,6 @@ function controls(found, cycle, page) {
       + "Para ter os botões aqui, abra o painel com flexus panel --allow-actions."), command(found.commands.pause)]);
 }
 
-/** Whether the detail that the address asks for is of the delivery of this cycle. */
-const holds = ({ cycles, task }, { chosen }) => Boolean(chosen
-  && cycles.some(name => chosen.startsWith(`${name}/${task}/`)));
-
 /** One cycle, from what happens now to the steps of its delivery. The detail of a step opens under them. */
 function shown(found, cycle, page) {
   const { phase, sessions } = cycle;
@@ -152,7 +146,7 @@ function shown(found, cycle, page) {
     cycle.cycles.length > 1 && empty(`Esta entrega passou por ${cycle.cycles.length} ciclos. O tempo, o custo e as `
       + `etapas somam todos, sem contar ${say.duration(cycle.waited)} de espera entre eles.`),
     !cycle.ended_at && controls(found, cycle, page),
-    pipeline(cycle, execution, page.chosen), holds(cycle, page) && detail(page, HOME));
+    path(cycle, page, "status"));
 }
 
 function waitText({ cause, until, auto_resume: resumes }) {
@@ -194,14 +188,33 @@ function alertText(item) {
 
 const WAY_OUT = { lost: "status", stopped: "resume", ready: "resume", paused: "resume" };
 const CANCELLABLE = ["lost", "stopped", "waiting", "ready", "paused"];
+// A stopped execution has a card with its diagram. A cancelled one has nothing else to cancel.
+const CARDED = [...CANCELLABLE, "cancelled"];
 
-function alerts(found, page) {
-  const urgent = found.attention.filter(item => !STANDING.includes(item.kind));
-  return urgent.length > 0 && card("Atenção agora", null, urgent.map(item => {
-    const way = !item.trial && found.commands[WAY_OUT[item.kind]];
-    return notice(item.level, el("p", {}, taskLink(item.task), " · ", alertText(item)), way && command(way),
-      page.overview.actions && !item.trial && CANCELLABLE.includes(item.kind) && buttons(item.task, page, false));
-  }));
+/** What to run and what to press for an execution that no process continues. */
+function actions(found, item, page) {
+  const way = !item.trial && found.commands[WAY_OUT[item.kind]];
+  return [way && command(way),
+    page.overview.actions && !item.trial && CANCELLABLE.includes(item.kind) && buttons(item.task, page, false)];
+}
+
+/** Executions that stopped, each with the delivery of its task. The others stay in the alerts. */
+const stops = found => found.attention.filter(item => item.trial === false && CARDED.includes(item.kind))
+  .map(item => ({ item, cycle: found.cycles.find(cycle => cycle.cycle === item.cycle && cycle.task === item.task) }))
+  .filter(({ cycle }) => cycle);
+
+function stopped({ item, cycle }, found, page) {
+  return el("section", { class: `card${item.level === "critical" ? " alert" : ""}` },
+    el("div", { class: "row spread" }, el("h2", {}, taskLink(cycle.task, cycle.title)),
+      el("span", {}, workflow(cycle.workflow.name, true), badge(cycle.state, cycle.cause))),
+    notice(item.level, el("p", {}, alertText(item)), actions(found, item, page)),
+    path(cycle, page, "parada"));
+}
+
+function alerts(found, page, carded) {
+  const urgent = found.attention.filter(item => !STANDING.includes(item.kind) && !carded.includes(item));
+  return urgent.length > 0 && card("Atenção agora", null, urgent.map(item => notice(item.level,
+    el("p", {}, taskLink(item.task), " · ", alertText(item)), actions(found, item, page))));
 }
 
 function waiting(found) {
@@ -213,13 +226,20 @@ function waiting(found) {
     : empty("Nenhuma tarefa espera uma ação sua."));
 }
 
-function following(found) {
+/** Tasks one under the other, each with its diagram. Only the first one starts open. */
+const listed = (entries, page, flow, heading) => entries.map((entry, index) => fold(`${flow}-${entry.task || entry.id}`,
+  heading(entry), path(entry, page, flow), index === 0 || holds(entry, page)));
+
+/** A task that did not start, in the form of the ones that ran. */
+const ahead = task => ({ ...task, task: task.id, plan: true });
+
+function following(found, page) {
   const { next: task, blocking } = found;
   const active = found.cycles.find(cycle => OPEN.includes(cycle.state) && own(found, cycle));
-  const queue = active ? found.execution.queue : [];
+  const queue = active ? found.queued.map(ahead) : [];
   if (queue.length) {
     return card("Na fila deste ciclo", `O Runner abre cada tarefa sozinho quando a anterior termina.`,
-      queue.map(({ id, title }) => el("p", {}, taskLink(id, title))));
+      listed(queue, page, "fila", ({ id, title }) => `${id} ${title || ""}`));
   }
   if (!task) {
     const open = Object.keys(found.states).some(name => name !== "DONE");
@@ -235,21 +255,20 @@ function following(found) {
     empty(task.summary), lost && ignored(),
     typical.cost && typical.seconds && el("p", {}, `Uma entrega típica custa ${say.usd(typical.cost)} e leva `
       + `${say.duration(typical.seconds)}, sem contar esperas.`),
-    before ? empty(`Ela pode começar quando ${before} terminar.`) : found.commands.run && command(found.commands.run));
+    before ? empty(`Ela pode começar quando ${before} terminar.`) : found.commands.run && command(found.commands.run),
+    task.diagram_error ? notice("warning", `Sem diagrama: ${task.diagram_error}`)
+      : path(ahead(task), page, "proxima"));
 }
 
-function recent(cycles) {
-  const tasks = ({ whole, task, title }) => (whole.tasks.length > 1
-    ? whole.tasks.map((name, index) => [index > 0 && ", ", taskLink(name)]) : taskLink(task, title));
-  const lasted = cycle => cycle.ended_at && (new Date(cycle.ended_at) - new Date(cycle.started_at)) / 1000;
-  return card("Ciclos anteriores", null, cycles.length ? table(
-    ["Início", wide("Tarefa"), "Resultado", number("Duração"), number("Sessões"), number("Custo")],
-    cycles.map(cycle => [say.moment(cycle.started_at),
-      el("div", {}, tasks(cycle), cycle.purpose !== "implementation" && say.PURPOSES[cycle.purpose]
-        && el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose]}`)),
-      badge(cycle.state, cycle.cause), say.duration(lasted(cycle)), String(cycle.whole.sessions),
-      say.usd(cycle.whole.cost)]),
-  ) : empty("Nenhum ciclo registrado neste projeto."));
+function previous(found, page) {
+  const heading = entry => {
+    const lasted = entry.ended_at && (new Date(entry.ended_at) - new Date(entry.counted_from)) / 1000;
+    return el("span", {}, `${entry.task} ${entry.title || ""} · `, badge(entry.state, entry.cause),
+      el("span", { class: "soft num" }, ` · ${say.moment(entry.started_at)} · ${say.duration(lasted)} · `
+        + say.usd(entry.cost)));
+  };
+  return card("Tarefas anteriores", null, found.previous.length ? listed(found.previous, page, "anterior", heading)
+    : empty("Nenhuma outra tarefa registrada neste projeto."));
 }
 
 function progress({ states, experiment }) {
@@ -260,25 +279,43 @@ function progress({ states, experiment }) {
       `experimento em ${experiment.done} de ${say.plural(experiment.of, "execução", "execuções")}`)]);
 }
 
+/** Every diagram that the page may show. */
+const entries = found => [...found.cycles.filter(cycle => OPEN.includes(cycle.state)),
+  ...stops(found).map(({ cycle }) => cycle), ...found.previous, ...found.queued.map(ahead),
+  ...(found.next ? [ahead(found.next)] : [])];
+
 export default {
   id: "status",
   title: "Status",
   path: () => "status",
   chosen: parts => parts.length === 3 && parts.join("/"),
+  opened: parts => parts.length === 2 && parts.join("/"),
+  /** The box that an address belongs to, so that the focus goes back to it. */
+  box(found, address) {
+    const parts = address.split("/");
+    if (parts.length === 2) return `step/${address}`;
+    for (const entry of entries(found)) {
+      const step = entry.task === parts[1] && entry.diagram
+        && entry.diagram.steps.find(item => asks(entry, item, { chosen: address }));
+      if (step) return `step/${boxName(entry, step)}`;
+    }
+    return null;
+  },
   draw(found, page) {
     const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
-    // A cycle that ends with a detail open stays on the page until the person closes it.
-    const kept = !open.some(cycle => holds(cycle, page)) && found.cycles.find(cycle => holds(cycle, page));
-    const cards = kept ? [...open, kept] : open;
+    const halted = stops(found);
+    // A session of an earlier delivery, which no diagram shows, still opens by its address.
+    const orphan = page.chosen && !entries(found).some(entry => holds(entry, page));
     return [
       progress(found),
       answered(page),
-      alerts(found, page),
+      alerts(found, page, halted.map(({ item }) => item)),
+      halted.map(stop => stopped(stop, found, page)),
       !open.length && card(null, null, empty("Nenhum ciclo em execução.")),
-      cards.map(cycle => shown(found, cycle, page)),
-      page.chosen && !cards.some(cycle => holds(cycle, page)) && card(null, null, detail(page, HOME)),
-      el("div", { class: "pair" }, following(found), waiting(found)),
-      recent(found.cycles.filter(cycle => !cards.includes(cycle))),
+      open.map(cycle => shown(found, cycle, page)),
+      orphan && card(null, null, detail(page, HOME)),
+      following(found, page), waiting(found),
+      previous(found, page),
     ];
   },
 };

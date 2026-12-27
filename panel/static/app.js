@@ -106,10 +106,13 @@ const nameOf = link => link.dataset.key || link.getAttribute("href");
 const linkOf = name => name && [...view.querySelectorAll("a")].find(link => nameOf(link) === name);
 
 function draw() {
-  const { project, overview, argument, chosen, detail } = state;
-  const page = { project, overview, argument, chosen, detail, redraw: draw, choose };
+  const { project, overview, argument, chosen, opened, detail } = state;
+  const page = { project, overview, argument, chosen, opened, detail, redraw: draw, choose };
   const held = view.contains(document.activeElement) && nameOf(document.activeElement);
+  // A diagram wider than the window stays where the person left it.
+  const scrolled = new Map([...view.querySelectorAll("[data-flow]")].map(node => [node.dataset.flow, node.scrollLeft]));
   view.replaceChildren(...state.section.draw(state.found, page).flat().filter(Boolean));
+  for (const node of view.querySelectorAll("[data-flow]")) node.scrollLeft = scrolled.get(node.dataset.flow) || 0;
   byId("tip").hidden = true;
   // The keyboard stays on the same link after a new reading, and the page stays where the person is reading.
   const again = linkOf(held);
@@ -117,8 +120,10 @@ function draw() {
 }
 
 /** After a detail opens or closes, its step and the start of what it opened stay in sight. */
-function settle(key) {
-  const step = linkOf(key);
+function settle(address) {
+  // The section says which box an address belongs to. Without one, the link with that name takes the focus.
+  const { section, found } = state;
+  const step = linkOf((found && section.box && section.box(found, address)) || address);
   if (!step) return;
   step.focus({ preventScroll: true });
   for (const node of [step, view.querySelector(".detail .head")]) if (node) node.scrollIntoView({ block: "nearest" });
@@ -242,7 +247,7 @@ async function enter() {
   if (state.found && state.path === path) {
     // The same page with another detail does not start again.
     await read(true);
-    settle(state.chosen || chosen);
+    settle(state.chosen || state.opened || chosen || opened);
     return;
   }
   Object.assign(state, { found: null, detail: null, seen: null });
@@ -251,7 +256,7 @@ async function enter() {
   scrollTo(0, 0);
   await read(true);
   // An address that already asks for a detail shows it.
-  if (state.opened) settle(state.opened);
+  if (state.chosen || state.opened) settle(state.chosen || state.opened);
 }
 
 /** Open the project of the state in the place where the person is. */

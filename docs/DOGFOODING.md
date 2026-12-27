@@ -464,12 +464,12 @@ O menu separa o que é do projeto aberto do que o Flexus define para todos.
 
 | Seção do projeto | Uso |
 | --- | --- |
-| Status | O que roda, o que precisa de uma pessoa e o que vem depois. Clique em uma etapa para abrir o detalhe do agente, com contexto, ferramentas, leituras e entrega. Outro clique, **Fechar** ou Esc fecha. Uma tarefa retomada soma os ciclos da entrega, sem as esperas. |
+| Status | O que roda, o que precisa de uma pessoa e o que vem depois. Cada tarefa é um diagrama de etapas, da atual às anteriores e próximas. Clique em uma caixa para abrir o detalhe do agente, com contexto, ferramentas, leituras, entrega e as outras passagens. Outro clique, **Fechar** ou Esc fecha. A caixa marcada mostra onde uma execução parou, com o motivo e o comando. Uma tarefa retomada soma os ciclos da entrega, sem as esperas. |
 | Tarefas | Backlog com o motivo de cada espera, e custo, tempo e revisões das concluídas. Filtra por workflow quando há mais de um. |
 | Assistente | Conversa com a skill mais adequada ao pedido. |
 | Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, a entrega típica de cada workflow e o que as revisões mais reprovam. Em Custos, cada etapa de uma tarefa abre com modelo, esforço, tempo, tokens, contexto, retrabalho e a comparação com o usual. |
 | Experimento | Execuções por condição e a decisão do relatório, em projeto com experimento. |
-| Workflows | Leve, Padrão e Crítico lado a lado, com modelo, versão e esforço de cada etapa em cada um, e a preparação da troca. |
+| Workflows | Leve, Padrão e Crítico em diagramas, com modelo, versão e esforço de cada etapa, e a preparação da troca a partir da caixa. |
 | Configuração | Valores e gates do projeto, quem definiu cada valor e o que falta para o Runner aceitar um ciclo. |
 
 | Seção do Flexus | Uso |
@@ -478,7 +478,7 @@ O menu separa o que é do projeto aberto do que o Flexus define para todos.
 | Projetos | Resumo de cada projeto, com dois ou mais. |
 
 - **Avisos.** Vermelho é falha, `Runner ausente` (ciclo sem fim registrado cujo processo não existe mais) ou backlog que o Runner recusa. Espera de cota, pausa e etapa lenta são amarelas. Uma etapa é lenta acima de 10 min e de uma vez e meia o maior tempo que ela já levou, e uma sessão fica sem resposta depois de 10 min sem consumo.
-- **Trocar o modelo de uma etapa.** Em Workflows, escolha a versão e o esforço e use **Preparar mudança**. A aba **Todos** muda o agente dos workflows que não têm um próprio na etapa. As abas **Leve**, **Padrão** e **Crítico** definem o agente só daquele workflow, ou o devolvem a **Igual ao de todos**. As escolhas das abas viram uma mudança só. O painel mostra a diferença de `flexus.yaml` e o comando do commit, sem aplicar. O commit leva só esse arquivo, e nada é gravado se ele mudou depois. Com mudanças sem commit no arquivo, o painel não oferece o comando. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069, e um agente só de um workflow, um com T070. Sem ele, o painel compara e não oferece o comando.
+- **Trocar o modelo de uma etapa.** Em Workflows, clique na caixa da etapa, escolha a versão e o esforço e use **Preparar mudança**. A aba **Só neste workflow** define o agente daquele workflow, ou o devolve a **Igual ao de todos**. A aba **Em todos** muda o agente dos workflows que não têm um próprio na etapa. As escolhas de todas as caixas viram uma mudança só. O painel mostra a diferença de `flexus.yaml` e o comando do commit, sem aplicar. O commit leva só esse arquivo, e nada é gravado se ele mudou depois. Com mudanças sem commit no arquivo, o painel não oferece o comando. Espere o ciclo terminar para rodá-lo. Uma versão que não seja a de um alias exige um runtime promovido com T069, e um agente só de um workflow, um com T070. Sem ele, o painel compara e não oferece o comando.
 - **Workflow da tarefa.** Leve, Padrão e Crítico são os perfis `lightweight`, `standard` e `critical`. A [marca no backlog](WORKFLOW.md#escolha-do-perfil) continua sendo escrita por uma pessoa. O painel avisa quando o runtime promovido é anterior aos perfis, porque ele ignora `[FLUXO:critical]` e roda a tarefa como Padrão.
 - **Quem acessa.** O painel só atende este computador e recusa outros sites. Ele não separa os usuários da máquina: qualquer processo local lê os dados e, com `--allow-actions` ou `--enable-chat`, usa essas funções. Não ligue as opções em uma máquina compartilhada.
 - **Skills do assistente.** Ficam em `panel/skills/`, uma por arquivo, com título, descrição, palavras que a selecionam, modelo e esforço recomendados.

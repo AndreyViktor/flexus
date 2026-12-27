@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T092 · diagramas no painel
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T092/1-technical_planner.json), com os critérios C1 a C10.
+**Estado:** `IN_PROGRESS`, implementada e aguardando revisão. Plano no [handoff do planner](handoffs/T092/1-technical_planner.json), com os critérios C1 a C10, e [evidências](evidence/T092.md).
 
 **Objetivo.** Mostrar workflows e tarefas como diagramas de caixas clicáveis, com o detalhe de cada etapa, onde a tarefa está ou parou, as anteriores e as próximas.
 
@@ -14,4 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Os da etapa task. O afetado é `panel`.
 
-**Possíveis bloqueios.** A sandbox recusa abrir portas, o que afeta dois módulos de `tests/panel` e a conferência no navegador.
+**Limite.** A página foi conferida no Node, sem navegador: aparência, toque, larguras e tema escuro não foram vistos.
+
+**Próximo passo.** Revisão.

@@ -1,0 +1,144 @@
+{
+  "version": "0.4.0",
+  "task": "T092",
+  "role": "developer",
+  "summary": "Status e Workflows mostram cada tarefa e workflow como diagrama de caixas, com estado, passagens, parada, anteriores, próximas e a escolha do agente a partir da caixa",
+  "evidence": [
+    "docs/evidence/T092.md"
+  ],
+  "decisions": [
+    "execution.queue mantém id e title, comparados por igualdade num teste existente; os diagramas da fila vêm em queued",
+    "A caixa de tarefa futura usa o endereço plano-<etapa>, porque a tarefa pode ter também uma entrega anterior",
+    "Correção sem achados em execução com worktree é tratada como integração recusada",
+    "A tabela Ciclos anteriores saiu, substituída por Tarefas anteriores, sem o experimento",
+    "A página foi conferida com os módulos reais no Node sobre um DOM mínimo, sem navegador; os limites estão na evidência"
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "planned",
+        "future",
+        "steps"
+      ]
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "cycles",
+        "deliveries",
+        "worktrees",
+        "_entry",
+        "_phase"
+      ]
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.status",
+        "Source.workflows",
+        "Source._step_usual"
+      ]
+    },
+    {
+      "path": "panel/costs.py",
+      "symbols": [
+        "measures",
+        "run",
+        "usual_steps"
+      ]
+    },
+    {
+      "path": "panel/timeline.py",
+      "symbols": [
+        "gates_round"
+      ]
+    },
+    {
+      "path": "panel/workflows.py",
+      "symbols": [
+        "workflows"
+      ]
+    },
+    {
+      "path": "panel/static/parts.js",
+      "symbols": [
+        "diagram",
+        "summary"
+      ]
+    },
+    {
+      "path": "panel/static/chooser.js",
+      "symbols": [
+        "changes",
+        "chooser"
+      ]
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "detail",
+        "stepDetail"
+      ]
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "draw",
+        "settle",
+        "enter"
+      ]
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "path",
+        "stopped",
+        "previous",
+        "following"
+      ]
+    },
+    {
+      "path": "panel/static/sections/workflows.js",
+      "symbols": [
+        "cards",
+        "panel",
+        "drawing"
+      ]
+    },
+    {
+      "path": "panel/static/format.js",
+      "symbols": [
+        "STEP_NAMES",
+        "DOES",
+        "STEP_STATES"
+      ]
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "symbols": [
+        "PositionTest",
+        "StatusDiagramTest"
+      ]
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "reason": "acrescenta os casos de C1, C3, C4, C6, C7 e C10; o teste RED do tester continua sem mudança"
+    }
+  ]
+}

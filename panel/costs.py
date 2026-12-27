@@ -38,7 +38,7 @@ def _again(rows: list[dict]) -> float | None:
     return total(repeated, "cost") if repeated else 0
 
 
-def _measures(rows: list[dict], task_cost: float | None) -> dict:
+def measures(rows: list[dict], task_cost: float | None) -> dict:
     """What some sessions of a task took. Missing counts, for each value, the sessions that do not have it."""
     cost = total(rows, "cost")
     passes = _groups(rows, lambda row: row["pass"])
@@ -58,7 +58,7 @@ def _measures(rows: list[dict], task_cost: float | None) -> dict:
             "missing": {name: count for name, count in absent.items() if count}}
 
 
-def _run(row: dict, review: dict) -> dict:
+def run(row: dict, review: dict) -> dict:
     """One session of a step. A review without its event says neither the verdict nor the findings."""
     return {**{key: row[key] for key in ("cycle", "number", "harness", "model", "effort", "pass", "result", "cause",
                                          "cost", "duration_seconds")},
@@ -72,6 +72,20 @@ def _comparable(tasks: dict, done: list[dict], workflows: dict) -> dict:
         for role, own in _groups(tasks.get(task, []), lambda row: row["role"]).items():
             if all(row["cost"] is not None for row in own):
                 found.setdefault((workflows.get(task), role), {})[task] = total(own, "cost")
+    return found
+
+
+def usual_steps(rows: list[dict], done: list[dict], workflows: dict) -> dict:
+    """Median cost and time of each role in the finished deliveries of each workflow, by (workflow, role)."""
+    tasks = _groups(rows, lambda row: row["task"])
+    found = {}
+    for (workflow, role), spent in _comparable(tasks, done, workflows).items():
+        if len(spent) < MINIMUM:
+            continue
+        lasted = [total([row for row in tasks[task] if row["role"] == role], "duration_seconds") for task in spent]
+        known = [value for value in lasted if value is not None]
+        found[(workflow, role)] = {"cost": median(spent.values()), "of": len(spent),
+                                   "seconds": median(known) if known else None}
     return found
 
 
@@ -90,11 +104,11 @@ def _steps(task: str, own: list[dict], reviews: dict, comparable: dict | None, w
     found = []
     for role in (name for name in STEPS if name in roles):
         rows = roles[role]
-        step = {"role": role, **_measures(rows, spent)}
+        step = {"role": role, **measures(rows, spent)}
         agents = _groups(rows, lambda row: (row["harness"], row["model"], row["effort"]))
-        step["agents"] = [{"harness": harness, "model": model, "effort": effort, **_measures(used, spent)}
+        step["agents"] = [{"harness": harness, "model": model, "effort": effort, **measures(used, spent)}
                           for (harness, model, effort), used in agents.items()]
-        step["runs"] = [_run(row, reviews.get((row["cycle"], task, row["number"]), {})) for row in rows]
+        step["runs"] = [run(row, reviews.get((row["cycle"], task, row["number"]), {})) for row in rows]
         step["usual"] = None if comparable is None else _usual(
             step, [cost for name, cost in comparable.get((workflow, role), {}).items() if name != task], finished)
         found.append(step)

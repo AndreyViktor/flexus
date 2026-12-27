@@ -3,7 +3,8 @@ import { el } from "./dom.js";
 import { bars, line } from "./charts.js";
 import * as say from "./format.js";
 import { inline } from "./markdown.js";
-import { agent, asTable, empty, fold, mark, notice, number, role, since, stats, table, wide } from "./parts.js";
+import { agent, asTable, empty, fold, mark, notice, number, role, since, stats, summary as overview, table, wide }
+  from "./parts.js";
 
 const PARTS = {
   criteria: "Critérios de aceite", steps: "Plano", decisions: "Decisões", risks: "Riscos", files: "Arquivos previstos",
@@ -110,16 +111,51 @@ function delivery(found) {
 
 /** Box of an open detail, with its title and the button that closes it. */
 export const frame = (closed, title, ...children) => el("div", { class: "detail" },
-  el("div", { class: "row spread head" }, title, el("a", { class: "button close", href: closed }, "Fechar")), children);
+  el("div", { class: "row spread head" }, title,
+    el("a", { class: "button close", href: closed, "data-key": "fechar" }, "Fechar")), children);
 
-/** The detail that the address asks for. Closed is the address of the same page without it. */
-export function detail({ detail: found }, closed) {
+/** One pass of a step, in words. */
+function passText(step, run) {
+  if (step.kind === "role") {
+    const ended = run.result ? say.outcome(run) : "sem registro ainda";
+    return [ended, run.pass && run.pass !== "first" && say.PASSES[run.pass], say.duration(run.duration_seconds),
+      say.usd(run.cost), run.model && agent(run)].filter(Boolean).join(" · ");
+  }
+  if (step.kind === "red") {
+    return `${run.confirmed ? "falhou como previsto" : "não confirmado"} · ${say.duration(run.duration_seconds)}`;
+  }
+  const failed = run.failed.length > 0 && `falhou: ${run.failed.join(", ")}`;
+  return [run.rejected && "integração recusada", run.of > 0 ? `${run.passed} de ${run.of} aprovados`
+    : "sem rodada de gates", failed, say.duration(run.duration_seconds)].filter(Boolean).join(" · ");
+}
+
+/** Every pass of a step. A session with a number opens its own detail, and current is the one that is open. */
+function passes(task, step, current) {
+  if (!step.runs.length) return null;
+  return part("Passagens", null, el("ol", {}, step.runs.map(run => {
+    const key = step.kind === "role" && run.number != null && `${run.cycle}/${task}/${run.number}`;
+    return el("li", {}, key ? el("a", {
+      href: `#status/${key}`, "data-key": `pass/${key}`, "aria-current": key === current && "true",
+    }, passText(step, run)) : passText(step, run));
+  })));
+}
+
+/** Detail of a step without a session to read: only what the status already has. */
+export const stepDetail = (task, step, closed) => frame(closed,
+  el("h3", {}, say.STEP_NAMES[step.id] || step.id), overview(step), passes(task, step),
+  !step.passes && empty("Esta etapa ainda não tem registro nesta tarefa."));
+
+/**
+ * The detail of the session that the address asks for. Closed is the address of the same page without it, and step,
+ * the box of the session with all its passes.
+ */
+export function detail({ detail: found, chosen }, closed, task, step) {
   if (!found || found.error) {
     return frame(closed, notice("critical", found ? found.error : "Sessão não encontrada."));
   }
   const { phase } = found;
   const live = Boolean(phase && phase.kind === "session" && phase.session === found.number);
   return frame(closed, el("h3", {}, role(found.role), el("span", { class: "plain" }, ` · ${agent(found)}`)),
-    summary(found, live), delivery(found), context(found),
+    step && step.passes > 1 && passes(task, step, chosen), summary(found, live), delivery(found), context(found),
     el("div", { class: "pair" }, cost(found), tools(found)), files(found));
 }

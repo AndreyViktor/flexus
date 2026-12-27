@@ -7,6 +7,21 @@ export const ROLE_NAMES = {
   technical_planner: "Planner", tester: "Tester", developer: "Developer", reviewer: "Reviewer",
   second_reviewer: "Segundo reviewer",
 };
+// The steps of a diagram: the roles and what the Runner does between them.
+export const STEP_NAMES = { ...ROLE_NAMES, red: "RED", gates: "Gates", integration: "Integração" };
+export const DOES = {
+  technical_planner: "Planeja a entrega e define os critérios.", tester: "Escreve o teste que falha.",
+  red: "Confirma que o teste novo falha pela causa informada.", developer: "Implementa e corrige.",
+  gates: "Verificações automáticas sobre a entrega.", reviewer: "Aprova ou pede correção.",
+  second_reviewer: "Revisa de novo, sem ver o primeiro parecer.",
+  integration: "Atualiza com a branch principal, repete os gates e entra.",
+};
+// Sign and words of the state of a box. The sign and the words carry it without the color.
+export const STEP_STATES = {
+  done: "✓ concluída", now: "● em andamento", returned: "↺ pediu correção", held: "‖ em espera", paused: "◌ pausada",
+  cancelled: "✕ cancelada", stopped: "✕ parou aqui", unknown: "? não verificada", next: "○ a seguir",
+  skipped: "– não rodou",
+};
 export const WORKFLOWS = { lightweight: "Leve", standard: "Padrão", critical: "Crítico" };
 export const PURPOSES = { implementation: "Entrega", experiment: "Experimento", preparation: "Preparação" };
 export const HARNESSES = { "claude-code": "Claude Code", codex: "Codex" };
