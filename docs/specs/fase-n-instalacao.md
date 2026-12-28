@@ -302,6 +302,7 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 | A espera pela vez da máquina e a conferência inicial aparecem como tais, e não como gate rodando. | Os dois casos. |
 | Sem medida anterior do mesmo gate, o painel não estima quanto falta. | Com e sem histórico. |
 | O verde do painel passa a `--good: #4fb56a` e `--good-text: #28763d` no tema claro, e `#5cc474` e `#93dba4` no escuro. | Contraste dos textos de pelo menos 4,5 nos dois temas. |
+| Um controle no menu escolhe o tema: Sistema, Claro ou Escuro. O padrão é Sistema, como hoje. A escolha vale para todas as telas, sem recarregar, e continua ao reabrir o painel no mesmo navegador. | As três opções com o sistema claro e escuro, reabertura, teclado e navegador sem armazenamento, em que a escolha dura até fechar a página. |
 
 - **Restrições.** O painel só lê o que o Runner registra e não mostra saída bruta de comando.
 - **Documentação.** Guia do painel e dogfooding.

@@ -22,6 +22,7 @@ O painel implementado segue os temas claro e escuro do sistema, pelas variáveis
 - **Cores existentes.** Os arquivos usam os mesmos nomes e valores: `--bg`, `--card`, `--ink`, `--soft`, `--line`, `--hover`, `--single`, `--good`, `--warning`, `--critical` e as cores dos papéis.
 - **Cores novas.** `--mute` para pontos sem destaque, `--good-text`, `--warning-text`, `--critical-text` e `--accent-text` para texto de estado, e `--heat-1` a `--heat-6`, com `--heat-low` e `--heat-high`, para o mapa de calor e o texto sobre ele. Os valores dos dois temas estão no início de cada arquivo. Os textos têm contraste de pelo menos 4,5 em cada tema.
 - **Verde mais claro.** Uma pessoa pediu em 2026-12-26 um tom menos forte. `Gates`, `Ciclos` e `Andamento` já usam `--good: #4fb56a` e `--good-text: #28763d` no tema claro, e `#5cc474` e `#93dba4` no escuro. T106 leva os valores ao painel. Os outros arquivos ainda trazem o verde anterior.
+- **Escolha do tema.** Uma pessoa pediu em 2026-12-27 um controle com Sistema, Claro e Escuro. Fica no menu, entra com T106 e não tem desenho próprio: usa os controles que o painel já tem.
 - **Peças comuns.** A caixa de etapa e o diagrama ficam em `parts.js`. O ponto, os eixos e o mapa de calor ficam em `charts.js`. Cada seção usa essas peças, sem cor nem estilo próprio.
 
 Os arquivos dependem de um editor de desenho para abrir. Leia a marcação dentro de `<x-dc>` e a classe `Component`, que calcula os valores. O painel não os serve.
