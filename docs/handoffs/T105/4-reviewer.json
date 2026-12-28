@@ -1,0 +1,71 @@
+{
+  "version": "0.4.0",
+  "task": "T105",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "O ganho se repetiu num clone, com os dois commits em seguida: test_role_flow.py de 28,3 s para 21,1 s, média de duas execuções, e test_runtime_usage.py de 63,4 s para 52,7 s. Quebrei runner/reading.py de seis formas. Guardar HEAD, guardar o status, guardar qualquer revisão, guardar diff com um só ID e aceitar árvore suja reprovaram test_reading.py; guardar ID abreviado passou (R1). Comparei clean_checkout com check_clean_git da fase A em repositório vazio, limpo, com ignorado, com stash, destacado, modificado, em stage, com arquivo solto e com upstream: mesmo resultado e mesma mensagem. O desvio em runner/gates.py é pequeno, declarado e serve a C1. R1 e R2 não bloqueiam.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "Recontei com count_processes.py: test_role_flow.py de 2.901 para 2.008 processos no commit final e teste de uso de 672 para 504. O RED, 58 consultas repetidas, passa com 0. O resto fora do fluxo está em R2."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_reading.py: casos de sessão, gate, commit e troca de branch. Com HEAD ou o status em memória, os casos de gate e de branch reprovam; com qualquer revisão em memória, reprova o caso de HEAD e branch depois de um commit."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "Arquivo solto e commit fora do papel durante a sessão e alteração durante o gate param o ciclo em test_reading.py, e aceitar árvore suja reprova. Li no diff que _read_result usa o HEAD lido junto da árvore, depois da sessão."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Medições próprias: 28,4 e 28,3 s contra 21,0 e 21,3 s em test_role_flow.py, e 63,4 s contra 52,7 s em test_runtime_usage.py. Por AST, 1.277 testes antes e 1.283 no commit final, com 4 skips nos dois."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "tests/runner/test_reading.py",
+      "problem": "test_only_questions_about_full_commit_ids_are_kept não prova que o ID abreviado fica fora da memória. A consulta com first[:12] só acontece dentro do patch, sem uma igual antes, então chega ao Git mesmo que a memória a aceite. Trocar o padrão do ID completo por [0-9a-f]{7,40} em runner/reading.py não reprova nenhum teste do módulo. O código atual está correto.",
+      "correction": "Fazer a mesma consulta com first[:12] antes do patch. Com essa linha, a troca do padrão reprova o teste e o código atual passa.",
+      "cause": {
+        "description": "O caso confere a primeira consulta com o ID abreviado, e só a segunda poderia vir da memória.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C1",
+      "file": "scripts/flexus-worktree.py",
+      "problem": "O script continua com o git próprio, sem memória, e repete no mesmo processo duas consultas fixas: em init stable-1, ls-tree <commit> de quality-gates/dogfood.json e de agents/reviewer.md saem duas vezes cada. catalog confere o catálogo que project_catalog confere de novo, e ROLE_INSTRUCTIONS traz reviewer.md para os dois papéis de revisão. São poucos processos por comando, e a evidência não cita esse resto.",
+      "correction": "Percorrer os caminhos sem repetição em catalog e read_instructions, e ler o catálogo uma vez, ou registrar o resto nos limites da evidência.",
+      "cause": {
+        "description": "A lista de caminhos tem um repetido, e o plano só trocou o git dos módulos de runner.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só inclui reading no grupo roles, para o gate runner-roles rodar o RED. Nenhum módulo saiu."
+    },
+    {
+      "path": "tests/runner/test_reading.py",
+      "approved": true,
+      "reason": "A contagem só deixa de fora diff --check, que compara a árvore com o commit e precisa rodar sempre. As outras asserções do tester ficaram iguais, e há um caso novo para C2, com a lacuna de R1."
+    }
+  ]
+}
