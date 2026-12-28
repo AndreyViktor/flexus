@@ -1,0 +1,33 @@
+{
+  "version": "0.4.0",
+  "task": "T107",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_a_cycle_lists_its_tasks_in_the_order_they_ran",
+    "cause": "AttributeError: 'Source' object has no attribute 'cycles'"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_cycles.py",
+      "symbols": [
+        "CycleOrderTest.test_a_cycle_lists_its_tasks_in_the_order_they_ran",
+        "CycleOrderTest.test_a_task_in_two_cycles_keeps_only_the_time_and_cost_of_each"
+      ],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/panel/panel_case.py", "symbols": ["repository", "record", "at"]},
+    {"path": "tests/panel/test_cycles.py", "symbols": ["CyclesTest.cycle", "CyclesTest.cycles"]}
+  ],
+  "limitations": [
+    "Fixa o contrato de Source.cycles() que o plano não definiu: lista do mais novo ao mais antigo, com cycle, state, seconds, cost e tasks; cada tarefa com task, state, seconds e cost.",
+    "Assume que tarefa não iniciada tem seconds e cost nulos, e estado 'ahead'; estado 'done' e 'stopped' para tarefas concluída e parada.",
+    "A duração do ciclo parado é do primeiro registro ao último, 1200 s no teste; a duração de cada tarefa vem da duração da sessão nos registros, não dos eventos.",
+    "O RED falha porque o método não existe. Não prova a soma nem a ordem, que só serão verificadas quando o método existir.",
+    "Não cobre C2 a C6: correção, retomada, parada com causa, ciclo antigo, não medido e a página. Cada um ganha RED na etapa própria.",
+    "Na sandbox, o gate panel também reprova 17 testes de test_server e test_single_panel por Operation not permitted ao abrir porta e sinalizar processo. Fora da sandbox, os 17 passam (12 e 5).",
+    "Os testes usam o horário fixo de panel_case.at e não exercitam o relógio real."
+  ]
+}
