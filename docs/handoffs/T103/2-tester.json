@@ -1,0 +1,34 @@
+{
+  "version": "0.4.0",
+  "task": "T103",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-gates",
+    "test": "test_a_consumer_reuses_the_pass_of_the_same_commit_at_the_start",
+    "cause": "AssertionError: Lists differ: [] != ["
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": ["CycleGateTests.test_a_consumer_reuses_the_pass_of_the_same_commit_at_the_start"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase.consumer", "WorktreeCase.run_consumer"]},
+    {"path": "tests/worktrees/test_runtime_gates.py", "symbols": ["CycleGateTests.reused_before"]}
+  ],
+  "limitations": [
+    "Cobre só o caso do consumidor: um ciclo parado na primeira sessão (api-error) e outro ciclo no mesmo commit reaproveitam o PASS do primeiro. Não cobre o Flexus, a origem em outra tarefa, em outro ciclo ou na promoção.",
+    "Não cobre a retomada (test_runtime_resumption.py), a escolha de função em tests/runner/test_reuse.py nem o aviso de registro ilegível, que são de C1 e C3.",
+    "Não cobre C2 (commit só com docs/ROADMAP.md no consumidor), C3 (FAIL ou BLOCKED mais recente, árvore suja, versão de ferramenta diferente), C4 (repetição de gate por excesso de tempo) nem C5 (terminal, evento gate e status).",
+    "O gate de teste do consumidor é o GATE simulado de worktree_case.py, que passa em milissegundos. Não prova o limite de tempo real nem a comparação de versões de ferramentas do consumidor, como o Xcode.",
+    "Não executei os gates obrigatórios da etapa task. O RED está confirmado só pelo gate worktrees-gates, com 27 testes existentes verdes e este caso falhando por asserção."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta o caso de C1 do consumidor que reaproveita o PASS do mesmo commit no início; nenhum teste existente foi alterado"
+    }
+  ]
+}

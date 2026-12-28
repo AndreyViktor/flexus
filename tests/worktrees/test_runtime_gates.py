@@ -326,6 +326,19 @@ class CycleGateTests(WorktreeCase):
                               "--tasks", "T001" if title == "primeiro" else "T002")
             self.assertNotIn("PASS reaproveitado", output.split("] T00", 1)[0])
 
+    def test_a_consumer_reuses_the_pass_of_the_same_commit_at_the_start(self):
+        # T103 C1: a consumer that starts another cycle at the commit whose gates already passed reuses them.
+        self.init()
+        consumer = self.consumer()
+        (self.root / "api-error").touch()
+        self.run_consumer(consumer)
+        (self.root / "api-error").unlink()
+        commit = self.git(consumer, "rev-parse", "HEAD")
+
+        output = self.run_consumer(consumer, code=0)
+
+        self.assertEqual(self.reused_before(output), [commit[:12]])
+
     def timed_consumers(self, count):
         """Consumers whose gate records its rounds and holds those of the projects listed in gate-hold."""
         self.rounds, hold = self.root / "rounds", self.root / "gate-hold"
