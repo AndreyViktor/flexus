@@ -1,0 +1,94 @@
+{
+  "version": "0.4.0",
+  "task": "T104",
+  "role": "developer",
+  "summary": "Os testes de tests/worktrees esperam o evento, com HANG_SECONDS só para travamento. O resumo dos gates nomeia os testes que falharam, mascarados. Os nove grupos passaram juntos com carga.",
+  "evidence": [
+    "docs/evidence/T104.md"
+  ],
+  "decisions": [
+    "A sessão presa segue com o arquivo resume e sai sem tocar o projeto quando hold some; ORPHAN_SECONDS = 600 é só o teto contra órfão",
+    "Quem solta uma sessão cria resume antes de apagar hold",
+    "A linha dos testes sai em conclude, e execute lê os nomes também sem capture"
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "conclude",
+        "execute"
+      ]
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "HANG_SECONDS",
+        "ORPHAN_SECONDS",
+        "WorktreeCase.until",
+        "WorktreeCase.ended",
+        "WorktreeCase.gone"
+      ]
+    },
+    {
+      "path": "docs/evidence/T104/load_round.py",
+      "symbols": [
+        "main"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "symbols": [
+        "WaitTests.test_a_real_hang_still_fails_with_the_name_of_the_test"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "reason": "acrescenta o caso de C2, deixado pelo tester; os dois casos existentes não mudaram"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "C1 e C2: HANG_SECONDS, ended e gone; AGENT, cli, until, held_consumer e release_held esperam o evento"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "C1: os dois waits de 60 s usam ended, com os mesmos códigos"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "C1: esperas por until, ended e gone; resume antes de apagar hold"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "C1: esperas e gates presos por evento. C3: o segredo do teste do tester vai em self.env, que o ciclo recebe; asserções iguais"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "reason": "C1: esperas por evento, gates presos sem range e espera do gate órfão"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "C1 e C2: esperas por evento e blocos with que encerram o processo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "reason": "C1: o laço de 10 s que terminava em silêncio usa until"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "reason": "C1 e C2: esperas por evento, processos auxiliares sem prazo curto, órfãos esperados e blocos with encerrados"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "C1: esperas por evento, encontro real das sessões e timeout do gate stable de 3 para 10 s"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "reason": "C1: laços e espera de 10 e 20 s por evento"
+    }
+  ]
+}

@@ -19,4 +19,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** A rodada com carga pode passar de 30 min e exigir execução fora da sandbox, pelo mecanismo normal de aprovação.
 
-**Próximo passo.** RED do tester.
+**Implementação.** Feita, com os resultados e limites na [evidência](evidence/T104.md). A rodada com carga passou nos nove grupos.
+
+**Próximo passo.** Gates do Runner e revisão.
