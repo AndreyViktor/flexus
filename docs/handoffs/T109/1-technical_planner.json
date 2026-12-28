@@ -1,0 +1,316 @@
+{
+  "version": "0.4.0",
+  "task": "T109",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Depois de uma recusa automática, o agente pode tentar uma vez por um caminho permitido: dentro da sandbox, ou na forma que a própria checagem indica. Repetir a mesma ação recusada, dividida ou por outra ferramenta, para o ciclo com causa permission.",
+      "verification": "tests/providers/test_refusals.py: gravação fora da sandbox recusada e refeita dentro dela, e rm recusado e refeito uma vez em outra forma, saem com repeated falso; ação idêntica, dividida, por outra ferramenta ou de novo fora da sandbox sai com repeated verdadeiro. tests/runner/test_refusals.py: repeated para com permission, e agents/codex-executor.md traz a regra das duas formas."
+    },
+    {
+      "id": "C2",
+      "criterion": "Com entrega completa e válida, o ciclo segue para os gates e a revisão.",
+      "verification": "tests/runner/test_refusals.py: developer com uma recusa resolvida e handoff válido chega à revisão e conclui; com gate reprovado depois da recusa resolvida, vale a recuperação normal, com causa delivery."
+    },
+    {
+      "id": "C3",
+      "criterion": "O ciclo para e espera uma pessoa quando a entrega fica incompleta, quando uma pessoa recusou, ou quando a ação recusada envolve push, credencial, custo, rede ou escrita fora do projeto.",
+      "verification": "tests/providers/test_refusals.py: um caso de classificação por ação (push, credential, cost, network, outside). tests/runner/test_refusals.py: um caso por condição para com PermissionDenied, causa permission e resultado denied; inclui handoff ausente, handoff inválido, espera humana, recusa por regra (rule) e por hook, e --recoveries sem abrir outra sessão."
+    },
+    {
+      "id": "C4",
+      "criterion": "Se o harness não informa o que foi recusado ou quem recusou, o ciclo para.",
+      "verification": "tests/providers/test_refusals.py: item de permission_denials sem entrada, sem evento permission_denied, com motivo ausente, desconhecido ou subcommandResults, e recusa do Codex. tests/runner/test_refusals.py: contagem sem detalhe, ou com menos detalhes que recusas, para. test_denied_permission_stops_after_the_session continua verde sem mudança."
+    },
+    {
+      "id": "C5",
+      "criterion": "A revisão recebe cada recusa e confere que a ação recusada não foi feita por outro meio.",
+      "verification": "tests/runner/test_refusals.py: o prompt do reviewer traz nos fatos uma linha por recusa resolvida, também depois de uma retomada, de uma recuperação por gate e no perfil com segunda revisão, em que nenhuma revisão recebe a recusa da outra. agents/reviewer.md traz a conferência."
+    },
+    {
+      "id": "C6",
+      "criterion": "Relatório e painel mostram as recusas resolvidas, e comando e saída brutos não entram no registro.",
+      "verification": "tests/runner/test_report.py: seção Recusas resolvidas em Markdown e JSON, sem a sessão denied. tests/panel/test_session.py: detalhe da sessão com as recusas, e null em registro antigo. tests/runner/test_versions.py: fixture 0.7.0 e leitura das anteriores. tests/providers/test_refusals.py: um texto sentinela do comando, do motivo e da mensagem não aparece em Metrics."
+    }
+  ],
+  "steps": [
+    "RED no gate providers, em tests/providers/test_refusals.py: sessão Claude simulada com uma gravação fora da sandbox recusada por classifier e refeita com Write; getattr(metrics, 'refusals', None) deve ser a lista esperada. Hoje é None, e a asserção falha. Reusar o CLI simulado de tests/providers/test_adapters.py.",
+    "providers/refusals.py, novo: classificar uma chamada de ferramenta em uma ação da lista fechada (read, write, delete, git, test, push, credential, cost, network, outside, unknown) e nos caminhos relativos ao projeto; acompanhar em memória as chamadas da sessão e marcar repeated. A lista local é fechada: programa, opção global do git, expansão com $ ou crase, heredoc sem aspas e shell que não se lê viram unknown.",
+    "providers/claude_code.py: guardar cada tool_use de qualquer agente, uma vez por id; em system/permission_denied, guardar decision_reason_type por tool_use_id e a posição da recusa; em result, montar metrics['refusals'] a partir de permission_denials, que é a lista completa. Um item fora do formato deixa refusals em None, sem erro de contrato.",
+    "providers/contract.py: Metrics.refusals (list[dict] ou None), com as chaves tool, by, action, paths e repeated; measure só aceita os valores das listas fechadas e caminhos relativos sem '..', como já faz com reads.",
+    "runner/refusals.py, novo: AUTOMATIC, LOCAL, unresolved(metrics), que devolve o motivo da parada ou None, e line(item), a linha dos fatos. Para quando faltam detalhes, quando a contagem difere de denials, quando by não é automático, quando a ação não é local ou quando houve repetição.",
+    "runner/delivery.py: _check_denials usa unresolved e põe o motivo na mensagem; HarnessError com recusa continua parando sempre. Em _session, uma recusa resolvida é gravada no estado antes de ler o handoff; daí em diante DeliveryError e HumanWait viram PermissionDenied com o detalhe, e GateFailure segue as regras atuais.",
+    "runner/state.py e schema da execução: campo opcional task.refusals, no padrão de escalated, para a revisão receber as recusas depois de uma retomada. Flow carrega a lista do registro.",
+    "runner/delivery.py, _facts: ao reviewer, uma linha 'Recusa resolvida' por item, sem a da outra revisão, como _visible.",
+    "runner/versions.py e telemetry.py: registro 0.7.0 com refusals, e a fixture. O campo entra em KEYS por Metrics.",
+    "runner/report_sections.py: função refusals(records), ao lado de escalations; runner/report.py a inclui no JSON e na seção Recusas resolvidas, só quando houver. Resolvida é a de sessão cujo result não é denied nem nulo.",
+    "panel/session.py e panel/static/detail.js: bloco Recusas resolvidas no detalhe da sessão, no padrão de tools e files, com texto simples.",
+    "Instruções e documentos: agents/codex-executor.md, agents/reviewer.md, AGENTS.md, WORKFLOW, ENGINEERING-STANDARDS, DOGFOODING, CONFIGURATION se citar a regra, PAINEL, ADR 0045, índice de decisões e docs/evidence/T109.md."
+  ],
+  "files": [
+    {
+      "path": "providers/refusals.py",
+      "symbols": [],
+      "reason": "classificação da ação e detecção da repetição, sem guardar texto",
+      "new": true
+    },
+    {
+      "path": "providers/claude_code.py",
+      "symbols": [
+        "ClaudeTranscript.read"
+      ],
+      "reason": "eventos tool_use, permission_denied e permission_denials"
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "Metrics",
+        "Transcript.measure"
+      ],
+      "reason": "campo refusals e o filtro de valores"
+    },
+    {
+      "path": "runner/refusals.py",
+      "symbols": [],
+      "reason": "decisão de parar ou seguir e a linha dos fatos",
+      "new": true
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._session",
+        "Flow._check_denials",
+        "Flow._facts",
+        "Flow.__init__"
+      ],
+      "reason": "aplicar a decisão, gravar e informar à revisão"
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution"
+      ],
+      "reason": "gravar task.refusals"
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "escalated"
+      ],
+      "reason": "campo opcional task.refusals"
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "RECORD_HISTORY"
+      ],
+      "reason": "chave refusals em 0.7.0"
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "VERSION"
+      ],
+      "reason": "versão do registro"
+    },
+    {
+      "path": "runner/report_sections.py",
+      "symbols": [
+        "escalations"
+      ],
+      "reason": "linhas da seção"
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "build",
+        "markdown"
+      ],
+      "reason": "seção em JSON e Markdown"
+    },
+    {
+      "path": "panel/session.py",
+      "symbols": [
+        "detail"
+      ],
+      "reason": "recusas no detalhe da sessão"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "tools",
+        "files"
+      ],
+      "reason": "mostrar as recusas resolvidas"
+    },
+    {
+      "path": "tests/providers/test_refusals.py",
+      "symbols": [],
+      "reason": "RED e casos de C1, C3, C4 e C6",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "symbols": [],
+      "reason": "C1 a C5 no fluxo e na retomada",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "incluir refusals no grupo recovery"
+    },
+    {
+      "path": "tests/runner/fixtures/records/0.7.0.jsonl",
+      "symbols": [],
+      "reason": "fixture da versão nova",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "ADDED"
+      ],
+      "reason": "versão 0.7.0 e o que as anteriores não têm"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "symbols": [],
+      "reason": "versão e chaves exatas do registro"
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "symbols": [],
+      "reason": "versão do registro"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [],
+      "reason": "versão do registro"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [],
+      "reason": "C6 no relatório"
+    },
+    {
+      "path": "tests/panel/test_session.py",
+      "symbols": [
+        "DetailTest"
+      ],
+      "reason": "C6 no painel"
+    },
+    {
+      "path": "agents/codex-executor.md",
+      "symbols": [],
+      "reason": "regra da recusa: uma tentativa, as duas formas e o que sempre para"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "conferir cada recusa resolvida"
+    },
+    {
+      "path": "AGENTS.md",
+      "symbols": [],
+      "reason": "a frase 'Uma recusa do mecanismo de aprovação encerra a sessão' muda"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "itens Condução da tarefa, Espera humana e Parada"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "recuperação, causa da parada, registro 0.7.0, estado e relatório"
+    },
+    {
+      "path": "docs/adr/0045-recusa-resolvida.md",
+      "symbols": [],
+      "reason": "decisão que muda a regra e substitui em parte o ADR 0012",
+      "new": true
+    },
+    {
+      "path": "docs/evidence/T109.md",
+      "symbols": [],
+      "reason": "evidência por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "providers/tools.py: _segments separa um comando com shlex, mas descarta redirecionamentos; o módulo novo precisa deles para achar o destino da escrita",
+    "providers/claude_code.py, _call e pending: chamadas guardadas em memória por id, sem texto nas métricas",
+    "providers/contract.py, measure: filtro de reads por caminho relativo",
+    "runner/state.py, escalate, e escalated no schema: campo opcional da tarefa com setdefault, sem mudar a versão do estado",
+    "runner/report_sections.py, escalations, e a seção Escalonamentos em runner/report.py: seção que só aparece com linhas",
+    "tests/runner/delivery_case.py: self.metrics por número de sessão simula a recusa no fluxo; tests/runner/test_escalation_resume.py mostra o estado em disco com retomada",
+    "tests/runner/test_handoffs.py lê agents/<papel>.md para conferir instruções"
+  ],
+  "constraints": [
+    "files está no limite de 30. Também mudam docs/ENGINEERING-STANDARDS.md (Commits assinados: recusa que interrompe a sessão), docs/PAINEL.md (detalhe da sessão), docs/DECISIONS.md (linha do ADR 0045) e a docstring de PermissionDenied em runner/outcomes.py: o developer os declara em deviations",
+    "Nenhuma permissão nova: SETTINGS, PERMISSION_MODE, --permission-prompts none e a sandbox ficam iguais",
+    "Comando, saída, decision_reason e message do harness não vão a registro, estado, evento, prompt nem terminal; só valores de listas fechadas e caminhos relativos",
+    "Na dúvida, parar: o que não se classifica como local, ou não se sabe quem recusou, continua parando como hoje",
+    "Schema do handoff continua 0.4.0; a revisão registra um problema como achado",
+    "Nome de ferramenta fora da lista conhecida é gravado como other",
+    "Os gates não leem docs/TASKS.md, docs/PROGRESS.md, docs/specs nem os outros documentos citados em docs/ENGINEERING-STANDARDS.md"
+  ],
+  "dependencies": [
+    "T007 está DONE",
+    "Claude Code 2.1.346, instalado: o binário traz system/permission_denied e os tipos classifier, subcommandResults, permissionPromptTool, sandboxOverride, workingDir, rule, safetyCheck, asyncAgent, other, mode e hook",
+    "Documentação do Claude Code (headless e SDK): permission_denied traz tool_name, tool_use_id, decision_reason_type opcional, decision_reason e message; permission_denials traz tool_name, tool_use_id e tool_input e é a lista de referência. O evento pode faltar em recusa por hook e em algumas regras"
+  ],
+  "decisions": [
+    "Automática é só classifier, safetyCheck, sandboxOverride, mode e asyncAgent. Com --permission-prompts none ninguém responde a um pedido. rule e hook são configuração de uma pessoa, e os demais não dizem quem recusou: param",
+    "subcommandResults para, porque pode esconder uma regra de uma pessoa. É um limite: um comando composto recusado ainda para o ciclo; registrar na evidência",
+    "Ação local: ler, gravar ou apagar dentro do projeto, git add, commit, status, diff, log, show, ls-files, rev-parse, grep, rm, mv e restore sem opção global, e unittest ou pytest. Tudo o mais é unknown e para. Caminhos em .git, .claude e em pasta temporária não são locais",
+    "cost é abrir agente ou harness (Agent, Task, claude, codex). network inclui allowed_domains, WebFetch, WebSearch, MCP, gh, curl, instaladores e git com remoto. credential inclui pastas e arquivos de chave, .env e ssh-add",
+    "Alvos coincidem quando são iguais, um contém o outro ou um glob casa. Recusa de comando fora da sandbox: refazer dentro dela é livre, e outra tentativa fora é repetição, também quando não se lê o comando",
+    "Recusa que não era por sair da sandbox: vale uma só tentativa posterior no mesmo alvo, da mesma ferramenta e com entrada diferente. Segunda tentativa, outra ferramenta ou entrada igual é repetição",
+    "Só contam as chamadas depois do evento da recusa; uma chamada paralela da mesma resposta não é nova tentativa",
+    "O Codex só informa declined, sem quem recusou, então qualquer recusa dele continua parando",
+    "O estado guarda só recusas resolvidas; uma recusa que para já foi vista pela pessoa que retoma"
+  ],
+  "test_strategy": [
+    "Casos de classificação e repetição em tabela com subTest, na unidade do adaptador com o CLI simulado",
+    "Fluxo com Git e gates reais e sessão simulada, com Metrics(denials=1, refusals=[...])",
+    "Retomada com estado em disco: recusa resolvida no developer, interrupção antes da revisão, e o prompt do reviewer traz a linha",
+    "Rodar os módulos novos e test_adapters, test_recovery, test_versions, test_token_divergence, test_state, test_report, test_session e test_run_group"
+  ],
+  "edge_cases": [
+    "Duas recusas na mesma sessão, uma resolvida e uma não: para",
+    "rm de dois arquivos recusado e depois um rm por arquivo: ação dividida",
+    "Comando composto com uma parte local e git push: push prevalece",
+    "cd para fora do projeto antes de gravar, link simbólico que sai do projeto e caminho absoluto dentro dele",
+    "Recusa em subagente",
+    "Sessão recusada por gate depois de recusa resolvida: a linha chega à revisão pela recuperação",
+    "Recusa resolvida do próprio reviewer aparece no relatório e no painel, e não no prompt da outra revisão",
+    "Estado e registros anteriores sem refusals"
+  ],
+  "invariants": [
+    "Uma sessão sem recusa se comporta como antes, com o mesmo prompt",
+    "Uma recusa não resolvida tem resultado denied e causa permission e prevalece sobre as outras causas",
+    "Uma recusa nunca gasta recuperação nem abre outra sessão do papel",
+    "Uma falha de leitura dos detalhes nunca vira recusa resolvida"
+  ],
+  "out_of_scope": [
+    "Mudar a política de permissões, a sandbox ou as regras de push",
+    "Resolver recusas do Codex",
+    "Interpretar o texto do motivo do harness para liberar subcommandResults",
+    "Provar pelo Runner que um script ilegível não refez a ação: a revisão confere",
+    "Mudar o fluxo da CLI da fase A"
+  ],
+  "risks": [
+    "Os tipos do evento vêm do binário e da documentação, não de uma sessão real. Se a CLI não emitir o evento, o ciclo para como hoje. Uma prova real consome a conta e exige autorização",
+    "Os textos das recusas de T092 e T081 não estão no repositório. Se a de T092 veio como subcommandResults, um caso igual ainda pararia",
+    "A classificação lê o shell de forma aproximada. A lista fechada faz o erro cair para a parada"
+  ],
+  "profile_recommendation": {
+    "profile": "critical",
+    "reason": "A tarefa afrouxa uma parada de segurança: um defeito que escape da revisão deixaria o ciclo seguir depois de uma ação recusada, o que afeta permissões, critério de critical em docs/WORKFLOW.md."
+  }
+}
