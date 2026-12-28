@@ -8,8 +8,9 @@ from __future__ import annotations
 from fnmatch import fnmatchcase
 from pathlib import Path
 import re
-import shlex
 from typing import NamedTuple
+
+from . import shell
 
 TOOLS = ("Bash", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Grep", "Glob", "Agent", "Task", "WebFetch",
          "WebSearch")
@@ -20,22 +21,11 @@ REASONS = ("classifier", "safetyCheck", "sandboxOverride", "mode", "asyncAgent",
 ACTIONS = ("push", "credential", "cost", "network", "outside", "unknown", "delete", "write", "git", "test", "read")
 WRITES = frozenset({"write", "delete"})
 
-PUNCTUATION = "();<>|&\n"
-ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
-QUOTED_HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_]\w*)\2")
-READERS = frozenset({"cat", "head", "tail", "nl", "wc", "ls", "grep", "rg", "echo", "printf", "pwd", "true"})
-WRITERS = frozenset({"mkdir", "touch", "cp", "mv"})
-GIT_LOCAL = frozenset({"add", "commit", "status", "diff", "log", "show", "ls-files", "rev-parse", "grep", "rm", "mv",
-                       "restore"})
-GIT_REMOTE = frozenset({"fetch", "pull", "clone", "ls-remote", "remote", "submodule"})
-# Options that make a reader or git write a file or run another program.
-UNSAFE_OPTIONS = ("--output", "--pre", "-O", "--open-files-in-pager", "--ext-diff")
-NETWORK = frozenset({"gh", "curl", "wget", "nc", "rsync", "pip", "pip3", "npm", "npx", "yarn", "pnpm", "brew", "apt",
-                     "apt-get"})
-CREDENTIAL_PROGRAMS = frozenset({"ssh", "scp", "sftp", "ssh-add", "ssh-keygen", "security", "gpg"})
-AGENTS = frozenset({"claude", "codex"})
 CREDENTIAL_PARTS = frozenset({".ssh", ".aws", ".gnupg", ".azure", ".okta", "gcloud", ".netrc", ".npmrc", ".pypirc",
                               "credentials.json", ".credentials.json", "id_rsa", "id_ed25519", ".vault-token"})
+# Names that a glob must not reach.
+CREDENTIAL_NAMES = (*CREDENTIAL_PARTS, ".env")
+GLOB = re.compile(r"[*?\[]")
 
 
 class Effect(NamedTuple):
@@ -51,8 +41,22 @@ def _effect(found: list[tuple[str, str]], targets: set[str]) -> Effect:
     return Effect(min(actions, key=ACTIONS.index), frozenset(verb for _, verb in found), frozenset(targets))
 
 
+def _reaches_credential(path: str, hidden: bool) -> bool:
+    """Whether a glob of the path may match a credential. The shell only matches a leading dot with a dot."""
+    parts = Path(path).parts
+    for part in parts:
+        if GLOB.search(part) and any(fnmatchcase(name, part) for name in CREDENTIAL_NAMES
+                                     if hidden or part.startswith(".") or not name.startswith(".")):
+            return True
+    suffix = Path(path).suffix
+    return bool(GLOB.search(suffix)) and any(fnmatchcase(name, suffix) for name in (".pem", ".key"))
+
+
 def _locate(root: Path, base: Path, path: str) -> tuple[str | None, str]:
     """The action that the path imposes, if any, and the absolute path. Links are followed."""
+    # ~+ and ~- are directories of the shell, which are not known here.
+    if path[:1] == "~" and re.match(r"~[+\-0-9]", path):
+        return "unknown", path
     try:
         target = (base / Path(path).expanduser()).resolve()
     except (OSError, ValueError, RuntimeError):
@@ -64,121 +68,40 @@ def _locate(root: Path, base: Path, path: str) -> tuple[str | None, str]:
     return None, str(target)
 
 
-def _without_heredocs(command: str) -> str:
-    """Drop the body of each quoted heredoc, which the shell does not expand."""
-    kept, ends = [], []
-    for line in command.replace("\\\n", "").split("\n"):
-        if ends:
-            tag, tabs = ends[0]
-            if (line.lstrip("\t") if tabs else line) == tag:
-                ends.pop(0)
-            continue
-        ends = [(match[3], bool(match[1])) for match in QUOTED_HEREDOC.finditer(line)]
-        kept.append(QUOTED_HEREDOC.sub("", line))
-    if ends:
-        raise ValueError("heredoc sem fim")
-    return "\n".join(kept)
-
-
-def _segments(command: str) -> list[tuple[list[str], list[tuple[str, str]]]]:
-    """Each simple command, with its words and the files of its redirections."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
-    lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
-    segments, words, redirects, pending = [], [], [], None
-    for token in lexer:
-        if token and set(token) <= set(PUNCTUATION):
-            if "<<" in token:
-                raise ValueError("heredoc sem aspas")
-            if "<" in token or ">" in token:
-                pending = token
-                if words and words[-1].isdigit():
-                    words.pop()
-            else:
-                segments.append((words, redirects))
-                words, redirects, pending = [], [], None
-        elif pending is None:
-            words.append(token)
-        else:
-            duplicated = pending.endswith("&") and (token.isdigit() or token == "-")
-            if not duplicated and token != "/dev/null":
-                redirects.append(("write" if ">" in pending else "read", token))
-            pending = None
-    segments.append((words, redirects))
-    return [(words, redirects) for words, redirects in segments
-            if (words or redirects) and not (words and words[0].startswith("#"))]
-
-
-def _program(words: list[str]) -> tuple[str, str, list[str]]:
-    """Action, verb and path arguments of one simple command."""
-    program, rest = words[0], words[1:]
-    name = Path(program).name
-    if name.startswith("python"):
-        module = rest[1:] if rest[:1] == ["-B"] else rest
-        if module[:1] == ["-m"] and module[1:2] in (["unittest"], ["pytest"]):
-            return "test", "test", []
-        if module[:2] == ["-m", "pip"]:
-            return "network", "network", []
-        return "unknown", "unknown", []
-    if name in AGENTS:
-        return "cost", "cost", []
-    if name in CREDENTIAL_PROGRAMS:
-        return "credential", "credential", []
-    if name in NETWORK:
-        return "network", "network", []
-    # Another file with the name of a known program could do anything.
-    if program not in (name, f"/bin/{name}", f"/usr/bin/{name}"):
-        return "unknown", "unknown", []
-    if name == "pytest":
-        return "test", "test", []
-    arguments = [word for word in rest if not word.startswith("-")]
-    unsafe = any(word.startswith(UNSAFE_OPTIONS) for word in rest)
-    if name == "git":
-        if "push" in rest:
-            return "push", "push", []
-        subcommand = rest[0] if rest else ""
-        if subcommand in GIT_REMOTE:
-            return "network", "network", []
-        if subcommand not in GIT_LOCAL or unsafe:
-            return "unknown", "unknown", []
-        paths = arguments[1:]
-        if subcommand == "rm":
-            return "delete", "delete", paths
-        if subcommand in ("mv", "restore"):
-            return "write", "write", paths
-        # The message of a commit is not a path.
-        return "git", f"git {subcommand}", [] if subcommand == "commit" else paths
-    if name == "rm":
-        return "delete", "delete", arguments
-    if name in WRITERS:
-        return "write", "write", arguments
-    if name in READERS and not unsafe:
-        return "read", "read", [] if name in ("echo", "printf") else arguments
-    return "unknown", "unknown", []
-
-
 def _shell(root: Path, command: str) -> Effect:
     try:
-        segments = _segments(_without_heredocs(command))
+        segments, expands = shell.read(command)
     except ValueError:
         return _effect([("unknown", "unknown")], set())
     # An expansion may name anything.
-    found = [("unknown", "unknown")] if "$" in _without_heredocs(command) or "`" in _without_heredocs(command) else []
+    found = [("unknown", "unknown")] if expands else []
     targets, base = set(), root
     for words, redirects in segments:
         if words and words[0] == "cd":
-            imposed, directory = _locate(root, base, words[1]) if len(words) == 2 else ("outside", str(base))
+            # An option, a glob or a brace may lead anywhere.
+            plain = len(words) == 2 and not words[1].startswith("-") and not (GLOB.search(words[1]) or "{" in words[1])
+            imposed, directory = _locate(root, base, words[1]) if plain else ("outside", str(base))
             base = Path(directory)
             found.append((imposed or "read", "read"))
             continue
-        action, verb, paths = None, None, []
+        action, verb, paths, named = None, None, [], []
         if words:
-            action, verb, paths = (("unknown", "unknown", []) if ASSIGNMENT.match(words[0]) else _program(words))
+            action, verb, paths, named = shell.program(words)
             found.append((action, verb))
-        for direction, path in [*((verb, path) for path in paths), *redirects]:
+        acted = [*((verb, path) for path in paths), *redirects]
+        for position, (direction, path) in enumerate([*acted, *((verb, path) for path in named)]):
             imposed, target = _locate(root, base, path)
-            targets.add(target)
-            if direction in WRITES:
-                found.append((direction, direction))
+            # Git matches dot files with any glob.
+            git = bool(words) and Path(words[0]).name == "git"
+            if imposed != "credential" and _reaches_credential(path, git):
+                imposed = "credential"
+            # A brace may expand to any name.
+            if "{" in path:
+                imposed = imposed or "unknown"
+            if position < len(acted):
+                targets.add(target)
+                if direction in WRITES:
+                    found.append((direction, direction))
             if imposed:
                 found.append((imposed, direction))
     return _effect(found, targets)

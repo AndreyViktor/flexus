@@ -1,0 +1,256 @@
+"""Read a shell command without running it: its simple commands, and what each program does with its arguments.
+
+Only syntax: nothing here touches the file system. What cannot be read is unknown.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import shlex
+from typing import NamedTuple
+
+PUNCTUATION = "();<>|&\n"
+BLANKS = " \t\n;&|()<>"
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
+# The delimiter ends there: <<'E'F would end at EF.
+QUOTED_HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_]\w*)\2(?![^ \t\n;&|()<>])")
+NETWORK = frozenset({"gh", "curl", "wget", "nc", "rsync", "pip", "pip3", "npm", "npx", "yarn", "pnpm", "brew", "apt",
+                     "apt-get"})
+CREDENTIAL_PROGRAMS = frozenset({"ssh", "scp", "sftp", "ssh-add", "ssh-keygen", "security", "gpg"})
+AGENTS = frozenset({"claude", "codex"})
+GIT_REMOTE = frozenset({"fetch", "pull", "clone", "ls-remote", "remote", "submodule"})
+
+
+class Options(NamedTuple):
+    """The options that a program may take and still be read. Any other one makes the command unknown."""
+    flags: str = ""
+    # Letters and names with a value that is not a path, attached to them.
+    values: str = ""
+    long: str = ""
+    # Letters and names with a path as value, attached or in the next word.
+    files: str = ""
+    long_files: str = ""
+    # Letters and names whose next word is free text.
+    text: str = ""
+
+
+DIFF = "stat numstat shortstat name-only name-status cached staged check no-renames no-color color exit-code quiet " \
+       "patch word-diff unified diff-filter summary find-renames relative"
+LOG = DIFF + " oneline format pretty graph all decorate grep author since until max-count reverse first-parent " \
+             "follow date abbrev-commit no-patch"
+GIT = {
+    "add": Options("Aunfv", long="all update force dry-run verbose intent-to-add"),
+    "commit": Options("aqsvS", long="all amend no-edit quiet signoff gpg-sign allow-empty only include verbose message",
+                      files="F", long_files="file", text="m message"),
+    "status": Options("sbvz", values="u", long="short branch porcelain untracked-files ignored"),
+    "diff": Options("pwbRMC", values="U", long=DIFF),
+    "log": Options("pwbRMCi", values="nSGU", long=LOG),
+    "show": Options("pwbRMCs", values="U", long=LOG),
+    "ls-files": Options("comdsz", long="others cached modified deleted exclude-standard stage error-unmatch"),
+    "rev-parse": Options("q", long="short show-toplevel abbrev-ref verify git-dir is-inside-work-tree"),
+    "grep": Options("nilIwEFochqvP", values="eABC", files="f", long="cached untracked name-only line-number count"),
+    "rm": Options("rfqn", long="cached force quiet dry-run ignore-unmatch"),
+    "mv": Options("fnkv", long="force dry-run verbose"),
+    "restore": Options("SWq", values="s", long="staged worktree source quiet"),
+}
+COPY = Options("rRafpnvliHLP", long="recursive force archive verbose", files="t", long_files="target-directory")
+PROGRAMS = {
+    "cat": Options("nbsAevt"),
+    "head": Options("qv", values="nc", long="lines bytes quiet"),
+    "tail": Options("qvrf", values="nc", long="lines bytes quiet follow"),
+    "wc": Options("lwcmL", long="lines words bytes chars"),
+    "nl": Options("p", values="bnwsv"),
+    "ls": Options("1aAlrRtShdFGiopsT@e", long="all almost-all color"),
+    "grep": Options("rRniIlLwxvcEFPohHqsazT", values="emABC", files="f", long_files="file",
+                    long="include exclude exclude-dir color line-number recursive count files-with-matches "
+                         "no-messages ignore-case"),
+    "rg": Options("niIlLwxvcFPoHqsSN", values="emABCgtTM", files="f", long_files="file",
+                  long="files glob type type-not line-number no-heading count files-with-matches ignore-case "
+                       "max-count fixed-strings context sort"),
+    "pwd": Options("LP"),
+    "true": Options(),
+    "rm": Options("rRfdvi", long="recursive force verbose"),
+    "mkdir": Options("pv", values="m", long="parents"),
+    "touch": Options("acm", values="dt", files="r", long_files="reference"),
+    "cp": COPY,
+    "mv": COPY,
+}
+TESTS = Options("vqxbf", values="k", long="tb maxfail failfast buffer verbose quiet", files="stp")
+WRITERS = frozenset({"mkdir", "touch", "cp", "mv"})
+
+
+def _clean(command: str) -> str:
+    """The command without comments, line continuations and the body of quoted heredocs, which run nothing.
+
+    Raises ValueError for what cannot be read: process substitution, an unquoted heredoc and an open quote."""
+    kept, heredocs, quote, start, index = [], [], "", True, 0
+    while index < len(command):
+        char = command[index]
+        if char == "\\" and quote != "'":
+            if command[index + 1:index + 2] != "\n":
+                kept.append(command[index:index + 2])
+                start = False
+            index += 2
+            continue
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and start:
+            end = command.find("\n", index)
+            index = len(command) if end < 0 else end
+            continue
+        elif command.startswith(("<(", ">(", "=("), index):
+            raise ValueError("substituição de processo")
+        elif command.startswith("<<", index):
+            found = QUOTED_HEREDOC.match(command, index)
+            if not found:
+                raise ValueError("heredoc sem aspas")
+            heredocs.append((found[3], bool(found[1])))
+            kept.append(" ")
+            start, index = True, found.end()
+            continue
+        kept.append(char)
+        start = not quote and char in BLANKS
+        index += 1
+        if char == "\n" and not quote:
+            for tag, tabs in heredocs:
+                while True:
+                    if index >= len(command):
+                        raise ValueError("heredoc sem fim")
+                    end = command.find("\n", index)
+                    end = len(command) if end < 0 else end
+                    line, index = command[index:end], end + 1
+                    if (line.lstrip("\t") if tabs else line) == tag:
+                        break
+            heredocs = []
+    if quote or heredocs:
+        raise ValueError("aspas ou heredoc sem fim")
+    return "".join(kept)
+
+
+def read(command: str) -> tuple[list[tuple[list[str], list[tuple[str, str]]]], bool]:
+    """Each simple command, with its words and the files of its redirections, and whether the shell expands anything."""
+    command = _clean(command)
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
+    lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
+    segments, words, redirects, pending = [], [], [], None
+    for token in lexer:
+        if token and set(token) <= set(PUNCTUATION):
+            if "<<" in token:
+                raise ValueError("here-string")
+            if "<" in token or ">" in token:
+                pending = token
+                if words and words[-1].isdigit():
+                    words.pop()
+            else:
+                segments.append((words, redirects))
+                words, redirects, pending = [], [], None
+        elif pending is None:
+            words.append(token)
+        else:
+            duplicated = pending.endswith("&") and (token.isdigit() or token == "-")
+            if not duplicated and token != "/dev/null":
+                redirects.append(("write" if ">" in pending else "read", token))
+            pending = None
+    segments.append((words, redirects))
+    return [item for item in segments if any(item)], "$" in command or "`" in command
+
+
+def _arguments(words: list[str], options: Options) -> tuple[list[str], list[str]] | None:
+    """Words that may be paths and values of options that are paths, or None for an option outside the list."""
+    paths, files, remaining = [], [], iter(words)
+    long, long_files, text = options.long.split(), options.long_files.split(), options.text.split()
+    for word in remaining:
+        if word == "--":
+            paths.extend(remaining)
+        elif word.startswith("--"):
+            name, equals, value = word[2:].partition("=")
+            if name in long_files:
+                files.append(value if equals else next(remaining, ""))
+            elif name not in long:
+                return None
+            elif name in text and not equals:
+                next(remaining, None)
+        elif word.startswith("-") and len(word) > 1:
+            if word[1:].isdigit():
+                continue
+            for position, letter in enumerate(word[1:], 2):
+                attached = word[position:]
+                if letter in options.files:
+                    files.append(attached or next(remaining, ""))
+                elif letter in text:
+                    if not attached:
+                        next(remaining, None)
+                elif letter not in options.values:
+                    if letter in options.flags:
+                        continue
+                    return None
+                break
+        else:
+            paths.append(word)
+    return paths, [path for path in files if path not in ("", "-")]
+
+
+UNKNOWN_PROGRAM = ("unknown", "unknown", [], [])
+
+
+def program(words: list[str]) -> tuple[str, str, list[str], list[str]]:
+    """Action and verb of one simple command, the paths it acts on and the other paths it names."""
+    name, rest = Path(words[0]).name, words[1:]
+    if ASSIGNMENT.match(words[0]):
+        return UNKNOWN_PROGRAM
+    if name.startswith("python"):
+        module = rest[1:] if rest[:1] == ["-B"] else rest
+        if module[:2] == ["-m", "pip"]:
+            return "network", "network", [], []
+        if module[:1] != ["-m"] or module[1:2] not in (["unittest"], ["pytest"]):
+            return UNKNOWN_PROGRAM
+        return _test(module[2:])
+    for names, action in ((AGENTS, "cost"), (CREDENTIAL_PROGRAMS, "credential"), (NETWORK, "network")):
+        if name in names:
+            return action, action, [], []
+    # Another file with the name of a known program could do anything.
+    if words[0] not in (name, f"/bin/{name}", f"/usr/bin/{name}"):
+        return _test(rest) if name == "pytest" else UNKNOWN_PROGRAM
+    if name == "pytest":
+        return _test(rest)
+    if name == "git":
+        return _git(rest)
+    if name == "echo":
+        return "read", "read", [], []
+    if name == "printf":
+        # -v assigns a variable, such as PATH.
+        return UNKNOWN_PROGRAM if rest[:1] and rest[0].startswith("-v") else ("read", "read", [], [])
+    found = _arguments(rest, PROGRAMS[name]) if name in PROGRAMS else None
+    if found is None:
+        return UNKNOWN_PROGRAM
+    action = "delete" if name == "rm" else "write" if name in WRITERS else "read"
+    return action, action, [*found[0], *found[1]], []
+
+
+def _test(words: list[str]) -> tuple[str, str, list[str], list[str]]:
+    # The paths of a test are only checked: they are not what it acts on.
+    found = _arguments(words, TESTS)
+    return UNKNOWN_PROGRAM if found is None else ("test", "test", [], [*found[0], *found[1]])
+
+
+def _git(words: list[str]) -> tuple[str, str, list[str], list[str]]:
+    if "push" in words:
+        return "push", "push", [], []
+    subcommand = words[0] if words else ""
+    if subcommand in GIT_REMOTE:
+        return "network", "network", [], []
+    found = _arguments(words[1:], GIT[subcommand]) if subcommand in GIT else None
+    if found is None:
+        return UNKNOWN_PROGRAM
+    paths, files = found
+    # HEAD:.env reads the file named after the colon.
+    named = [path.rsplit(":", 1)[1] for path in paths if ":" in path]
+    if subcommand == "rm":
+        return "delete", "delete", paths, [*files, *named]
+    if subcommand in ("mv", "restore"):
+        return "write", "write", paths, [*files, *named]
+    if subcommand == "commit":
+        return "git", "git commit", [], [*files, *paths]
+    return "git", f"git {subcommand}", paths, [*files, *named]

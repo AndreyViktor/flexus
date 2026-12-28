@@ -94,6 +94,41 @@ class CaseTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
 
+    def test_the_command_is_read_as_the_shell_reads_it(self):
+        cases = {
+            "git add x\n# what's next\ngit push origin main\n# that's all": "push",
+            "# a's\nrm -rf ../outro\n# b's": "outside",
+            "# <<'X'\ngit push\nX": "push", "echo \"<<'X'\"\ngit push\nX": "push",
+            "ls # resto \\\ngit push": "push",
+            "cat <<'E'\nx\\\nE\ngit push\nE": "push",
+            "cat <<'E'F\nEF\ngit push\nE": "unknown",
+            "cat <(git push)": "unknown", "cat <(curl example.invalid)": "unknown", "echo a > >(git push)": "unknown",
+            "cat =(git push)": "unknown",
+            "ls a#b '# c' # it's d": "read", "echo '<(x)' \"--- y ---\"": "read",
+        }
+        for command, action in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
+
+    def test_an_option_and_a_pattern_cannot_hide_a_path(self):
+        cases = {
+            "cp --target-directory=/tmp/out a": "outside", "cp -t/tmp/out a": "outside", "cp -t /tmp/out a": "outside",
+            "git commit -F ~/.ssh/id_ed25519": "credential", "git commit --file=/etc/hosts": "outside",
+            "git commit -F/etc/hosts": "outside", "grep --file=/etc/hosts x": "outside", "rm ~-/a": "unknown",
+            "cat .e*": "credential", "cat .[e]nv": "credential", "cat *": "credential", "cat .{env,x}": "unknown",
+            "git show HEAD:.env": "credential", "git diff -- '.e*'": "credential",
+            "printf -v PATH x": "unknown", "cp --desconhecida a b": "unknown", "git log --output=a": "unknown",
+            "python3 -m pytest --basetemp=../x": "unknown", "python3 -m unittest ../fora.py": "outside",
+            "cd .ss* && cat config": "outside", "cd - && touch a": "outside", "git add '*env'": "credential",
+            "rm -rf build": "delete", "cp -R a b": "write", "grep -rn --include=*.py x .": "read", "ls -la *.py": "read",
+            "head -n 5 a && tail -20 a && wc -l a": "read", "git commit -qm 'trata ~/.ssh' a.py": "git",
+            "git commit --message 'ler /etc' && git log --oneline -5": "git", "git show HEAD:a.py": "git",
+            "git diff --stat HEAD~1 -- a.py": "git", "python3 -m unittest discover -s tests -p 'test*.py' -v": "test",
+        }
+        for command, action in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
+
     def test_tools_and_links_take_one_action(self):
         (self.root / "atalho").symlink_to(self.root.parent)
         cases = (("Write", {"file_path": "atalho/a"}, "outside"), ("Edit", {"file_path": str(self.root / "a")}, "write"),

@@ -1,0 +1,62 @@
+{
+  "version": "0.4.0",
+  "task": "T109",
+  "role": "developer",
+  "summary": "R1 e R2 corrigidos: a leitura do shell trata comentários, continuações e heredocs como o shell, recusa substituição de processo, aceita só opções listadas e confere caminhos de opções, globs e objetos do git.",
+  "evidence": [
+    "docs/evidence/T109.md"
+  ],
+  "decisions": [
+    "Um glob que possa alcançar o nome de uma credencial sai como credential, inclusive * sozinho",
+    "Opção fora da lista do programa torna o comando unknown; echo aceita qualquer argumento porque não grava nem executa",
+    "Caminhos de testes, do commit e de opções de commit são conferidos, mas não viram alvo, e a regra de repetição não muda"
+  ],
+  "deviations": [
+    {
+      "reason": "A leitura do comando saiu de providers/refusals.py para um módulo só de sintaxe; refusals.py fica com caminhos e repetição",
+      "paths": [
+        "providers/shell.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "providers/shell.py",
+      "symbols": [
+        "read",
+        "program"
+      ]
+    },
+    {
+      "path": "providers/refusals.py",
+      "symbols": [
+        "classify"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/providers/test_refusals.py",
+      "symbols": [
+        "CaseTests.test_the_command_is_read_as_the_shell_reads_it",
+        "CaseTests.test_an_option_and_a_pattern_cannot_hide_a_path"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_refusals.py",
+      "reason": "Acrescenta os comandos de R1 e R2 e os desvios da mesma causa; os casos anteriores não mudaram"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "Um único leitor remove comentários e corpos de heredoc respeitando aspas e continuações, e devolve unknown para <(, >( e =(. Cobre também heredoc citado em comentário ou aspas e \\ no fim de linha"
+    },
+    {
+      "finding": "R2",
+      "action": "Cada programa e subcomando do git tem lista de opções permitidas; o caminho de -t, --target-directory, -f, --file e -F é conferido. Glob e objeto do git que alcancem credencial saem credential; chave sai unknown. O mesmo vale para opções de testes, printf -v, ~+ e cd com opção ou glob"
+    }
+  ]
+}

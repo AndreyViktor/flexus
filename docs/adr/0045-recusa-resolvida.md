@@ -18,4 +18,4 @@ Nenhuma permissão muda: sandbox, modo de permissão e regras de push continuam 
 
 Interpretar o texto do motivo levaria texto do harness para a decisão. Liberar qualquer recusa com entrega válida dispensaria a conferência da repetição.
 
-A leitura do shell é aproximada e fechada: programa fora da lista, `$`, crase ou heredoc sem aspas viram `unknown` e param. Um comando composto recusado como `subcommandResults` continua parando. O Runner não prova que um script ou teste não refez a ação recusada; isso fica com a revisão.
+A leitura do shell é aproximada e fechada: programa ou opção fora da lista, `$`, crase, substituição de processo ou heredoc sem aspas viram `unknown` e param. Comentários são descartados como o shell os trata, e um glob que possa alcançar uma credencial conta como credencial. Um comando composto recusado como `subcommandResults` continua parando. O Runner não prova que um script ou teste não refez a ação recusada; isso fica com a revisão.
