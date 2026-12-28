@@ -1,0 +1,209 @@
+{
+  "version": "0.4.0",
+  "task": "T106",
+  "role": "developer",
+  "summary": "O Runner grava o começo de cada gate, os reaproveitados e os testes mascarados que falharam (eventos 0.16.0). Status mostra a rodada gate a gate, sob o diagrama ou no detalhe da caixa, com o usual de cada gate, e o painel ganhou o verde novo e a escolha do tema. A aparência não foi conferida em navegador.",
+  "evidence": [
+    "docs/evidence/T106.md"
+  ],
+  "decisions": [
+    "Um registro é anterior a gate_start quando a abertura não tem reused e nenhum gate_start vem depois dela: só então os pendentes ficam sem início registrado.",
+    "gates_open e gate_provisional ganharam os parâmetros novos com padrão vazio, e os chamadores antigos continuam válidos.",
+    "Gate NOT_APPLICABLE sai das contagens das passagens e de cycle.gates.",
+    "A rodada fica no detalhe só quando a caixa aberta é a dela; com outra caixa aberta, continua sob o diagrama.",
+    "/status passou de 154.781 para 190.570 bytes nos registros deste projeto, abaixo dos 200 KB do plano."
+  ],
+  "deviations": [
+    {
+      "reason": "Os gates escritos pelos testes com a versão atual precisam da chave tests de 0.16.0.",
+      "paths": [
+        "tests/panel/panel_case.py",
+        "tests/panel/test_diagram.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "ROUND",
+        "Telemetry.gate_start",
+        "Telemetry.gates_open",
+        "Telemetry.gate_provisional",
+        "Telemetry.gate"
+      ]
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "Run",
+        "execute",
+        "confirm_failure"
+      ]
+    },
+    {
+      "path": "runner/opening.py",
+      "symbols": [
+        "open_round"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_gates",
+        "round_progress",
+        "confirm_red"
+      ]
+    },
+    {
+      "path": "panel/rounds.py",
+      "symbols": [
+        "opened",
+        "finished",
+        "usual"
+      ]
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "_description",
+        "checks",
+        "opened_with",
+        "_entry"
+      ]
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.refresh",
+        "Source.status"
+      ]
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "_Walk.close",
+        "_checked",
+        "checked"
+      ]
+    },
+    {
+      "path": "panel/timeline.py",
+      "symbols": [
+        "gates_round"
+      ]
+    },
+    {
+      "path": "panel/performance.py",
+      "symbols": [
+        "ran"
+      ]
+    },
+    {
+      "path": "panel/static/rounds.js",
+      "symbols": [
+        "gateList",
+        "openRound"
+      ]
+    },
+    {
+      "path": "panel/static/theme.js",
+      "symbols": []
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "path",
+        "checking"
+      ]
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "passes",
+        "stepDetail"
+      ]
+    },
+    {
+      "path": "panel/static/index.html",
+      "symbols": []
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_theme.py",
+      "symbols": [
+        "ThemeScriptTest",
+        "ThemePageTest"
+      ]
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "symbols": [
+        "UsualTest",
+        "PanelRoundsTest"
+      ]
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "EventTests.test_failed_tests_of_a_gate_are_recorded_masked"
+      ]
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest.test_the_green_of_the_panel_is_the_lighter_one_in_both_themes"
+      ]
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.16.0.ndjson",
+      "symbols": []
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/panel_case.py",
+      "reason": "O auxiliar gate grava tests, chave exigida em 0.16.0. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "reason": "O auxiliar gate grava tests, pelo mesmo motivo."
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "reason": "Mantém o RED e acrescenta os casos de C2 a C5."
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "reason": "O tema escuro passou de @media para data-theme, e a leitura acompanha. Acrescenta o caso de C6."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "Versão atual 0.16.0, gate_start entre os eventos que as anteriores não têm e o caso da máscara."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "opened e ended mudaram de assinatura, com os reaproveitados e os testes. Acrescenta a ordem de begun."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "Coluna 0.16.0, todas as linhas completas, versão futura em 0.17.0 e chaves posteriores conferidas contra a fixture 0.16.0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "Depois da abertura agora vem gate_start. As asserções passam a exigir o começo do gate preso, sem resultado."
+    }
+  ]
+}
