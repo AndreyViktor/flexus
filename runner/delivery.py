@@ -28,6 +28,7 @@ from runner.handoffs import (HANDOFF_VERSION, PLAN_WITH_FILES, blocking, plan_cr
 from runner.outcomes import (DeliveryError, HumanWait, ModelUnavailable, NoProgress, OverageNotAuthorized, PermissionDenied,
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
+from runner.reading import clean_checkout, git
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
 from runner.refs import (CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, plan_update, ref_at,
                          task_base_ref, update_commits)
@@ -42,7 +43,6 @@ from runner.roles import (BACKLOG, DEVELOPER, FINDINGS, HANDOFFS, PLANNER, REVIE
 from runner.session import open_session
 from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Execution, later, now
 
-git = BASELINE["git"]
 SEVERITY_ORDER = ("note", "low", "medium", "high")
 # Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
@@ -628,10 +628,11 @@ class Flow:
                 identity = session
             self.delivery.execution.identify(session)
 
-        prompt = self.delivery.make_prompt(self.task, role, [
-            f"Handoff a gravar: {own}", *details, *self._facts(role, facts), *self._claims(role, claims),
-            *(self._requirement() if role in REVIEWERS else [])])
+        # Read before the prompt, so a commit made while it is built counts in the scope of the session.
         before = git(self.root, "rev-parse", "HEAD")
+        prompt = self.delivery.make_prompt(self.task, role, [
+            f"Handoff a gravar: {own}", *details, *self._facts(role, before, facts), *self._claims(role, claims),
+            *(self._requirement() if role in REVIEWERS else [])])
         started_at = ended_at = None
         self.delivery.records.session(role, len(self.stages) + 1, self.sessions, attempt)
         if escalation:
@@ -700,24 +701,24 @@ class Flow:
 
     def _read_result(self, role: str, own: str, before: str, start: str, justified: set[str]) -> dict:
         """Validate what the session committed. Only an incomplete handoff can be recovered."""
-        BASELINE["check_clean_git"](self.root)
-        changed = changes(self.root, before, git(self.root, "rev-parse", "HEAD"))
+        head = clean_checkout(self.root).head
+        changed = changes(self.root, before, head)
         outside = [path for path in changed if not in_scope(role, path, own, self.task.id)]
         if outside:
             raise ScopeViolation(f"{self.task.id}: {role} alterou arquivos fora do papel: {', '.join(outside)}. Parado.")
-        if CONFIG in changed and agents_changed(self.root, before, git(self.root, "rev-parse", "HEAD")):
+        if CONFIG in changed and agents_changed(self.root, before, head):
             # Only a person changes the agents, by a commit of its own accepted with run --resume --accept-config.
             raise ScopeViolation(f"{self.task.id}: {role} alterou o campo agents de {CONFIG}. Parado.")
         if BACKLOG in changed:
             # Checked before the state, so that a human wait does not skip it.
-            known, updated = (parse_tasks(git(self.root, "show", f"{commit}:{BACKLOG}")) for commit in (before, "HEAD"))
+            known, updated = (parse_tasks(git(self.root, "show", f"{commit}:{BACKLOG}")) for commit in (before, head))
             validate_profiles(known, updated)
             validate_separations(known, updated)
         try:
             state = self._state()
         except HumanWait:
             # No handoff is read, so a review that waits for a person writes no line and decides none.
-            if FINDINGS in changes(self.root, start, git(self.root, "rev-parse", "HEAD")):
+            if FINDINGS in changes(self.root, start, head):
                 raise ScopeViolation(f"{self.task.id}: {role} alterou {FINDINGS} e terminou em espera humana. "
                                      "Parado.") from None
             raise
@@ -727,7 +728,7 @@ class Flow:
         if changed.get(own) in (None, "D"):
             raise RecoverableError(f"{self.task.id}: {role} não gravou {own} nesta sessão.")
         try:
-            handoff = read_handoff(git(self.root, "show", f"HEAD:{own}"), role, self.task.id, own)
+            handoff = read_handoff(git(self.root, "show", f"{head}:{own}"), role, self.task.id, own)
         except ConfigError as exc:
             raise RecoverableError(str(exc)) from exc
         except UnicodeDecodeError:
@@ -847,9 +848,8 @@ class Flow:
         hidden = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}.get(role)
         return [stage for stage in self.stages if stage["role"] != hidden]
 
-    def _facts(self, role: str, extra: Sequence[str]) -> list[str]:
+    def _facts(self, role: str, head: str, extra: Sequence[str]) -> list[str]:
         """What the Runner checked in Git and in its own gates, before the session opens. No output or free text."""
-        head = git(self.root, "rev-parse", "HEAD")
         lines = [f"## {FACTS}", f"Commit inicial da tarefa: {self.base}", f"Commit atual: {head}"]
         for stage in self._visible(role):
             changed = changes(self.root, stage["base"], stage["commit"])

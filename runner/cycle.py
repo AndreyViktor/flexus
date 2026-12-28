@@ -25,13 +25,13 @@ from flexus_config import workflows as profiles
 from runner import state
 from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
 from runner import telemetry
+from runner.reading import git
 from runner.telemetry import Events
 
 eligible_task = BASELINE["eligible_task"]
 check_pending_tasks = BASELINE["check_pending_tasks"]
 validate_selection = BASELINE["validate_selection"]
 validate_split = BASELINE["validate_split"]
-git = BASELINE["git"]
 
 MAX_AUTO_RESUMES = 20
 # Minutes after a reported renewal of the quota.

@@ -91,11 +91,13 @@ class Worktrees:
         registered = git(self.development, "worktree", "list", "--porcelain", "-z").split("\0")
         if self.runtime.is_symlink() or f"worktree {self.runtime}" not in registered:
             raise RuntimeError("Runtime ausente ou inválido. Confira `status` e `init`.")
-        branch = git(self.runtime, "rev-parse", "--abbrev-ref", "HEAD")
-        revision = git(self.runtime, "rev-parse", "HEAD")
-        if branch != "HEAD" or not self.approved(revision):
+        from runner import reading
+
+        state = reading.checkout(self.runtime, "--ignored")
+        revision = state.head or git(self.runtime, "rev-parse", "HEAD")
+        if state.branch != "HEAD" or not self.approved(revision):
             raise RuntimeError("O runtime deve estar em um commit validado e com HEAD destacado.")
-        if git(self.runtime, "status", "--porcelain", "--untracked-files=all", "--ignored"):
+        if state.dirty:
             raise RuntimeError("O worktree de execução contém alterações locais. Revise o runtime.")
         return revision
 
@@ -130,9 +132,13 @@ class Target:
 
 
 def require_commit(root: Path, revision: str) -> None:
-    if git(root, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD" or git(root, "rev-parse", "HEAD") != revision:
+    from runner import reading
+
+    state = reading.checkout(root)
+    head = state.head or git(root, "rev-parse", "HEAD")
+    if state.branch == "HEAD" or head != revision:
         raise RuntimeError(f"Valide o HEAD de uma branch em {root}.")
-    if git(root, "status", "--porcelain", "--untracked-files=all"):
+    if state.dirty:
         raise RuntimeError(f"{root} contém alterações locais. Confira git status.")
 
 
@@ -645,10 +651,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
 
     def check_with_gates(root: Path) -> None:
         nonlocal verified_head
-        cycle.BASELINE["check_clean_git"](root)
+        from runner import reading
+
+        state = reading.clean_checkout(root)
         worktrees.require_active(revision)
-        head = git(root, "rev-parse", "HEAD")
-        require_commit(root, head)
+        if state.branch == "HEAD":
+            raise RuntimeError(f"Valide o HEAD de uma branch em {root}.")
+        head = state.head
         if head != verified_head:
             # An update of the source branch joins two changes, so only a PASS of this same commit counts for it.
             merged = len(git(root, "rev-list", "--parents", "-n", "1", head).split()) > 2
@@ -666,10 +675,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     def check_feature(root: Path) -> None:
         """The feature stage of a profile that requires it, on the commit that already passed the task stage."""
         nonlocal verified_feature
-        cycle.BASELINE["check_clean_git"](root)
+        from runner import reading
+
+        state = reading.clean_checkout(root)
         worktrees.require_active(revision)
-        head = git(root, "rev-parse", "HEAD")
-        require_commit(root, head)
+        if state.branch == "HEAD":
+            raise RuntimeError(f"Valide o HEAD de uma branch em {root}.")
+        head = state.head
         if head != verified_feature:
             environment, before = reuse.environment(), execution.document is None
             run_gates(root, head, "feature", pinned, trusted=target.base, previous=target.base,

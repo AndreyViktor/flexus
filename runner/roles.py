@@ -5,9 +5,8 @@ from pathlib import Path
 import re
 from typing import Iterable, Sequence
 
-from runner.backlog import BASELINE
+from runner.reading import git
 
-git = BASELINE["git"]
 ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "developer", "reviewer")
 # The second review keeps the scope and the handoff schema of the reviewer. ROLES keeps the four roles of every profile.
 SECOND_REVIEWER = "second_reviewer"

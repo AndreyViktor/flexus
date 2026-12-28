@@ -24,6 +24,7 @@ from flexus_config.configuration import ConfigError, inside_project, resolve_con
 from providers.contract import CONFIGURATION, DELIVERY, SECURITY
 from runner.backlog import TASK_ROW
 from runner.prompt import failed_note
+from runner.reading import once, text
 
 CHECKOUT = Path(__file__).resolve().parents[1]
 METHODOLOGY_CATALOG = "quality-gates/methodology.json"
@@ -206,9 +207,13 @@ def git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+@once
 def file_at(root: Path, revision: str, path: str) -> str | None:
     """Return a tracked file of a revision, or None when it is absent there."""
-    return git(root, "show", f"{revision}:{path}") if git(root, "ls-tree", revision, "--", path) else None
+    if not git(root, "ls-tree", revision, "--", path):
+        return None
+    # The same bytes that other readers of this commit use, with the newlines of a text read.
+    return text(root, revision, path)
 
 
 def profiles_since(root: Path, revision: str) -> frozenset[str]:

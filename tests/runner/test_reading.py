@@ -22,7 +22,8 @@ class ReadingTests(DeliveryCase):
 
         def counting(*args, **kwargs):
             command = args[0] if args else kwargs["args"]
-            if command[0] == "git" and any(FULL_ID.search(part) for part in command):
+            # diff --check compares a commit with the working tree, so the gate has to run it every time.
+            if command[0] == "git" and "--check" not in command and any(FULL_ID.search(part) for part in command):
                 queries.append((str(kwargs.get("cwd")), tuple(command)))
             return real_run(*args, **kwargs)
 
