@@ -1,0 +1,185 @@
+{
+  "version": "0.4.0",
+  "task": "T103",
+  "role": "developer",
+  "summary": "Antes da sessão, o gate reaproveita o PASS do mesmo commit, no Flexus e nos consumidores, e um excesso de tempo é repetido uma vez. O segundo encerra o ciclo e gasta a retomada agendada. Evento 0.17.0 e status 0.5.0. Corrige o erro de teste que reprovou o runner-recovery.",
+  "evidence": [
+    "docs/evidence/T103.md"
+  ],
+  "decisions": [
+    "Result ganhou exceeded, além de repeated, para conclude reconhecer o segundo excesso sem ler o texto do motivo.",
+    "O Recorder de test_state repassa as opções de _write: a sobrescrita não aceitava touch, que Execution.spend usa e Execution já tinha antes da T103."
+  ],
+  "deviations": [
+    {
+      "reason": "os construtores de eventos destes testes do painel montam gate na versão atual e precisam da chave repeated",
+      "paths": [
+        "tests/panel/test_diagram.py",
+        "tests/panel/test_source.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/reuse.py",
+      "symbols": [
+        "before_session"
+      ]
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "execute",
+        "confirm_failure",
+        "conclude",
+        "overrun"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle"
+      ]
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.spend"
+      ]
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "Schedule.spend"
+      ]
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "snapshot"
+      ]
+    },
+    {
+      "path": "runner/opening.py",
+      "symbols": [
+        "describe"
+      ]
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "Telemetry.gate",
+        "Telemetry.save"
+      ]
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ]
+    },
+    {
+      "path": "schemas/status-0.5.0.schema.json",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/fixtures/events/0.17.0.ndjson",
+      "symbols": []
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "symbols": [
+        "test_an_overrun_is_repeated_once_and_never_becomes_a_pass",
+        "test_a_failure_by_code_is_not_repeated",
+        "test_the_red_of_a_resumption_is_repeated_after_an_overrun"
+      ]
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "symbols": [
+        "test_a_pass_of_head_from_any_origin_is_reused_before_a_session",
+        "test_what_stops_a_reuse_before_a_session"
+      ]
+    },
+    {
+      "path": "tests/runner/test_opening.py",
+      "symbols": [
+        "test_a_stopped_check_tells_what_it_reused_and_what_it_repeated"
+      ]
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "symbols": [
+        "SpendTests"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "test_a_second_resumption_at_the_same_commit_reuses_the_pass_of_the_first"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "test_two_overruns_before_the_session_spend_a_scheduled_resumption_until_the_limit"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "a versão atual dos eventos passa a 0.17.0"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "acrescenta a 0.17.0 ao histórico esperado; a versão sem fixture dos casos de falta passa a 0.18.0"
+    },
+    {
+      "path": "tests/runner/test_opening.py",
+      "reason": "os gates da conferência ganham reused_from e repeated; acrescenta o caso de C5"
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "reason": "caminho do schema de status 0.5.0"
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "reason": "acrescenta os casos de C1 a C3 antes da sessão"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "acrescenta os casos de C4"
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "acrescenta o caso de spend; o auxiliar Recorder passa a repassar as opções de _write, sem mudar asserções"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "caminho do schema de status 0.5.0"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "caminho do schema 0.5.0 e, no caso do tester, asserções do evento e do commit de outra tarefa, sem remover nenhuma"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "reason": "acrescenta retomadas seguidas no mesmo commit e o registro ilegível"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "acrescenta os dois excessos na retomada agendada"
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "reason": "o construtor de gate ganha a chave repeated da 0.17.0"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "reason": "o construtor de gate ganha a chave repeated da 0.17.0"
+    }
+  ]
+}

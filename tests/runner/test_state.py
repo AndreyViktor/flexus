@@ -37,8 +37,8 @@ class Recorder(Execution):
         super().__init__(directory, cycle, AGENTS, **options)
         self.history = []
 
-    def _write(self, document):
-        super()._write(document)
+    def _write(self, document, **options):
+        super()._write(document, **options)
         self.history.append(json.loads((self.directory / state.CURRENT).read_text()))
 
 
