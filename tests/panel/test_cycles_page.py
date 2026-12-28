@@ -7,7 +7,7 @@ import subprocess
 import unittest
 
 from panel_case import DEVELOPER, ROOT, record
-from test_cycles import FIRST, QUEUE, CyclesTest, ended, session, started
+from test_cycles import FIRST, SECOND, CyclesTest, ended, session, started
 
 STATIC = ROOT / "panel/static"
 # A node keeps its attributes and its text, which is all that the assertions read.
@@ -70,6 +70,14 @@ class CyclesPageTest(CyclesTest):
         self.assertNotIn(" 0 s", found["text"])
         self.assertEqual((found["path"], found["opened"]),
                          (f"cycles/{FIRST}/T001", f"#ciclos/{FIRST}/T001"))
+
+    def test_a_cycle_without_recorded_results_does_not_count_the_finished_tasks(self):
+        self.written(SECOND, records=[record(1), record(2, task="T002")])
+        titles = [item["text"] for item in self.page()["nodes"] if item["tag"] == "h2"]
+        self.assertIn("2 tarefas, resultado não registrado", titles[0])
+        self.assertNotIn("0 de", titles[0])
+        # A cycle with its results keeps the count.
+        self.assertIn("0 de 1 tarefa concluída", titles[1])
 
     def test_the_open_box_closes_to_its_cycle(self):
         box, = [item for item in self.boxes(self.page(FIRST, "parada")) if item["aria-expanded"] == "true"]

@@ -1,0 +1,41 @@
+{
+  "version": "0.4.0",
+  "task": "T107",
+  "role": "developer",
+  "summary": "Correção de R1: o título de um ciclo com tarefa sem resultado registrado diz quantas tarefas ele tem e que o resultado não foi registrado, sem contar concluídas.",
+  "evidence": [
+    "docs/evidence/T107.md"
+  ],
+  "decisions": [
+    "Basta uma tarefa sem resultado para o título deixar de contar as concluídas, como pede a correção de R1."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "panel/static/sections/cycles.js",
+      "symbols": [
+        "headline"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "symbols": [
+        "CyclesPageTest.test_a_cycle_without_recorded_results_does_not_count_the_finished_tasks"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "reason": "acrescenta o caso de R1, um ciclo só com sessões, e troca no import QUEUE, sem uso, por SECOND. Nenhuma asserção saiu."
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "headline de sections/cycles.js não conta concluídas quando alguma caixa está unrecorded; teste da página e conferência nos 19 ciclos reais afetados."
+    }
+  ]
+}

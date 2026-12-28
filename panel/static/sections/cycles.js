@@ -31,6 +31,10 @@ const address = (...parts) => [BASE, ...parts].join("/");
 
 function headline(cycle) {
   if (!cycle.tasks.length) return "Nenhuma tarefa começou";
+  // Without the result of one task, a count of the finished ones would take the unknown as not done.
+  if (cycle.tasks.some(task => task.state === "unrecorded")) {
+    return `${say.plural(cycle.tasks.length, "tarefa", "tarefas")}, resultado não registrado`;
+  }
   const done = cycle.tasks.filter(task => task.state === "done").length;
   return `${done} de ${say.plural(cycle.tasks.length, "tarefa concluída", "tarefas concluídas")}`;
 }
