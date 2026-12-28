@@ -1,0 +1,252 @@
+{
+  "version": "0.4.0",
+  "task": "T107",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Cada ciclo do projeto, do mais novo ao mais antigo, mostra as tarefas na ordem em que rodaram, com resultado, duração e custo daquele ciclo, e as que não começaram.",
+      "verification": "tests/panel/test_cycles.py, por Source.cycles(): um ciclo com cycle_start e fila de três tarefas, a primeira concluída, a segunda parada e a terceira não iniciada, dá as caixas nessa ordem, com estado, segundos e custo de cada uma e os totais do ciclo. A mesma tarefa em dois ciclos tem em cada um só o tempo e o custo dele."
+    },
+    {
+      "id": "C2",
+      "criterion": "Abrir uma tarefa mostra o diagrama de T092 com as passagens daquele ciclo, as correções, as retomadas e as rodadas de gates de T106.",
+      "verification": "tests/panel/test_cycles.py, por Source.cycles(ciclo, tarefa): com correção, Developer e Gates têm 2 passagens, corrections.used é 1 e cada passagem de gates traz seus gates, com os testes da reprovada. Numa tarefa retomada, o segundo ciclo só tem as passagens dele, e a etapa feita no anterior fica como earlier, não como skipped."
+    },
+    {
+      "id": "C3",
+      "criterion": "Uma parada mostra a causa e onde aconteceu, e um ciclo retomado aparece ligado ao que continua, nos dois sentidos.",
+      "verification": "tests/panel/test_cycles.py: recusa de permissão, cota e queda do Runner dão stop com causa, tarefa e etapa, e a caixa em stopped, held e stopped. Reprovação na conferência inicial dá os gates reprovados, sem tarefa iniciada. No par parado e retomado, continues e continued_by apontam um para o outro, e um experimento ou outra tentativa da mesma tarefa não se ligam."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um ciclo de formato antigo mostra só o que foi registrado e diz o que falta.",
+      "verification": "tests/panel/test_cycles.py: ciclo só com registros de sessão sem versão, ciclo com eventos 0.1.0, sem task_start, e ciclo sem cycle_start. Cada um dá as tarefas e custos registrados, state nulo sem o fim registrado, etapa sem registro como unrecorded e missing com o que falta. As fixtures de tests/runner/fixtures são lidas sem erro."
+    },
+    {
+      "id": "C5",
+      "criterion": "O que não foi medido aparece como não medido, nunca como zero, e a página usa as peças de T092 e T106, sem outro diagrama.",
+      "verification": "tests/panel/test_cycles.py: sem custo ou horário, cost e seconds são nulos, e a soma parcial diz quantas sessões ficaram sem medida. tests/panel/test_cycles_page.py, com Node e document simulado: a caixa sem medida diz 'não medido' e nenhum 'US$ 0,00' ou '0 s', e as caixas do ciclo e as da tarefa têm a classe box de diagram, de parts.js."
+    },
+    {
+      "id": "C6",
+      "criterion": "Ciclos é uma seção do menu, depois de Status, com filtro por resultado, abertura de tarefa e etapa pelo endereço e documentação nos guias.",
+      "verification": "tests/panel/test_cycles_page.py: a seção existe no menu de app.js, o filtro separa concluídos e parados, o endereço da caixa aberta e o que a fecha estão corretos e um endereço que não existe mais mantém a lista e avisa. tests/panel/test_server.py: /cycles e /cycles/{ciclo}/{tarefa} respondem e um caminho malformado dá 404. Leitura de PAINEL.md e DOGFOODING.md."
+    }
+  ],
+  "steps": [
+    "RED em tests/panel/test_cycles.py: Source.cycles() com um ciclo de tarefa concluída, parada e não iniciada (C1). Grave os registros com telemetry.Telemetry, como OpeningPanelTests.record em test_opening.py, para ter cycle_start e fila.",
+    "Em panel/cycles.py, agrupar eventos e sessões por ciclo e listar os que têm cycle_start, sessão ou task_start, sem os do experimento. Para cada tarefa, reusar live._entry (tornar pública, como entry) e o desenho de Source.status.",
+    "Em panel/diagram.py, dar a steps o parâmetro only, o ciclo cujas passagens contam: a posição continua vindo da entrega inteira até aquele ciclo, e as medidas, só dele. Acrescentar os estados EARLIER (feita em ciclo anterior) e UNRECORDED (sem registro).",
+    "Montar as caixas do ciclo com a mesma forma de diagram._step: resumed, check (opening.describe ou, sem cycle_start, timeline.gates_round dos gates sem tarefa antes da primeira), uma por tarefa, stop e ahead (não começaram).",
+    "Ligar os ciclos por tarefa e tentativa, como live._delivery faz, e calcular stop, os totais, os não iniciados e missing.",
+    "Extrair de Source.status o que descreve e desenha uma entrega (described e drawn) para um método reusado por Source.cycles(cycle, task). Sem argumentos vem a lista leve, sem o diagrama das tarefas; com eles, a lista e open com o diagrama da tarefa.",
+    "Em panel/__main__.py, somar cycles a VIEWS e uma expressão CYCLE para /cycles/{ciclo}/{tarefa}, no molde de PAIR.",
+    "Em parts.js, deixar diagram, figures e summary aceitarem as caixas do ciclo (nome, custo sem ser papel, sem linha de retorno). Em detail.js, passes, detail e stepDetail recebem o endereço das sessões, hoje fixo em #status.",
+    "Criar sections/cycles.js e registrar no menu de app.js, com os textos em format.js e, se preciso, os estados novos em style.css.",
+    "Cobrir C4 e C5, atualizar PAINEL.md e DOGFOODING.md, conferir com os registros reais deste checkout e gravar docs/evidence/T107.md com as medidas e os limites."
+  ],
+  "files": [
+    {
+      "path": "panel/cycles.py",
+      "symbols": [],
+      "reason": "caixas, ligação, parada, totais e o que falta de cada ciclo",
+      "new": true
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "steps",
+        "_Walk",
+        "_checked",
+        "_step",
+        "EARLIER",
+        "UNRECORDED"
+      ],
+      "reason": "contar só as passagens de um ciclo e distinguir etapa feita antes de etapa que não rodou"
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "_entry",
+        "_delivery",
+        "cycles",
+        "deliveries"
+      ],
+      "reason": "tornar reutilizável a entrega de uma tarefa como um ciclo a deixou, sem mudar Status"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.status",
+        "Source.cycles"
+      ],
+      "reason": "leitura nova e desenho de uma entrega compartilhado com status"
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "VIEWS",
+        "CYCLE",
+        "Panel.get"
+      ],
+      "reason": "endereços /cycles e /cycles/{ciclo}/{tarefa}"
+    },
+    {
+      "path": "panel/static/sections/cycles.js",
+      "symbols": [],
+      "reason": "seção Ciclos",
+      "new": true
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "MENUS",
+        "move"
+      ],
+      "reason": "menu depois de Status, e troca de projeto com um ciclo aberto"
+    },
+    {
+      "path": "panel/static/parts.js",
+      "symbols": [
+        "diagram",
+        "figures",
+        "summary"
+      ],
+      "reason": "a mesma peça desenha as caixas do ciclo"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "passes",
+        "stepDetail",
+        "detail"
+      ],
+      "reason": "links das passagens para a seção que os abriu"
+    },
+    {
+      "path": "panel/static/format.js",
+      "symbols": [
+        "STEP_NAMES",
+        "DOES",
+        "STEP_STATES"
+      ],
+      "reason": "nomes das caixas novas e dos estados earlier e unrecorded"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [
+        ".box"
+      ],
+      "reason": "borda dos estados novos, só com variáveis existentes"
+    },
+    {
+      "path": "tests/panel/test_cycles.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C1 a C5",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "symbols": [],
+      "reason": "a seção desenhada no Node, para C5 e C6",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "symbols": [
+        "ServerTest"
+      ],
+      "reason": "endereços novos e caminho malformado"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "tela, endereço, estados e API"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "linha de Ciclos na tabela de Painel local"
+    },
+    {
+      "path": "docs/evidence/T107.md",
+      "symbols": [],
+      "reason": "evidência por critério, medidas e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "docs/design/painel/Ciclos.dc.html: estrutura, textos e interação da tela. Onde divergir em fonte, espaço ou altura, vale o painel.",
+    "panel/live.py: _entry junta a entrega de uma tarefa até um ciclo, com causa, pausa ou cancelamento pedido e Runner encerrado. _worked e _finish dão o tempo de cada ciclo.",
+    "panel/diagram.py: checked e _step dão a forma da caixa Conferência, que a linha do ciclo também usa.",
+    "runner/opening.py: openings e describe dizem o estado, a causa, os gates reprovados e a fila de um ciclo com cycle_start.",
+    "panel/timeline.py: history mostra state nulo quando o ciclo só tem sessões, e gates_round tolera gate sem started_at.",
+    "panel/__main__.py PAIR com Source.compared_tasks, e same em sections/compare.js: a lista e o item aberto vêm na mesma resposta, e a página não pisca ao abrir outro.",
+    "sections/status.js path e box: sessão no endereço para papel com registro, nome da caixa para o resto, e o foco volta à caixa.",
+    "sections/deliveries.js SHOWN e everything: mostra os recentes e um botão mostra todos, sem perder a escolha a cada leitura.",
+    "tests/panel/test_theme.py: roda JavaScript no Node com document simulado e é pulado sem Node. Um .mjs com import() do módulo da seção funciona no Node 20.",
+    "tests/panel/panel_case.py runner_cycle: grava parada, cota, pausa, queda (closed=False) e retomada pelas classes do Runner."
+  ],
+  "constraints": [
+    "O painel só lê. Nenhuma mudança em runner/, no formato dos eventos nem nos registros.",
+    "Sem outro diagrama nem cor própria: caixas por diagram de parts.js, e test_style.py recusa cor em .js.",
+    "O que não foi medido é nulo na API e 'não medido' na tela, nunca zero.",
+    "A lista não leva o diagrama de cada tarefa: só o da aberta. O endereço é lido a cada 10 s, e este projeto já tem 78 ciclos com sessões.",
+    "Regras em Python com teste, e só desenho em JavaScript, sem HTML montado de texto.",
+    "Uma leitura não pode travar a página: medir Source.cycles() neste checkout (Source.status leva cerca de 0,1 s) e registrar o valor na evidência."
+  ],
+  "dependencies": [
+    "T106, concluída: gates por passagem em panel/rounds.py",
+    "T092, concluída: diagrama e detalhe"
+  ],
+  "decisions": [
+    "Ciclos é seção própria, em #ciclos, como no desenho. Status continua com Tarefas anteriores, que responde por tarefa e não por ciclo.",
+    "O diagrama aberto conta só as passagens daquele ciclo, para somar o mesmo que a caixa da tarefa. Correções e recuperações usadas continuam as da entrega até ali, porque o limite é dela, e o texto diz isso.",
+    "A caixa de uma tarefa tem o estado da etapa em que ela ficou no fim daquele ciclo (diagram.at): sem etapa pendente, concluída. O estado gravado da execução e o backlog de hoje não mudam um ciclo passado, então recorded e concluded não são usados.",
+    "Ligação: mesma tarefa e mesma task_attempt, fora do experimento, com o ciclo imediatamente anterior e o seguinte. Vale também antes do evento resume (0.7.0). A caixa Retomada traz causa e horário da parada anterior.",
+    "Um ciclo retomado não grava cycle_start, então a fila vem do primeiro ciclo da cadeia, menos as tarefas já iniciadas. Com fila nula, ordem do backlog, só a tarefa esperada (next) aparece, e apenas se nenhuma começou.",
+    "Sem cycle_start na cadeia, a tela diz que o registro não informa quais tarefas faltavam. Não se deduz do backlog de hoje.",
+    "A duração do ciclo vai do primeiro registro ao fim ou, com o Runner encerrado, ao último registro. O intervalo até a retomada não entra e aparece na caixa Parada. A espera pela vez entra, com o valor ao lado.",
+    "missing usa códigos (events, end, queue, times, cost), e format.js ou a seção os traduz.",
+    "O ciclo em execução aparece no topo da lista, como no desenho, e o detalhe ao vivo continua em Status. O experimento fica fora, como em Custos e Comparar, e a tela diz isso.",
+    "A parada na conferência inicial fica na própria caixa Conferência, com causa e gates reprovados, sem caixa Parada."
+  ],
+  "test_strategy": [
+    "Dados por Source, com registros gravados pelas classes do Runner. Para correção e gates por passagem, eventos escritos como em CorrectionDiagramTest.",
+    "Sessões com custo e duração diferentes em cada ciclo e tarefa, para que uma soma trocada reprove. A ordem das tarefas no ciclo deve ser diferente da numérica.",
+    "Status não muda: test_live, test_diagram, test_opening, test_stops, test_executions e test_gates_round passam sem alteração.",
+    "A página no Node com document mínimo que guarda atributos e texto. dom.js mantém um setInterval, então o script termina com process.exit.",
+    "Casos reais para conferir à mão: 20261226T094501-87920 (sete tarefas e permissão), 20261225T084503-76160 (retomado e parado por cota), 20261211T220358-94464 (só sessões)."
+  ],
+  "edge_cases": [
+    "Ciclo que retomou e parou de novo antes de abrir sessão: a etapa vem da entrega inteira, e não do Planner.",
+    "Três ciclos seguidos da mesma tarefa: cada um aponta só para o vizinho.",
+    "Pausa e cancelamento durante o ciclo aparecem como tais. O arquivo só com cancel ou pause, sem sessão, não é um ciclo.",
+    "Eventos correction e gate com task nulo antes da primeira tarefa, em ciclos antigos retomados.",
+    "task_end com human_wait seguido de outra tarefa: a caixa fica em espera, não concluída.",
+    "Sessão sem número (registro sem versão): entra no custo, e a caixa abre o resumo da etapa em vez da sessão.",
+    "Parada depois de concluir uma tarefa e antes de abrir a próxima: onde é entre tarefas, sem etapa.",
+    "Endereço de ciclo ou tarefa que não existe nos registros: open nulo, e a lista continua.",
+    "Execução em worktree: a caixa Integração segue o par tarefa e tentativa de live.worktrees.",
+    "Projeto sem ciclos: texto de vazio."
+  ],
+  "invariants": [
+    "A soma dos custos das caixas de tarefa é o custo do ciclo.",
+    "Status, Tarefas e os outros endereços da API devolvem o mesmo de antes.",
+    "diagram.steps sem only dá o mesmo resultado de hoje.",
+    "Nenhum texto do projeto vira HTML, e nenhuma saída bruta de comando aparece."
+  ],
+  "out_of_scope": [
+    "Uma visão com todos os projetos juntos. O desenho traz a opção, mas o menu do painel escolhe um projeto por vez.",
+    "Retomar, pausar ou cancelar pela seção Ciclos.",
+    "Ciclos do experimento.",
+    "Achados abertos de T106 e T082 sobre Status e rounds.js.",
+    "Cancelamento pedido depois do fim do ciclo, que fica em outro arquivo."
+  ],
+  "risks": [
+    "live._entry e Source.status são usados por Status. Extrair demais pode mudar o cartão atual, e os testes existentes são a proteção.",
+    "test_server.py abre porta e pode exigir rodar fora da sandbox.",
+    "A aparência só se confere no navegador. Sem um na sessão, fica nos limites da evidência."
+  ]
+}
