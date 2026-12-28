@@ -1,0 +1,141 @@
+{
+  "version": "0.4.0",
+  "task": "T107",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. R1 está resolvido: desenhei no Node os 57 ciclos reais deste checkout, e o título novo aparece nos 19 com tarefa sem resultado e em nenhum outro; os 12 títulos com 0 concluídas são de ciclos parados com a parada registrada. Sem a correção, o teste novo falha. A soma das caixas segue igual ao custo de cada ciclo. Os 16 testes de test_cycles e test_cycles_page passam. R2 a R5 não foram tratados, como previsto, e vão para o backlog de achados: repeti as mutações e as reproduções. Não bloqueia: num ciclo com só parte das tarefas sem resultado, o título omite também as concluídas conhecidas, que continuam nas caixas; não ocorre nos registros reais. A aparência segue sem conferência em navegador, limite declarado na evidência.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/panel/test_cycles.py CycleOrderTest: ordem de execução diferente da numérica, não iniciada com valores nulos e valores só do ciclo. Nos 57 ciclos reais, a soma das caixas é o custo do ciclo."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/panel/test_cycles.py CycleDiagramTest: 2 passagens de Developer e Gates com os testes da reprovada, e a retomada só com as passagens dela e o Planner como earlier. Código sem mudança desde a primeira revisão."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_cycles.py CycleStopTest e CycleDiagramTest: permissão, cota, queda do Runner e conferência, com causa, tarefa e etapa, e ligação nos dois sentidos. A exceção rara está em R4."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/panel/test_cycles.py OldCycleTest e tests/panel/test_cycles_page.py test_a_cycle_without_recorded_results_does_not_count_the_finished_tasks, que falha sem a correção. Nos 19 ciclos reais sem resultado, o título diz resultado não registrado."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/panel/test_cycles.py test_what_was_not_measured_is_null_and_counted e CyclesPageTest: não medido, sem US$ 0,00 nem 0 s. A contagem de concluídas não aparece mais quando falta resultado. As caixas usam diagram de parts.js."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_server.py: endereços e 404. tests/panel/test_cycles_page.py: endereço, fechar e aviso. Filtro acionado na primeira revisão e sem mudança desde então; o teste dele é fraco (R2). PAINEL.md descreve o título novo como o código faz."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "tests/panel/test_cycles_page.py",
+      "problem": "CyclesMenuTest compara trechos do código-fonte de app.js e cycles.js, sem executar o filtro. Trocar cycles.filter(FILTERS[filter][1]) por cycles, que desliga o filtro, passa. Deixar HALTED só com stopped, que esconde pausados, cancelados e Runner encerrado, também passa. Uma reescrita equivalente do código reprovaria. O filtro atual está certo.",
+      "correction": "Acionar o change do select no DOM simulado, que hoje descarta os ouvintes, e exigir os ciclos mostrados em cada opção, com um concluído, um parado, um pausado e um sem fim registrado.",
+      "cause": {
+        "description": "o DOM simulado tem addEventListener vazio, e o teste recorreu ao texto do arquivo",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "tests/panel/test_cycles.py",
+      "problem": "Regras do plano sem caso que as exija. Nesta revisão, cada mutação abaixo passa em test_cycles.py e test_cycles_page.py: fila lida só do próprio ciclo e não da cadeia; experimento incluído na lista; pausa pedida ignorada; arquivo só com pause virando ciclo; missing sem cost ou times; intervalo até a retomada nulo; conferência de ciclo sem cycle_start removida; duração de um ciclo parado contada até agora. Na página: detalhe da sessão com links para #status, causa ausente na Parada, ligação entre ciclos e aviso do que falta removidos. Também não há caso de parada entre tarefas, nem de ciclo com só parte das tarefas sem resultado: trocar some por every no título corrigido passa. O código atual acerta nesses casos, menos o de R4.",
+      "correction": "Um caso por regra que falhe com a mutação, começando por fila da cadeia, experimento, pausa, parada entre tarefas e, na página, causa, ligação e aviso do que falta.",
+      "cause": {
+        "description": "os casos cobrem o caminho principal de cada critério, e os casos de borda do plano ficaram sem teste",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "panel/cycles.py",
+      "problem": "A caixa Parada aponta a última tarefa que não concluiu, mesmo que outra tenha rodado depois. Num ciclo em que T003 fica em espera humana, T001 conclui e o Runner para com causa error antes de abrir T002, a tela diz Onde: T003, com a etapa dela, e a caixa Parada aparece em espera. A parada foi entre tarefas. Reproduzido de novo nesta revisão com eventos fictícios. A primeira revisão não achou o caso nos 57 ciclos reais.",
+      "correction": "Olhar só a última tarefa que rodou: se ela concluiu ou ficou em espera humana com task_end, a parada é entre tarefas, sem tarefa nem etapa, e com o estado que a causa dá.",
+      "cause": {
+        "description": "_cycle procura em ordem inversa a primeira caixa diferente de done, sem parar na última tarefa",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/static/sections/cycles.js",
+      "problem": "Num ciclo que parou na conferência inicial com a fila registrada, o título diz 0 de N tarefas concluídas e o custo aparece como não medido, embora nenhuma sessão tenha aberto. O texto Nenhuma tarefa começou só aparece sem fila, porque headline testa a lista já com as não iniciadas. O desenho Ciclos diz, nesse caso, Nenhuma tarefa começou e que não houve sessão nem custo.",
+      "correction": "Usar Nenhuma tarefa começou quando todas as caixas de tarefa são ahead e, com sessions igual a 0 e eventos registrados, dizer que nenhuma sessão abriu em vez de não medido.",
+      "cause": {
+        "description": "cycle.tasks inclui as tarefas não iniciadas, e o custo nulo não distingue ausência de sessão de ausência de medida",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "headline não conta concluídas quando há caixa unrecorded. Conferido nos 57 ciclos reais, e o teste novo falha sem a correção."
+    },
+    {
+      "finding": "R2",
+      "status": "persists",
+      "reason": "CyclesMenuTest não mudou. Desligar o filtro ou deixar HALTED só com stopped ainda passa."
+    },
+    {
+      "finding": "R3",
+      "status": "persists",
+      "reason": "Nenhum caso acrescentado para essas regras. As mutações repetidas ainda passam."
+    },
+    {
+      "finding": "R4",
+      "status": "persists",
+      "reason": "_cycle não mudou, e a reprodução dá o mesmo resultado."
+    },
+    {
+      "finding": "R5",
+      "status": "persists",
+      "reason": "Com a parada na conferência e fila de três, o título ainda diz 0 de 3 tarefas concluídas, com custo não medido."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_cycles.py",
+      "approved": true,
+      "reason": "No intervalo do developer, os dois casos de C1 do tester ficaram iguais. cycles() passou a usar source(), com o mesmo efeito, e o resto é acréscimo."
+    },
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso de R1 e troca no import QUEUE, sem uso, por SECOND. Nenhuma asserção saiu, e o caso falha sem a correção."
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "approved": true,
+      "reason": "Só acrescenta /cycles, /cycles/{ciclo}/{tarefa} e dois caminhos malformados com 404. Nenhuma asserção saiu."
+    }
+  ]
+}
