@@ -8,6 +8,8 @@ O [catálogo de dogfooding](../quality-gates/dogfood.json) define os comandos do
 
 A suíte `tests/runner` roda em [grupos](DOGFOODING.md#grupos-do-gate-runner), um gate por grupo. Um arquivo `test*.py` novo ali entra em um grupo de [tests/run_group.py](../tests/run_group.py), e sem isso os gates `runner-*` reprovam.
 
+Em `tests/worktrees`, um teste espera o evento que prova, nunca um tempo fixo. Use `until`, `ended`, `gone` ou `cli`, de [worktree_case.py](../tests/worktrees/worktree_case.py), cujo limite `HANG_SECONDS` só detecta travamento. Um processo preso de fixture sai quando o teste o solta, e `ORPHAN_SECONDS` só evita órfão. Todo bloco `with Popen` encerra o grupo do processo antes de sair, porque a saída do bloco espera sem limite. `tests/config/test_worktree_waits.py` reprova o tempo fixo que encontrar. A busca é estática e não vê tentativas contadas com `range`.
+
 Nenhum gate de comando lê `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/FINDINGS.md`, `docs/specs/` ou `docs/design/` do próprio checkout: o ciclo novo [reaproveita os gates](GATES.md#conferência-inicial) quando só esses documentos mudaram. Um teste que precise de um deles usa uma cópia na fixture.
 
 O [guia de gates](GATES.md) descreve etapas, resultados e exceções. Inclua os gates do consumidor, a CLI e seus códigos de saída quando a integração fizer parte do aceite.

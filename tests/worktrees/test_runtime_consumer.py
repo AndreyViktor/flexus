@@ -433,7 +433,7 @@ class ConsumerTests(WorktreeCase):
             controller, log = self.parallel_controller(stack, root, 2, ["T003"])
             self.until(lambda: "Tarefa encerrada: T001" in log.read_text(encoding="utf-8"), "T001 não encerrou")
             (self.root / "resume").touch()
-            self.assertEqual(controller.wait(timeout=60), 1, log.read_text(encoding="utf-8"))
+            self.ended(controller, 1, log)
         backlog = (root / BACKLOG).read_text(encoding="utf-8")
         self.assertIn("| T003 | DONE |", backlog)
         self.assertIn("| T004 | TODO |", backlog)
@@ -445,7 +445,7 @@ class ConsumerTests(WorktreeCase):
         with ExitStack() as stack:
             controller, log = self.parallel_controller(stack, root, 2, ["T001", "T003"])
             controller.send_signal(signal.SIGTERM)
-            self.assertEqual(controller.wait(timeout=60), 130, log.read_text(encoding="utf-8"))
+            self.ended(controller, 130, log)
         for task in ("T001", "T003"):
             path = root / ".git/flexus-executions" / f"{task}-1" / "flexus-state/current.json"
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["state"], "interrupted")

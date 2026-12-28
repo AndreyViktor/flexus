@@ -81,7 +81,7 @@ O último resultado é o mais recente entre os registros de todos os ciclos, em 
 
 Nenhum gate de comando pode ler um documento dessa lista: `tests/config/test_planning_documents.py` reprova a leitura que encontrar. A busca é estática e não substitui a revisão. Os registros ficam ao alcance de uma sessão com escrita em `.git`, que pode forjar um `PASS`, e ele agora também vale no início de outro ciclo.
 
-**Testes que falharam.** Quando um gate de comando reprova, o Runner tira da saída até 20 identificadores das linhas `FAIL:` e `ERROR:` do unittest, só nome e classe, e a recuperação os traz mascarados na linha `Testes que falharam`. Nenhuma outra linha da saída entra no prompt.
+**Testes que falharam.** Quando um gate de comando reprova, o Runner tira da saída até 20 identificadores das linhas `FAIL:` e `ERROR:` do unittest, só nome e classe, e a recuperação os traz mascarados na linha `Testes que falharam`. Nenhuma outra linha da saída entra no prompt. O terminal mostra a mesma linha, mascarada, depois do resultado do gate no resumo da etapa: no ciclo, inclusive nos gates iniciais, na promoção e na CLI. Um gate reprovado sem teste identificado, como o de um verificador, não ganha a linha.
 
 **Exceções.** Um gate com `"exceptions": "allowed"` pode ser dispensado até uma data, inclusive:
 

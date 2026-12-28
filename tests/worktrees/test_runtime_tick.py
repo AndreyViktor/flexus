@@ -16,7 +16,8 @@ import unittest
 
 from runner.state import process_identity
 
-from worktree_case import BACKLOG, CATALOG, ENTRY, GATE, ROLES, WorktreeCase
+from worktree_case import (BACKLOG, CATALOG, ENTRY, GATE, HANG_SECONDS, ORPHAN_SECONDS, ROLES,
+                           WorktreeCase)
 
 
 class TickTests(WorktreeCase):
@@ -153,7 +154,7 @@ class TickTests(WorktreeCase):
         code = (f"import time; from pathlib import Path; Path({str(runs)!r}).open('a').write('run\\n'); "
                 f"time.sleep(30) if Path({str(slow)!r}).exists() else None; {GATE}")
         self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [
-            {"id": "stable", "python": ["-c", code], "timeout": 3}]}))
+            {"id": "stable", "python": ["-c", code], "timeout": 10}]}))
         self.simulate_clock()
         self.wait_for_quota(at="T001 tester")
         waiting, sessions = self.execution(), len(self.prompts())
@@ -215,7 +216,7 @@ class TickTests(WorktreeCase):
             os.utime(self.dev / "loose.txt", (moment, moment))
 
         def live_group():
-            process = subprocess.Popen(["sleep", "60"], start_new_session=True)
+            process = subprocess.Popen(["sleep", str(ORPHAN_SECONDS)], start_new_session=True)
             self.addCleanup(process.wait)
             self.addCleanup(process.kill)
             document = self.execution()
@@ -339,7 +340,7 @@ class TickTests(WorktreeCase):
         root = self.waiting_consumer()
         self.wait_for_quota("--tasks", "T001", at="T001 reviewer")
         self.advance(hours=2)
-        result = subprocess.run(**job, capture_output=True, text=True, timeout=25)
+        result = subprocess.run(**job, capture_output=True, text=True, timeout=HANG_SECONDS)
         log = (self.dev / ".git/flexus-runs/tick.log").read_text()
         self.assertEqual(result.returncode, 0, log)
         self.assertEqual([self.execution(project)["state"] for project in (self.dev, root)], ["finished"] * 2, log)
@@ -382,11 +383,8 @@ class TickTests(WorktreeCase):
         tick = subprocess.Popen(self.command(self.runtime, "tick"), cwd=self.root, env=self.env, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            deadline = time.monotonic() + 20
-            while self.execution(ready)["state"] != "finished":
-                if time.monotonic() >= deadline:
-                    self.fail("o segundo projeto devia chegar a DONE com o primeiro ainda preso")
-                time.sleep(0.05)
+            self.until(lambda: self.execution(ready)["state"] == "finished",
+                       "o segundo projeto devia chegar a DONE com o primeiro ainda preso")
             self.assertIsNone(tick.poll())
             self.assertEqual(self.execution()["state"], "running")
         finally:
@@ -400,14 +398,14 @@ class TickTests(WorktreeCase):
         other = self.consumer()
         self.hold_in(other)
         # The record of a prompt comes before the session reads the quota file, so wait until it is held.
-        self.change_agent("    for attempt in range(1200):",
-                          '    (fixture / "held").touch()\n    for attempt in range(1200):')
+        self.change_agent('    while (fixture / "hold").exists()',
+                          '    (fixture / "held").touch()\n    while (fixture / "hold").exists()')
         with self.background(other, "--harness", "claude-code", "--auto-resume", "2") as (running, log):
             self.until((self.root / "held").exists, "a sessão não foi aberta")
             self.wait_for_quota("--tasks", "T001", "--auto-resume", "2")
             self.assertEqual(self.execution()["state"], "waiting_quota")
             (self.root / "resume").touch()
-            self.assertEqual(running.wait(timeout=30), 0, log.read_text())
+            self.ended(running, 0, log)
         self.assertEqual(self.execution(other)["state"], "finished")
         new = self.consumer()
         self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--project-dir", str(new), "--harness", "claude-code",
@@ -486,7 +484,12 @@ active.mkdir(exist_ok=True)
 (active / str(os.getpid())).touch()
 with (fixture / "peak").open("a") as peak:
     print(len(list(active.iterdir())), file=peak)
-time.sleep(0.3)
+if (fixture / "meet").exists():
+    # Each session waits for the peak to record two active ones, and the short pause then lets a third show up.
+    deadline = time.monotonic() + float(os.environ["FLEXUS_FIXTURE_CEILING"])
+    while "2" not in (fixture / "peak").read_text().split() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    time.sleep(0.3)
 (active / str(os.getpid())).unlink()
 if (fixture / "quota").exists()""")
         self.simulate_clock()
@@ -495,6 +498,9 @@ if (fixture / "quota").exists()""")
         roots = [self.waiting_consumer(at="T001 technical_planner") for _ in range(4)]
         self.advance(hours=2)
         (self.root / "peak").unlink()
+        # The sessions of waiting_consumer open alone, so the meeting only holds from here on.
+        self.env["FLEXUS_FIXTURE_CEILING"] = str(ORPHAN_SECONDS)
+        (self.root / "meet").touch()
         self.cli(self.runtime, "tick")
         self.assertEqual([self.execution(root)["state"] for root in roots], ["finished"] * 4)
         self.assertEqual(max(map(int, (self.root / "peak").read_text().split())), 2)
@@ -517,7 +523,7 @@ if (fixture / "quota").exists()""")
                             "os dois ciclos não abriram sessão")
                         processes = [self.execution(root)["task"]["process"] for root in ordered[:2]]
                         tick.send_signal(kind)
-                        self.assertEqual(tick.wait(timeout=20), 130)
+                        self.ended(tick, 130)
                     finally:
                         if tick.poll() is None:
                             os.killpg(tick.pid, signal.SIGKILL)
@@ -594,11 +600,8 @@ if (fixture / "quota").exists()""")
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
                  for _ in range(2)]
         try:
-            deadline = time.monotonic() + 20
-            while not (any(tick.poll() is not None for tick in ticks) and len(self.prompts()) == 2
-                       and self.execution()["task"]["session"]):
-                self.assertLess(time.monotonic(), deadline, "um tick devia terminar com a sessão do outro aberta")
-                time.sleep(0.02)
+            self.until(lambda: any(tick.poll() is not None for tick in ticks) and len(self.prompts()) == 2
+                       and self.execution()["task"]["session"], "um tick devia terminar com a sessão do outro aberta")
             loser, winner = sorted(ticks, key=lambda tick: tick.poll() is None)
             self.assertEqual((loser.returncode, winner.poll()), (0, None))
             self.assertIn("ocupado", loser.stdout.read())
@@ -698,10 +701,10 @@ if (fixture / "quota").exists()""")
                 target = self.root / f"alvo-{name}"
                 target.write_text("intacto")
                 log.symlink_to(target)
-                self.assertNotEqual(subprocess.run(**job, capture_output=True, timeout=25).returncode, 0)
+                self.assertNotEqual(subprocess.run(**job, capture_output=True, timeout=HANG_SECONDS).returncode, 0)
                 self.assertEqual((target.read_text(), self.execution(root)["state"]), ("intacto", "waiting_quota"))
                 log.unlink()
-                result = subprocess.run(**job, capture_output=True, text=True, timeout=25, umask=0o022)
+                result = subprocess.run(**job, capture_output=True, text=True, timeout=HANG_SECONDS, umask=0o022)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
                 self.assertIn("T001: DONE", log.read_text())
                 self.assertEqual([stat.S_IMODE(item.stat().st_mode) for item in (log, log.parent)], [0o600, 0o700])
@@ -724,7 +727,7 @@ if (fixture / "quota").exists()""")
         # The job of Flexus visits every project, so the one of the consumer runs first.
         for name, (root, job) in reversed(list(jobs.items())):
             with self.subTest(name):
-                result = subprocess.run(**job, capture_output=True, text=True, timeout=25)
+                result = subprocess.run(**job, capture_output=True, text=True, timeout=HANG_SECONDS)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
                 self.assertIn("T001: DONE", (root / ".git/flexus-runs/tick.log").read_text())
 

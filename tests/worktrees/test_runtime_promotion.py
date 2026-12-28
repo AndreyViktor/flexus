@@ -12,7 +12,8 @@ import time
 import unittest
 
 from runner.runtime_files import runtime_files
-from worktree_case import BACKLOG, CATALOG, ENTRY, GATE, LEGACY, ON_DEMAND_DOCS, ROLES, ROOT, RULES, WorktreeCase
+from worktree_case import (BACKLOG, CATALOG, ENTRY, GATE, HANG_SECONDS, LEGACY, ON_DEMAND_DOCS, ORPHAN_SECONDS,
+                           ROLES, ROOT, RULES, WorktreeCase)
 
 
 class PromotionTests(WorktreeCase):
@@ -89,7 +90,7 @@ class PromotionTests(WorktreeCase):
 
     def flexus(self, folder, *args, code=0):
         result = subprocess.run([str(self.root / "venv/bin/flexus"), *args], cwd=folder, env=self.env,
-                                capture_output=True, text=True, timeout=60)
+                                capture_output=True, text=True, timeout=HANG_SECONDS)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
@@ -138,9 +139,9 @@ class PromotionTests(WorktreeCase):
         self.hold_in(stopped)
         with self.background_flexus(stopped) as (controller, log):
             self.flexus(stopped, "pause")
-            (self.root / "hold").unlink()
             (self.root / "resume").touch()
-            self.assertEqual(controller.wait(timeout=30), 130, log.read_text())
+            (self.root / "hold").unlink()
+            self.ended(controller, 130, log)
         (self.root / "resume").unlink()
         self.assertIn("T001: DONE", self.flexus(stopped, "run", "--resume"))
         self.assertIn("flexus-worktree.py", self.flexus(root, "schedule", "cron", "--harness", "codex"))
@@ -575,23 +576,25 @@ class PromotionTests(WorktreeCase):
     def test_a_second_promotion_is_refused_while_the_first_runs_its_gates(self):
         self.init()
         marker, release = self.root / "held-started", self.root / "held-release"
-        held = (f"import pathlib, time; pathlib.Path({str(marker)!r}).touch(); end = time.monotonic() + 30\n"
+        held = (f"import pathlib, time; pathlib.Path({str(marker)!r}).touch(); end = time.monotonic() + {ORPHAN_SECONDS}\n"
                 f"while not pathlib.Path({str(release)!r}).exists() and time.monotonic() < end: time.sleep(0.02)")
         self.write(CATALOG, json.dumps([{"id": "stable", "python": ["-c", GATE]},
                                         {"id": "held", "python": ["-c", held]}]))
         second = self.commit("candidato com gate que espera")
         with subprocess.Popen(self.command(self.runtime, "promote"), cwd=self.root, env=self.env, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as first:
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True) as first:
             try:
-                deadline = time.monotonic() + 20
-                while not marker.exists() and time.monotonic() < deadline:
-                    time.sleep(0.02)
+                self.until(marker.exists, "o gate do candidato não iniciou")
                 self.assertTrue(marker.exists(), "o gate do candidato não iniciou")
                 self.assertIn("runtime está ocupado", self.cli(self.runtime, "promote", code=1))
                 self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
             finally:
                 release.touch()
-                output, _ = first.communicate(timeout=30)
+                try:
+                    output, _ = first.communicate(timeout=HANG_SECONDS)
+                finally:
+                    if first.poll() is None:
+                        self.kill_held_cycle(first, self.dev / ".git/flexus-state/current.json")
         self.assertEqual(first.returncode, 0, output)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), second)
 
@@ -710,9 +713,9 @@ class PromotionTests(WorktreeCase):
         version = self.version_runtime(self.first)
         with self.held_consumer(root) as controller:
             self.assertIn("antes da próxima sessão", self.cli(self.runtime, "pause", *project))
-            (self.root / "hold").unlink()
             (self.root / "resume").touch()
-            self.assertEqual(controller.wait(timeout=30), 130)
+            (self.root / "hold").unlink()
+            self.ended(controller, 130)
             (self.root / "resume").unlink()
         self.assertEqual(self.execution(root)["state"], "paused")
         # The paused execution stays on the previous version.

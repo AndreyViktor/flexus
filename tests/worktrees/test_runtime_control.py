@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 from runner import telemetry
 from runner.state import process_identity
 
-from worktree_case import BACKLOG, ROLES, WorktreeCase
+from worktree_case import BACKLOG, HANG_SECONDS, ROLES, WorktreeCase
 
 SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
 
@@ -23,7 +23,7 @@ def reap(process):
     """Stop an acompanhamento that a failed assertion left running."""
     if process.poll() is None:
         process.kill()
-        process.wait(timeout=10)
+        process.wait(timeout=HANG_SECONDS)
 
 
 class ControlTests(WorktreeCase):
@@ -63,22 +63,19 @@ class ControlTests(WorktreeCase):
         """Run a cycle up to the held session of the role and never leave it behind."""
         with self.start_held_cycle() as controller:
             try:
-                deadline = time.monotonic() + 20
                 # The harness session ID arrives after the process, so a snapshot taken earlier would miss it.
-                while not ((self.root / "prompts.jsonl").exists() and self.prompts()
+                self.until(lambda: (self.root / "prompts.jsonl").exists() and self.prompts()
                            and self.prompts()[-1]["role"] == role and self.execution()["task"].get("process")
-                           and self.execution()["task"].get("session")):
-                    self.assertLess(time.monotonic(), deadline, "a sessão não foi aberta")
-                    time.sleep(0.02)
+                           and self.execution()["task"].get("session"), "a sessão não foi aberta")
                 yield controller, self.execution()["task"]["process"]
             finally:
                 if controller.poll() is None:
                     self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
 
     def release(self, controller):
-        (self.root / "hold").unlink()
         (self.root / "resume").touch()
-        code = controller.wait(timeout=20)
+        (self.root / "hold").unlink()
+        code = controller.wait(timeout=HANG_SECONDS)
         (self.root / "resume").unlink()
         return code
 
@@ -165,12 +162,10 @@ class ControlTests(WorktreeCase):
         self.hold_at("technical_planner", partial=True)
         self.init()
         with self.held_at("technical_planner") as (controller, process):
-            deadline = time.monotonic() + 10
-            while not (self.dev / "partial.txt").exists() and time.monotonic() < deadline:
-                time.sleep(0.02)
+            self.until((self.dev / "partial.txt").exists, "o trabalho parcial não apareceu")
             time.sleep(1.1)  # The state keeps seconds, and work from the same second needs confirmation.
             self.assertIn("Execução paused: T001", self.cli(self.runtime, "pause", "--now"))
-            self.assertEqual(controller.wait(timeout=5), 130)
+            self.ended(controller, 130)
             self.assertIsNone(process_identity(process["pid"]))
         self.assertEqual((self.dev / "partial.txt").read_text(), "trabalho parcial\n")
         self.assertEqual(self.execution()["state"], "paused")
@@ -192,12 +187,10 @@ class ControlTests(WorktreeCase):
         self.hold_at("developer", partial=True)
         self.init()
         with self.held_at("developer") as (controller, process):
-            deadline = time.monotonic() + 10
-            while not (self.dev / "partial.txt").exists() and time.monotonic() < deadline:
-                time.sleep(0.02)
+            self.until((self.dev / "partial.txt").exists, "o trabalho parcial não apareceu")
             before = self.kept()
             output = self.cli(self.runtime, "cancel", "--reason", "scope")
-            self.assertEqual(controller.wait(timeout=5), 130)
+            self.ended(controller, 130)
             self.assertIsNone(process_identity(process["pid"]))
         self.assertEqual(self.kept(), before)
         self.assertEqual((self.execution()["state"], self.execution()["reason"]), ("cancelled", "scope"))
@@ -279,10 +272,8 @@ class ControlTests(WorktreeCase):
         uses = ((self.first, old, self.version_runtime(self.first)), (second, new, self.version_runtime(second)))
         with self.held_consumer(old) as first_cycle, self.held_consumer(new) as second_cycle:
             # The harness reports its session after the process starts, so the state still changes once.
-            deadline = time.monotonic() + 30
-            while not all(self.execution(root)["task"].get("session") for root in (old, new)):
-                self.assertLess(time.monotonic(), deadline, "a sessão não foi identificada")
-                time.sleep(0.02)
+            self.until(lambda: all(self.execution(root)["task"].get("session") for root in (old, new)),
+                       "a sessão não foi identificada")
             before = (self.state_files(old), self.state_files(new), len(self.prompts()))
             output = self.cli(self.dev, "status")
             self.assertEqual((self.state_files(old), self.state_files(new), len(self.prompts())), before)
@@ -313,13 +304,11 @@ class ControlTests(WorktreeCase):
                 follower = subprocess.Popen(self.command(self.dev, "status", "--follow", "--interval", "1"),
                                             cwd=self.root, env=self.env, stdout=output, stderr=subprocess.STDOUT)
                 self.addCleanup(reap, follower)
-                deadline = time.monotonic() + 20
-                while "etapa technical_planner" not in report.read_text(encoding="utf-8"):
-                    self.assertLess(time.monotonic(), deadline, "o acompanhamento não mostrou a etapa")
-                    time.sleep(0.05)
+                self.until(lambda: "etapa technical_planner" in report.read_text(encoding="utf-8"),
+                           "o acompanhamento não mostrou a etapa")
                 self.validated_status(self.cli(self.dev, "status", "--json"))
                 self.assertEqual(self.release(controller), 0)
-                self.assertEqual(follower.wait(timeout=30), 0)
+                self.ended(follower, 0)
         states = [line for line in report.read_text(encoding="utf-8").splitlines() if line.startswith("Execução:")]
         self.assertIn("etapa technical_planner", states[0])
         self.assertNotIn("running", states[-1])
@@ -351,13 +340,13 @@ class ControlTests(WorktreeCase):
             for checkout in (self.dev, self.runtime):
                 for options in ((), ("--json",)):
                     result = subprocess.run(self.command(checkout, "status", *options), cwd=self.root, env=env,
-                                            capture_output=True, text=True, timeout=25)
+                                            capture_output=True, text=True, timeout=HANG_SECONDS)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(self.footprint(), before)
             self.assertEqual(process_identity(process["pid"]), process["identity"])
             self.assertIsNone(follower.poll())
             self.release(controller)
-            self.assertEqual(follower.wait(timeout=30), 0)
+            self.ended(follower, 0)
         self.assertFalse(calls.exists())
 
     def test_waiting_execution_is_shown_and_keeps_its_time_when_paused(self):
@@ -412,11 +401,9 @@ class ControlTests(WorktreeCase):
             child = record["pid"]
             try:
                 os.killpg(controller.pid, signal.SIGKILL)
-                controller.wait(timeout=10)
+                controller.wait(timeout=HANG_SECONDS)
                 os.kill(process["pid"], signal.SIGKILL)
-                deadline = time.monotonic() + 10
-                while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
-                    time.sleep(0.02)
+                self.gone(process["pid"])
                 self.assertIsNotNone(process_identity(child))
                 before = self.footprint()
                 for command in (("run", "--resume"), ("pause", "--now"), ("cancel", "--reason", "infrastructure")):
@@ -424,8 +411,7 @@ class ControlTests(WorktreeCase):
                 self.assertEqual(self.footprint(), before)
             finally:
                 os.kill(child, signal.SIGKILL)
-            while process_identity(child) is not None and time.monotonic() < deadline:
-                time.sleep(0.02)
+            self.gone(child)
         (self.root / "hold").unlink()
         self.cli(self.runtime, "run", "--resume", "--dry-run")
         self.cli(self.runtime, "cancel", "--reason", "infrastructure")

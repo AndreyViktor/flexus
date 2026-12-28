@@ -9,7 +9,7 @@ import unittest
 from panel.source import Source
 from runner import telemetry
 
-from worktree_case import BACKLOG, GATE, leaf_values, WorktreeCase
+from worktree_case import BACKLOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, leaf_values, WorktreeCase
 
 
 class InterruptionTests(WorktreeCase):
@@ -32,8 +32,11 @@ class InterruptionTests(WorktreeCase):
         self.init()
         hold = self.root / "gate-hold"
         hold.write_text("")
-        code = (f"import time; from pathlib import Path; hold = Path({str(hold)!r}); "
-                "[time.sleep(0.05) for _ in range(600) if hold.exists()]\n" + GATE)
+        pids = self.root / "gate-pids"
+        code = (f"import os, time; from pathlib import Path; hold = Path({str(hold)!r}); "
+                f"Path({str(pids)!r}).open('a').write(f'{{os.getpid()}} {{os.getcwd()}}\\n'); "
+                f"end = time.monotonic() + {ORPHAN_SECONDS}\n"
+                "while hold.exists() and time.monotonic() < end: time.sleep(0.05)\n" + GATE)
         for signal_number, expected in ((signal.SIGINT, "stopped"), (signal.SIGKILL, "lost")):
             with self.subTest(signal=signal_number):
                 consumer = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}]))
@@ -44,10 +47,11 @@ class InterruptionTests(WorktreeCase):
                             for event in telemetry.load_events(path)]
 
                 with self.background(consumer) as (controller, log):
-                    self.until(lambda: any(event["event"] == "gates_open" for event in recorded()),
-                               "o gate inicial não começou", 40)
+                    self.until(lambda: any(event["event"] == "gates_open" for event in recorded())
+                               and pids.exists() and f"{consumer}\n" in pids.read_text(),
+                               "o gate inicial não começou")
                     os.killpg(controller.pid, signal_number)
-                    controller.wait(timeout=30)
+                    controller.wait(timeout=HANG_SECONDS)
                 events = recorded()
                 names = [event["event"] for event in events]
                 self.assertFalse({"task_start", "session"} & set(names), names)
@@ -64,6 +68,8 @@ class InterruptionTests(WorktreeCase):
                 source.refresh()
                 self.assertEqual([check["state"] for check in source.status()["checks"]], [expected])
         hold.unlink()
+        # The gate of the killed Runner outlives it and ends once it sees the release.
+        self.gone(*[int(line.split()[0]) for line in pids.read_text().splitlines()])
 
     def test_killed_cycle_keeps_the_open_session_in_the_state(self):
         self.init()
@@ -73,11 +79,8 @@ class InterruptionTests(WorktreeCase):
                               env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                               start_new_session=True) as running:
             try:
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline:
-                    if path.exists() and json.loads(path.read_text())["task"]["session"]:
-                        break
-                    time.sleep(0.02)
+                self.until(lambda: path.exists() and json.loads(path.read_text())["task"]["session"],
+                           "a sessão não foi identificada")
             finally:
                 self.kill_held_cycle(running, path)
         document = json.loads(path.read_text())
@@ -246,8 +249,10 @@ class InterruptionTests(WorktreeCase):
         hold, gating = self.root / "hold-gate", self.root / "gating"
         held = (f"{GATE}; import subprocess, time; "
                 f"merged = len(subprocess.check_output(['git', 'rev-list', '--parents', '-n', '1', 'HEAD']).split()) > 2; "
-                f"Path({str(gating)!r}).touch() if merged and Path({str(hold)!r}).exists() else None; "
-                f"[time.sleep(0.05) for _ in range(400) if merged and Path({str(hold)!r}).exists()]")
+                f"import os; "
+                f"Path({str(gating)!r}).write_text(str(os.getpid())) if merged and Path({str(hold)!r}).exists() else None; "
+                f"end = time.monotonic() + {ORPHAN_SECONDS}\n"
+                f"while merged and Path({str(hold)!r}).exists() and time.monotonic() < end: time.sleep(0.05)")
         root = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", held]}]))
         worktree = self.task_worktree(root, "T001-1")
         self.hold_in(worktree)
@@ -259,13 +264,14 @@ class InterruptionTests(WorktreeCase):
             self.git(root, "add", "note.txt")
             self.git(root, "commit", "-qm", "docs: pessoa")
             person = self.git(root, "rev-parse", "HEAD")
-            (self.root / "hold").unlink()
             (self.root / "resume").touch()
-            self.until(gating.exists, "os gates da integração não começaram", seconds=30)
+            (self.root / "hold").unlink()
+            self.until(lambda: gating.exists() and gating.read_text(), "os gates da integração não começaram")
             self.kill_held_cycle(controller, path)
-            controller.wait(timeout=10)
+            controller.wait(timeout=HANG_SECONDS)
         self.assertEqual(self.git(root, "rev-parse", "HEAD"), person)
         hold.unlink()
+        self.gone(int(gating.read_text()))
         sessions = len(self.prompts())
         output = self.cli(self.runtime, "run", "--project-dir", str(root), "--execution", "T001-1", "--resume")
         self.assertIn("T001: DONE", output)

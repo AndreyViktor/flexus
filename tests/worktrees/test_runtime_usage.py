@@ -8,7 +8,7 @@ import unittest
 
 from runner import telemetry
 
-from worktree_case import ROLES, USAGE, WorktreeCase
+from worktree_case import HANG_SECONDS, ROLES, USAGE, WorktreeCase
 
 
 class UsageTests(WorktreeCase):
@@ -63,13 +63,8 @@ class UsageTests(WorktreeCase):
                               stderr=subprocess.DEVNULL, start_new_session=True) as running:
             try:
                 path = self.dev / ".git/flexus-state/current.json"
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline:
-                    if path.exists() and self.execution()["task"]["session"]:
-                        break
-                    time.sleep(0.02)
-                else:
-                    self.fail("a sessão simulada não chegou ao evento de inicialização")
+                self.until(lambda: path.exists() and self.execution()["task"]["session"],
+                           "a sessão simulada não chegou ao evento de inicialização")
             finally:
                 self.kill_held_cycle(running, path)
         (self.root / "hold").unlink()
@@ -117,14 +112,12 @@ class UsageTests(WorktreeCase):
                 with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.DEVNULL,
                                       stderr=subprocess.DEVNULL, start_new_session=True) as running:
                     try:
-                        deadline = time.monotonic() + 20
-                        while not any(len(file.read_text().splitlines()) >= 2 for file in runs.glob("*.jsonl")):
-                            self.assertLess(time.monotonic(), deadline, "o consumo parcial não foi gravado")
-                            time.sleep(0.02)
+                        self.until(lambda: any(len(file.read_text().splitlines()) >= 2 for file in runs.glob("*.jsonl")),
+                                   "o consumo parcial não foi gravado")
                         if target == "harness":
                             process = json.loads(path.read_text())["task"]["process"]
                             os.killpg(process["pid"], signal.SIGKILL)
-                            running.wait(timeout=20)
+                            running.wait(timeout=HANG_SECONDS)
                     finally:
                         self.kill_held_cycle(running, path)
                 (self.root / "hold").unlink()

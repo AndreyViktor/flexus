@@ -4,11 +4,47 @@ A literal timeout, a wait with a number or a clock plus a number is a limit that
 is static, over the syntax tree of the suite; it does not see the limits that a fixture writes as a range of attempts.
 """
 import ast
+import os
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
+
+from runner import gates
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 SUITE = CHECKOUT / "tests/worktrees"
+
+
+# Temporary cases of WorktreeCase whose process never answers, with the limit reduced.
+HANGING = """import os, subprocess, sys
+from pathlib import Path
+import worktree_case
+
+worktree_case.HANG_SECONDS = 1
+SILENT = [sys.executable, "-c", "import time; time.sleep(60)"]
+
+
+class Hanging(worktree_case.WorktreeCase):
+    def setUp(self):
+        self.root, self.env = Path.cwd(), dict(os.environ)
+
+    def command(self, checkout, *args):
+        return SILENT
+
+    def test_cli(self):
+        self.cli(self.root)
+
+    def test_until(self):
+        self.until(lambda: False, "o evento nunca acontece")
+
+    def test_ended(self):
+        process = subprocess.Popen(SILENT)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        self.ended(process, 0)
+"""
 
 
 def numeric(node):
@@ -58,6 +94,17 @@ class WaitTests(unittest.TestCase):
                  for path in sorted(SUITE.glob("*.py"))
                  for line in fixed_waits(path.read_text(encoding="utf-8"))]
         self.assertEqual(found, [])
+
+    def test_a_real_hang_still_fails_with_the_name_of_the_test(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "hanging.py").write_text(HANGING, encoding="utf-8")
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join([folder, str(CHECKOUT), str(SUITE)]))
+            result = subprocess.run([sys.executable, "-B", "-m", "unittest", "hanging"], cwd=folder, env=env,
+                                    capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        failed = gates.failed_tests(result.stderr)
+        self.assertEqual(sorted(name.split()[0] for name in failed), ["test_cli", "test_ended", "test_until"],
+                         result.stderr)
 
 
 if __name__ == "__main__":

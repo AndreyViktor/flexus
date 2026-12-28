@@ -648,12 +648,9 @@ class ResumptionTests(WorktreeCase):
                               env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                               start_new_session=True) as running:
             try:
-                deadline = time.monotonic() + 10
                 path = self.dev / ".git/flexus-state/current.json"
-                while time.monotonic() < deadline:
-                    if path.exists() and json.loads(path.read_text())["task"]["session"]:
-                        break
-                    time.sleep(0.02)
+                self.until(lambda: path.exists() and json.loads(path.read_text())["task"]["session"],
+                           "a sessão não foi identificada")
             finally:
                 self.kill_held_cycle(running, path)
         (self.root / "hold").unlink()

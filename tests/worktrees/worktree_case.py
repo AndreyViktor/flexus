@@ -18,6 +18,10 @@ from runner.runtime_files import runtime_files
 from runner.state import process_identity
 
 
+# A wait ends with the event that it proves. This limit only detects a hang, so a loaded machine never reaches it.
+HANG_SECONDS = 300
+# A held process of a fixture ends when its test releases it. This ceiling only keeps an orphan from living forever.
+ORPHAN_SECONDS = 2 * HANG_SECONDS
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
@@ -112,12 +116,12 @@ if (fixture / "overage").exists() and (fixture / "overage").read_text() == f"{ta
 if (fixture / "crash").exists() and (fixture / "crash").read_text() == f"{task} {role}":
     raise SystemExit(1)
 if (fixture / "hold").exists():
-    for attempt in range(300):
-        if (fixture / "resume").exists():
-            break
+    # The session goes on with the resume file. Without it, the removal of the hold file ends the session untouched.
+    deadline = time.monotonic() + ORPHAN_SECONDS
+    while (fixture / "hold").exists() and not (fixture / "resume").exists() and time.monotonic() < deadline:
         time.sleep(0.05)
-    else:
-        raise SystemExit("timeout da fixture")
+    if not (fixture / "resume").exists():
+        raise SystemExit("sessão presa abandonada pela fixture")
 # The runtime that runs the session shows its handoff version in the examples of its role instructions.
 version = re.search(r'"version": "(\d+\.\d+\.\d+)"', prompt)[1]
 handoff = {"version": version, "task": task, "role": role}
@@ -222,7 +226,7 @@ class WorktreeCase(unittest.TestCase):
             command.write_text(f"#!/bin/sh\nexec {shlex_quote(sys.executable)} -B "
                                f"{shlex_quote(str(self.root / 'agent.py'))} {name} \"$@\"\n")
             command.chmod(0o700)
-        (self.root / "agent.py").write_text(AGENT)
+        (self.root / "agent.py").write_text(AGENT.replace("ORPHAN_SECONDS", str(ORPHAN_SECONDS)))
         # No test may ask the schedulers of the machine. By default it has none of the Flexus jobs.
         self.scheduler("launchctl", "exit 113")
         self.scheduler("crontab", "echo 'crontab: no crontab for test' >&2; exit 1")
@@ -263,7 +267,7 @@ class WorktreeCase(unittest.TestCase):
 
     def cli(self, checkout, *args, code=0):
         result = subprocess.run(self.command(checkout, *args), cwd=self.root, env=self.env,
-                                capture_output=True, text=True, timeout=25)
+                                capture_output=True, text=True, timeout=HANG_SECONDS)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
@@ -301,9 +305,7 @@ class WorktreeCase(unittest.TestCase):
             if process and process_identity(process["pid"]) == process["identity"]:
                 with suppress(ProcessLookupError):
                     os.killpg(process["pid"], signal.SIGKILL)
-                deadline = time.monotonic() + 10
-                while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
-                    time.sleep(0.02)
+                self.gone(process["pid"])
 
     def start_held_cycle(self):
         return subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"),
@@ -394,7 +396,6 @@ class WorktreeCase(unittest.TestCase):
         """Hold the sessions of these projects only, until release_held."""
         self.change_agent('if (fixture / "hold").exists():', 'if (fixture / "hold").exists() and str(Path.cwd()) '
                           'in (fixture / "hold").read_text().splitlines():')
-        self.change_agent("range(300)", "range(1200)")
         (self.root / "hold").write_text("\n".join(map(str, roots)))
 
     @contextmanager
@@ -406,13 +407,13 @@ class WorktreeCase(unittest.TestCase):
                                                       stderr=subprocess.STDOUT, start_new_session=True) as controller:
             state_path = root / ".git/flexus-state/current.json"
             try:
-                deadline = time.monotonic() + 30
-                while not ((self.root / "prompts.jsonl").exists()
-                           and any(record["cwd"] == str(root) for record in self.prompts())
-                           and self.execution(root)["task"].get("process")):
+                def opened():
                     self.assertIsNone(controller.poll(), log.read_text())
-                    self.assertLess(time.monotonic(), deadline, "a sessão não foi aberta")
-                    time.sleep(0.02)
+                    return ((self.root / "prompts.jsonl").exists()
+                            and any(record["cwd"] == str(root) for record in self.prompts())
+                            and self.execution(root)["task"].get("process"))
+
+                self.until(opened, "a sessão não foi aberta")
                 yield controller
             finally:
                 if controller.poll() is None:
@@ -432,15 +433,24 @@ class WorktreeCase(unittest.TestCase):
                 if controller.poll() is None:
                     self.kill_held_cycle(controller, root / ".git/flexus-state/current.json")
 
-    def until(self, condition, message, seconds=20):
-        deadline = time.monotonic() + seconds
+    def until(self, condition, message):
+        deadline = time.monotonic() + HANG_SECONDS
         while not condition():
             self.assertLess(time.monotonic(), deadline, message)
             time.sleep(0.02)
 
+    def gone(self, *pids):
+        """Wait for processes that are not children of the test, such as an orphan harness or gate."""
+        self.until(lambda: all(process_identity(pid) is None for pid in pids), "um processo da fixture não terminou")
+
+    def ended(self, process, code, log=None):
+        """Wait for the end of a child process and check its exit code."""
+        actual = process.wait(timeout=HANG_SECONDS)
+        self.assertEqual(actual, code, log.read_text(encoding="utf-8") if log else None)
+
     def release_held(self, *controllers):
-        (self.root / "hold").unlink()
         (self.root / "resume").touch()
+        (self.root / "hold").unlink()
         for controller in controllers:
-            self.assertEqual(controller.wait(timeout=30), 0)
+            self.ended(controller, 0)
         (self.root / "resume").unlink()

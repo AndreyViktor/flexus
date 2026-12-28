@@ -9,7 +9,6 @@ import signal
 import subprocess
 import time
 import unittest
-from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
@@ -17,7 +16,7 @@ from panel.source import Source
 from runner import telemetry
 from runner.status import open_round
 
-from worktree_case import BACKLOG, CATALOG, GATE, ROLES, WorktreeCase
+from worktree_case import BACKLOG, CATALOG, GATE, ORPHAN_SECONDS, ROLES, WorktreeCase
 
 STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
 
@@ -355,10 +354,17 @@ class CycleGateTests(WorktreeCase):
         hold.write_text("")
         code = (f"import os, time; from pathlib import Path; hold = Path({str(hold)!r}); "
                 f"log = Path({str(self.rounds)!r}); log.open('a').write(f'start {{os.getcwd()}}\\n'); "
-                "[time.sleep(0.05) for _ in range(600) if os.getcwd() in hold.read_text().splitlines()]; "
+                f"end = time.monotonic() + {ORPHAN_SECONDS}\n"
+                "while os.getcwd() in hold.read_text().splitlines() and time.monotonic() < end: time.sleep(0.05)\n"
                 f"log.open('a').write(f'end {{os.getcwd()}}\\n'); {GATE}")
         self.init()
         return [self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}])) for _ in range(count)]
+
+    def hold_gates(self, *roots):
+        """Replace the list in one step: a gate that read a half written file would leave its wait."""
+        new = self.root / "gate-hold.new"
+        new.write_text("\n".join(map(str, roots)))
+        new.replace(self.root / "gate-hold")
 
     def started(self):
         return self.rounds.read_text().splitlines() if self.rounds.exists() else []
@@ -375,9 +381,11 @@ class CycleGateTests(WorktreeCase):
             with self.background(second) as (waiter, log):
                 self.until(lambda: "Aguardando vez" in log.read_text(), "o segundo não esperou a vez")
                 self.assertNotIn(f"start {second}", self.started())
-                time.sleep(1)
-                (self.root / "gate-hold").write_text("")
-                self.assertEqual((holder.wait(timeout=30), waiter.wait(timeout=30)), (0, 0), log.read_text())
+                # Held long enough to exceed the gate of the second execution, even when Python starts slowly.
+                time.sleep(5)
+                self.hold_gates()
+                self.ended(holder, 0, log)
+                self.ended(waiter, 0, log)
         lines = self.started()
         for start, end in zip(lines[::2], lines[1::2]):
             self.assertEqual(start.replace("start", "end", 1), end, lines)
@@ -396,8 +404,9 @@ class CycleGateTests(WorktreeCase):
             self.until(lambda: {f"start {first}", f"start {second}"} <= set(self.started()),
                        "as rodadas não se cruzaram")
             self.assertFalse([line for line in self.started() if line.startswith("end")])
-            (self.root / "gate-hold").write_text("")
-            self.assertEqual((one.wait(timeout=30), two.wait(timeout=30)), (0, 0))
+            self.hold_gates()
+            self.ended(one, 0)
+            self.ended(two, 0)
         self.assertEqual(self.waits(first) + self.waits(second), [])
 
     def test_an_abrupt_end_frees_the_turn_of_gates(self):
@@ -418,7 +427,9 @@ class CycleGateTests(WorktreeCase):
                 self.run_consumer(third, code=0)
                 self.assertNotIn(f"end {first}", self.started())
         finally:
-            hold.write_text("")
+            self.hold_gates()
+        # The orphan gate still runs in the folder of the fixture until it sees the release.
+        self.until(lambda: f"end {first}" in self.started(), "o gate órfão não terminou")
 
     def test_an_open_round_is_recorded_while_its_gate_is_held(self):
         # C1: the opening of the round is in the cycle file while its gate is still held after the planner.
@@ -445,7 +456,7 @@ class CycleGateTests(WorktreeCase):
             self.assertEqual([(record["event"], record.get("red"), record.get("gate")) for record in records[-2:]],
                              [("gates_open", True, None), ("gate_start", None, "stable")])
             hold.unlink()
-            self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
+            self.ended(controller, 0, log)
 
 
     def test_the_opening_of_a_cycle_is_recorded_while_its_first_gates_are_held(self):
@@ -467,9 +478,7 @@ class CycleGateTests(WorktreeCase):
                        for event in recorded())
 
         with self.background(consumer) as (controller, log):
-            deadline = time.monotonic() + 40
-            while not quick_recorded() and time.monotonic() < deadline:
-                time.sleep(0.05)
+            self.until(quick_recorded, "o gate rápido não foi gravado enquanto o inicial estava preso")
             self.assertTrue(quick_recorded(), "o gate rápido não foi gravado enquanto o inicial estava preso")
             names = [event["event"] for event in recorded()]
             self.assertEqual(names[0], "cycle_start")
@@ -477,7 +486,7 @@ class CycleGateTests(WorktreeCase):
             self.assertIn("gates_open", names)
             self.assertNotIn("task_start", names)
             hold.unlink()
-            self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
+            self.ended(controller, 0, log)
 
     def shown_check(self, root):
         """The check as status, its JSON and the panel show it, which have to agree."""
@@ -527,18 +536,23 @@ class CycleGateTests(WorktreeCase):
                 command = self.command(self.runtime, "run", "--project-dir", str(consumer), "--harness", "codex",
                                        "--tasks", task)
                 with log.open("w") as output, subprocess.Popen(command, cwd=self.root, env=self.env, stdout=output,
-                                                              stderr=subprocess.STDOUT) as controller:
+                                                              stderr=subprocess.STDOUT,
+                                                              start_new_session=True) as controller:
                     try:
-                        self.until(lambda: self.quick_done(consumer), "o gate rápido não terminou", 40)
-                        text, check = self.shown_check(consumer)
-                        self.assertEqual((check["state"], check["next"], check["pending"]),
-                                         ("running", task, ["stable"]))
-                        self.assertIn(f"Próxima tarefa: {task}", text)
-                        self.assertIn("Faltam: stable", text)
-                        self.assertEqual(check["usual"] is not None, usual)
+                        try:
+                            self.until(lambda: self.quick_done(consumer), "o gate rápido não terminou")
+                            text, check = self.shown_check(consumer)
+                            self.assertEqual((check["state"], check["next"], check["pending"]),
+                                             ("running", task, ["stable"]))
+                            self.assertIn(f"Próxima tarefa: {task}", text)
+                            self.assertIn("Faltam: stable", text)
+                            self.assertEqual(check["usual"] is not None, usual)
+                        finally:
+                            self.hold.unlink()
+                        self.ended(controller, 0, log)
                     finally:
-                        self.hold.unlink()
-                    self.assertEqual(controller.wait(timeout=60), 0, log.read_text())
+                        if controller.poll() is None:
+                            self.kill_held_cycle(controller, consumer / ".git/flexus-state/current.json")
 
     def test_a_refused_initial_gate_says_that_no_task_started(self):
         # T100 C4
@@ -558,8 +572,9 @@ class CycleGateTests(WorktreeCase):
                 "raise SystemExit(1)")
         self.init()
         consumer = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}]))
-        with patch.dict(os.environ, FLEXUS_TEST_TOKEN=secret):
-            output = self.run_consumer(consumer)
+        # The cycle receives the environment of the fixture, copied before this test started.
+        self.env["FLEXUS_TEST_TOKEN"] = secret
+        output = self.run_consumer(consumer)
         self.assertRegex(output, rf"(?m)^Testes que falharam: test_{re.escape(telemetry.MASK)} \(suite\.Case\)$")
         self.assertNotIn(secret, output)
         self.assertNotIn("Traceback", output)
@@ -579,12 +594,13 @@ class CycleGateTests(WorktreeCase):
                 self.assertEqual((bool(check["waiting_since"]), check["pending"], check["gates"]), (True, [], []))
                 self.assertIn(f"Esperando a vez dos gates desde {check['waiting_since']}", text)
                 time.sleep(1)
-                (self.root / "gate-hold").write_text(str(second))
+                self.hold_gates(second)
                 self.until(lambda: f"start {second}" in self.started(), "o segundo não recebeu a vez")
                 _, check = self.shown_check(second)
                 self.assertEqual((check["waiting_since"], check["pending"]), (None, ["stable"]))
-                (self.root / "gate-hold").write_text("")
-                self.assertEqual((holder.wait(timeout=30), waiter.wait(timeout=30)), (0, 0), log.read_text())
+                self.hold_gates()
+                self.ended(holder, 0, log)
+                self.ended(waiter, 0, log)
 
     def rounds_of(self, root):
         return [event for path in (root / ".git/flexus-runs").glob("*.events.ndjson")
@@ -618,7 +634,7 @@ class CycleGateTests(WorktreeCase):
                     and found and not found["red"] and found["pending"] == ["stable"])
 
         with self.background(consumer) as (controller, log):
-            self.until(held, "o gate rápido não terminou com o outro preso", 40)
+            self.until(held, "o gate rápido não terminou com o outro preso")
             events = self.rounds_of(consumer)
             opening = max(i for i, event in enumerate(events) if event["event"] == "gates_open")
             self.assertEqual({event["event"] for event in events[opening + 1:]}, {"gate_start", "gate_provisional"})
@@ -640,7 +656,7 @@ class CycleGateTests(WorktreeCase):
             for found in (status["execution"]["round"], shown["round"]):
                 self.assertEqual((found["pending"], found["opened_at"]), (["stable"], events[opening]["at"]))
             self.hold.unlink()
-            self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
+            self.ended(controller, 0, log)
         self.assertNotIn("faltam:", self.cli(self.runtime, "status", "--project-dir", str(consumer)))
 
     def test_a_round_that_changes_the_project_leaves_no_result(self):

@@ -23,6 +23,7 @@ from jsonschema import Draft202012Validator
 from flexus_config.configuration import ConfigError, inside_project, resolve_config, unique_json_object, validate
 from providers.contract import CONFIGURATION, DELIVERY, SECURITY
 from runner.backlog import TASK_ROW
+from runner.prompt import failed_note
 
 CHECKOUT = Path(__file__).resolve().parents[1]
 METHODOLOGY_CATALOG = "quality-gates/methodology.json"
@@ -444,7 +445,7 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
         run.duration, run.finished = time.monotonic() - run.started, time.time()
         run.output.seek(0)
         run.text = run.output.read().decode("utf-8", errors="replace")
-        run.tests = failed_tests(run.text) if capture and status == FAIL else ()
+        run.tests = failed_tests(run.text) if status == FAIL else ()
         if ended:
             ended(run.gate.id, status, run.duration, run.tests)
 
@@ -666,6 +667,8 @@ def conclude(results: list[Result], stage: str) -> None:
             mode += " · definição proposta"
         seen.add(result.gate.id)
         print(f"{result.status:<14} {result.gate.id} · {result.gate.scope} · {mode} · {result.reason}", flush=True)
+        if result.status == FAIL and result.tests:
+            print(f"Testes que falharam: {failed_note(result)}", flush=True)
     impeding = [result for result in results if result.impedes]
     problems = [f"Gate {result.gate.id} {result.reason}." for result in impeding]
     correctable = all(result.status == FAIL for result in impeding)

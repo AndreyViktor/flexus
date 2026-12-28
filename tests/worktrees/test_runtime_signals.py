@@ -10,7 +10,7 @@ import unittest
 
 from runner.state import process_identity
 
-from worktree_case import CATALOG, GATE, WorktreeCase
+from worktree_case import CATALOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, WorktreeCase
 
 
 def ignore_sigint():
@@ -22,14 +22,9 @@ class SignalTests(WorktreeCase):
     """Signals of the controller, the shared lock and orphan sessions."""
 
     def wait_for_held_harness(self):
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            if (self.root / "prompts.jsonl").exists() and self.prompts():
-                task = self.execution()["task"]
-                if task.get("process"):
-                    return task["process"], self.prompts()[-1]["worker"]
-            time.sleep(0.02)
-        self.fail("o harness simulado não foi registrado")
+        self.until(lambda: (self.root / "prompts.jsonl").exists() and self.prompts()
+                   and self.execution()["task"].get("process"), "o harness simulado não foi registrado")
+        return self.execution()["task"]["process"], self.prompts()[-1]["worker"]
 
     def test_controller_signals_wait_for_harness(self):
         self.init()
@@ -42,7 +37,7 @@ class SignalTests(WorktreeCase):
                         process, _ = self.wait_for_held_harness()
                         self.assertEqual(process_identity(process["pid"]), process["identity"])
                         controller.send_signal(kind)
-                        self.assertEqual(controller.wait(timeout=12), 130)
+                        self.ended(controller, 130)
                         self.assertIsNone(process_identity(process["pid"]))
                         document = self.execution()
                         self.assertEqual((document["state"], document["cause"]), ("interrupted", "interrupted"))
@@ -71,7 +66,7 @@ prompt = sys.stdin.read()""")
             with self.subTest(signal=kind):
                 self.fresh()
                 (self.root / "hold").touch()
-                with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(25)"]) as unrelated:
+                with subprocess.Popen([sys.executable, "-c", f"import time; time.sleep({ORPHAN_SECONDS})"]) as unrelated:
                     try:
                         with self.start_held_cycle() as controller:
                             child = None
@@ -81,7 +76,7 @@ prompt = sys.stdin.read()""")
                                 self.assertNotEqual(launcher_process["pid"], child)
                                 self.assertIsNotNone(process_identity(child))
                                 controller.send_signal(kind)
-                                self.assertEqual(controller.wait(timeout=12), 130)
+                                self.ended(controller, 130)
                                 self.assertIsNone(process_identity(launcher_process["pid"]))
                                 self.assertIsNone(process_identity(child))
                                 self.assertIsNone(unrelated.poll())
@@ -101,7 +96,7 @@ prompt = sys.stdin.read()""")
         # C2: promote stops on SIGINT with code 130 even when it was started with SIGINT ignored.
         self.init()
         marker = self.root / "held-started"
-        held = f"import os, time; open({str(marker)!r}, 'w').write(str(os.getpid())); time.sleep(30)"
+        held = f"import os, time; open({str(marker)!r}, 'w').write(str(os.getpid())); time.sleep({ORPHAN_SECONDS})"
         self.write(CATALOG, json.dumps([{"id": "stable", "python": ["-c", GATE]},
                                         {"id": "held", "python": ["-c", held]}]))
         self.commit("candidato com gate que dorme")
@@ -109,12 +104,10 @@ prompt = sys.stdin.read()""")
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    start_new_session=True, preexec_fn=ignore_sigint)
         try:
-            deadline = time.monotonic() + 20
-            while not (marker.exists() and marker.read_text()) and time.monotonic() < deadline:
-                time.sleep(0.02)
+            self.until(lambda: marker.exists() and marker.read_text(), "o gate do candidato não iniciou")
             self.assertTrue(marker.exists() and marker.read_text(), "o gate do candidato não iniciou")
             process.send_signal(signal.SIGINT)
-            self.assertEqual(process.wait(10), 130)
+            self.ended(process, 130)
             self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
         finally:
             if process.poll() is None:
@@ -132,7 +125,7 @@ prompt = sys.stdin.read()""")
             try:
                 process, worker = self.wait_for_held_harness()
                 os.kill(worker, signal.SIGKILL)
-                controller.wait(timeout=10)
+                controller.wait(timeout=HANG_SECONDS)
                 self.write("loose.txt", "parcial")
                 before = self.footprint()
                 self.assertIn("ocupado", self.cli(self.runtime, "run", "--resume", "--confirm-partial", code=1))
@@ -141,12 +134,10 @@ prompt = sys.stdin.read()""")
             finally:
                 self.kill_held_cycle(controller, self.dev / ".git/flexus-state/current.json")
         (self.root / "hold").unlink()
-        deadline = time.monotonic() + 10
-        while process_identity(process["pid"]) is not None and time.monotonic() < deadline:
-            time.sleep(0.02)
+        self.gone(process["pid"])
         self.assertIsNone(process_identity(process["pid"]))
 
-        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(25)"]) as unrelated:
+        with subprocess.Popen([sys.executable, "-c", f"import time; time.sleep({ORPHAN_SECONDS})"]) as unrelated:
             try:
                 document = self.execution()
                 document["task"]["process"]["pid"] = unrelated.pid
@@ -161,11 +152,10 @@ prompt = sys.stdin.read()""")
         self.init()
         (self.root / "hold").touch()
         with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex"), cwd=self.root, env=self.env,
-                              text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as cycle:
+                              text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              start_new_session=True) as cycle:
             try:
-                deadline = time.monotonic() + 10
-                while not (self.root / "prompts.jsonl").exists() and time.monotonic() < deadline:
-                    time.sleep(0.05)
+                self.until((self.root / "prompts.jsonl").exists, "a sessão não foi aberta")
                 self.assertTrue((self.root / "prompts.jsonl").exists())
                 for checkout, command in ((self.runtime, "promote"),
                                           (self.runtime, "rollback"),
@@ -176,7 +166,11 @@ prompt = sys.stdin.read()""")
                 self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
             finally:
                 (self.root / "resume").touch()
-                output, _ = cycle.communicate(timeout=20)
+                try:
+                    output, _ = cycle.communicate(timeout=HANG_SECONDS)
+                finally:
+                    if cycle.poll() is None:
+                        self.kill_held_cycle(cycle, self.dev / ".git/flexus-state/current.json")
         self.assertEqual(cycle.returncode, 0, output)
         self.assertIn("T001: DONE", output)
         self.assertIn(self.first, self.cli(self.runtime, "status"))
@@ -186,13 +180,17 @@ prompt = sys.stdin.read()""")
         (self.root / "hold").touch()
         with subprocess.Popen(self.command(self.runtime, "run", "--harness", "codex", "--tasks", "T001"),
                               cwd=self.root, env=self.env, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as cycle:
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True) as cycle:
             try:
                 self.wait_for_held_harness()
                 self.assertIn("T001", self.cli(self.runtime, "status"))
             finally:
                 (self.root / "resume").touch()
-                output, _ = cycle.communicate(timeout=20)
+                try:
+                    output, _ = cycle.communicate(timeout=HANG_SECONDS)
+                finally:
+                    if cycle.poll() is None:
+                        self.kill_held_cycle(cycle, self.dev / ".git/flexus-state/current.json")
         self.assertEqual(cycle.returncode, 0, output)
         self.assertIn("T001: DONE", output)
 
@@ -205,13 +203,14 @@ prompt = sys.stdin.read()""")
             self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001"))
             process = self.execution(root)["task"]["process"]
             os.killpg(controller.pid, signal.SIGKILL)
-            controller.wait(timeout=10)
+            controller.wait(timeout=HANG_SECONDS)
             try:
                 self.assertEqual(process_identity(process["pid"]), process["identity"])
                 self.assertIn(f"projeto {root}.", self.run_consumer(root))
                 self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T002")
             finally:
                 os.killpg(process["pid"], signal.SIGKILL)
+                self.gone(process["pid"])
 
     def test_without_a_maximum_three_executions_open_their_sessions_together(self):
         """C2: with no maximum configured, nothing holds back an execution that has a slot to take."""
@@ -240,7 +239,7 @@ prompt = sys.stdin.read()""")
                 self.until(lambda: "Aguardando vez" in log.read_text(), "a terceira não esperou")
                 self.assertEqual(len(self.prompts()), 2)
                 waiter.send_signal(signal.SIGINT)
-                self.assertEqual(waiter.wait(timeout=12), 130)
+                self.ended(waiter, 130)
             self.run_consumer(third, "--dry-run", code=0)
             self.assertIn("excedente: wait", self.cli(self.runtime, "limits"))
             self.cli(self.runtime, "limits", "--excess", "refuse")
@@ -253,7 +252,7 @@ prompt = sys.stdin.read()""")
             with self.background(third) as (waiter, log):
                 self.until(lambda: "Aguardando vez" in log.read_text(), "a terceira não esperou")
                 self.release_held(one, two)
-                self.assertEqual(waiter.wait(timeout=30), 0, log.read_text())
+                self.ended(waiter, 0, log)
 
     def test_an_abrupt_end_frees_the_slot_of_the_execution(self):
         self.init()
