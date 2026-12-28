@@ -16,4 +16,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** Nenhum. O plano recomenda o perfil `critical`, porque a mudança afeta permissões. A decisão é de uma pessoa.
 
-**Desenvolvimento.** Implementado, com [evidências e limites](evidence/T109.md). Próximo passo: revisão.
+**Desenvolvimento.** Implementado, com [evidências e limites](evidence/T109.md). A [revisão](handoffs/T109/4-reviewer.json) pediu correção de R1 e R2, na classificação do shell. Próximo passo: correção do developer.

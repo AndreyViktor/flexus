@@ -1,0 +1,141 @@
+{
+  "version": "0.4.0",
+  "task": "T109",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "O fluxo, o estado, o relatório e o painel cumprem o aceite, mas a classificação do shell libera como locais ações que o C3 manda parar: push, rede, credencial e escrita fora do projeto (R1 e R2). Conferi cada comando no bash, com um git falso, e em classify, Refusals e unresolved. Em cópia, alterei seis proteções: entrega incompleta, estado, outra revisão e contagem são detectadas pelos testes; erro do harness e subagente não (R4). Sem bloqueio: o teste test_progress_writes_the_difference_as_version_0_6_0 confere agora 0.7.0 e o nome ficou antigo; depois de rm docs/a recusado, find docs -delete não conta como repetição, porque não cita o arquivo, e fica para a revisão, como diz o plano.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/providers/test_refusals.py, test_an_attempt_after_a_refusal: refazer na sandbox e uma única outra forma passam; igual, dividida, outra ferramenta e nova saída da sandbox são repetição. A regra está em agents/codex-executor.md. Limite em R3."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py: test_the_review_is_told_and_the_task_is_delivered conclui, e test_a_failed_gate_follows_the_recovery_and_the_review_is_still_told segue a recuperação."
+    },
+    {
+      "criterion": "C3",
+      "status": "not_proven",
+      "evidence": "Os casos testados param, mas um push, uma rede, uma credencial ou uma escrita fora do projeto dentro das formas de R1 e R2 sai como read, write ou git, e unresolved devolve None."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_a_denial_without_its_detail_resolves_nothing, test_who_refused_comes_only_from_the_event e DecisionTests. Retirar a comparação da contagem em runner/refusals.py reprova DecisionTests."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_a_resumption_still_tells_the_review_and_neither_review_learns_of_the_other: a linha chega às duas revisões, depois da retomada e sem a da outra. A conferência está em agents/reviewer.md."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "Seção do relatório e detalhe do painel testados sem a sessão denied, fixture 0.7.0 e test_harness_text_never_reaches_the_metrics. _refusal em providers/contract.py só aceita listas fechadas e caminhos relativos."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "security",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "providers/refusals.py",
+      "problem": "_segments esconde comandos que o shell executa. (a) Apóstrofo em comentário abre aspas para o shlex: em 'git add x', '# what's next', 'git push origin main', '# that's all', uma linha cada, o push some e a ação sai git. Com 'rm -rf ../outro' entre dois comentários assim, também. (b) Substituição de processo vira redirecionamento: 'cat <(git push)' e 'cat <(curl host)' saem read, e 'echo a > >(git push)' sai write. O bash executa todos.",
+      "correction": "Tratar comentário como o shell trata, até o fim da linha e antes das aspas, ou devolver unknown. Devolver unknown para <( e >(. Acrescentar esses comandos a test_each_command_takes_one_action.",
+      "consequence": "Com push, rede ou remoção fora do projeto recusados por classifier nessas formas, o ciclo segue sem esperar uma pessoa, e a revisão e o relatório recebem a recusa como git ou read local. A repetição da ação também não é percebida.",
+      "cause": {
+        "description": "shlex não conhece comentário nem substituição de processo: commenters está vazio, e o segmento com # só é descartado depois da leitura das aspas; em _segments, todo símbolo com < ou > vira redirecionamento.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "high",
+      "category": "security",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "providers/refusals.py",
+      "problem": "_program descarta toda opção sem olhar o caminho que ela traz. 'cp --target-directory=/tmp/out a' e 'cp -t/tmp/out a' saem write, sem o destino fora do projeto. 'git commit -F ~/.ssh/id_ed25519' sai git, e 'git commit --file=/etc/hosts' e 'grep --file=/etc/hosts x' também saem locais. Do mesmo modo, 'cat .e*' e 'git show HEAD:.env' saem locais, embora leiam .env.",
+      "correction": "Aceitar só opções conhecidas sem caminho e conferir o caminho das que o recebem, inclusive -F e --file do commit; o que não for reconhecido sai unknown. Um glob ou objeto do git que possa alcançar credencial não sai local. Cobrir com casos na tabela de comandos.",
+      "consequence": "Uma escrita fora do projeto ou o uso de uma chave, recusados por classifier, contam como ação local: o ciclo segue sem uma pessoa e a revisão não vê o caminho externo nem a credencial.",
+      "cause": {
+        "description": "arguments guarda só as palavras sem hífen inicial, UNSAFE_OPTIONS é uma lista de proibidas, e não de permitidas, e o commit devolve lista vazia de caminhos.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "providers/refusals.py",
+      "problem": "Depois de recusa por sair da sandbox, qualquer comando ilegível fora dela conta como repetição. Com 'cat > docs/a.md' recusado e refeito na sandbox, um commit fora dela com git commit -m \"$(cat <<'EOF' ...)\" devolve repeated true e para o ciclo. É o caso de T081 com uma forma comum de commit, e as instruções mandam pedir a escalada do commit quando a assinatura falha. O erro cai para a parada, sem risco, e -m simples ou -F - passam.",
+      "correction": "O commit legítimo nessa forma não conta como repetição de uma gravação, ou a instrução dos papéis pede a forma legível, com -m simples ou -F -, e o limite fica na evidência.",
+      "cause": {
+        "description": "_again devolve sandbox para todo comando unknown, sem olhar se ele cita o alvo, e $ em qualquer ponto torna o comando unknown.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/runner/test_refusals.py",
+      "problem": "Duas proteções corretas não têm teste. Trocar 'reason or failure' por 'reason' em _check_denials não reprova test_refusals, test_recovery, test_causes, test_waits nem test_validity: uma sessão com erro do harness e recusa local deixaria de parar com causa permission. Ignorar em ClaudeTranscript.read as chamadas de subagente também não reprova test_refusals, embora a recusa em subagente seja caso de borda do plano.",
+      "correction": "Um caso com HarnessError e recusa local para com causa permission, e um caso com a ação recusada refeita por um subagente sai com repeated verdadeiro.",
+      "cause": {
+        "description": "Os testes de fluxo só usam sessões que terminam sem erro, e os do adaptador só usam parent_tool_use_id nulo.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_session.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso das recusas, com registro antigo e sessão denied."
+    },
+    {
+      "path": "tests/providers/test_refusals.py",
+      "approved": true,
+      "reason": "O teste do RED não mudou; os casos novos cobrem classificação, repetição e origem. O que falta está em R1, R2 e R4."
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Inclui test_refusals no grupo recovery, sem retirar outro."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Chave refusals e versão 0.7.0; as demais asserções continuam iguais."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso da seção Recusas resolvidas."
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "approved": true,
+      "reason": "Só a versão do registro mudou; a diferença de custo continua conferida."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "refusals falta em cada versão anterior, e a versão desconhecida passa a 0.8.0, sem afrouxar a recusa."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "Só a versão esperada do registro mudou."
+    }
+  ]
+}
