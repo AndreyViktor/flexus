@@ -67,7 +67,7 @@ def _before(moment: str, seconds: float) -> str:
     return (parse_moment(moment) - datetime.timedelta(seconds=seconds)).strftime(state.MOMENT)
 
 
-def _finish(row: dict) -> str | None:
+def finish(row: dict) -> str | None:
     """End of a session. A partial record has none, and its duration says until when it worked."""
     if row["ended_at"] or not row["started_at"] or row["duration_seconds"] is None:
         return row["ended_at"]
@@ -148,7 +148,7 @@ def _started_by(active: Callable[[str], bool | None]) -> Callable[[dict], bool |
     return lambda start: active(start["cycle"])
 
 
-def _description(events: list[dict], members: list[dict], now: str, active: Callable[[str], bool | None],
+def description(events: list[dict], members: list[dict], now: str, active: Callable[[str], bool | None],
                  known: dict | None = None) -> dict:
     """An opening as runner.opening describes it, with the moment from which its box counts the time.
 
@@ -185,7 +185,7 @@ def checks(events: list[dict], now: str, active: Callable[[str], bool | None] = 
 
     found = []
     for name in sorted(opened.keys() & opening.without_task(events), reverse=True):
-        described = _description(events, opened[name], now, active, known)
+        described = description(events, opened[name], now, active, known)
         stopped = described["state"] in (opening.STOPPED, opening.LOST)
         if described["state"] in (RUNNING, UNKNOWN) or (stopped and not superseded(name, described)):
             found.append(described)
@@ -304,17 +304,17 @@ def _worked(stretches: dict[str, list[dict]], rows: list[dict]) -> float:
     last = {cycle: next(event["at"] for event in reversed(stretch) if event["event"] not in ROUND)
             for cycle, stretch in stretches.items()}
     return sum(_seconds(stretch[0]["at"], max([last[cycle], *filter(None, (
-        _finish(row) for row in rows if row["cycle"] == cycle))])) for cycle, stretch in stretches.items())
+        finish(row) for row in rows if row["cycle"] == cycle))])) for cycle, stretch in stretches.items())
 
 
-def _by_cycle(events: list[dict]) -> dict[str, list[dict]]:
+def by_cycles(events: list[dict]) -> dict[str, list[dict]]:
     found = defaultdict(list)
     for event in events:
         found[event["cycle"]].append(event)
     return found
 
 
-def _entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active: Callable[[str], bool | None],
+def entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active: Callable[[str], bool | None],
            written: dict, known: dict) -> dict:
     """The delivery of a task as one cycle left it, since the first cycle that worked on it.
 
@@ -384,7 +384,7 @@ def opened_with(events: list[dict], entry: dict, now: str,
     for name in entry["cycles"]:
         first = next((event for event in events if event["cycle"] == name and event["event"] == "task_start"), None)
         if name in opened and first and first["task"] == entry["task"]:
-            return _description(events, opened[name], now, active, known)
+            return description(events, opened[name], now, active, known)
     return None
 
 
@@ -397,7 +397,7 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
     latest cycle stays, however old.
     """
     known = known or {"session": {}, "checks": {}}
-    by_cycle = _by_cycle(events)
+    by_cycle = by_cycles(events)
     # A pause or a cancellation without a cycle has its own file and opens nothing.
     opened = sorted({event["cycle"] for event in events if event["event"] in ("task_start", "session")}, reverse=True)
     # The section of the experiment lists its executions. Here only the latest one may need attention.
@@ -411,7 +411,7 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
         if index >= RECENT and pair not in missing:
             continue
         missing.discard(pair)
-        found.append(_entry(by_cycle, rows, name, task, active, written or {}, known))
+        found.append(entry(by_cycle, rows, name, task, active, written or {}, known))
     return found
 
 
@@ -421,13 +421,13 @@ def deliveries(events: list[dict], rows: list[dict], skip: set[str],
 
     A task in the middle of a cycle has its own. Skip has the tasks that the page already shows.
     """
-    by_cycle = _by_cycle(events)
+    by_cycle = by_cycles(events)
     starts = [event for event in events if event["event"] == "task_start" and event.get("purpose") != EXPERIMENT]
     latest: dict[str, str] = {}
     for event in sorted(starts, key=lambda event: event["cycle"], reverse=True):
         if event["task"] not in skip:
             latest.setdefault(event["task"], event["cycle"])
-    return [_entry(by_cycle, rows, name, task, active, {}, {"session": {}, "checks": {}})
+    return [entry(by_cycle, rows, name, task, active, {}, {"session": {}, "checks": {}})
             for task, name in list(latest.items())[:RECENT]]
 
 

@@ -32,6 +32,7 @@ VIEWS = ("status", "tasks", "costs", "performance", "quality", "comparison", "ex
 VIEW = re.compile(rf"/api/projects/([a-z0-9-]+)/({'|'.join(VIEWS)})")
 TASK = re.compile(r"/api/projects/([a-z0-9-]+)/tasks/(T\d{3})")
 PAIR = re.compile(r"/api/projects/([a-z0-9-]+)/comparison/tasks(?:/(T\d{3})/(T\d{3}))?")
+CYCLE = re.compile(r"/api/projects/([a-z0-9-]+)/cycles(?:/(\d{8}T\d{6}-\d+)/(T\d{3}))?")
 SESSION = re.compile(r"/api/projects/([a-z0-9-]+)/sessions/(\d{8}T\d{6}-\d+)/(T\d{3})/(\d{1,4})")
 ANSWER = re.compile(r"/api/chat/([0-9a-f]{32})")
 TOKEN = "{{token}}"
@@ -144,6 +145,9 @@ class Panel:
                     return self._status(match[1], source)
                 # A project without an experiment has an empty section, not an unknown address.
                 return getattr(source, match[2])() or {}
+            if (match := CYCLE.fullmatch(path)) and (source := self._source(match[1])):
+                # The list and the open task go together, so that the page does not blink when another one opens.
+                return {"cycles": source.cycles(), "open": match[2] and source.cycles(match[2], match[3])}
             if (match := PAIR.fullmatch(path)) and (source := self._source(match[1])):
                 return source.compared_tasks([name for name in match.groups()[1:] if name])
             if (match := TASK.fullmatch(path)) and (source := self._source(match[1])):

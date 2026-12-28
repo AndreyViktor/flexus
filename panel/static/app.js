@@ -5,6 +5,7 @@ import assistant from "./sections/assistant.js";
 import compare from "./sections/compare.js";
 import configuration from "./sections/configuration.js";
 import costs from "./sections/costs.js";
+import cycles from "./sections/cycles.js";
 import experiment from "./sections/experiment.js";
 import performance from "./sections/performance.js";
 import projects from "./sections/projects.js";
@@ -16,7 +17,7 @@ import workflows from "./sections/workflows.js";
 
 // What belongs to the project that is open, and what Flexus decides for all of them.
 const MENUS = {
-  "of-project": [[status, tasks, assistant], [compare, costs, performance, quality, experiment], [workflows, configuration]],
+  "of-project": [[status, cycles, tasks, assistant], [compare, costs, performance, quality, experiment], [workflows, configuration]],
   "of-flexus": [[runtime, projects]],
 };
 const SECTIONS = Object.values(MENUS).flat(2);
@@ -271,8 +272,8 @@ async function enter() {
 /** Open the project of the state in the place where the person is. */
 function move() {
   Object.assign(state, { status: null, found: null });
-  // A session or a task of another project does not exist in this one.
-  const inside = [status, tasks].includes(state.section) && state.argument.length > 0;
+  // A session, a task or a cycle of another project does not exist in this one.
+  const inside = [status, cycles, tasks].includes(state.section) && state.argument.length > 0;
   if (inside || state.section === projects) location.hash = "#status";
   else enter();
 }

@@ -15,6 +15,8 @@ from runner.telemetry import ACCEPTED, CHANGES_REQUESTED
 ROLE, RED, GATES, INTEGRATION, CHECK = "role", "red", "gates", "integration", "check"
 DONE, NOW, RETURNED, HELD, PAUSED, CANCELLED, STOPPED, UNKNOWN, NEXT, SKIPPED = (
     "done", "now", "returned", "held", "paused", "cancelled", "stopped", "unknown", "next", "skipped")
+# Only the diagram of one cycle has these: the step was done in an earlier cycle, or nothing says whether it ran.
+EARLIER, UNRECORDED = "earlier", "unrecorded"
 MEASURES = ("cost", "seconds", "share", "max_context_tokens", "missing")
 # What the record of an execution says about its task, when it is not the end of the latest cycle.
 RECORDED = {"waiting_quota": HELD, "waiting_provider": HELD, "paused": PAUSED, "cancelled": CANCELLED}
@@ -45,6 +47,15 @@ def planned(flow: dict, agents: dict, usual: dict, integration: bool = False) ->
 
     return [_step(name, kind, agent(name) if kind == ROLE else None, usual.get(name))
             for name, kind in _order(flow["roles"], flow.get("red", False), integration)]
+
+
+def box(identifier: str, kind: str, state: str, rows: list[dict] = ()) -> dict:
+    """A box that is not a step of a workflow, with what its sessions took."""
+    step = _step(identifier, kind, None, None)
+    if rows:
+        _measured(step, rows, None, {})
+    step.update(state=state, passes=len(rows), runs=[])
+    return step
 
 
 def checked(drawn: dict, found: dict) -> dict:
@@ -111,7 +122,7 @@ class _Walk:
         if not self.together:
             return
         events = self.together
-        found = {**timeline.gates_round(events), "gates": rounds.finished(events)}
+        found = {**timeline.gates_round(events), "gates": rounds.finished(events), "cycle": events[0]["cycle"]}
         self.together = []
         role = self.session and self.session["role"]
         step = self.checking()
@@ -143,7 +154,7 @@ class _Walk:
             elif event["role"] in REVIEWERS and row["result"] == CHANGES_REQUESTED:
                 self.rejected = True
         elif name == "red":
-            self.reds.append({key: event.get(key) for key in ("at", "status", "confirmed", "duration_seconds")})
+            self.reds.append({key: event.get(key) for key in ("cycle", "at", "status", "confirmed", "duration_seconds")})
             self.failed, self.passed = (None, True) if event["confirmed"] else (RED, False)
         elif name == "correction":
             # A rejected integration has no findings: it may also have no round of gates, as in a conflict.
@@ -151,7 +162,8 @@ class _Walk:
                 if self.failed == INTEGRATION:
                     self.integrations[-1]["rejected"] = True
                 else:
-                    self.integrations.append({"at": event["at"], "rejected": True, "duration_seconds": None,
+                    self.integrations.append({"cycle": event["cycle"], "at": event["at"], "rejected": True,
+                                              "duration_seconds": None,
                                               "passed": 0, "of": 0, "failed": [], "gates": []})
             self.failed, self.again = None, DEVELOPER
         elif name == "recovery":
@@ -187,7 +199,7 @@ class _Walk:
         return role
 
 
-def _standing(standing: str, cause: str | None, recorded: str | None, concluded: bool) -> str:
+def stand(standing: str, cause: str | None, recorded: str | None, concluded: bool) -> str:
     """How the step of the delivery looks. Only a failure and a Runner that died are a stop."""
     if recorded in RECORDED:
         return RECORDED[recorded]
@@ -207,7 +219,8 @@ def _measured(step: dict, rows: list[dict], spent: float | None, reviews: dict) 
 
 
 def _checked(step: dict, runs: list[dict]) -> None:
-    step["runs"] = [{key: value for key, value in run.items() if key not in ("events", "kind", "last")} for run in runs]
+    step["runs"] = [{key: value for key, value in run.items() if key not in ("cycle", "events", "kind", "last")}
+                    for run in runs]
     # Only the latest pass lists every gate. The earlier ones keep what needs reading: the refusals.
     for run in step["runs"][:-1]:
         if "gates" in run:
@@ -217,10 +230,11 @@ def _checked(step: dict, runs: list[dict]) -> None:
 
 def steps(flow: dict, events: list[dict], rows: list[dict], standing: str, cause: str | None = None,
           recorded: str | None = None, worktree: bool = False, concluded: bool = False, agents: dict | None = None,
-          usual: dict | None = None, wait: str | None = None) -> dict:
+          usual: dict | None = None, wait: str | None = None, only: str | None = None) -> dict:
     """The diagram of a delivery. Standing is the state of its latest cycle and recorded the one of its execution.
 
-    Wait is the kind of the wait that goes on, which holds the delivery before a box.
+    Wait is the kind of the wait that goes on, which holds the delivery before a box. Only is the cycle whose passes and
+    measures count: the position and the limits used still come from the whole delivery.
     """
     agents, usual = agents or {}, usual or {}
     present = {row["role"] for row in rows} | {event["role"] for event in events if event["event"] == "session"}
@@ -238,7 +252,7 @@ def steps(flow: dict, events: list[dict], rows: list[dict], standing: str, cause
         at = None
     else:
         at = walk.position()
-    how = _standing(standing, cause, recorded, concluded) if at else None
+    how = stand(standing, cause, recorded, concluded) if at else None
     held = None
     if wait == "gates":
         held = RED if walk.session and walk.session["role"] == TESTER else walk.checking()
@@ -250,6 +264,14 @@ def steps(flow: dict, events: list[dict], rows: list[dict], standing: str, cause
         at, how = held, HELD
     red = flow.get("red", False) or bool(walk.reds) or at == RED
     found = planned({**flow, "roles": roles, "red": red}, agents, usual, worktree)
+
+    def counted(items: list[dict]) -> list[dict]:
+        return [item for item in items if only is None or item["cycle"] == only]
+
+    before = {row["role"] for row in rows if row["cycle"] != only} if only else set()
+    before |= {kind for kind, runs in ((RED, walk.reds), (GATES, walk.gates), (INTEGRATION, walk.integrations))
+               if only and any(run["cycle"] != only for run in runs)}
+    rows = counted(rows)
     spent = total(rows, "cost")
     reviews = {(event["cycle"], event["session"]): event for event in events if event["event"] == "review"}
     for step in found:
@@ -259,11 +281,11 @@ def steps(flow: dict, events: list[dict], rows: list[dict], standing: str, cause
             step["runs"] += [{**dict.fromkeys(("number", "result", "cause", "verdict", "cost", "duration_seconds")),
                               **{key: (step["agent"] or {}).get(key) for key in AGENT}, "cycle": event["cycle"],
                               "partial": True}
-                             for event in walk.unrecorded if event["role"] == step["id"]]
+                             for event in counted(walk.unrecorded) if event["role"] == step["id"]]
             if step["runs"] and step["runs"][-1]["model"]:
                 step["agent"] = {key: step["runs"][-1][key] for key in AGENT}
         else:
-            _checked(step, {RED: walk.reds, GATES: walk.gates, INTEGRATION: walk.integrations}[step["kind"]])
+            _checked(step, counted({RED: walk.reds, GATES: walk.gates, INTEGRATION: walk.integrations}[step["kind"]]))
         step["passes"] = len(step["runs"])
     place = next((index for index, step in enumerate(found) if step["id"] == at), None)
     for index, step in enumerate(found):
@@ -275,6 +297,8 @@ def steps(flow: dict, events: list[dict], rows: list[dict], standing: str, cause
             step["state"] = RETURNED if returned else DONE
         elif later:
             step["state"] = NEXT
+        elif step["id"] in before:
+            step["state"] = EARLIER
         else:
             # Old records have no round of gates, but a review only opens after them.
             passed = step["kind"] == GATES and any(other["passes"] for other in found[index + 1:])

@@ -56,6 +56,9 @@ class ServerTest(unittest.TestCase):
                          {"delivery": None, "experiment": None, "all": None})
         self.assertEqual(json.loads(self.request("/api/projects/projeto/experiment")[1]), {})
         self.assertIsNone(json.loads(self.request("/api/projects/projeto/tasks/T001")[1])["task"])
+        for path in ("cycles", f"cycles/{CYCLE}/T001"):
+            status, body, _ = self.request(f"/api/projects/projeto/{path}")
+            self.assertEqual((status, json.loads(body)["cycles"]), (200, []), path)
         self.assertFalse((self.project / ".git/flexus-runs").exists())
 
     def test_pages_that_load_together_are_not_refused(self):
@@ -70,7 +73,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("/api/overview", Host="example.invalid")[0], 403)
         for path in ("/../flexus.yaml", "/__main__.py", "/static/app.js", "/index.html", "/api/projects/ausente/status",
                      "/api/projects/projeto", "/api/projects/projeto/refresh", "/api/projects/projeto/tasks/T1",
-                     f"/api/projects/projeto/sessions/{CYCLE}/T001/1", "/api/chat/" + "0" * 32):
+                     f"/api/projects/projeto/sessions/{CYCLE}/T001/1", "/api/chat/" + "0" * 32,
+                     f"/api/projects/projeto/cycles/{CYCLE}", "/api/projects/projeto/cycles/x/T001"):
             self.assertEqual(self.request(path)[0], 404, path)
         self.assertEqual(self.request("/api/overview", "PUT")[0], 501)
 

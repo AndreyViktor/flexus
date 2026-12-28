@@ -13,7 +13,7 @@ from typing import Callable
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import board, costs, diagram, live, performance, proposal, quality, rounds, runtime, session, timeline
+from panel import board, costs, cycles as history, diagram, live, performance, proposal, quality, rounds, runtime, session, timeline
 from panel import trials
 from panel import workflows
 from panel.comparison import comparison
@@ -205,6 +205,54 @@ class Source:
         return lambda workflow: {**checks, **{role: roles[(workflow, role)] for role in STEPS
                                               if (workflow, role) in roles}}
 
+    def _drawer(self, found: dict) -> tuple:
+        """How the delivery of a task is described and drawn, the same in every section that shows one."""
+        tasks = {task["id"]: task for task in found["tasks"]}
+        configured = workflows.agents(self.project, self._runtime(), workflows.harness_in_use(self.delivered))
+        flows, usual = {flow["id"]: flow for flow in configured["flows"]}, self._step_usual(found)
+        defaults = declared.defaults()
+
+        def described(entry: dict) -> None:
+            task = tasks.get(entry["task"], {})
+            entry.update(title=task.get("title"), workflow=self._running(entry, task))
+
+        def drawn(entry: dict, kept: dict | None, integrated: set, **options) -> dict | None:
+            """The diagram of a described entry, which loses its events. None without the start of its task."""
+            events, name = entry.pop("events"), entry["task"]
+            start = next((event for event in reversed(events) if event["event"] == "task_start"), None)
+            if not start:
+                return None
+            workflow = entry["workflow"]["name"]
+            flow = {**defaults[workflow], **(start.get("workflow") or {}), "roles": entry["workflow"]["roles"]}
+            return diagram.steps(
+                flow, events, entry["sessions"], entry["state"], entry["cause"],
+                recorded=kept["state"] if kept else None,
+                worktree=(name, start.get("task_attempt")) in integrated,
+                agents=kept["agents"] if kept else flows.get(workflow, {}).get("agents"), usual=usual(workflow),
+                wait=(entry.get("wait") or {}).get("kind"), **options)
+
+        return configured, flows, usual, described, drawn
+
+    def cycles(self, cycle: str | None = None, task: str | None = None) -> list[dict] | dict | None:
+        """The cycles of the project, newest first, without the diagrams. With a cycle and a task, only that diagram."""
+        found = self._board()
+        tasks = {item["id"]: item for item in found["tasks"]}
+        _, flows, _, described, drawn = self._drawer(found)
+        integrated = live.worktrees(self.common, {row["task"] for row in self.delivered})
+
+        def draw(entry: dict) -> dict:
+            described(entry)
+            made = drawn(entry, None, integrated, only=entry["cycle"])
+            if made:
+                return made
+            # Without the start of the task, only its sessions say which steps ran.
+            flow = {**declared.defaults()[entry["workflow"]["name"]], "roles": entry["workflow"]["roles"]}
+            return diagram.steps(flow, [], entry["sessions"], "finished")
+
+        records = history.Records(self.events, self.rows, self.trials, state.now(), draw,
+                                  {name: item["title"] for name, item in tasks.items()})
+        return records.listed() if cycle is None else records.opened(cycle, task)
+
     def status(self) -> dict:
         found, at = self._board(), state.now()
         tasks = {task["id"]: task for task in found["tasks"]}
@@ -218,13 +266,7 @@ class Source:
         live.link(cycles, opened)
         linked = {item["id"]: item for item in opened}
         trial = self._experiment(cycles)
-        configured = workflows.agents(self.project, self._runtime(), workflows.harness_in_use(self.delivered))
-        flows, usual = {flow["id"]: flow for flow in configured["flows"]}, self._step_usual(found)
-
-        def described(entry: dict) -> None:
-            task = tasks.get(entry["task"], {})
-            entry.update(title=task.get("title"), workflow=self._running(entry, task))
-
+        configured, flows, usual, described, drawn = self._drawer(found)
         for cycle in cycles:
             described(cycle)
         attention = live.attention(found, cycles, at, opened, not trial or trial["done"] < trial["of"])
@@ -234,33 +276,21 @@ class Source:
         for entry in previous:
             described(entry)
         integrated = live.worktrees(self.common, {entry["task"] for entry in [*cycles, *previous]})
-        defaults = declared.defaults()
 
         def checked(entry: dict, diagrammed: dict) -> dict:
             found = live.opened_with(self.events, entry, at, known=self.usual)
             return diagram.checked(diagrammed, found) if found else diagrammed
 
-        def drawn(entry: dict, kept: dict | None) -> dict | None:
-            events, name = entry.pop("events"), entry["task"]
-            start = next((event for event in reversed(events) if event["event"] == "task_start"), None)
-            if not start:
-                return None
-            workflow = entry["workflow"]["name"]
-            flow = {**defaults[workflow], **(start.get("workflow") or {}), "roles": entry["workflow"]["roles"]}
-            return checked(entry, diagram.steps(
-                flow, events, entry["sessions"], entry["state"], entry["cause"],
-                recorded=kept["state"] if kept else None,
-                worktree=(name, start.get("task_attempt")) in integrated,
-                concluded=tasks.get(name, {}).get("state") == "DONE",
-                agents=kept["agents"] if kept else flows.get(workflow, {}).get("agents"), usual=usual(workflow),
-                wait=(entry.get("wait") or {}).get("kind")))
+        def delivered(entry: dict, kept: dict | None) -> dict | None:
+            made = drawn(entry, kept, integrated, concluded=tasks.get(entry["task"], {}).get("state") == "DONE")
+            return made and checked(entry, made)
 
         for cycle in cycles:
-            cycle["diagram"] = drawn(cycle, linked.get(cycle["execution"]))
+            cycle["diagram"] = delivered(cycle, linked.get(cycle["execution"]))
         brief = ("cycle", "task", "title", "purpose", "workflow", "state", "cause", "started_at", "ended_at",
                  "counted_from")
         previous = [{**{key: entry[key] for key in brief}, "cost": total(entry["sessions"], "cost"),
-                     "diagram": drawn(entry, recorded if recorded and recorded["task"] == entry["task"]
+                     "diagram": delivered(entry, recorded if recorded and recorded["task"] == entry["task"]
                                       and entry["purpose"] != EXPERIMENT else None)} for entry in previous]
 
         def ahead(task: dict) -> dict:

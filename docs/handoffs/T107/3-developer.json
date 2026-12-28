@@ -1,0 +1,34 @@
+{
+  "version": "0.4.0",
+  "task": "T107",
+  "role": "developer",
+  "summary": "Seção Ciclos: cada ciclo passado como linha de caixas, com o diagrama da tarefa naquele ciclo, correções, gates, paradas e ligação entre ciclos retomados. API /cycles, testes de C1 a C6, guias e evidência.",
+  "evidence": ["docs/evidence/T107.md"],
+  "decisions": [
+    "Source.cycles() devolve a lista e Source.cycles(ciclo, tarefa) só o diagrama. O servidor junta os dois em cycles e open, porque o teste RED usa a lista como retorno direto.",
+    "Ciclo sem cycle_start nem resume e sem cycle_end fica com estado nulo, salvo se o Runner ainda roda.",
+    "Estado igual em live, sem usar o estado gravado da execução nem o backlog de hoje para ciclos passados.",
+    "A lista mostra os 10 ciclos mais recentes e um botão mostra todos."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "panel/cycles.py", "symbols": ["Records"]},
+    {"path": "panel/diagram.py", "symbols": ["steps", "box", "stand", "EARLIER", "UNRECORDED"]},
+    {"path": "panel/live.py", "symbols": ["entry", "description", "finish", "by_cycles"]},
+    {"path": "panel/source.py", "symbols": ["Source._drawer", "Source.cycles", "Source.status"]},
+    {"path": "panel/__main__.py", "symbols": ["CYCLE", "Panel.get"]},
+    {"path": "panel/static/sections/cycles.js", "symbols": ["draw", "one", "inside"]},
+    {"path": "panel/static/parts.js", "symbols": ["figures", "summary", "diagram"]},
+    {"path": "panel/static/detail.js", "symbols": ["passes", "stepDetail", "detail"]},
+    {"path": "panel/static/format.js", "symbols": ["STEP_NAMES", "STEP_STATES", "MISSING"]},
+    {"path": "panel/static/app.js", "symbols": ["MENUS", "move"]}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_cycles.py", "symbols": ["CycleDiagramTest", "CycleStopTest", "OldCycleTest"]},
+    {"path": "tests/panel/test_cycles_page.py", "symbols": ["CyclesPageTest", "CyclesMenuTest"]}
+  ],
+  "test_changes": [
+    {"path": "tests/panel/test_cycles.py", "reason": "acrescenta os casos de C2 a C5 e os auxiliares written e source. Os dois testes de C1 do tester não mudaram."},
+    {"path": "tests/panel/test_server.py", "reason": "acrescenta os endereços /cycles e os caminhos malformados com 404 (C6), sem remover asserções."}
+  ]
+}

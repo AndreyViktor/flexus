@@ -114,7 +114,7 @@ a.box:hover, .box[aria-expanded=true] { background: var(--hover); }
 .box[aria-expanded=true] { box-shadow: 0 0 0 2px var(--ink); }
 .box.again { box-shadow: 4px 4px 0 var(--line); }
 .box.again[aria-expanded=true] { box-shadow: 0 0 0 2px var(--ink), 5px 5px 0 1px var(--line); }
-.box.next, .box.skipped { border: 1px dashed var(--mute); }
+.box.next, .box.skipped, .box.ahead, .box.earlier, .box.unrecorded { border: 1px dashed var(--mute); }
 .box.now { border: 2px solid var(--good); }
 .box.returned, .box.held, .box.paused, .box.unknown { border: 2px solid var(--warning); }
 .box.stopped, .box.cancelled { border: 2px solid var(--critical); }
@@ -124,7 +124,8 @@ a.box:hover, .box[aria-expanded=true] { background: var(--hover); }
   color: var(--warning-text); font-weight: 650;
 }
 .box.stopped .state, .box.cancelled .state { color: var(--critical-text); font-weight: 650; }
-.box.done .state, .box.next .state, .box.skipped .state { color: var(--soft); }
+.box.done .state, .box.next .state, .box.skipped .state, .box.ahead .state, .box.earlier .state,
+.box.unrecorded .state { color: var(--soft); }
 /* The way back stays out of the part that scrolls, so it is never cut. */
 .loop { grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); margin: 4px 0 0; padding: 0 3px;
   font-size: 12px; color: var(--soft); }

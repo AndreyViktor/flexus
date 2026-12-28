@@ -13,6 +13,7 @@ O painel transforma esses registros em respostas para uma pessoa:
 | Está rodando? Está indo bem? | Status |
 | Preciso fazer alguma coisa agora? | Status, em "Atenção agora" e "Esperam uma pessoa" |
 | O que vem depois? | Status, em "Próxima tarefa" ou "Na fila deste ciclo" |
+| O que aconteceu em um ciclo que já passou? | Ciclos |
 | O que o agente fez nesta etapa? | Detalhe da sessão, em Status e em Tarefas |
 | Para onde vai o dinheiro? O que dá para reduzir? | Custos |
 | Por que demora? | Desempenho |
@@ -60,6 +61,7 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Tela | Endereço | Conteúdo, na ordem |
 | --- | --- | --- |
 | Status | `#status`, `#status/T080/developer` | Progresso do backlog, atenção agora, execuções paradas, conferência inicial, ciclo ativo com fase, ritmo, custo e diagrama, próxima tarefa ou fila, o que espera uma pessoa, tarefas anteriores. Com mais de uma execução aberta, o resumo da máquina e os grupos por necessidade de uma pessoa |
+| Ciclos | `#ciclos`, `#ciclos/{ciclo}/parada`, `#ciclos/{ciclo}/T080/developer` | Filtro por resultado e um cartão por ciclo, do mais novo ao mais antigo: resultado, duração, custo, ligação com o ciclo que continua e com o que o continuou, e a linha de caixas (retomada, conferência, tarefas na ordem em que rodaram, parada e não iniciadas). Sob o cartão, o detalhe da caixa aberta |
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
 | Comparar | `#comparar/modelos/developer` | Aba Modelos: etapa e workflow, a frase de comparação, uma linha por modelo e esforço com um ponto por tarefa em custo, tempo de agente e pico de contexto, a evolução da etapa, o que ficou de fora e a tabela |
@@ -84,6 +86,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 **Conferência inicial.** Antes da primeira tarefa, um cartão mostra que o ciclo confere o projeto, há quanto tempo, o usual, a rodada de gates por dentro, e a tarefa esperada com o diagrama. A espera pela vez dos gates aparece separada. Se um gate reprovar ou o Runner sumir, o cartão diz qual foi e que nenhuma tarefa começou, até outro ciclo. No diagrama, a conferência é a caixa **Conferência**, só na primeira tarefa do ciclo, e o tempo dela não entra no da tarefa. Em Projetos, a coluna Agora diz conferência inicial.
 
 **Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
+
+**Ciclos.** Uma tarefa aberta mostra o mesmo diagrama de Status, só com as passagens, os gates, o tempo e o custo daquele ciclo. Etapa feita antes aparece como "em ciclo anterior", e etapa sem nada registrado como "sem registro". Os limites de correção e recuperação contam a entrega inteira até aquele ciclo. A duração vai do primeiro registro ao fim, ou ao último registro quando o Runner sumiu, sem o intervalo até a retomada, que fica na caixa Parada, e com a espera pela vez dos gates, informada ao lado. A parada na conferência inicial fica na caixa Conferência. A lista das tarefas que não começaram vem do primeiro ciclo da cadeia que registrou o início; sem ele, a tela diz o que o registro não informa, sem deduzir do backlog de hoje. O experimento não entra, e o ciclo em execução é acompanhado em Status. A tela mostra os 10 mais recentes, e um botão mostra todos.
 
 **Comparação de modelos.** Um agente é modelo e esforço, e cada tarefa concluída é um ponto, com custo e tempo somados e o maior contexto das suas sessões na etapa. A mediana pede 5 tarefas com a medida. Abaixo disso os pontos continuam, e a linha diz "amostra pequena". A frase compara os dois agentes usados por último que têm a amostra. Tarefa com mais de um agente na etapa, tarefa aberta, medida ausente em alguma sessão e experimento ficam fora, e a tela diz quais. Passar o mouse ou focar um ponto destaca a tarefa em todos os gráficos, e o clique fixa. Cada gráfico é uma parada do Tab, e as setas andam entre os pontos.
 
@@ -149,6 +153,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | `/api/projects` | Resumo de cada projeto |
 | `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram` e a rodada aberta gate a gate (`round.gates`), conferências iniciais (`checks`), alertas, próxima tarefa, fila (`queued`), medianas, execuções abertas com os comandos de cada uma (`executions`) e o que a máquina faz (`machine`) |
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
+| `/api/projects/{id}/cycles` e `/cycles/{ciclo}/T080` | `cycles`, sem os diagramas, com caixas, ligações, parada, totais e o que falta (`missing`: `events`, `end`, `queue`, `times`, `cost`), e `open`, o diagrama da tarefa pedida ou `null` |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |
 | `/api/projects/{id}/comparison` | Por etapa, um ponto por tarefa e, por workflow, as linhas dos agentes, a diferença, as tarefas mistas, o que não foi medido e a evolução |

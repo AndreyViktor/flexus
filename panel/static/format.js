@@ -8,7 +8,10 @@ export const ROLE_NAMES = {
   second_reviewer: "Segundo reviewer",
 };
 // The steps of a diagram: the roles and what the Runner does between them.
-export const STEP_NAMES = { ...ROLE_NAMES, check: "Conferência", red: "RED", gates: "Gates", integration: "Integração" };
+export const STEP_NAMES = {
+  ...ROLE_NAMES, check: "Conferência", red: "RED", gates: "Gates", integration: "Integração", retomada: "Retomada",
+  parada: "Parada",
+};
 export const DOES = {
   check: "Confere o projeto antes da primeira tarefa do ciclo.",
   technical_planner: "Planeja a entrega e define os critérios.", tester: "Escreve o teste que falha.",
@@ -16,12 +19,18 @@ export const DOES = {
   gates: "Verificações automáticas sobre a entrega.", reviewer: "Aprova ou pede correção.",
   second_reviewer: "Revisa de novo, sem ver o primeiro parecer.",
   integration: "Atualiza com a branch principal, repete os gates e entra.",
+  retomada: "Continua o que um ciclo anterior deixou.", parada: "Onde o ciclo parou antes de terminar.",
 };
 // Sign and words of the state of a box. The sign and the words carry it without the color.
 export const STEP_STATES = {
   done: "✓ concluída", now: "● em andamento", returned: "↺ pediu correção", held: "‖ em espera", paused: "◌ pausada",
   cancelled: "✕ cancelada", stopped: "✕ parou aqui", unknown: "? não verificada", next: "○ a seguir",
-  skipped: "– não rodou",
+  skipped: "– não rodou", earlier: "↑ em ciclo anterior", unrecorded: "? sem registro", ahead: "○ não começou",
+};
+// What the records of a cycle do not have.
+export const MISSING = {
+  events: "o que aconteceu entre as sessões", end: "como o ciclo terminou", queue: "quais tarefas faltavam",
+  times: "a duração de todas as sessões", cost: "o custo de todas as sessões",
 };
 export const WORKFLOWS = { lightweight: "Leve", standard: "Padrão", critical: "Crítico" };
 export const PURPOSES = { implementation: "Entrega", experiment: "Experimento", preparation: "Preparação" };

@@ -111,6 +111,8 @@ const measured = (step, key, show) => (step[key] == null ? say.UNMEASURED : show
 /** The second line of a box: the cost of a role or the gates that passed, and how many passes it had. */
 function figures(step) {
   if (!step.passes) return null;
+  // The box of a task has its sessions as passes, which are not repetitions.
+  if (step.kind === "task") return measured(step, "cost", say.usd);
   const last = step.runs[step.runs.length - 1];
   const value = step.kind === "role" ? measured(step, "cost", say.usd) : last.of > 0 && `${last.passed} de ${last.of}`;
   return [value, step.passes > 1 && `${step.passes}×`].filter(Boolean).join(" · ");
@@ -118,17 +120,23 @@ function figures(step) {
 
 /** What a step is and what it took or, before it starts, what it usually takes. */
 export function summary(step, ...more) {
-  const role = step.kind === "role";
+  const task = step.kind === "task";
+  const role = step.kind === "role" || task;
   const { usual } = step;
   const sample = usual && `mediana de ${usual.of}`;
-  const agent = role && step.agent && step.agent.model
+  const agent = step.kind === "role" && step.agent && step.agent.model
     && ["Agente", step.agent.model, say.effortName(step.agent.effort)];
-  const items = step.passes ? [
+  // A resumption, a stop and a task that did not start have nothing to measure or to expect.
+  const bare = ["resumed", "stop"].includes(step.kind) || step.state === "ahead" || (task && !step.passes);
+  const partial = key => step.missing[key] > 0 && `${say.sessionsOf(step.missing[key])} sem medida`;
+  const items = bare ? [] : step.passes ? [
     ["Duração", step.seconds == null ? say.UNMEASURED : say.duration(step.seconds),
-      step.passes > 1 && `em ${step.passes} passagens`],
-    role && ["Custo", measured(step, "cost", say.usd), step.share != null && `${say.percent(step.share)} da tarefa`],
+      (task && partial("seconds")) || (!task && step.passes > 1 && `em ${step.passes} passagens`)],
+    role && ["Custo", measured(step, "cost", say.usd),
+      (task && partial("cost")) || (step.share != null && `${say.percent(step.share)} da tarefa`)],
     agent,
     role && ["Pico de contexto", measured(step, "max_context_tokens", say.count), "tokens"],
+    task && ["Sessões", String(step.passes)],
   ] : [
     ["Costuma levar", usual && usual.seconds != null ? say.duration(usual.seconds) : "sem amostra", sample],
     role && ["Costuma custar", usual && usual.cost != null ? say.usd(usual.cost) : "sem amostra", sample],
@@ -136,7 +144,7 @@ export function summary(step, ...more) {
   ];
   return [el("p", {}, el("strong", {}, say.STEP_NAMES[step.id] || step.id),
     el("span", { class: "soft" }, ` · ${say.STEP_STATES[step.state]}`)),
-    el("p", { class: "soft" }, say.DOES[step.id]), stats(...items), more];
+    el("p", { class: "soft" }, task ? step.title : say.DOES[step.id]), items.length > 0 && stats(...items), more];
 }
 
 /**
@@ -159,9 +167,10 @@ export function diagram(data, { flow, label, link, note = () => null, changed = 
     const agent = step.kind === "role" && agentText(step);
     const name = say.STEP_NAMES[step.id] || step.id;
     const spoken = [name, say.STEP_STATES[step.state], step.seconds != null && say.duration(step.seconds),
-      step.cost != null && say.usd(step.cost), agent, step.passes > 1 && `${step.passes} passagens`];
+      step.cost != null && say.usd(step.cost), agent,
+      step.passes > 1 && step.kind !== "task" && `${step.passes} passagens`];
     const box = el("a", {
-      class: ["box", step.state, step.passes > 1 && "again", changed(step) && "changed"].filter(Boolean).join(" "),
+      class: ["box", step.state, step.passes > 1 && step.kind !== "task" && "again", changed(step) && "changed"].filter(Boolean).join(" "),
       href: open ? closed : address, "aria-expanded": String(open), "data-key": key,
       "aria-label": spoken.filter(Boolean).join(", "),
       on: { pointerenter: () => show(step), pointerleave: back, focus: () => show(step), blur: back },
