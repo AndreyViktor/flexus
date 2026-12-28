@@ -1,0 +1,150 @@
+{
+  "version": "0.4.0",
+  "task": "T109",
+  "role": "developer",
+  "summary": "Uma recusa automática de ação local, sem repetição e com entrega completa, segue para os gates e a revisão, que a recebe como fato. Nos outros casos o ciclo para com causa permission. Registro 0.7.0, relatório, painel, instruções, ADR 0045 e evidência atualizados.",
+  "evidence": [
+    "docs/evidence/T109.md"
+  ],
+  "decisions": [
+    "Depois de recusa que não era da sandbox, a única tentativa permitida também precisa ter comando legível: um comando unknown conta como repetição",
+    "$ e crase em qualquer ponto fora de heredoc com aspas tornam o comando unknown, mesmo entre aspas simples",
+    "Recusas resolvidas do registro da sessão vêm dos records no relatório, não das linhas calculadas de sessão"
+  ],
+  "deviations": [
+    {
+      "reason": "Documentos e docstring que repetiam a regra antiga ou descrevem o detalhe da sessão, previstos nas restrições do plano por falta de vaga em files",
+      "paths": [
+        "docs/ENGINEERING-STANDARDS.md",
+        "docs/PAINEL.md",
+        "docs/DECISIONS.md",
+        "runner/outcomes.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "providers/refusals.py",
+      "symbols": [
+        "classify",
+        "Refusals"
+      ]
+    },
+    {
+      "path": "providers/claude_code.py",
+      "symbols": [
+        "ClaudeTranscript.read"
+      ]
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "Metrics",
+        "Transcript.measure"
+      ]
+    },
+    {
+      "path": "runner/refusals.py",
+      "symbols": [
+        "unresolved",
+        "line"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._session",
+        "Flow._check_denials",
+        "Flow._facts"
+      ]
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution.refused"
+      ]
+    },
+    {
+      "path": "runner/report_sections.py",
+      "symbols": [
+        "refusals"
+      ]
+    },
+    {
+      "path": "panel/session.py",
+      "symbols": [
+        "detail"
+      ]
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "refusals"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/providers/test_refusals.py",
+      "symbols": [
+        "CaseTests",
+        "RefusalTests.test_harness_text_never_reaches_the_metrics",
+        "RefusalTests.test_a_denial_without_its_detail_resolves_nothing"
+      ]
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "symbols": [
+        "DecisionTests",
+        "FlowTests",
+        "ResumedFlowTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [
+        "BuildTests.test_resolved_refusals_have_their_section_without_the_denied_session"
+      ]
+    },
+    {
+      "path": "tests/panel/test_session.py",
+      "symbols": [
+        "DetailTest.test_resolved_refusals_of_the_session"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/providers/test_refusals.py",
+      "reason": "Acrescenta os casos de classificação, repetição, origem da recusa e texto do harness; o teste do RED não mudou"
+    },
+    {
+      "path": "tests/panel/test_session.py",
+      "reason": "Acrescenta o caso das recusas no detalhe da sessão"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "Acrescenta o caso da seção Recusas resolvidas"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "Registro 0.7.0: refusals falta nas versões anteriores e a versão desconhecida passa a ser 0.8.0"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "Chave refusals e versão 0.7.0 do registro"
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "reason": "Versão 0.7.0 do registro"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "Versão 0.7.0 do registro"
+    },
+    {
+      "path": "tests/run_group.py",
+      "reason": "Inclui test_refusals no grupo recovery"
+    }
+  ]
+}
