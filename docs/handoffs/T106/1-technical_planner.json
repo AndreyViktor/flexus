@@ -1,0 +1,354 @@
+{
+  "version": "0.4.0",
+  "task": "T106",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O Runner registra o início de cada gate assim que ele começa, e os registros de todas as versões anteriores continuam legíveis.",
+      "verification": "tests/runner/test_gates.py: com parallel 1, begun recebe cada gate na ordem em que começa, sem o reaproveitado, e o segundo só depois do fim do primeiro. tests/worktrees/test_runtime_gates.py: com um gate preso, o arquivo de eventos já tem gate_start dele. tests/runner/test_versions.py: fixture 0.16.0 com todos os eventos, todas as anteriores lidas e gate_start recusado em 0.15.0."
+    },
+    {
+      "id": "C2",
+      "criterion": "Status mostra, na rodada aberta, os gates rodando com o tempo decorrido, os que esperam, os que passaram, os reaproveitados e os reprovados.",
+      "verification": "tests/panel/test_gates_round.py: uma rodada aberta com um gate em cada uma das cinco situações, lida por Source.status(), traz em cycle.round.gates a situação, o início e a duração de cada um. Depois do fim da rodada, a última passagem da caixa Gates traz os mesmos gates, sem os não aplicáveis. Página: um grupo por situação, com o tempo que continua a contar."
+    },
+    {
+      "id": "C3",
+      "criterion": "Um gate reprovado mostra os testes que falharam, só com os identificadores já mascarados, durante a rodada e depois dela.",
+      "verification": "tests/runner/test_events.py: um gate reprovado cujo nome de teste contém o valor fictício de uma variável sensível grava [MASCARADO] em gate_provisional e em gate, e o arquivo de eventos não tem o valor nem outra linha da saída. tests/panel/test_gates_round.py: os identificadores chegam ao gate reprovado na rodada aberta e na passagem encerrada, inclusive numa passagem anterior à última."
+    },
+    {
+      "id": "C4",
+      "criterion": "A espera pela vez da máquina e a conferência inicial aparecem como tais, e não como gate rodando.",
+      "verification": "tests/panel/test_gates_round.py ou test_executions.py e test_opening.py: com gates_waiting por último, cycle.round é nulo, a fase é waiting e a caixa Gates fica held; na conferência inicial, os gates aparecem em check.round, a caixa é check, e não gates; na conferência que espera a vez, check.round é nulo."
+    },
+    {
+      "id": "C5",
+      "criterion": "Sem medida anterior do mesmo gate, o painel não estima quanto falta. Com histórico, compara o tempo decorrido com o usual.",
+      "verification": "tests/panel/test_gates_round.py: usual é a mediana das últimas aprovações do gate que rodaram, com a quantidade, e é nulo sem nenhuma. Reprovação, reaproveitamento, same_as e experimento não contam. Página: sem usual, não há barra nem texto de quanto falta."
+    },
+    {
+      "id": "C6",
+      "criterion": "O verde do painel é --good #4fb56a e --good-text #28763d no tema claro, e #5cc474 e #93dba4 no escuro, com contraste dos textos de pelo menos 4,5.",
+      "verification": "tests/panel/test_style.py: valores exatos nos dois temas, --good também no escuro, e test_texts_have_contrast_in_both_themes. Contraste já calculado no plano: mínimo 4,74 no claro e 9,54 no escuro, ambos sobre --hover."
+    },
+    {
+      "id": "C7",
+      "criterion": "Um controle no menu escolhe Sistema, Claro ou Escuro. O padrão é Sistema. A escolha vale para todas as telas sem recarregar e continua ao reabrir. Sem armazenamento, dura até fechar a página.",
+      "verification": "tests/panel/test_theme.py: panel/static/theme.js executado no Node com document, matchMedia e localStorage simulados: três opções × sistema claro e escuro, mudança do sistema com a página aberta, reabertura, valor gravado inválido e localStorage que lança erro. Caso estático, sem Node: select com três opções em aside e theme.js no head antes de style.css. No navegador: teclado, troca de tela e reabertura, em docs/evidence/T106.md."
+    },
+    {
+      "id": "C8",
+      "criterion": "O guia do painel e o de dogfooding descrevem a rodada por dentro, o formato 0.16.0 e a escolha do tema.",
+      "verification": "Leitura de docs/PAINEL.md e docs/DOGFOODING.md contra o comportamento. Falha se citarem 0.15.0 como a versão atual, se faltar gate_start ou reused, ou se Temas ainda disser só a preferência do sistema."
+    }
+  ],
+  "steps": [
+    "RED no gate panel, em tests/panel/test_gates_round.py: com eventos montados por panel_case.event (gates_open com reused, gate_start e gate_provisional), exigir as situações dos gates em cycle.round. Hoje a rodada só tem pending e provisional, e um gate_start a encerra. Falhar por asserção, não por erro de importação.",
+    "runner/versions.py e runner/telemetry.py: versão 0.16.0 com o evento gate_start (gate_stage, commit, gate) e as chaves reused em gates_open e tests em gate_provisional e gate. gate_start entra em ROUND. tests passa por mask. Criar a fixture 0.16.0.",
+    "runner/gates.py, execute: callback opcional begun(id) dentro de begin(), depois de opened e antes do comando; opened passa a receber (ids que vão rodar, ids reaproveitados); ended recebe também os testes. Calcular run.tests em end(), com failed_tests e a condição atual (capture e FAIL), e usá-lo no Result, sem segunda extração.",
+    "runner/gates.py, confirm_failure: opened recebe ([gate.id], []). O gate do RED começa na abertura, então o script grava gates_open e gate_start na mesma chamada.",
+    "scripts/flexus-worktree.py: round_progress, run_gates e confirm_red ligam os callbacks a Telemetry. Vale para as rodadas task, feature, da integração e do commit inicial.",
+    "runner/opening.py, open_round: ignorar gate_start e manter o documento atual, para que status, status --json e o schema 0.4.0 não mudem.",
+    "panel/rounds.py, novo: funções puras. opened(events, usual) descreve a rodada aberta por gate (waiting, running, passed, failed, blocked, reused); finished(events) descreve a encerrada pelos eventos gate; usual(events) dá a mediana por gate. Reutilizar performance._ran e timeline.interval, tornando _ran público se for preciso.",
+    "panel/live.py e panel/source.py: cycle.round ganha gates, sem perder os campos atuais, e _description ganha round para a conferência que roda. O usual por gate é calculado uma vez em Source.refresh, só com as entregas.",
+    "panel/diagram.py: _Walk.event ignora gate_start; cada passagem de gates e integração, e a da conferência, ganha gates: todos na última passagem e só os reprovados nas outras. panel/timeline.py, gates_round: não contar NOT_APPLICABLE como reprovado nem no total.",
+    "panel/static/rounds.js, novo: desenha a rodada em grupos (Reprovados, Rodando agora, Ainda não começaram, Prontos). Cada gate é um fold com nome, estado e barra e, aberto, início, usual e testes que falharam. Reutilizar fold, stats, empty e since de parts.js e clock de dom.js.",
+    "panel/static/sections/status.js e detail.js: com rodada aberta e nenhuma caixa da tarefa aberta, a rodada aparece sob o diagrama; com a caixa Gates, RED, Integração ou Conferência aberta, aparece no detalhe dela, uma vez só. O texto Faltam atual sai. Na espera, o detalhe diz que nenhum gate começou.",
+    "panel/static/theme.js, novo, script clássico no head: lê a escolha, resolve com matchMedia e grava data-theme (light ou dark) em html antes da primeira pintura; liga o select do menu no DOMContentLoaded. style.css troca o @media por :root[data-theme=dark] e recebe os verdes novos.",
+    "Guias e docs/evidence/T106.md. Conferir no navegador, se a sessão tiver um: as situações da rodada, os dois temas, teclado e largura abaixo de 760 px. O que não foi conferido entra em limites."
+  ],
+  "files": [
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "gate_start e as chaves reused e tests em 0.16.0"
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "ROUND",
+        "Telemetry.gate",
+        "Telemetry.gates_open",
+        "Telemetry.gate_provisional",
+        "Telemetry.gate_start"
+      ],
+      "reason": "gravar o início, os reaproveitados e os testes mascarados"
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "Run",
+        "execute",
+        "confirm_failure"
+      ],
+      "reason": "callbacks de início, abertura e fim da rodada"
+    },
+    {
+      "path": "runner/opening.py",
+      "symbols": [
+        "open_round"
+      ],
+      "reason": "gate_start não encerra a rodada aberta"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_gates",
+        "round_progress",
+        "confirm_red"
+      ],
+      "reason": "ligar os callbacks aos registros"
+    },
+    {
+      "path": "panel/rounds.py",
+      "symbols": [
+        "opened",
+        "finished",
+        "usual"
+      ],
+      "reason": "a rodada por gate e o tempo usual de cada um",
+      "new": true
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "_entry",
+        "_description",
+        "checks",
+        "opened_with"
+      ],
+      "reason": "gates da rodada aberta no ciclo e na conferência inicial"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.refresh",
+        "Source._cycles",
+        "Source.status"
+      ],
+      "reason": "usual por gate e os dados de /status"
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "_Walk.event",
+        "_Walk.close",
+        "_checked",
+        "checked"
+      ],
+      "reason": "gates nas passagens e gate_start fora dos passos"
+    },
+    {
+      "path": "panel/timeline.py",
+      "symbols": [
+        "gates_round"
+      ],
+      "reason": "gate não aplicável não é reprovado"
+    },
+    {
+      "path": "panel/performance.py",
+      "symbols": [
+        "_ran"
+      ],
+      "reason": "reuso da regra do que realmente rodou"
+    },
+    {
+      "path": "panel/static/rounds.js",
+      "symbols": [],
+      "reason": "desenho da rodada por gate",
+      "new": true
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "running",
+        "path",
+        "shown",
+        "checking"
+      ],
+      "reason": "rodada sob o diagrama e no detalhe da caixa"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "passText",
+        "stepDetail"
+      ],
+      "reason": "gates da passagem e testes que falharam"
+    },
+    {
+      "path": "panel/static/theme.js",
+      "symbols": [],
+      "reason": "escolha do tema antes da primeira pintura",
+      "new": true
+    },
+    {
+      "path": "panel/static/index.html",
+      "symbols": [],
+      "reason": "theme.js no head e o select Tema no menu"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [],
+      "reason": "verdes novos, tema por data-theme e estilo da rodada"
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "symbols": [],
+      "reason": "RED de C2; casos de C3, C4 e C5",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_theme.py",
+      "symbols": [],
+      "reason": "C7",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "themes",
+        "StyleTest"
+      ],
+      "reason": "C6 e a leitura do tema escuro por data-theme"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED",
+        "HistoryTests"
+      ],
+      "reason": "formato 0.16.0"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "test_task_start_is_a_0_3_0_event"
+      ],
+      "reason": "versão atual e máscara dos testes de C3"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.16.0.ndjson",
+      "symbols": [],
+      "reason": "fixture da versão nova",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "symbols": [
+        "test_opened_and_ended_tell_the_round_while_it_runs"
+      ],
+      "reason": "begun, reaproveitados e testes no fim de cada gate"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "test_an_open_round_is_recorded_while_its_gate_is_held",
+        "test_status_and_panel_show_what_is_missing_in_a_held_round"
+      ],
+      "reason": "gate_start no arquivo com o gate preso. Os dois casos exigem hoje gates_open como último evento do RED e só gate_provisional depois da abertura"
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "symbols": [
+        "OpeningPanelTests.record"
+      ],
+      "reason": "assinatura de gates_open e a rodada da conferência"
+    },
+    {
+      "path": "tests/panel/test_executions.py",
+      "symbols": [],
+      "reason": "assinatura de gates_open e a espera pela vez"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "Status, conferência inicial, Temas, peças e dados"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "versão 0.16.0, tabela de eventos e rodada de gates"
+    },
+    {
+      "path": "docs/evidence/T106.md",
+      "symbols": [],
+      "reason": "verificação por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/versions.py: a docstring diz como somar evento, chave e versão, e tests/runner/test_versions.py falha sem a fixture.",
+    "runner/telemetry.py, ROUND: relatório, timeline, performance e live já excluem das medidas os eventos dessa lista.",
+    "runner/gates.py, failed_tests: extrai só nome e classe do caso, no máximo 20. É a mesma lista que o Developer recebe.",
+    "panel/static/parts.js, fold: guarda o que a pessoa abriu entre leituras e já funciona com mouse, teclado e toque. A chave precisa de ciclo, etapa e gate.",
+    "panel/static/parts.js, pace: compara o tempo decorrido com o usual por clock, sem nova leitura.",
+    "panel/static/app.js, stored: leitura e escrita de localStorage que toleram erro. theme.js roda antes dos módulos e precisa da sua própria.",
+    "docs/evidence/T092.md: conferência da página no navegador com os arquivos de panel/static, sem abrir porta."
+  ],
+  "constraints": [
+    "O painel só lê o que o Runner registra e não mostra saída bruta de comando. Um nome de teste entra na página como texto.",
+    "status, status --json e schemas/status-0.4.0.schema.json não mudam: o aceite fala da tela Status, conforme o desenho.",
+    "A política da página recusa script e estilo embutidos: theme.js é arquivo próprio, e nenhum .js tem cor.",
+    "Os eventos só trazem nomes, números, horários e listas fechadas. tests traz só identificadores mascarados.",
+    "tests/runner não ganha arquivo novo. Se ganhar, ele entra em um grupo de tests/run_group.py."
+  ],
+  "dependencies": [
+    "T092: diagrama, caixas e detalhe por endereço",
+    "T100: conferência inicial, runner/opening.py e cycle_start"
+  ],
+  "decisions": [
+    "O início é um evento próprio, gate_start, e não uma chave de gates_open: com o limite de gates ao mesmo tempo, cada um começa em um momento.",
+    "Os reaproveitados entram em gates_open.reused, porque o evento gate deles só é gravado no fim da rodada. Uma rodada em que tudo foi reaproveitado continua sem abertura.",
+    "opened e ended mudam de assinatura, em vez de ganhar callbacks paralelos. Os únicos chamadores são scripts/flexus-worktree.py e os testes.",
+    "Os testes que falharam vão em gate_provisional e em gate: o primeiro responde durante a rodada, que dura cerca de 10 min, e o segundo guarda o resultado que vale.",
+    "O usual é a mediana das últimas 10 aprovações que rodaram, a partir de uma, com a quantidade ao lado, como em opening.usual. O aceite só dispensa a estimativa sem medida anterior.",
+    "Sem previsão de término da rodada: os que esperam dependem do limite de gates simultâneos, que o Runner não registra. A estimativa fica em cada gate.",
+    "Do desenho ficam fora, por não terem critério, a linha do tempo da rodada, as últimas 10 durações, o gate que segura a rodada, que Desempenho já mostra, e a descrição do gate, que o catálogo não tem.",
+    "Na espera pela vez, a tela diz que nenhum gate começou, sem listar quais vão rodar, porque gates_waiting é gravado antes de a rodada abrir.",
+    "O tema é resolvido em theme.js e gravado em data-theme. Assim o tema escuro fica em um só bloco de CSS, sem repetir as cores em @media, e a página não pisca ao abrir com uma escolha diferente do sistema.",
+    "O controle do tema é um select, como o de projeto, no fim do menu. Sistema apaga a escolha gravada."
+  ],
+  "test_strategy": [
+    "Casos puros de panel/rounds.py com eventos montados por tests/panel/panel_case.py, e um caso por Source.status() com registros escritos por telemetry.Telemetry.",
+    "Um caso com processos reais em tests/worktrees/test_runtime_gates.py, reaproveitando held_consumer_gates e until, sem espera por tempo fixo.",
+    "test_theme.py roda node por subprocess, com skipUnless quando ele falta. O caso estático roda sempre. Declarar em limitations se o Node não estiver no ambiente dos gates.",
+    "Declarar em test_changes cada teste existente alterado: versões, assinatura dos callbacks e leitura do tema mudam por contrato, sem afrouxar asserções."
+  ],
+  "edge_cases": [
+    "Registro anterior a 0.16.0: a abertura sem a chave reused não diz quem começou. Os gates pendentes aparecem sem início registrado, nunca como em espera, e uma reprovação antiga diz que os testes não foram registrados.",
+    "Todos os gates terminaram e a rodada continua aberta: falta conferir o projeto.",
+    "Dois gates com o mesmo id, o confiável e a definição proposta: contam como dois, e um fim fecha o início mais antigo daquele id.",
+    "Gate com same_as: não está em gates_open e aparece só no fim, sem duração própria.",
+    "Gate BLOCKED não tem testes e se distingue de FAIL. Gate que reprova sem unittest, como diff-check ou tempo esgotado, tem lista vazia.",
+    "Rodada de RED, de integração e feature: a rodada fica na caixa certa, e os não aplicáveis da feature não aparecem como reprovados.",
+    "Rodada que altera o projeto: só há resultados provisórios, e depois dela nenhum gate fica rodando. O mesmo vale para o Runner que sumiu.",
+    "Gate que passou do usual: a barra para em 100% e o texto diz que passou, sem tempo negativo.",
+    "Relógio e abertura no mesmo segundo: a ordem do arquivo decide."
+  ],
+  "invariants": [
+    "Um resultado provisório não vira resultado: só gate conta em medidas, reaproveitamento e relatório.",
+    "gates_open continua gravado só depois de a rodada tomar a vez, e a espera não entra na duração de nenhum gate.",
+    "A ordem de execução, a captura da saída, o fingerprint e a conclusão dos gates não mudam.",
+    "Uma rodada aberta só existe em ciclo que ainda pode rodar.",
+    "Com Sistema, a página segue o tema do sistema, inclusive quando ele muda com a página aberta."
+  ],
+  "out_of_scope": [
+    "Ciclos anteriores em diagramas (T107).",
+    "Mudar a saída de status na linha de comando.",
+    "Tema por projeto ou sincronizado entre abas.",
+    "Trocar --gates_elapsed e as cores dos papéis, que não são o verde de estado."
+  ],
+  "risks": [
+    "O tamanho de /status: 20 gates por passagem em até 12 tarefas anteriores. Por isso só a última passagem traz todos. Medir antes e depois, como em docs/evidence/T092.md, com limite de 200 KB nos registros deste projeto.",
+    "--good novo tem contraste 2,58 sobre o cartão claro. Ele só pode colorir borda, barra e ícone ao lado de um texto; todo texto de estado usa --good-text.",
+    "Um runtime anterior não lê eventos 0.16.0, como em toda versão nova do formato. A página só mostra os inícios depois da promoção.",
+    "A sandbox recusa abrir portas: test_server.py e test_single_panel.py só rodam por inteiro fora dela."
+  ]
+}
