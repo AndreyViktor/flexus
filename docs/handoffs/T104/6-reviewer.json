@@ -1,0 +1,124 @@
+{
+  "version": "0.4.0",
+  "task": "T104",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "R1 está corrigido. Num clone, com uma limpeza extra que exige a sessão órfã encerrada, o teste reprova em a9e8755 e passa na correção; com essa mesma exigência, 192 de 192 execuções passaram, 16 ao mesmo tempo, com carga média de 88 no fim. Tirei a máscara de conclude, a leitura sem capture, a linha dos testes e a falha de until: cada quebra reprovou um teste. O teste dos gates iniciais passa sem a máscara de conclude porque a CLI já mascara todo o terminal do ciclo; a máscara de conclude é provada em tests/runner/test_gates.py. A rodada dos nove grupos com carga é a da evidência, que não refiz: depois dela só mudou o teste de R1.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/config/test_worktree_waits.py passa em b850d94 e não acha espera fixa. Li no diff os limites dentro das fixtures, que conferem com a tabela de docs/evidence/T104.md."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_a_real_hang_still_fails_with_the_name_of_the_test passa e reprova quando until retorna em silêncio ao esgotar o limite."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "O caso de tests/runner/test_gates.py reprova sem a máscara e sem a leitura fora de capture. O dos gates iniciais, em tests/worktrees/test_runtime_gates.py, reprova sem a linha e confere que nenhuma sessão abriu."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "docs/evidence/T104.md: os nove grupos passaram juntos com 16 processos de carga. O teste que ainda falhava (R1) passou em 192 de 192 execuções minhas com carga, sem sessão viva no fim."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Recontei por AST: 213 testes em 1ea66f9 e 214 em b850d94, nenhum perdido. O diff não traz skip nem repetição, e as asserções trocadas têm equivalente em ended, gone ou until."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R2",
+      "severity": "note",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "tests/worktrees/test_runtime_gates.py",
+      "problem": "Restam dois tempos relativos que carga extrema pode estourar: a pausa de 5 s de test_rounds_of_gates, comparada com a duração do gate livre, e o timeout de 10 s do gate stable em test_two_overruns. Passaram na rodada com carga e nos gates do Runner.",
+      "correction": "Nenhuma agora. Se um deles falhar, aumentar a folga.",
+      "cause": {
+        "description": "Os dois comparam ou limitam a duração real de um processo Python, que cresce com a carga.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "O finally cria resume e espera a sessão órfã com gone, só quando ela foi registrada, sem esconder uma falha anterior. A sessão ficava viva no fim em a9e8755 e não fica mais, também em 192 execuções com carga."
+    },
+    {
+      "finding": "R2",
+      "status": "persists",
+      "reason": "Os dois tempos continuam iguais. É uma observação e não pede trabalho."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de C2, que reprova com until silencioso; os casos do tester não mudaram"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de C3 e imports; reprova sem a máscara e sem a leitura fora de capture"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "mesmos códigos de saída e mesmas asserções no diff da faixa; só muda a espera"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "mesmos códigos de saída e mesmas asserções no diff da faixa; só muda a espera; os laços que terminavam em silêncio agora falham"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "asserções iguais nas duas faixas; o segredo em self.env chega ao ciclo, e a espera de 5 s mantém a comparação de duração"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "mesmos códigos de saída e mesmas asserções no diff da faixa; só muda a espera, inclusive a do fim dos gates órfãos"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "mesmos códigos de saída e mesmas asserções no diff da faixa; só muda a espera, e o bloco with encerra o processo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "mesmos códigos de saída e mesmas asserções no diff da faixa; só muda a espera; o laço silencioso agora falha"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": true,
+      "reason": "mesmos códigos de saída e mesmas asserções no diff da faixa; só muda a espera. A segunda faixa só acrescenta a espera da sessão órfã, que corrige R1"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "mesmas asserções; o encontro ainda deixa uma terceira sessão aparecer no pico, e o gate lento de 30 s segue acima do limite de 10 s"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "approved": true,
+      "reason": "mesmos códigos de saída e mesmas asserções no diff da faixa; só muda a espera"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "helpers com um limite único, que falham ao esgotar; cli mantém a conferência do código de saída"
+    }
+  ]
+}
