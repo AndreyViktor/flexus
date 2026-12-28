@@ -19,11 +19,13 @@ FAILURES = ("FAIL", "BLOCKED")
 def open_round(events: list[dict]) -> dict | None:
     """The round of gates still running, from the events of a task or of an opening, oldest first.
 
-    A round is open while its opening is followed only by provisional results: any other event ends it. The caller
+    A round is open while its opening is followed only by starts and provisional results: any other event ends it. The caller
     knows whether the cycle still runs.
     """
     finished = []
     for event in reversed(events):
+        if event["event"] == "gate_start":
+            continue
         if event["event"] == "gate_provisional":
             finished.insert(0, {"gate": event["gate"], "status": event["status"]})
             continue

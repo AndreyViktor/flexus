@@ -79,7 +79,9 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 
 **Diagrama.** Cada etapa é uma caixa com estado, tempo, custo e agente: os papéis, o RED, os gates e, em execução com worktree, a integração. Uma etapa repetida continua uma só caixa, com o número de passagens, e a linha sob as caixas mostra as correções usadas e o limite. Passar o mouse ou focar uma caixa mostra o resumo no próprio cartão. Clique, toque ou Enter abre o detalhe: a sessão da última passagem, com links para as outras, ou, no RED, nos gates, na integração e em etapa sem sessão numerada, só o que o Status já tem. Uma tarefa futura mostra o previsto e o usual, a mediana da etapa no workflow a partir de 5. RED e gates têm só o tempo usual, e a integração, nenhum. Uma execução parada ganha um cartão com o motivo, o comando e o cancelamento. Só falha e Runner encerrado marcam a caixa como parada. Cota, provedor, pausa e cancelamento aparecem como espera, pausa ou cancelamento. O endereço guarda a caixa aberta pela tarefa e etapa, ou pela sessão. Abaixo de 760 px as caixas ficam em coluna.
 
-**Conferência inicial.** Antes da primeira tarefa, um cartão mostra que o ciclo confere o projeto, há quanto tempo, o usual, os gates terminados e os que faltam, e a tarefa esperada com o diagrama. A espera pela vez dos gates aparece separada. Se um gate reprovar ou o Runner sumir, o cartão diz qual foi e que nenhuma tarefa começou, até outro ciclo. No diagrama, a conferência é a caixa **Conferência**, só na primeira tarefa do ciclo, e o tempo dela não entra no da tarefa. Em Projetos, a coluna Agora diz conferência inicial.
+**Rodada de gates.** Com uma rodada aberta, Status a mostra por dentro, em grupos: Reprovados, Rodando agora, Ainda não começaram e Prontos, que junta os aprovados e os reaproveitados. Ela fica sob o diagrama ou, com a caixa dela aberta (Gates, RED, Integração ou Conferência), só no detalhe. Cada gate é uma dobra com nome, situação, o tempo que continua a contar e, com medida anterior, uma barra contra o usual: a mediana das últimas 10 aprovações do mesmo gate que rodaram nas entregas, com a quantidade. Sem medida, não há barra nem estimativa do que falta, e a rodada não prevê o próprio término. O gate reprovado vem aberto, com os testes que falharam, e os bloqueados também. Os resultados de uma rodada aberta são provisórios. Na espera pela vez, a tela diz que nenhum gate começou. Depois do fim, o detalhe lista os gates da última passagem e, nas anteriores, só os reprovados e bloqueados, sem os não aplicáveis. Um registro anterior ao formato 0.16.0 não diz quem começou, e os pendentes aparecem como sem início registrado. Os testes de uma reprovação antiga aparecem como não registrados.
+
+**Conferência inicial.** Antes da primeira tarefa, um cartão mostra que o ciclo confere o projeto, há quanto tempo, o usual, a rodada de gates por dentro, e a tarefa esperada com o diagrama. A espera pela vez dos gates aparece separada. Se um gate reprovar ou o Runner sumir, o cartão diz qual foi e que nenhuma tarefa começou, até outro ciclo. No diagrama, a conferência é a caixa **Conferência**, só na primeira tarefa do ciclo, e o tempo dela não entra no da tarefa. Em Projetos, a coluna Agora diz conferência inicial.
 
 **Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas e arquivos lidos. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
 
@@ -120,7 +122,8 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 Tudo fica em `panel/static/`, em HTML, CSS e JavaScript puros.
 
 - **Fonte e largura.** `system-ui` de 14 px. Menu de 200 px e conteúdo de até 1180 px.
-- **Temas.** Claro e escuro, pela preferência do sistema.
+- **Temas.** Claro e escuro. O controle Tema, no fim do menu, escolhe Sistema (padrão), Claro ou Escuro, vale em todas as telas sem recarregar e fica guardado no navegador. Sem armazenamento, dura até fechar a página. `theme.js` grava `data-theme` em `html` antes da primeira pintura, e o tema escuro é um bloco só de `style.css`. Na tela do Assistente em janela estreita, o rodapé do menu, com o controle, fica oculto.
+- **Verde.** `--good` é `#4fb56a` no claro e `#5cc474` no escuro, só em borda, barra e ícone ao lado de um texto. Texto verde usa `--good-text`, `#28763d` e `#93dba4`.
 - **Tela estreita.** Abaixo de 760 px, o menu vai para o topo.
 - **Cores.** Variáveis no início de `style.css`. Cada papel tem uma cor fixa, usada em todas as telas:
 
@@ -134,7 +137,7 @@ Tudo fica em `panel/static/`, em HTML, CSS e JavaScript puros.
 
 - **Texto de estado.** `--good-text`, `--warning-text`, `--critical-text` e `--accent-text`, com contraste de pelo menos 4,5 nos dois temas. `--mute` marca o que não tem destaque, e `--heat-1` a `--heat-6`, com `--heat-low` e `--heat-high`, ficam para o mapa de calor. `tests/panel/test_style.py` confere o contraste e que nenhum `.js` tem cor própria.
 - **Estado.** Sempre com ícone e texto, além da cor: `●` rodando, `✓` concluído, `✕` parou, `◌` pausado, `○` a fazer, `↺` pediu correção, `‖` parou sem falha.
-- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra, comando com botão de copiar e o diagrama com a caixa e o resumo. `chooser.js` tem a escolha do agente. `charts.js` tem barras horizontais, legenda, linha, eixos, pontos ligados entre gráficos (`linked` e `points`), dois valores por linha (`dumbbells`) e mapa de calor (`heat`, `heatCell` e `heatLegend`). `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
+- **Peças prontas.** `parts.js` tem cartão, tabela, estatísticas, aviso, etiqueta, dobra, comando com botão de copiar e o diagrama com a caixa e o resumo. `rounds.js` tem a rodada de gates por dentro. `chooser.js` tem a escolha do agente. `charts.js` tem barras horizontais, legenda, linha, eixos, pontos ligados entre gráficos (`linked` e `points`), dois valores por linha (`dumbbells`) e mapa de calor (`heat`, `heatCell` e `heatLegend`). `format.js` tem todos os nomes em português e a formatação de dinheiro, tempo e datas.
 
 ## Dados disponíveis
 
@@ -144,7 +147,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | --- | --- |
 | `/api/overview` | Projetos, versão do painel, ações permitidas e opções do assistente. A lista de projetos muda com o painel aberto, e a página recarrega quando `version` muda |
 | `/api/projects` | Resumo de cada projeto |
-| `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram`, conferências iniciais (`checks`), alertas, próxima tarefa, fila (`queued`), medianas, execuções abertas com os comandos de cada uma (`executions`) e o que a máquina faz (`machine`) |
+| `/api/projects/{id}/status` | Ciclos recentes e a entrega mais recente das outras tarefas (`previous`), com `diagram` e a rodada aberta gate a gate (`round.gates`), conferências iniciais (`checks`), alertas, próxima tarefa, fila (`queued`), medianas, execuções abertas com os comandos de cada uma (`executions`) e o que a máquina faz (`machine`) |
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |

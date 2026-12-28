@@ -2,6 +2,7 @@
 import { call, el } from "../dom.js";
 import * as say from "../format.js";
 import { detail, stepDetail } from "../detail.js";
+import { openRound } from "../rounds.js";
 import {
   badge, card, command, diagram, empty, fold, ignored, notice, pace, phaseText, since, stats, taskLink, workflow,
 } from "../parts.js";
@@ -29,13 +30,17 @@ const boxName = ({ task, plan }, step) => `${task}/${plan ? "plano-" : ""}${step
 const asks = (entry, step, { chosen, opened }) => opened === boxName(entry, step)
   || Boolean(chosen) && step.kind === "role" && step.runs.some(run => runKey(entry.task, run) === chosen);
 
-/** The diagram of a task and, under it, the detail of the box that the address asks for. */
+/**
+ * The diagram of a task and, under it, the detail of the box that the address asks for. The open round of gates stands
+ * under the diagram or, when its box is open, only in the detail of that box.
+ */
 function path(entry, page, flow) {
   const { task, diagram: data } = entry;
-  if (!data) return null;
-  const step = data.steps.find(item => asks(entry, item, page));
   // The same task may exist in two projects, so the names of another one carry its id.
   const prefix = page.other ? `${page.other}/` : "";
+  const round = entry.round && openRound(`${prefix}${entry.cycle}`, entry.round);
+  if (!data) return round;
+  const step = data.steps.find(item => asks(entry, item, page));
   const boxes = diagram(data, {
     flow: `${prefix}${flow}-${task}`, label: `Etapas de ${task}`,
     link: item => {
@@ -55,10 +60,14 @@ function path(entry, page, flow) {
       if (!link) return;
       event.preventDefault();
       page.choose(page.other, link.getAttribute("href"));
-    } } }, boxes);
+    } } }, boxes, round);
   }
-  if (!step) return boxes;
-  return [boxes, page.chosen ? detail(page, HOME, task, step) : stepDetail(task, step, HOME)];
+  if (!step) return [boxes, round];
+  if (page.chosen) return [boxes, round, detail(page, HOME, task, step)];
+  const current = step.kind !== "role" && step.id === data.at;
+  const waits = current && (entry.waiting_since || (entry.wait && entry.wait.kind === "gates"));
+  const inside = current && (round || (waits && el("p", {}, "Esperando a vez dos gates. Nenhum gate começou.")));
+  return [boxes, !current && round, stepDetail(task, step, HOME, inside)];
 }
 
 const holds = (entry, page) => Boolean(entry.diagram && entry.diagram.steps.some(step => asks(entry, step, page)));
@@ -68,15 +77,6 @@ function gates(cycle) {
   const failed = cycle.gates.filter(item => item.status !== "PASS").map(item => item.gate);
   return ["Gates da última rodada", `${cycle.gates.length - failed.length} de ${cycle.gates.length}`,
     failed.length > 0 && `falhou: ${failed.join(", ")}`];
-}
-
-/** The round of gates still running. What already finished counts only after the project is checked. */
-function running({ red, opened_at: opened, pending, provisional }) {
-  const name = red ? "Confirmação do RED" : "Rodada de gates";
-  const missing = pending.length ? `Faltam: ${pending.join(", ")}.` : "Falta conferir o projeto.";
-  const results = provisional.map(item => `${item.gate} ${item.status}`).join(", ");
-  return [el("p", {}, since(opened, time => `${name} aberta há ${time}. ${missing}`)),
-    results && empty(`Resultados provisórios, ainda sem a conferência do projeto: ${results}.`)];
 }
 
 const button = (label, listener) => el("button", { class: "button", type: "button", on: { click: listener } }, label);
@@ -153,8 +153,8 @@ function shown(found, cycle, page) {
     phase && phase.kind === "session" && el("p", { class: "soft" },
       since(cycle.last_activity, time => `Última resposta do modelo há ${time}.`)),
     phase && ["session", "checks"].includes(phase.kind) && pace(phase),
-    cycle.round ? running(cycle.round)
-      : phase && phase.kind === "checks" && empty("O Runner grava o resultado dos gates só no fim da rodada."),
+    !cycle.round && phase && phase.kind === "checks"
+      && empty("O Runner grava o resultado dos gates só no fim da rodada."),
     stats(lasted == null ? ["Tempo até agora", since(cycle.counted_from, time => time), typical]
       : ["Duração", say.duration(lasted), typical],
       [cycle.state === "finished" ? "Custo" : "Custo até agora", say.usd(costs.length ? say.total(costs) : null),
@@ -267,7 +267,7 @@ function checkText({ state, cause, failed }) {
 
 /** A cycle that checks the project before its first task, or that stopped there. */
 function checking(check, page) {
-  const { state, waiting_since: waiting, since: start, usual, pending, task } = check;
+  const { state, waiting_since: waiting, since: start, usual, task } = check;
   const running = state === "running";
   const text = checkText(check);
   return el("section", { class: `card${running ? " live" : state === "stopped" || state === "lost" ? " alert" : ""}` },
@@ -280,8 +280,8 @@ function checking(check, page) {
       : since(start, time => `Conferindo o projeto antes da primeira tarefa há ${time}`)),
     running && !waiting && pace({ since: start, usual }),
     !running && el("p", {}, `A conferência durou ${say.duration(check.seconds)}.`),
-    check.gates.length > 0 && empty(`Gates terminados: ${check.gates.map(item => `${item.gate} ${item.status}`).join(", ")}.`),
-    pending.length > 0 && el("p", {}, `Faltam: ${pending.join(", ")}.`),
+    !check.round && check.gates.length > 0
+      && empty(`Gates terminados: ${check.gates.map(item => `${item.gate} ${item.status}`).join(", ")}.`),
     task ? el("p", {}, "Próxima tarefa: ", named(check, page))
       : empty("Nenhuma tarefa está elegível."),
     path(expected(check), page, "conferencia"));

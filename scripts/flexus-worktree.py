@@ -249,13 +249,14 @@ def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
               *, trusted: str | None = None, previous: str | None = None,
               capture: gates.Capture | None = None, report: Callable | None = None,
               reuse: Callable | None = None, turn: gates.Turn | None = None,
-              opened: Callable | None = None, ended: Callable | None = None) -> None:
+              opened: Callable | None = None, ended: Callable | None = None,
+              begun: Callable | None = None) -> None:
     from runner import gates
 
     require_commit(root, revision)
     context = gate_context(root, trusted, previous)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
-    gates.conclude(gates.execute(context, stage, selected, capture, report, reuse, turn, opened, ended), stage)
+    gates.conclude(gates.execute(context, stage, selected, capture, report, reuse, turn, opened, ended, begun), stage)
     require_commit(root, revision)
 
 
@@ -574,17 +575,24 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
 
     def round_progress(stage: str, commit: str) -> dict:
         """Callbacks that record a round of gates while it runs."""
-        return {"opened": lambda names: records.gates_open(stage, commit, False, names),
-                "ended": lambda name, status, seconds: records.gate_provisional(stage, commit, name, status, seconds)}
+        return {"opened": lambda names, reused: records.gates_open(stage, commit, False, names, reused),
+                "begun": lambda name: records.gate_start(stage, commit, name),
+                "ended": lambda name, status, seconds, tests: records.gate_provisional(stage, commit, name, status,
+                                                                                      seconds, tests)}
 
     def confirm_red(red: dict) -> None:
         worktrees.require_active(revision)
         head = git(target.root, "rev-parse", "HEAD")
+
+        def opened(names: list[str], reused: list[str]) -> None:
+            # The only gate of a RED starts as the round opens.
+            records.gates_open("task", head, True, names, reused)
+            records.gate_start("task", head, red["gate"])
+
         gates.confirm_failure(gate_context(target.root, target.base, verified_head), "task", pinned,
                               red["gate"], (red["test"], red["cause"]), records.log,
                               lambda result, confirmed: records.red("task", head, result, confirmed),
-                              gate_turn("task", head),
-                              lambda names: records.gates_open("task", head, True, names))
+                              gate_turn("task", head), opened)
         worktrees.require_active(revision)
 
     def report_gate(commit: str, environment: str, stage: str = "task"):

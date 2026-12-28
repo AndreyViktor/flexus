@@ -33,7 +33,9 @@ EVENT_HISTORY = {
     "gate": {"0.1.0": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",
                        "waiver_expires", "same_as"),
              "0.4.0": ("definition", "reused_from"),
-             "0.5.0": ("started_at", "finished_at")},
+             "0.5.0": ("started_at", "finished_at"),
+             # The identifiers of the unittest cases that failed, masked, never other lines of the output.
+             "0.16.0": ("tests",)},
     "red": {"0.1.0": ("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds")},
     "recovery": {"0.1.0": ("cause", "used", "limit")},
     "correction": {"0.1.0": ("round", "findings", "review")},
@@ -61,8 +63,11 @@ EVENT_HISTORY = {
     "gate_wait": {"0.11.0": ("gate_stage", "commit", "started_at", "duration_seconds")},
     # A round of gates opened, with the gates that will run. The result of each one is provisional until the round is
     # found to have left the project unchanged: only the gate event counts.
-    "gates_open": {"0.12.0": ("gate_stage", "commit", "red", "gates")},
-    "gate_provisional": {"0.12.0": ("gate_stage", "commit", "gate", "status", "duration_seconds")},
+    "gates_open": {"0.12.0": ("gate_stage", "commit", "red", "gates"),
+                   # The gates of the round that are not run again, whose result is only recorded at its end.
+                   "0.16.0": ("reused",)},
+    "gate_provisional": {"0.12.0": ("gate_stage", "commit", "gate", "status", "duration_seconds"),
+                         "0.16.0": ("tests",)},
     # A new cycle began, before the gates of its initial commit and its first task: the execution, the process that
     # runs it, the selected tasks or null in the order of the backlog, the task expected first and the limit.
     "cycle_start": {"0.13.0": ("purpose", "execution", "runner", "queue", "next", "limit")},
@@ -77,6 +82,8 @@ EVENT_HISTORY = {
     "integration_waiting": {"0.15.0": ("reason",)},
     # The execution took the turn of the integrations of its repository.
     "integration_open": {"0.15.0": ()},
+    # A gate of the open round started. With a limit of gates at the same time, each one starts at its own moment.
+    "gate_start": {"0.16.0": ("gate_stage", "commit", "gate")},
 }
 
 # Formats of the session record without version, each with the keys it added: from 5148094, effort from 4fd0d6c

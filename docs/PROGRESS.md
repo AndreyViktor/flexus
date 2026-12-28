@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `panel`, `runner-recovery`, `runner-cycle` e `worktrees-gates`.
 
 **Possíveis bloqueios.** Nenhum. A conferência da página depende de um navegador na sessão, e o que faltar fica nos limites da evidência.
+
+**Situação.** Implementação entregue pelo developer, com [evidências e limites](evidence/T106.md). Sem navegador, a aparência da página não foi conferida. Próximo passo: gates do Runner e revisão.

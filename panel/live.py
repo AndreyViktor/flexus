@@ -8,10 +8,11 @@ from pathlib import Path
 import sys
 from typing import Callable
 
+from panel import rounds
 from panel.records import EXPERIMENT, total, usual
 from runner import cycle as cycling, executions, opening, state
 from runner.state import parse_moment
-from runner.status import IDLE_MINUTES, open_round
+from runner.status import IDLE_MINUTES
 from runner.telemetry import FAILED, FINISHED, ROUND
 
 RECENT = 12
@@ -147,13 +148,21 @@ def _started_by(active: Callable[[str], bool | None]) -> Callable[[dict], bool |
     return lambda start: active(start["cycle"])
 
 
-def _description(events: list[dict], members: list[dict], now: str, active: Callable[[str], bool | None]) -> dict:
-    """An opening as runner.opening describes it, with the moment from which its box counts the time."""
+def _description(events: list[dict], members: list[dict], now: str, active: Callable[[str], bool | None],
+                 known: dict | None = None) -> dict:
+    """An opening as runner.opening describes it, with the moment from which its box counts the time.
+
+    It also has the round that runs, gate by gate, and the gates already recorded.
+    """
     found = opening.describe(members, events, now, _started_by(active))
-    return {**found, "since": _before(found["ended_at"] or now, found["seconds"])}
+    running = found["state"] in (RUNNING, UNKNOWN)
+    return {**found, "since": _before(found["ended_at"] or now, found["seconds"]),
+            "round": rounds.opened(members, (known or {}).get("gates")) if running else None,
+            "results": rounds.finished([event for event in members if event["event"] == "gate"])}
 
 
-def checks(events: list[dict], now: str, active: Callable[[str], bool | None] = runner_active) -> list[dict]:
+def checks(events: list[dict], now: str, active: Callable[[str], bool | None] = runner_active,
+           known: dict | None = None) -> list[dict]:
     """The openings that run now and those that stopped, while nothing came after them.
 
     What comes after one is a later cycle of the principal checkout, of its execution or of the task that it expected.
@@ -176,7 +185,7 @@ def checks(events: list[dict], now: str, active: Callable[[str], bool | None] = 
 
     found = []
     for name in sorted(opened.keys() & opening.without_task(events), reverse=True):
-        described = _description(events, opened[name], now, active)
+        described = _description(events, opened[name], now, active, known)
         stopped = described["state"] in (opening.STOPPED, opening.LOST)
         if described["state"] in (RUNNING, UNKNOWN) or (stopped and not superseded(name, described)):
             found.append(described)
@@ -333,11 +342,12 @@ def _entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active
     earlier = [row for cycle in past for row in rows if (row["cycle"], row["task"]) == (cycle, task)]
     worked = _worked({cycle: delivery[cycle] for cycle in past}, earlier)
     asked = next((ASKED[event["event"]] for event in reversed(since) if event["event"] in ASKED), None)
-    gates = {event["gate"]: event["status"] for event in history if event["event"] == "gate"}
+    gates = {event["gate"]: event["status"] for event in history
+             if event["event"] == "gate" and event["status"] != "NOT_APPLICABLE"}
     now_in = (asked or end["result"]) if end else standing(name, active)
     # Only a cycle that may still run has a round open.
     alive = now_in in (RUNNING, UNKNOWN)
-    checking = open_round(since) if alive else None
+    checking = rounds.opened(since, known.get("gates")) if alive else None
     wait = _waiting(since) if alive and not end else None
     phase = None if end else _phase(since, own, known, checking)
     if wait:
@@ -368,13 +378,13 @@ def _entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active
 
 
 def opened_with(events: list[dict], entry: dict, now: str,
-                active: Callable[[str], bool | None] = runner_active) -> dict | None:
+                active: Callable[[str], bool | None] = runner_active, known: dict | None = None) -> dict | None:
     """The opening of the delivery, when its task is the first one of a cycle that recorded it."""
     opened = opening.openings(events)
     for name in entry["cycles"]:
         first = next((event for event in events if event["cycle"] == name and event["event"] == "task_start"), None)
         if name in opened and first and first["task"] == entry["task"]:
-            return _description(events, opened[name], now, active)
+            return _description(events, opened[name], now, active, known)
     return None
 
 

@@ -5,6 +5,7 @@ import * as say from "./format.js";
 import { inline } from "./markdown.js";
 import { agent, asTable, empty, fold, mark, notice, number, role, since, stats, summary as overview, table, wide }
   from "./parts.js";
+import { gateList } from "./rounds.js";
 
 const PARTS = {
   criteria: "Critérios de aceite", steps: "Plano", decisions: "Decisões", risks: "Riscos", files: "Arquivos previstos",
@@ -132,18 +133,19 @@ function passText(step, run) {
 /** Every pass of a step. A session with a number opens its own detail, and current is the one that is open. */
 function passes(task, step, current) {
   if (!step.runs.length) return null;
-  return part("Passagens", null, el("ol", {}, step.runs.map(run => {
+  return part("Passagens", null, el("ol", {}, step.runs.map((run, index) => {
     const key = step.kind === "role" && run.number != null && `${run.cycle}/${task}/${run.number}`;
     return el("li", {}, key ? el("a", {
       href: `#status/${key}`, "data-key": `pass/${key}`, "aria-current": key === current && "true",
-    }, passText(step, run)) : passText(step, run));
+    }, passText(step, run)) : passText(step, run),
+    run.gates && run.gates.length > 0 && gateList(`${task}/${step.id}/${index}`, run.gates));
   })));
 }
 
-/** Detail of a step without a session to read: only what the status already has. */
-export const stepDetail = (task, step, closed) => frame(closed,
-  el("h3", {}, say.STEP_NAMES[step.id] || step.id), overview(step), passes(task, step),
-  !step.passes && empty("Esta etapa ainda não tem registro nesta tarefa."));
+/** Detail of a step without a session to read: only what the status already has. Now is what the step does. */
+export const stepDetail = (task, step, closed, now) => frame(closed,
+  el("h3", {}, say.STEP_NAMES[step.id] || step.id), overview(step), now, passes(task, step),
+  !step.passes && !now && empty("Esta etapa ainda não tem registro nesta tarefa."));
 
 /**
  * The detail of the session that the address asks for. Closed is the address of the same page without it, and step,

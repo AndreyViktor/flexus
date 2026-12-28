@@ -418,8 +418,9 @@ class CycleGateTests(WorktreeCase):
                 self.fail("a abertura da rodada não foi gravada enquanto o gate estava preso")
             # The round of the initial commit also recorded its opening, flushed when the task opened.
             self.assertEqual(opened[-1], ("task", commit, ["stable"]))
-            # The first round held after the planner is the confirmation of RED.
-            self.assertEqual((records[-1]["event"], records[-1]["red"]), ("gates_open", True))
+            # The first round held after the planner is the confirmation of RED, whose gate has already started (T106 C1).
+            self.assertEqual([(record["event"], record.get("red"), record.get("gate")) for record in records[-2:]],
+                             [("gates_open", True, None), ("gate_start", None, "stable")])
             hold.unlink()
             self.assertEqual(controller.wait(timeout=30), 0, log.read_text())
 
@@ -583,7 +584,10 @@ class CycleGateTests(WorktreeCase):
             self.until(held, "o gate rápido não terminou com o outro preso", 40)
             events = self.rounds_of(consumer)
             opening = max(i for i, event in enumerate(events) if event["event"] == "gates_open")
-            self.assertEqual({event["event"] for event in events[opening + 1:]}, {"gate_provisional"})
+            self.assertEqual({event["event"] for event in events[opening + 1:]}, {"gate_start", "gate_provisional"})
+            # T106 C1: the held gate already says that it started, and has no result.
+            self.assertEqual([[event["event"] for event in events[opening + 1:] if event["gate"] == name]
+                              for name in ("stable", "quick")], [["gate_start"], ["gate_start", "gate_provisional"]])
             line = "faltam: stable · provisórios: diff-check PASS · task-evidence PASS · quick PASS"
             self.assertIn(line, self.cli(self.runtime, "status", "--project-dir", str(consumer)))
             follow = self.root / "follow.log"

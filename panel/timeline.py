@@ -34,17 +34,19 @@ def interval(gate: dict) -> tuple[str, str]:
 
 
 def gates_round(events: list[dict]) -> dict:
-    """One round of gates. Gates that ran together count once in the duration."""
+    """One round of gates. Gates that ran together count once in the duration, and those out of the stage in none of
+    the counts."""
     spans = [interval(event) for event in events]
     elapsed, reach = 0.0, None
     for start, end in sorted((seconds(start), seconds(end)) for start, end in spans):
         elapsed += max(0.0, end - (start if reach is None else max(start, reach)))
         reach = end if reach is None else max(reach, end)
     latest = max(zip(spans, events), key=lambda found: found[0][1])[1]
+    applied = [event for event in events if event["status"] != "NOT_APPLICABLE"]
     return {"kind": "gates", "at": min(start for start, _ in spans), "duration_seconds": elapsed,
-            "passed": sum(event["status"] == "PASS" for event in events), "of": len(events), "last": latest["gate"],
-            "reused": sum(bool(event.get("reused_from")) for event in events),
-            "failed": sorted(event["gate"] for event in events if event["status"] != "PASS")}
+            "passed": sum(event["status"] == "PASS" for event in applied), "of": len(applied), "last": latest["gate"],
+            "reused": sum(bool(event.get("reused_from")) for event in applied),
+            "failed": sorted(event["gate"] for event in applied if event["status"] != "PASS")}
 
 
 def _session(row: dict) -> dict:

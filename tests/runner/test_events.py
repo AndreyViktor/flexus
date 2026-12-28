@@ -1,14 +1,16 @@
 """Rebuild attempts, recoveries, corrections, gates and RED of a simulated cycle from its events alone."""
 import datetime
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Waiting
-from runner import cycle, telemetry
+from runner import cycle, gates, telemetry
 from runner.telemetry import Telemetry
 from runner import state
 from runner.state import CANCEL, PAUSE
@@ -111,9 +113,21 @@ class EventTests(DeliveryCase):
             if written.suffix in (".ndjson", ".jsonl"):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)
 
+    def test_failed_tests_of_a_gate_are_recorded_masked(self):
+        # T106 C3: only the identifiers, in the provisional result and in the one that counts.
+        secret = "segredo-ficticio-123"
+        recorder = Telemetry()
+        ran = gates.Result(gates.Gate("runner", gates.PROJECT, ("x",)), gates.FAIL, "falhou", duration=2.0,
+                           tests=(f"test_{secret} (test_a.Case)",))
+        with mock.patch.dict(os.environ, {"FLEXUS_FAKE_TOKEN": secret}):
+            recorder.gate_provisional("task", "abc", "runner", gates.FAIL, 2.0, ran.tests)
+            recorder.gate("task", "abc", ran)
+        self.assertEqual([event["tests"] for event in recorder.events], [["test_[MASCARADO] (test_a.Case)"]] * 2)
+        self.assertNotIn(secret, json.dumps(recorder.events))
+
     def test_task_start_is_a_0_3_0_event(self):
         # Since 0.8.0 task_start carries the workflow; 0.7.0 and the earlier events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.15.0")
+        self.assertEqual(telemetry.EVENT_VERSION, "0.16.0")
         self.assertIn("workflow", telemetry.EVENT_KEYS["task_start"])
         # 0.6.0 and earlier lack the events of the lifecycle (0.7.0), escalation (0.9.0), gate_wait (0.11.0)
         # the progress of a round (0.12.0), the simultaneous executions (0.14.0) and the beginning of their waits (0.15.0).
@@ -122,7 +136,7 @@ class EventTests(DeliveryCase):
                                        (*telemetry.LIFECYCLE, "escalation", "gate_wait", "gates_open",
                                         "gate_provisional", "cycle_start", "gates_waiting",
                                         "files_wait", "integration", "files_waiting", "integration_waiting",
-                                        "integration_open")))
+                                        "integration_open", "gate_start")))
         self.assertIn("comparable", telemetry.EVENT_KEYS["task_start"])
 
     def test_task_start_records_comparable_and_0_5_0_remains_readable(self):

@@ -13,7 +13,7 @@ NEW = {"mute", "good-text", "warning-text", "critical-text", "accent-text", "hea
 
 def themes() -> list[dict]:
     """The colors of the light theme and of the dark one, which keeps what it does not change."""
-    blocks = re.findall(r":root \{(.*?)\}", (STATIC / "style.css").read_text(encoding="utf-8"), re.DOTALL)
+    blocks = re.findall(r":root(?:\[data-theme=dark\])? \{(.*?)\}", (STATIC / "style.css").read_text(encoding="utf-8"), re.DOTALL)
     light, dark = (dict(re.findall(r"--([\w-]+): (#[0-9a-f]+);", block)) for block in blocks)
     return [light, {**light, **dark}]
 
@@ -38,8 +38,14 @@ def contrast(first: str, second: str) -> float:
 
 
 class StyleTest(unittest.TestCase):
+    def test_the_green_of_the_panel_is_the_lighter_one_in_both_themes(self):
+        # T106 C6.
+        light, dark = themes()
+        self.assertEqual((light["good"], light["good-text"], dark["good"], dark["good-text"]),
+                         ("#4fb56a", "#28763d", "#5cc474", "#93dba4"))
+
     def test_both_themes_define_the_new_colors(self):
-        dark = (STATIC / "style.css").read_text(encoding="utf-8").split("prefers-color-scheme: dark")[1].split("}")[0]
+        dark = (STATIC / "style.css").read_text(encoding="utf-8").split(":root[data-theme=dark]")[1].split("}")[0]
         for theme in (themes()[0], dict(re.findall(r"--([\w-]+): (#[0-9a-f]+);", dark))):
             self.assertEqual(NEW - set(theme), set())
 

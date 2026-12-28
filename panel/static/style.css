@@ -4,23 +4,22 @@
   --technical_planner: #257de0; --tester: #f47230; --developer: #00b894; --reviewer: #f2a600;
   --second_reviewer: #6a4ce2; --single: #257de0;
   --sessions: #ee7fac; --gates_elapsed: #008a17; --red: #6a4ce2; --runner: #ec4647;
-  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
-  --mute: #8b8b87; --good-text: #0b7a1d; --warning-text: #8a5a00; --critical-text: #b3282a; --accent-text: #1d64b3;
+  --good: #4fb56a; --warning: #fbb315; --critical: #dc3c3d;
+  --mute: #8b8b87; --good-text: #28763d; --warning-text: #8a5a00; --critical-text: #b3282a; --accent-text: #1d64b3;
   --heat-1: #edf4fc; --heat-2: #cfe2f8; --heat-3: #a9cbf2; --heat-4: #6fa8e8; --heat-5: #2f77c9; --heat-6: #174f90;
   --heat-low: #191919; --heat-high: #ffffff;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #111; --card: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #303030; --hover: #242424;
-    --technical_planner: #338ced; --tester: #e76624; --developer: #00a888; --reviewer: #d28e05;
-    --second_reviewer: #9887ef; --single: #338ced;
-    --sessions: #e24d8b; --gates_elapsed: #0aac23; --red: #9887ef; --runner: #eb6263;
-    --mute: #757575; --good-text: #3ecb54; --warning-text: #fbb315; --critical-text: #f07a7b; --accent-text: #6fb1f5;
-    --heat-1: #1b2a3c; --heat-2: #1f3d5f; --heat-3: #245488; --heat-4: #2a68ab; --heat-5: #5a9ae0; --heat-6: #a3c9f4;
-    --heat-low: #efefef; --heat-high: #111111;
-  }
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #111; --card: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #303030; --hover: #242424;
+  --technical_planner: #338ced; --tester: #e76624; --developer: #00a888; --reviewer: #d28e05;
+  --second_reviewer: #9887ef; --single: #338ced;
+  --sessions: #e24d8b; --gates_elapsed: #0aac23; --red: #9887ef; --runner: #eb6263;
+  --mute: #757575; --good: #5cc474; --good-text: #93dba4; --warning-text: #fbb315; --critical-text: #f07a7b;
+  --accent-text: #6fb1f5;
+  --heat-1: #1b2a3c; --heat-2: #1f3d5f; --heat-3: #245488; --heat-4: #2a68ab; --heat-5: #5a9ae0; --heat-6: #a3c9f4;
+  --heat-low: #efefef; --heat-high: #111111;
 }
 
 * { box-sizing: border-box; }
@@ -171,6 +170,17 @@ a.box:hover, .box[aria-expanded=true] { background: var(--hover); }
 .meter i.over { background: var(--warning); }
 .meter b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
 .pace { max-width: 520px; }
+
+/* A round of gates: one fold for each gate, grouped by situation */
+.gates h4 { margin: 10px 0 2px; font-size: 13px; }
+.gates details { margin: 2px 0; }
+.gate .meter { display: block; max-width: 520px; height: 5px; margin: 2px 0 4px; }
+.gate.running .state, .gate.passed .state, .gate.reused .state { color: var(--good-text); }
+.gate.failed .state, .gate.blocked .state { color: var(--critical-text); font-weight: 650; }
+.gate.unknown .state { color: var(--warning-text); }
+.gate.waiting .state { color: var(--soft); }
+.gates .stats { margin: 6px 0; }
+.gates .stats dd { font-size: 14px; }
 
 /* Controls */
 select, textarea, input[type=text], input[type=search], .button {

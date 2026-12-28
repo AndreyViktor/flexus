@@ -381,20 +381,24 @@ class Run:
     finished: float = 0.0
     process: subprocess.Popen | None = None
     before: tuple | None = None
+    text: str = ""
+    tests: tuple[str, ...] = ()
 
 
 def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
             report: Callable[[Result], None] | None = None,
             reuse: Callable[[Gate], str | None] | None = None, turn: Turn | None = None,
-            opened: Callable[[list[str]], None] | None = None,
-            ended: Callable[[str, str, float], None] | None = None) -> list[Result]:
+            opened: Callable[[list[str], list[str]], None] | None = None,
+            ended: Callable[[str, str, float, tuple[str, ...]], None] | None = None,
+            begun: Callable[[str], None] | None = None) -> list[Result]:
     """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
 
     Command gates run at the same time, up to catalog.parallel. Outputs, report and terminal follow the catalog order,
     after the tree is found unchanged by the whole round. Reuse returns, for a gate with a command, the commit of a
     PASS still valid for HEAD, or None to run it. Turn is held while commands run, before their time counts.
-    Opened receives the gates about to run, and ended the status and the seconds of each one as it finishes. What ended
-    receives is provisional: a round that changed the project is discarded as a whole.
+    Opened receives the gates about to run and the reused ones, begun each gate as it starts, and ended the status, the
+    seconds and the failed tests of each one as it finishes. What ended receives is provisional: a round that changed
+    the project is discarded as a whole.
     """
     decided: list[Result | None] = []
     first: dict[tuple, int] = {}
@@ -416,19 +420,25 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
 
     def begin(run: Run) -> None:
         run.started, run.wall = time.monotonic(), time.time()
+        if begun:
+            begun(run.gate.id)
 
     def end(run: Run, status: str, reason: str) -> None:
         run.status, run.reason = status, reason
         run.duration, run.finished = time.monotonic() - run.started, time.time()
+        run.output.seek(0)
+        run.text = run.output.read().decode("utf-8", errors="replace")
+        run.tests = failed_tests(run.text) if capture and status == FAIL else ()
         if ended:
-            ended(run.gate.id, status, run.duration)
+            ended(run.gate.id, status, run.duration, run.tests)
 
     commands = turn is not None and any(run.gate.command for run in runs.values())
     with turn() if commands else nullcontext():
         before = snapshot(context.root)
         try:
             if opened and runs:
-                opened([run.gate.id for run in runs.values()])
+                opened([run.gate.id for run in runs.values()],
+                       [result.gate.id for result in decided if result and result.reused_from])
             for run in runs.values():
                 if run.gate.verifier:
                     begin(run)
@@ -479,21 +489,19 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
         result = decided[index]
         if index in runs:
             run = runs[index]
-            run.output.seek(0)
-            text = run.output.read().decode("utf-8", errors="replace")
+            text = run.text
             run.output.close()
             title = f"Gate {gate.id} · {stage}"
             print(title, flush=True)
-            mark, tests = "", ()
+            mark = ""
             if capture is None:
                 if text:
                     print(text, end="" if text.endswith("\n") else "\n", flush=True)
             else:
                 capture(title, text)
                 mark = fingerprint(text)
-                tests = failed_tests(text) if run.status == FAIL else ()
             result = Result(gate, run.status, run.reason or f"{run.duration:.1f}s", fingerprint=mark,
-                            duration=run.duration, tests=tests, started=run.wall, finished=run.finished)
+                            duration=run.duration, tests=run.tests, started=run.wall, finished=run.finished)
         elif result is None:
             previous = finished[gate.execution]
             note = f"mesma execução de {previous.gate.id}"
@@ -570,7 +578,7 @@ def last_pass(root: Path, gate: Gate, signature: str, events: Sequence[dict],
 
 def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],
                     capture: Capture | None = None, report: Callable[[Result, bool], None] | None = None,
-                    turn: Turn | None = None, opened: Callable[[list[str]], None] | None = None) -> None:
+                    turn: Turn | None = None, opened: Callable[[list[str], list[str]], None] | None = None) -> None:
     """Prove that a mandatory project gate fails with every expected text in its output.
 
     Opened receives the gate about to run. Report receives the result and whether it confirmed RED, after the project is
@@ -586,7 +594,7 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
     with turn() if turn else nullcontext():
         before = snapshot(context.root)
         if opened:
-            opened([gate.id])
+            opened([gate.id], [])
         started = time.monotonic()
         status, reason, text = captured(lambda output: run_command(gate, context.root, output))
         duration = time.monotonic() - started

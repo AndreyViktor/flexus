@@ -31,9 +31,9 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.15.0"
+EVENT_VERSION = "0.16.0"
 # Events of a round of gates or of a wait while it goes on. They only tell its progress, so the measures leave them out.
-ROUND = ("gates_waiting", "gates_open", "gate_provisional", "files_waiting", "integration_waiting", "integration_open")
+ROUND = ("gates_waiting", "gates_open", "gate_start", "gate_provisional", "files_waiting", "integration_waiting", "integration_open")
 # Events of the lifecycle of a cycle, from 0.7.0.
 LIFECYCLE = tuple(name for name, history in versions.EVENT_HISTORY.items() if next(iter(history)) == "0.7.0")
 # Earlier versions declared by the history, with the events that each one lacks, by the version they appeared in.
@@ -414,7 +414,8 @@ class Telemetry:
                     required=result.gate.required, status=result.status, duration_seconds=result.duration,
                     excused=result.excused, waiver_expires=waiver_expires and waiver_expires.isoformat(),
                     same_as=result.same_as, definition=definition, reused_from=result.reused_from,
-                    started_at=_moment(result.started), finished_at=_moment(result.finished))
+                    started_at=_moment(result.started), finished_at=_moment(result.finished),
+                    tests=[mask(name) for name in result.tests])
 
     def gate_wait(self, stage: str, commit: str, started_at: str, seconds: float) -> None:
         """A round of gates waited for its turn. The wait is not part of the duration of any gate."""
@@ -446,13 +447,17 @@ class Telemetry:
         """A round of gates began to wait for its turn."""
         self._event("gates_waiting", gate_stage=stage, commit=commit)
 
-    def gates_open(self, stage: str, commit: str, red: bool, gates: list[str]) -> None:
-        self._event("gates_open", gate_stage=stage, commit=commit, red=red, gates=gates)
+    def gates_open(self, stage: str, commit: str, red: bool, gates: list[str], reused: Sequence[str] = ()) -> None:
+        self._event("gates_open", gate_stage=stage, commit=commit, red=red, gates=gates, reused=list(reused))
 
-    def gate_provisional(self, stage: str, commit: str, gate: str, status: str, seconds: float) -> None:
+    def gate_start(self, stage: str, commit: str, gate: str) -> None:
+        self._event("gate_start", gate_stage=stage, commit=commit, gate=gate)
+
+    def gate_provisional(self, stage: str, commit: str, gate: str, status: str, seconds: float,
+                         tests: Sequence[str] = ()) -> None:
         """A gate of the open round finished. The project is checked only after the whole round."""
         self._event("gate_provisional", gate_stage=stage, commit=commit, gate=gate, status=status,
-                    duration_seconds=round(seconds, 3))
+                    duration_seconds=round(seconds, 3), tests=[mask(name) for name in tests])
 
     def red(self, stage: str, commit: str, result, confirmed: bool) -> None:
         self._event("red", commit=commit, gate=result.gate.id, gate_stage=stage, status=result.status,

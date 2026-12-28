@@ -30,7 +30,7 @@ def event(name, minute=0, second=0, **extra):
 def gate(name, start, end, status="PASS", **extra):
     """A gate that ran between two minutes. The Runner writes every result when the round ends."""
     return event("gate", extra.pop("written", end), gate=name, status=status, duration_seconds=60.0 * (end - start),
-                 started_at=at(start), finished_at=at(end), **extra)
+                 started_at=at(start), finished_at=at(end), tests=extra.pop("tests", []), **extra)
 
 
 def row(role=DEVELOPER, minute=0, seconds=60.0, **extra):

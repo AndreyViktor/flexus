@@ -5,7 +5,7 @@ first, and the rows are its sessions.
 """
 from __future__ import annotations
 
-from panel import costs, timeline
+from panel import costs, rounds, timeline
 from panel.records import HARMLESS, STEPS as ROLE_ORDER, total
 from runner import opening
 from runner.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER
@@ -56,7 +56,7 @@ def checked(drawn: dict, found: dict) -> dict:
     failed = found["failed"]
     step.update(state=how, seconds=found["seconds"], passes=1, runs=[{
         "duration_seconds": found["seconds"], "failed": failed, "of": len(found["gates"]),
-        "passed": sum(gate["status"] == "PASS" for gate in found["gates"])}])
+        "passed": sum(gate["status"] == "PASS" for gate in found["gates"]), "gates": found["results"]}])
     if how == DONE:
         return {**drawn, "steps": [step, *drawn["steps"]]}
     # The time of the box leaves out the wait for the turn, so it counts from a moment moved by it.
@@ -110,7 +110,8 @@ class _Walk:
         approval. The check that concludes a delivery without worktree only counts when it fails."""
         if not self.together:
             return
-        found, events = timeline.gates_round(self.together), self.together
+        events = self.together
+        found = {**timeline.gates_round(events), "gates": rounds.finished(events)}
         self.together = []
         role = self.session and self.session["role"]
         step = self.checking()
@@ -129,7 +130,7 @@ class _Walk:
             self.together.append(event)
             self.since = event["at"]
             return
-        if name in ("gates_open", "gate_provisional", "gate_wait"):
+        if name in ("gates_open", "gate_start", "gate_provisional", "gate_wait"):
             return
         self.close()
         if name == "session":
@@ -151,7 +152,7 @@ class _Walk:
                     self.integrations[-1]["rejected"] = True
                 else:
                     self.integrations.append({"at": event["at"], "rejected": True, "duration_seconds": None,
-                                              "passed": 0, "of": 0, "failed": []})
+                                              "passed": 0, "of": 0, "failed": [], "gates": []})
             self.failed, self.again = None, DEVELOPER
         elif name == "recovery":
             self.failed, self.again = None, self.session and self.session["role"]
@@ -207,6 +208,10 @@ def _measured(step: dict, rows: list[dict], spent: float | None, reviews: dict) 
 
 def _checked(step: dict, runs: list[dict]) -> None:
     step["runs"] = [{key: value for key, value in run.items() if key not in ("events", "kind", "last")} for run in runs]
+    # Only the latest pass lists every gate. The earlier ones keep what needs reading: the refusals.
+    for run in step["runs"][:-1]:
+        if "gates" in run:
+            run["gates"] = [gate for gate in run["gates"] if gate["state"] in (rounds.FAILED, rounds.BLOCKED)]
     step["seconds"] = total(step["runs"], "duration_seconds")
 
 

@@ -16,7 +16,7 @@ RECENT_ROUNDS = 20
 PARTS = ("sessions", "gates_elapsed", "red", "runner")
 
 
-def _ran(event: dict) -> bool:
+def ran(event: dict) -> bool:
     """A reused or repeated result has no time of its own."""
     return (event["event"] == "gate" and not event.get("reused_from") and not event.get("same_as")
             and event["duration_seconds"] is not None)
@@ -28,11 +28,11 @@ def _p90(ordered: list[float]) -> float:
 
 def gates(events: list[dict]) -> list[dict]:
     """Duration and result of each gate that really ran, the slowest first."""
-    ran = defaultdict(list)
-    for event in filter(_ran, events):
-        ran[event["gate"]].append(event)
+    own_runs = defaultdict(list)
+    for event in filter(ran, events):
+        own_runs[event["gate"]].append(event)
     found = []
-    for name, own in ran.items():
+    for name, own in own_runs.items():
         times = sorted(event["duration_seconds"] for event in own)
         found.append({"gate": name, "runs": len(own), "failed": sum(event["status"] != "PASS" for event in own),
                       "median": median(times), "p90": _p90(times)})
@@ -63,10 +63,10 @@ def rounds(events: list[dict]) -> dict:
         if gate and (not together or event["cycle"] == together[0]["cycle"]):
             together.append(event)
             continue
-        ran = [item for item in together if _ran(item)]
-        if len(ran) >= FULL_ROUND:
-            spans = [interval(item) for item in ran]
-            alone = _alone(ran)
+        timed = [item for item in together if ran(item)]
+        if len(timed) >= FULL_ROUND:
+            spans = [interval(item) for item in timed]
+            alone = _alone(timed)
             slowest = max(alone, key=alone.get)
             found.append({"elapsed": max(seconds(end) for _, end in spans) - min(seconds(start) for start, _ in spans),
                           "gate": slowest, "alone": alone[slowest]})

@@ -13,7 +13,8 @@ from typing import Callable
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import board, costs, diagram, live, performance, proposal, quality, runtime, session, timeline, trials
+from panel import board, costs, diagram, live, performance, proposal, quality, rounds, runtime, session, timeline
+from panel import trials
 from panel import workflows
 from panel.comparison import comparison
 from panel.difference import difference
@@ -126,6 +127,7 @@ class Source:
         kept = {key: self._delivered(inputs[key]) for key in ("records", "events")}
         self.document = report.build({**inputs, **kept})
         self.delivered = self._delivered(self.rows)
+        self.usual["gates"] = rounds.usual(self._delivered(self.events))
         # The latest attempt of each task says which workflow really ran.
         self.ran = {row["task"]: {key: row.get(key) for key in ("name", "origin", "reason")}
                     for row in self.document["workflows"]}
@@ -207,7 +209,7 @@ class Source:
         found, at = self._board(), state.now()
         tasks = {task["id"]: task for task in found["tasks"]}
         recorded = live.recorded(self.common, at)
-        checks = live.checks(self.events, at)
+        checks = live.checks(self.events, at, known=self.usual)
         if live.current_check(checks, recorded):
             # The record still says how the previous cycle ended.
             recorded = None
@@ -235,7 +237,7 @@ class Source:
         defaults = declared.defaults()
 
         def checked(entry: dict, diagrammed: dict) -> dict:
-            found = live.opened_with(self.events, entry, at)
+            found = live.opened_with(self.events, entry, at, known=self.usual)
             return diagram.checked(diagrammed, found) if found else diagrammed
 
         def drawn(entry: dict, kept: dict | None) -> dict | None:
