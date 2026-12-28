@@ -16,4 +16,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Implementação.** Entregue pelo developer, com testes de C1 a C6 e [evidência](evidence/T107.md). Falta a revisão. A aparência não foi conferida em um navegador.
 
+**Revisão.** A [primeira revisão](handoffs/T107/4-reviewer.json) pediu correção em R1: o título de um ciclo sem resultado registrado diz que nenhuma tarefa concluiu. Próximo passo: correção pelo developer.
+
 **Possíveis bloqueios.** Nenhum. A conferência visual depende de um navegador na sessão, e o que faltar fica nos limites da evidência.
