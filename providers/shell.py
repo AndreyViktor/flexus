@@ -10,6 +10,8 @@ import shlex
 from typing import NamedTuple
 
 PUNCTUATION = "();<>|&\n"
+# Any other run with < or > glues a separator to a redirection, which would join two commands.
+REDIRECTIONS = frozenset({">", ">>", "<", ">&", "<&", ">>&", "&>", "&>>", ">|", "<>"})
 BLANKS = " \t\n;&|()<>"
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
 # The delimiter ends there: <<'E'F would end at EF.
@@ -32,6 +34,9 @@ class Options(NamedTuple):
     long_files: str = ""
     # Letters and names whose next word is free text.
     text: str = ""
+    # Letters and names, among those with a value, whose value selects the files that a search reads.
+    filters: str = ""
+    long_filters: str = ""
 
 
 DIFF = "stat numstat shortstat name-only name-status cached staged check no-renames no-color color exit-code quiet " \
@@ -63,10 +68,10 @@ PROGRAMS = {
     "ls": Options("1aAlrRtShdFGiopsT@e", long="all almost-all color"),
     "grep": Options("rRniIlLwxvcEFPohHqsazT", values="emABC", files="f", long_files="file",
                     long="include exclude exclude-dir color line-number recursive count files-with-matches "
-                         "no-messages ignore-case"),
+                         "no-messages ignore-case", long_filters="include"),
     "rg": Options("niIlLwxvcFPoHqsSN", values="emABCgtTM", files="f", long_files="file",
                   long="files glob type type-not line-number no-heading count files-with-matches ignore-case "
-                       "max-count fixed-strings context sort"),
+                       "max-count fixed-strings context sort", filters="g", long_filters="glob"),
     "pwd": Options("LP"),
     "true": Options(),
     "rm": Options("rRfdvi", long="recursive force verbose"),
@@ -129,44 +134,71 @@ def _clean(command: str) -> str:
     return "".join(kept)
 
 
-def read(command: str) -> tuple[list[tuple[list[str], list[tuple[str, str]]]], bool]:
-    """Each simple command, with its words and the files of its redirections, and whether the shell expands anything."""
+class Script(NamedTuple):
+    # Each simple command, with its words and the files of its redirections.
+    commands: list[tuple[list[str], list[tuple[str, str]]]]
+    # Whether the shell expands anything.
+    expands: bool
+    # Whether each command runs only after the one before it succeeded, in the same shell.
+    chained: bool
+
+
+def read(command: str) -> Script:
+    """The simple commands of a shell command. Raises ValueError for what cannot be read."""
     command = _clean(command)
     lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
     lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
     segments, words, redirects, pending = [], [], [], None
+    # What separates the last command read from the next one.
+    between, chained = "", True
     for token in lexer:
         if token and set(token) <= set(PUNCTUATION):
             if "<<" in token:
                 raise ValueError("here-string")
             if "<" in token or ">" in token:
+                if token not in REDIRECTIONS:
+                    raise ValueError("separador junto de redirecionamento")
                 pending = token
                 if words and words[-1].isdigit():
                     words.pop()
             else:
-                segments.append((words, redirects))
+                if words or redirects:
+                    segments.append((words, redirects))
+                    between = ""
+                between += token.replace("\n", "") or ("" if between else "\n")
                 words, redirects, pending = [], [], None
-        elif pending is None:
+            continue
+        if not (words or redirects) and between != ("&&" if segments else "") and (segments or between.strip()):
+            chained = False
+        if pending is None:
             words.append(token)
         else:
+            # zsh reads >! as a redirection that overwrites, not as a file named "!".
+            if ">" in pending and token.startswith("!"):
+                raise ValueError("redirecionamento do zsh")
             duplicated = pending.endswith("&") and (token.isdigit() or token == "-")
             if not duplicated and token != "/dev/null":
                 redirects.append(("write" if ">" in pending else "read", token))
             pending = None
-    segments.append((words, redirects))
-    return [item for item in segments if any(item)], "$" in command or "`" in command
+    if words or redirects:
+        segments.append((words, redirects))
+    return Script(segments, "$" in command or "`" in command, chained)
 
 
-def _arguments(words: list[str], options: Options) -> tuple[list[str], list[str]] | None:
-    """Words that may be paths and values of options that are paths, or None for an option outside the list."""
-    paths, files, remaining = [], [], iter(words)
+def _arguments(words: list[str], options: Options) -> tuple[list[str], list[str], list[str]] | None:
+    """Words that may be paths, values of options that are paths and values that filter files, or None for an option
+    outside the list."""
+    paths, files, filters, remaining = [], [], [], iter(words)
+    long_filters = options.long_filters.split()
     long, long_files, text = options.long.split(), options.long_files.split(), options.text.split()
     for word in remaining:
         if word == "--":
             paths.extend(remaining)
         elif word.startswith("--"):
             name, equals, value = word[2:].partition("=")
-            if name in long_files:
+            if name in long_filters:
+                filters.append(value if equals else next(remaining, ""))
+            elif name in long_files:
                 files.append(value if equals else next(remaining, ""))
             elif name not in long:
                 return None
@@ -177,7 +209,9 @@ def _arguments(words: list[str], options: Options) -> tuple[list[str], list[str]
                 continue
             for position, letter in enumerate(word[1:], 2):
                 attached = word[position:]
-                if letter in options.files:
+                if letter in options.filters:
+                    filters.append(attached or next(remaining, ""))
+                elif letter in options.files:
                     files.append(attached or next(remaining, ""))
                 elif letter in text:
                     if not attached:
@@ -189,27 +223,38 @@ def _arguments(words: list[str], options: Options) -> tuple[list[str], list[str]
                 break
         else:
             paths.append(word)
-    return paths, [path for path in files if path not in ("", "-")]
+    return paths, [path for path in files if path not in ("", "-")], [value for value in filters if value]
 
 
-UNKNOWN_PROGRAM = ("unknown", "unknown", [], [])
+class Program(NamedTuple):
+    action: str
+    verb: str
+    # The paths it acts on.
+    paths: list[str] = []
+    # The other paths it names.
+    named: list[str] = []
+    # The file filters of a search.
+    filters: list[str] = []
 
 
-def program(words: list[str]) -> tuple[str, str, list[str], list[str]]:
-    """Action and verb of one simple command, the paths it acts on and the other paths it names."""
+UNKNOWN_PROGRAM = Program("unknown", "unknown")
+
+
+def program(words: list[str]) -> Program:
+    """What one simple command does."""
     name, rest = Path(words[0]).name, words[1:]
     if ASSIGNMENT.match(words[0]):
         return UNKNOWN_PROGRAM
     if name.startswith("python"):
         module = rest[1:] if rest[:1] == ["-B"] else rest
         if module[:2] == ["-m", "pip"]:
-            return "network", "network", [], []
+            return Program("network", "network")
         if module[:1] != ["-m"] or module[1:2] not in (["unittest"], ["pytest"]):
             return UNKNOWN_PROGRAM
         return _test(module[2:])
     for names, action in ((AGENTS, "cost"), (CREDENTIAL_PROGRAMS, "credential"), (NETWORK, "network")):
         if name in names:
-            return action, action, [], []
+            return Program(action, action)
     # Another file with the name of a known program could do anything.
     if words[0] not in (name, f"/bin/{name}", f"/usr/bin/{name}"):
         return _test(rest) if name == "pytest" else UNKNOWN_PROGRAM
@@ -218,39 +263,39 @@ def program(words: list[str]) -> tuple[str, str, list[str], list[str]]:
     if name == "git":
         return _git(rest)
     if name == "echo":
-        return "read", "read", [], []
+        return Program("read", "read")
     if name == "printf":
         # -v assigns a variable, such as PATH.
-        return UNKNOWN_PROGRAM if rest[:1] and rest[0].startswith("-v") else ("read", "read", [], [])
+        return UNKNOWN_PROGRAM if rest[:1] and rest[0].startswith("-v") else Program("read", "read")
     found = _arguments(rest, PROGRAMS[name]) if name in PROGRAMS else None
     if found is None:
         return UNKNOWN_PROGRAM
     action = "delete" if name == "rm" else "write" if name in WRITERS else "read"
-    return action, action, [*found[0], *found[1]], []
+    return Program(action, action, [*found[0], *found[1]], filters=found[2])
 
 
-def _test(words: list[str]) -> tuple[str, str, list[str], list[str]]:
+def _test(words: list[str]) -> Program:
     # The paths of a test are only checked: they are not what it acts on.
     found = _arguments(words, TESTS)
-    return UNKNOWN_PROGRAM if found is None else ("test", "test", [], [*found[0], *found[1]])
+    return UNKNOWN_PROGRAM if found is None else Program("test", "test", named=[*found[0], *found[1]])
 
 
-def _git(words: list[str]) -> tuple[str, str, list[str], list[str]]:
+def _git(words: list[str]) -> Program:
     if "push" in words:
-        return "push", "push", [], []
+        return Program("push", "push")
     subcommand = words[0] if words else ""
     if subcommand in GIT_REMOTE:
-        return "network", "network", [], []
+        return Program("network", "network")
     found = _arguments(words[1:], GIT[subcommand]) if subcommand in GIT else None
     if found is None:
         return UNKNOWN_PROGRAM
-    paths, files = found
+    paths, files, _ = found
     # HEAD:.env reads the file named after the colon.
     named = [path.rsplit(":", 1)[1] for path in paths if ":" in path]
     if subcommand == "rm":
-        return "delete", "delete", paths, [*files, *named]
+        return Program("delete", "delete", paths, [*files, *named])
     if subcommand in ("mv", "restore"):
-        return "write", "write", paths, [*files, *named]
+        return Program("write", "write", paths, [*files, *named])
     if subcommand == "commit":
-        return "git", "git commit", [], [*files, *paths]
-    return "git", f"git {subcommand}", paths, [*files, *named]
+        return Program("git", "git commit", named=[*files, *paths])
+    return Program("git", f"git {subcommand}", paths, [*files, *named])

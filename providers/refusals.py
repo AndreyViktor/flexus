@@ -6,6 +6,7 @@ output or text of the harness. What cannot be read is unknown, which the Runner 
 from __future__ import annotations
 
 from fnmatch import fnmatchcase
+import os
 from pathlib import Path
 import re
 from typing import NamedTuple
@@ -45,8 +46,13 @@ def _reaches_credential(path: str, hidden: bool) -> bool:
     """Whether a glob of the path may match a credential. The shell only matches a leading dot with a dot."""
     parts = Path(path).parts
     for part in parts:
-        if GLOB.search(part) and any(fnmatchcase(name, part) for name in CREDENTIAL_NAMES
-                                     if hidden or part.startswith(".") or not name.startswith(".")):
+        if not GLOB.search(part):
+            continue
+        # fnmatch knows neither the POSIX classes nor [^...].
+        pattern = part.replace("[^", "[!")
+        if any(item in part for item in ("[:", "[=", "[.")) or any(
+                fnmatchcase(name, pattern) for name in CREDENTIAL_NAMES
+                if hidden or part.startswith(".") or not name.startswith(".")):
             return True
     suffix = Path(path).suffix
     return bool(GLOB.search(suffix)) and any(fnmatchcase(name, suffix) for name in (".pem", ".key"))
@@ -68,31 +74,55 @@ def _locate(root: Path, base: Path, path: str) -> tuple[str | None, str]:
     return None, str(target)
 
 
+def _filtered(root: Path, base: Path, value: str) -> str | None:
+    """The action that a file filter of a search imposes, if any. It selects names under the searched directory."""
+    # An exclusion of rg selects nothing.
+    if value.startswith("!"):
+        return None
+    path = Path(value)
+    if _locate(root, base, value)[0] == "credential" or any(
+            _reaches_credential(part, True) for part in path.parts if part == path.name or part.startswith(".")):
+        return "credential"
+    # An escape or a brace may spell any name.
+    return "unknown" if "\\" in value or "{" in value else None
+
+
+def _cd(root: Path, base: Path, words: list[str]) -> tuple[str | None, Path]:
+    """The action that a cd imposes, if any, and the directory it leads to."""
+    # An option, a glob or a brace may lead anywhere.
+    if len(words) != 2 or words[1].startswith("-") or GLOB.search(words[1]) or "{" in words[1]:
+        return "outside", base
+    imposed, directory = _locate(root, base, words[1])
+    # The shell follows a link by its name and resolves ".." from there, so both readings must agree.
+    if not imposed and directory != os.path.normpath(base / Path(words[1]).expanduser()):
+        imposed = "unknown"
+    return imposed, Path(directory)
+
+
 def _shell(root: Path, command: str) -> Effect:
     try:
-        segments, expands = shell.read(command)
+        script = shell.read(command)
     except ValueError:
         return _effect([("unknown", "unknown")], set())
     # An expansion may name anything.
-    found = [("unknown", "unknown")] if expands else []
+    found = [("unknown", "unknown")] if script.expands else []
+    # A cd holds for what follows only along a chain of &&: elsewhere the directory is not known.
+    if not script.chained and any(words[:1] == ["cd"] for words, _ in script.commands):
+        found.append(("unknown", "unknown"))
     targets, base = set(), root
-    for words, redirects in segments:
-        if words and words[0] == "cd":
-            # An option, a glob or a brace may lead anywhere.
-            plain = len(words) == 2 and not words[1].startswith("-") and not (GLOB.search(words[1]) or "{" in words[1])
-            imposed, directory = _locate(root, base, words[1]) if plain else ("outside", str(base))
-            base = Path(directory)
+    for words, redirects in script.commands:
+        step, directory = shell.Program(None, None), base
+        if words[:1] == ["cd"]:
+            imposed, directory = _cd(root, base, words)
             found.append((imposed or "read", "read"))
-            continue
-        action, verb, paths, named = None, None, [], []
-        if words:
-            action, verb, paths, named = shell.program(words)
-            found.append((action, verb))
-        acted = [*((verb, path) for path in paths), *redirects]
-        for position, (direction, path) in enumerate([*acted, *((verb, path) for path in named)]):
+        elif words:
+            step = shell.program(words)
+            found.append((step.action, step.verb))
+        # Git matches dot files with any glob.
+        git = bool(words) and Path(words[0]).name == "git"
+        acted = [*((step.verb, path) for path in step.paths), *redirects]
+        for position, (direction, path) in enumerate([*acted, *((step.verb, path) for path in step.named)]):
             imposed, target = _locate(root, base, path)
-            # Git matches dot files with any glob.
-            git = bool(words) and Path(words[0]).name == "git"
             if imposed != "credential" and _reaches_credential(path, git):
                 imposed = "credential"
             # A brace may expand to any name.
@@ -104,6 +134,12 @@ def _shell(root: Path, command: str) -> Effect:
                     found.append((direction, direction))
             if imposed:
                 found.append((imposed, direction))
+        for value in step.filters:
+            imposed = _filtered(root, base, value)
+            if imposed:
+                found.append((imposed, step.verb))
+        # The redirections of a cd open before it changes the directory.
+        base = directory
     return _effect(found, targets)
 
 
@@ -130,7 +166,18 @@ def classify(root: Path, name: str, arguments: dict) -> Effect:
     if not isinstance(path, str):
         return _effect([], set())
     imposed, target = _locate(root, root, path)
-    return _effect([(imposed or verb, verb)], {target})
+    found = [(imposed or verb, verb)]
+    # Grep takes a list of filters, and the pattern of Glob is itself a path.
+    value = arguments.get("glob" if name == "Grep" else "pattern") if name in ("Grep", "Glob") else None
+    if isinstance(value, str):
+        base = Path(target)
+        for item in value.split() if "{" in value or name == "Glob" else re.split(r"[\s,]+", value):
+            imposed = _filtered(root, base, item) if item else None
+            if name == "Glob" and _locate(root, base, item)[0] == "outside":
+                imposed = imposed or "outside"
+            if imposed:
+                found.append((imposed, verb))
+    return _effect(found, {target})
 
 
 def _overlap(first: frozenset, second: frozenset) -> bool:

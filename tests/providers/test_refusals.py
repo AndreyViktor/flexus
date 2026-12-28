@@ -129,6 +129,49 @@ class CaseTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
 
+    def test_a_search_filter_cannot_hide_a_credential(self):
+        cases = {
+            "grep -rn --include='.env*' KEY .": "credential", "grep -rh --include=.env KEY .": "credential",
+            "grep -r --include .env KEY .": "credential", "grep -r --include='*' KEY .": "credential",
+            "rg --glob=.env KEY": "credential", "rg -g.env KEY": "credential", "rg -ng '.e*' KEY": "credential",
+            "rg -g '**/.env' KEY": "credential", "rg -g '.ss*/config' KEY": "credential",
+            "rg -g '.[^x]nv' KEY": "credential", "grep -r --include='.[[:lower:]]nv' KEY .": "credential",
+            "grep -r --include='\\.env' KEY .": "unknown", "rg -g '*.{env,py}' KEY": "unknown",
+            "grep -rn --include=*.py KEY .": "read", "rg -g '**/*.py' KEY": "read", "rg -g '!.env' KEY": "read", "rg -g '!docs/**' KEY": "read",
+        }
+        for command, action in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
+        tools = (
+            ("Grep", {"pattern": "KEY", "glob": ".env*"}, "credential"),
+            ("Grep", {"pattern": "KEY", "glob": "*.py,.env"}, "credential"),
+            ("Grep", {"pattern": "KEY", "glob": "*.py"}, "read"), ("Grep", {"pattern": ".env"}, "read"),
+            ("Glob", {"pattern": ".env"}, "credential"), ("Glob", {"pattern": "**/.env*"}, "credential"),
+            ("Glob", {"pattern": "../*.py"}, "outside"), ("Glob", {"pattern": "**/*.py"}, "read"),
+        )
+        for name, arguments, action in tools:
+            with self.subTest(name=name, arguments=arguments):
+                self.assertEqual(classify(self.root, name, arguments).action, action)
+
+    def test_a_cd_is_followed_only_when_what_comes_next_depends_on_it(self):
+        (self.root / "docs").mkdir()
+        (self.root / "a" / "b").mkdir(parents=True)
+        (self.root / "atalho").symlink_to(self.root / "a" / "b")
+        cases = {
+            "(cd docs && ls) && touch ../x": "unknown", "(cd docs && ls); echo x > ../fora.md": "unknown",
+            "cd docs | touch ../x": "unknown", "cd docs & touch ../x": "unknown", "cd nao || touch ../x": "unknown",
+            "cd nao; touch ../x": "unknown", "cd docs && ls\ntouch ../x": "unknown",
+            "ls || cd docs && touch ../x": "unknown", "cd atalho/.. && touch ../x": "unknown",
+            "cd atalho && cd .. && touch ../x": "unknown", "cd docs > ../fora.md": "outside",
+            "echo x >! ../fora.md": "unknown", "echo x >>!../fora.md": "unknown", "echo x >&! ../fora.md": "unknown",
+            "echo a;>f git push": "unknown", "echo a\n>f rm -rf ../x": "unknown", "ls 2>&1 >>a.log": "write",
+            "cd docs && touch ../x": "write", "cd docs &&\n  touch a && ls": "write",
+            "cd docs && # nota\n touch a\n": "write", "cd docs && touch ../../x": "outside",
+        }
+        for command, action in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
+
     def test_tools_and_links_take_one_action(self):
         (self.root / "atalho").symlink_to(self.root.parent)
         cases = (("Write", {"file_path": "atalho/a"}, "outside"), ("Edit", {"file_path": str(self.root / "a")}, "write"),
