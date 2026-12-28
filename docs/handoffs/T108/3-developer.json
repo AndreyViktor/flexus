@@ -1,0 +1,29 @@
+{
+  "version": "0.4.0",
+  "task": "T108",
+  "role": "developer",
+  "summary": "Seção Andamento: porcentagem do projeto e de cada milestone do roadmap, aceites e esperas à parte, tarefas ao abrir o milestone, /progress, guias e T076 na linha J do roadmap.",
+  "evidence": ["docs/evidence/T108.md"],
+  "decisions": [
+    "Source.progress chama board.board só com o texto do backlog, o mesmo parser de _board, sem depender de refresh nem dos registros.",
+    "O cartão Fora dos milestones não se esconde quando completo, porque não é um milestone.",
+    "Tarefa repetida no backlog é contada uma vez, pela última linha, como em parse_tasks."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "panel/milestones.py", "symbols": ["phases", "progress"]},
+    {"path": "panel/source.py", "symbols": ["Source.progress"]},
+    {"path": "panel/__main__.py", "symbols": ["VIEWS"]},
+    {"path": "panel/static/sections/progress.js", "symbols": []},
+    {"path": "panel/static/app.js", "symbols": ["MENUS", "move"]},
+    {"path": "panel/static/parts.js", "symbols": ["STATES"]},
+    {"path": "panel/static/style.css", "symbols": []}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_milestones.py", "symbols": ["MilestoneProgressTest"]},
+    {"path": "tests/panel/test_progress_page.py", "symbols": ["ProgressPageTest", "ProgressMenuTest"]}
+  ],
+  "test_changes": [
+    {"path": "tests/panel/test_milestones.py", "reason": "Casos de C1, C2 e C4 e a descrição curta. O teste do RED só ganhou a conferência do total contado e da adiada, sem perder a asserção."}
+  ]
+}
