@@ -1,0 +1,29 @@
+{
+  "version": "0.4.0",
+  "task": "T109",
+  "role": "developer",
+  "summary": "R5 e R6 corrigidos em d710187: o filtro de arquivos de uma busca é conferido como credencial, o cd só é seguido numa cadeia de && e um separador colado a um redirecionamento torna o comando ilegível. Esta sessão conferiu a correção e declara o teste alterado.",
+  "evidence": ["docs/evidence/T109.md"],
+  "decisions": [
+    "Um filtro de busca com chave ou barra invertida sai como unknown, e um que alcance qualquer nome sai como credential; exclusões com ! são ignoradas",
+    "Um cd com qualquer separador diferente de &&, ou que atravesse um link com nome e destino divergentes, sai como unknown",
+    "O pattern da ferramenta Glob também é conferido como caminho fora do projeto"
+  ],
+  "deviations": [
+    {"reason": "A leitura de sintaxe continua no módulo criado na correção anterior", "paths": ["providers/shell.py"]}
+  ],
+  "components": [
+    {"path": "providers/shell.py", "symbols": ["read", "Script", "program", "Program"]},
+    {"path": "providers/refusals.py", "symbols": ["classify", "_filtered", "_cd"]}
+  ],
+  "tests_added": [
+    {"path": "tests/providers/test_refusals.py", "symbols": ["CaseTests.test_a_search_filter_cannot_hide_a_credential", "CaseTests.test_a_cd_is_followed_only_when_what_comes_next_depends_on_it"]}
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_refusals.py", "reason": "Só acrescenta dois testes: filtros de busca que alcançam credenciais (R5) e cd ou redirecionamento que não podem ser seguidos (R6). Nenhum caso anterior mudou"}
+  ],
+  "resolutions": [
+    {"finding": "R5", "action": "Os valores de --include, -g e --glob, juntos ou separados, e o glob do Grep e o pattern do Glob passam pela conferência de credencial, inclusive com classes [^x] e [[:...:]]. --include=*.py continua read"},
+    {"finding": "R6", "action": "O leitor informa se os comandos estão ligados só por &&; fora disso, um comando com cd sai unknown. Os redirecionamentos do cd são conferidos no diretório anterior, e >! e >>! saem unknown. Pela mesma causa, ;> ou quebra de linha antes de > escondia o comando seguinte e agora sai unknown"}
+  ]
+}
