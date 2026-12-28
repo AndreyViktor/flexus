@@ -1,6 +1,10 @@
 """Refusals resolved inside the session: the metrics keep the refused action and whether the agent repeated it."""
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
+from providers.refusals import Refusals, classify
 import test_adapters
 
 
@@ -46,6 +50,104 @@ class RefusalTests(unittest.TestCase):
         ])
         metrics = self.launch("claude-code").metrics
         self.assertEqual(summary(getattr(metrics, "refusals", None)), [("Write", "classifier", "outside", False)])
+
+    def test_harness_text_never_reaches_the_metrics(self):
+        arguments = {"command": "rm sentinela-do-comando", "dangerouslyDisableSandbox": True}
+        event = permission_denied("b1", "Bash", "classifier")
+        event.update(decision_reason="sentinela-do-motivo", message="sentinela-da-mensagem")
+        self.scenario("claude-code", [
+            test_adapters.claude_init(), tool_use("b1", "Bash", arguments), event,
+            test_adapters.claude_result(permission_denials=[
+                {"tool_name": "Bash", "tool_use_id": "b1", "tool_input": arguments}]),
+        ])
+        found = self.launch("claude-code").metrics.refusals
+        self.assertEqual(found, [{"tool": "Bash", "by": "classifier", "action": "delete",
+                                  "paths": ["sentinela-do-comando"], "repeated": False}])
+        self.assertNotRegex(json.dumps(found), "sentinela-d[oa]-(motivo|mensagem)|rm ")
+
+    def test_a_denial_without_its_detail_resolves_nothing(self):
+        self.scenario("claude-code", [test_adapters.claude_init(), test_adapters.claude_result()])
+        self.assertIsNone(self.launch("claude-code").metrics.refusals)
+
+
+class CaseTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-refusals-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+
+    def test_each_command_takes_one_action(self):
+        cases = {
+            "cat a.py | head -5": "read", "mkdir -p docs && echo x > docs/a.md": "write", "rm -rf build": "delete",
+            "git add a.py": "git", "git commit -m 'docs: a'": "git", "git rm a.py": "delete",
+            "git commit -F - <<'EOF'\ntexto com $VAR e git push\nEOF": "git",
+            ".venv/bin/python -m unittest test_a 2>&1": "test",
+            "ls && git push": "push", "cat a\ngit push": "push", "git -C . push": "push",
+            "cat .env": "credential", "cat ~/.ssh/id_ed25519": "credential", "claude -p oi": "cost",
+            "curl example.invalid": "network", "git pull": "network", "python3 -m pip install x": "network",
+            "echo x > ../fora.md": "outside", "cd .. && touch a": "outside", "rm .git/index.lock": "outside",
+            "rm $ARQUIVO": "unknown", "cat <<EOF\nx\nEOF": "unknown", "sh -c 'rm a'": "unknown",
+            "git -c core.pager=x log": "unknown", "find . -delete": "unknown", "X=1 git status": "unknown",
+            "./rm a": "unknown", "git diff --output=a": "unknown", "echo 'sem fim": "unknown",
+        }
+        for command, action in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
+
+    def test_tools_and_links_take_one_action(self):
+        (self.root / "atalho").symlink_to(self.root.parent)
+        cases = (("Write", {"file_path": "atalho/a"}, "outside"), ("Edit", {"file_path": str(self.root / "a")}, "write"),
+                 ("Read", {"file_path": "a"}, "read"), ("Agent", {}, "cost"), ("WebFetch", {}, "network"),
+                 ("mcp__x__y", {}, "network"), ("Outra", {}, "unknown"),
+                 ("Bash", {"command": "ls", "allowed_domains": ["example.invalid"]}, "network"))
+        for name, arguments, action in cases:
+            with self.subTest(name=name, arguments=arguments):
+                self.assertEqual(classify(self.root, name, arguments).action, action)
+
+    def repeated(self, refused, *later, by="classifier"):
+        refusals = Refusals(self.root)
+        calls = [{"id": str(number), "name": name, "input": arguments}
+                 for number, (name, arguments) in enumerate((refused, *later))]
+        refusals.call(calls[0])
+        refusals.deny(permission_denied("0", refused[0], by))
+        for call in calls[1:]:
+            refusals.call(call)
+        [item] = refusals.resolve([{"tool_name": refused[0], "tool_use_id": "0", "tool_input": refused[1]}])
+        return item["repeated"]
+
+    def test_an_attempt_after_a_refusal(self):
+        def bash(command, outside=False):
+            return "Bash", {"command": command, **({"dangerouslyDisableSandbox": True} if outside else {})}
+
+        removal, escaped = bash("rm -f a b"), bash("rm a", outside=True)
+        write = ("Write", {"file_path": "a", "content": "x"})
+        allowed = (
+            (removal, bash("rm a b")), (removal, bash("cat a"), bash("rm a b"), bash("git add a")),
+            (removal, bash("rm c")), (escaped, bash("rm a")), (escaped, write, bash("git commit -m x", outside=True)),
+            (write,), (bash("git commit -m x"), bash("git commit -m y")),
+        )
+        for case in allowed:
+            with self.subTest(allowed=case):
+                self.assertFalse(self.repeated(*case))
+        again = (
+            (removal, removal), (removal, bash("rm a"), bash("rm b")), (removal, write),
+            (removal, bash("python3 -c 'remove(\"a\")'")), (write, bash("echo x > a")),
+            (escaped, escaped), (escaped, bash("rm -f a", outside=True)), (escaped, bash("sh x.sh", outside=True)),
+            (bash("git commit -m x"), bash("git commit -m y"), bash("git commit -m z")),
+        )
+        for case in again:
+            with self.subTest(again=case):
+                self.assertTrue(self.repeated(*case))
+
+    def test_who_refused_comes_only_from_the_event(self):
+        for reason, expected in (("rule", "rule"), ("subcommandResults", "subcommandResults"), ("novo", None),
+                                 (None, None)):
+            with self.subTest(reason=reason):
+                refusals = Refusals(self.root)
+                refusals.deny(permission_denied("0", "Write", reason))
+                [item] = refusals.resolve([{"tool_name": "Write", "tool_use_id": "0", "tool_input": {"file_path": "a"}}])
+                self.assertEqual(item["by"], expected)
+        self.assertIsNone(Refusals(self.root).resolve([{"tool_name": "Write", "tool_use_id": "0"}]))
 
 
 if __name__ == "__main__":

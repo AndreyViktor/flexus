@@ -14,6 +14,8 @@ Tester and developer justify in `test_changes` every existing test changed or re
 
 Local Git staging and signed commits for the current task are authorized. If a sandboxed Git command fails with an access error such as inability to create .git/index.lock, request approval through the normal escalation mechanism and retry that command. Keep staging and committing as separate commands. The project engineering standards authorize Git to use the configured SSH key for signing local commits.
 
-If the approval mechanism rejects the request, record what is missing and stop. The Runner stops the cycle when the harness reports the denial. When you return control to the Runner, state the result, the commit and any blocker that needs action.
+A refusal is final for the action it names. After an automatic refusal, you may try once by an allowed path: inside the sandbox, or in the form that the check itself asks for. Do not repeat the same action, split it, use another tool for it or leave the sandbox again. Stop when a person or a configured rule refused, when the action is still needed and has no allowed path, or when it involves a push, credentials, cost, network or writing outside the project: record what is missing and leave the task for a person. The Runner stops the cycle for those cases, for a repeated action, when the harness does not say what was refused or who refused it, and when the delivery after a refusal is incomplete. A Codex refusal always stops it.
+
+When you return control to the Runner, state the result, the commit and any blocker that needs action.
 
 When `Retomada do ciclo` is present, continue the role from the commits given, keeping the role's initial commit and the test history shown. The delivery requires a new handoff. Earlier accepted stages remain as reference.

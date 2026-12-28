@@ -163,7 +163,7 @@ python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --
 
 | Volta ao mesmo papel | Para o ciclo |
 | --- | --- |
-| Handoff ausente ou inválido | Permissão recusada, mesmo com resultado válido |
+| Handoff ausente ou inválido | Permissão recusada [não resolvida](#recusa-resolvida) |
 | RED não confirmado | Erro do harness, exceto cota e provedor |
 | Evidência inexistente ou achado sem resposta | Arquivo fora do papel, estado indevido ou árvore suja |
 | Teste existente alterado sem justificativa, ou declaração de teste que nenhuma etapa aceita alterou | Parecer inválido do reviewer, inclusive linha errada em `docs/FINDINGS.md` |
@@ -194,7 +194,20 @@ Cada parada grava uma causa em `cause`, no [estado da execução](#estado-da-exe
 | `interrupted` | Interrupção pelo teclado. | Decidir quando continuar. |
 | `unknown` | O que nenhuma regra reconhece, inclusive árvore suja. | Ler a mensagem de erro. |
 
-Permissão recusada prevalece sobre as outras causas da sessão. [Decisão](adr/0012-causa-das-interrupcoes.md).
+Permissão recusada não resolvida prevalece sobre as outras causas da sessão. [Decisão](adr/0012-causa-das-interrupcoes.md).
+
+### Recusa resolvida
+
+A sessão com permissão recusada segue para os gates e a revisão quando todas as condições valem:
+
+- o harness informou cada recusa e quem recusou, e a recusa foi automática (`classifier`, `safetyCheck`, `sandboxOverride`, `mode` ou `asyncAgent`);
+- a ação recusada é local: ler, gravar ou apagar dentro do projeto, `git` local ou testes;
+- o agente não a repetiu. Depois de recusa fora da sandbox, refazer dentro dela é livre, e outra tentativa fora é repetição. Depois das demais, vale uma única tentativa no mesmo alvo, pela mesma ferramenta, com entrada diferente e comando legível;
+- a sessão terminou sem erro e entregou o resultado completo.
+
+Nos outros casos o ciclo para com causa `permission`: regra ou hook de uma pessoa, `subcommandResults`, motivo ausente ou desconhecido, push, credencial, custo, rede, escrita fora do projeto (inclusive `.git` e `.claude`), comando que não se classifica, ação repetida, handoff ausente ou inválido e espera humana. A recusa nunca gasta recuperação. Um gate reprovado depois da recusa resolvida segue a recuperação normal. Qualquer recusa do Codex para, porque ele não informa quem recusou.
+
+A revisão recebe nos fatos uma linha `Recusa resolvida` por item, sem as da outra revisão, também depois de uma retomada (`task.refusals` no estado). O registro da sessão guarda em `refusals`, desde a versão `0.7.0`, ferramenta, quem recusou, ação, caminhos relativos e se houve repetição, sem comando, saída nem texto do harness. O relatório e o [painel](PAINEL.md) mostram as resolvidas. [Decisão](adr/0045-recusa-resolvida.md).
 
 ### Modelo indisponível
 
@@ -341,7 +354,7 @@ Desde a versão `0.4.0`, o registro também traz o uso de ferramentas da sessão
 
 `runner.telemetry.repeated_reads` recebe os registros devolvidos por `load` e conta, por sessão, as releituras na mesma sessão com conteúdo igual e alterado (`session_same`, `session_changed`) e as leituras de arquivos já lidos por sessões anteriores da mesma tarefa (`task_same`, `task_changed`), comparadas com a última leitura. Registros sem `reads` ficam com as quatro contagens `null`.
 
-`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0` e `0.6.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. As chaves de cada formato vêm de `RECORD_UNVERSIONED` e `RECORD_HISTORY` em `runner/versions.py`, e a versão é comparada pela ordem numérica. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa, com os tipos não nulos, contadas por `runner.telemetry.interventions` sobre os eventos do ciclo: `human_wait` (`task_end` `human_wait`), `acceptance` (`task_end` `done` com `acceptance_pending`), `pause`, `cancel` e `configuration` (o próprio evento) e `stop` (`cycle_end` `stopped` com causa fora de `quota` e `provider`, num ciclo sem `pause` nem `cancel`). Espera de cota ou de provedor e retomada não contam: a parada que exigiu a retomada já contou.
+`runner.telemetry.load` lê um arquivo de qualquer formato: sem esforço, com esforço, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0` e `0.7.0`, e devolve só a última linha de cada trio `cycle`, `task` e `session`. Os campos que o formato não tinha ficam `null`, sem serem derivados de outros, e uma versão desconhecida é recusada. As chaves de cada formato vêm de `RECORD_UNVERSIONED` e `RECORD_HISTORY` em `runner/versions.py`, e a versão é comparada pela ordem numérica. No fim, inclusive em caso de erro, o ciclo mostra os totais por tarefa e papel, as recuperações e as paradas que exigem uma pessoa, com os tipos não nulos, contadas por `runner.telemetry.interventions` sobre os eventos do ciclo: `human_wait` (`task_end` `human_wait`), `acceptance` (`task_end` `done` com `acceptance_pending`), `pause`, `cancel` e `configuration` (o próprio evento) e `stop` (`cycle_end` `stopped` com causa fora de `quota` e `provider`, num ciclo sem `pause` nem `cancel`). Espera de cota ou de provedor e retomada não contam: a parada que exigiu a retomada já contou.
 
 ### Notificações
 
@@ -462,6 +475,7 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 - **Tamanho da entrega.** Commits com o ID no escopo do título, com linhas por categoria da tabela de caminhos: `product`, `tests`, `documentation` e não classificado. Binários têm contagem própria, renomeações não contam linhas, e a tabela recusa categoria desconhecida. Tokens e custo por mil linhas usam só produto e testes.
 - **Amostra mínima.** Percentuais com menos de `MINIMUM_TASKS` (5) tarefas e valores por mil linhas com menos de `MINIMUM_LINES` (20) linhas mostram "amostra insuficiente". Grupos de modelo e esforço trazem custo por mil linhas, aprovação, correções e retrabalho, sem ordenação pelo custo.
 - **Calibração.** `calibration.comparison` traz uma linha por perfil, papel, alias (ou versão exata, quando o papel a usa), esforço e regra de revisão, com sessões, modelos observados, tarefas aceitas (`DONE`, com ou sem aceite) como amostra, sessões com custo, custo estimado dessas tarefas e por tarefa, aprovação na primeira revisão, retrabalho, rodadas de correção e escalonamentos. O perfil vem de `task_start.workflow.name`; sem ele, do marcador da linha do backlog. Aprovação e correções são da tarefa e valem para todos os papéis dela. Sessões de finalidade `experiment` ou `preparation` e de tentativas reiniciadas por motivo que não é falha de qualidade ficam em `calibration.excluded`, por motivo. `calibration.proposal` traz cada papel de cada perfil com o agente atual (`resolve_config`) e propõe a alternativa mais barata por tarefa aceita, sem aprovação menor, só com `MINIMUM_TASKS` tarefas aceitas nas duas; caso contrário mantém o padrão, com o motivo. Só as linhas da regra de revisão mais recente entram na proposta. Uma pessoa aprova ou recusa cada linha; o relatório não grava nada. Os [critérios de escolha do perfil](WORKFLOW.md#escolha-do-perfil) citam esses dados.
+- **Recusas resolvidas.** Tarefa, ciclo, sessão, papel, ferramenta, quem recusou, ação e caminhos de cada [recusa resolvida](#recusa-resolvida), em `refusals` no JSON. A seção não aparece quando não há nenhuma.
 - **Execuções simultâneas.** Por grupo de ciclos sobrepostos no tempo: tempo decorrido, tempo equivalente em série (soma dos ciclos sem as esperas `gate_wait` e `files_wait`), tempo ganho (a diferença) e custo estimado. Os dois últimos tempos são estimativas. A seção lista ainda as esperas por arquivos e as integrações recusadas, com os conflitos, e não aparece quando não há nada disso.
 - **Limites.** Tarefas diferentes não provam causa, e linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade. O relatório traz os dois avisos.
 

@@ -6,7 +6,7 @@ Esta seção vale para uma sessão única, manual ou da CLI da fase A. No ciclo 
 
 1. Abra uma sessão por tarefa. Confira Git, dependências e critérios de aceite. Antes de editar código ou testes, marque `IN_PROGRESS` no [backlog](TASKS.md) e registre no [handoff](PROGRESS.md) o objetivo, etapas, arquivos previstos, gates e possíveis bloqueios. Mantenha o plano atualizado conforme o escopo e prossiga com o trabalho já autorizado.
 2. Marque `DONE` após cumprir o aceite e aprovar os gates aplicáveis. Registre o estado e vincule as evidências e os limites na linha do backlog com `[Evidências](caminho)`, relativo a `docs/`. Mantenha no handoff o estado atual, bloqueios e próximo passo. Faça commit local conforme as [regras de commit](#commits) e encerre a sessão.
-3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Se a aprovação for recusada ou estiver indisponível, registre o bloqueio e encerre. A autorização para assinar commits fora da sandbox, quando existir, fica nos padrões locais do projeto, em `docs/ENGINEERING-STANDARDS.md`.
+3. Para commits ou ações que exigirem escalada, use o mecanismo normal de aprovação conforme [AGENTS.md](../AGENTS.md). Depois de uma recusa automática, vale uma única tentativa por um caminho permitido, conforme [AGENTS.md](../AGENTS.md); sem ele, ou quando a aprovação estiver indisponível, registre o bloqueio e encerre. A autorização para assinar commits fora da sandbox, quando existir, fica nos padrões locais do projeto, em `docs/ENGINEERING-STANDARDS.md`.
 
 ### Commits
 
@@ -38,7 +38,7 @@ O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando
 - **Tarefas separadas.** Uma pessoa escreve `[SEPARAR:Txxx] motivo` na linha do backlog para proibir que as duas tarefas executem juntas, nos dois sentidos. O motivo vai até o primeiro ponto. Uma sessão que inclua, remova ou altere o marcador para o ciclo com causa `security`.
 - **Tarefa trivial.** Uma pessoa escreve `[TRIVIAL] motivo` na linha do backlog. O fluxo segue o perfil `lightweight`, com developer e reviewer, com os mesmos gates e a avaliação da dispensa do RED. Uma sessão não pode incluir esse marcador.
 - **Espera humana.** Qualquer papel pode registrar `BLOCKED` com `[AGUARDA_HUMANO]`. Deixe os gates aprovados e os testes existentes como estavam no commit inicial. Ao voltar para `TODO`, o fluxo recomeça pelo plano.
-- **Parada.** Um resultado recusado sem recuperação disponível, a mesma falha repetida no papel ou uma permissão recusada interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Quando houver estado persistente compatível, a [retomada](DOGFOODING.md#retomada) reabre somente o papel pendente. Antes de devolver a tarefa a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
+- **Parada.** Um resultado recusado sem recuperação disponível, a mesma falha repetida no papel ou uma permissão recusada não [resolvida](DOGFOODING.md#recusa-resolvida) interrompe o ciclo e preserva os commits, com a tarefa em `IN_PROGRESS`. Quando houver estado persistente compatível, a [retomada](DOGFOODING.md#retomada) reabre somente o papel pendente. Antes de devolver a tarefa a `TODO`, uma pessoa revisa ou reverte a entrega parcial, porque o próximo fluxo parte desse commit.
 
 ### Escolha do perfil
 
@@ -72,7 +72,7 @@ O tipo da dependência é decidido no planejamento. Durante a sessão, mantenha 
 
 Quando um critério que não seja apenas o aceite manual depender de uma pessoa, avance o trabalho independente autorizado. Na CLI da fase A, esta seção também cobre o aceite manual. Se a parte entregue for verificável e separável, marque a tarefa original `DONE`, inclua `[CONTINUA:Txxx]` e abra uma continuação `TODO` dependente da original com todos os critérios restantes. Use `[AGUARDA_HUMANO] ação concreta` na continuação e redirecione para ela as dependências que exigem o resultado completo. Registre as evidências e atualize roadmap e handoff conforme o escopo restante.
 
-Se a entrega for indivisível, marque `BLOCKED` no backlog com `[AGUARDA_HUMANO] ação concreta`. Reserve o marcador de espera humana para aceite ou intervenção real. Uma falha técnica, recusa de aprovação ou falha Git ou de segurança interrompe o ciclo.
+Se a entrega for indivisível, marque `BLOCKED` no backlog com `[AGUARDA_HUMANO] ação concreta`. Reserve o marcador de espera humana para aceite ou intervenção real. Uma falha técnica, recusa de aprovação não [resolvida](DOGFOODING.md#recusa-resolvida) ou falha Git ou de segurança interrompe o ciclo.
 
 ## Contrato do ciclo
 

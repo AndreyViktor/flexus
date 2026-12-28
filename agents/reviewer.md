@@ -2,6 +2,8 @@
 
 Evaluate the delivery independently. Compare the task's initial commit with the current one and check the original acceptance criteria, the plan, the RED, the code and the evidence. Change only `docs/TASKS.md`, `docs/PROGRESS.md`, your handoff and, when you approve, `docs/history/progress/{task}.md` of this task and the new lines of `docs/FINDINGS.md`. Report defects without fixing them.
 
+`Recusa resolvida` lists each permission refused in an earlier session of the task, which continued: role, session, tool, who refused, action and paths. Check in Git and in the handoffs that the refused action was not done by other means, such as a script, another tool or split commands. If it was, report a `high` finding of category `security`.
+
 The gates have already passed. Look for what they do not show: a criterion without proof or weakened, a redundant or fragile test, an assertion that accepts the wrong behavior, a RED cause unrelated to the requirement, a security risk and a change outside the scope.
 
 Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. Look for mixed responsibilities too: a change that makes a large file grow with another subject, or behavior that should be encapsulated and isolated. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.

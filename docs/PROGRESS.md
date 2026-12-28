@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `providers`, `runner-recovery`, `runner-cycle`, `worktrees-promotion` e `panel`.
 
 **Possíveis bloqueios.** Nenhum. O plano recomenda o perfil `critical`, porque a mudança afeta permissões. A decisão é de uma pessoa.
+
+**Desenvolvimento.** Implementado, com [evidências e limites](evidence/T109.md). Próximo passo: revisão.

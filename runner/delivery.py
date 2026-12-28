@@ -18,7 +18,7 @@ from typing import Callable, Sequence
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import MODEL_ACCESS, PROVIDER, Harness, Metrics, Waiting, cause_of
-from runner import findings as backlogged, telemetry
+from runner import findings as backlogged, refusals, telemetry
 from fnmatch import fnmatchcase
 
 from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles, validate_separations
@@ -274,6 +274,8 @@ class Flow:
         self.corrections_left = self.workflow["corrections"]
         # Delivery failures recovered by each role in the task, which the escalation policy counts.
         self.failures: dict[str, int] = dict(record.get("failures", {})) if record else {}
+        # Refusals resolved in earlier sessions of the task, which the review checks.
+        self.refusals: list[dict] = list(record.get("refusals", [])) if record else []
         # Until the first session that a resumed flow opens.
         self.resumption = resumption
         self.recorded = list(resumption.accepted) if resumption else []
@@ -658,15 +660,28 @@ class Flow:
                 # A refused permission replaces the cause, not what the harness reported.
                 metrics, overage, observed = exc.metrics, overage or exc.overage, exc.observed_model
                 reported = {"renews_at": exc.renews_at, "limit": exc.limit}
-                self._check_denials(role, metrics, f" {exc}")
+                self._check_denials(role, metrics, str(exc))
                 raise
             finally:
                 ended_at = now()
                 if overage:
                     self.delivery.charge()
             self._check_denials(role, metrics)
-            handoff = self._read_result(role, own, before, start, justified)
-            accept(handoff, own)
+            resolved = [{"role": role, "session": self.sessions, **{key: item[key] for key in
+                        ("tool", "by", "action", "paths")}} for item in metrics.refusals or ()]
+            if resolved:
+                # Kept before the handoff is read, so a resumption still tells the review.
+                self.refusals += resolved
+                self.delivery.execution.refused(resolved)
+            try:
+                handoff = self._read_result(role, own, before, start, justified)
+                accept(handoff, own)
+            except (DeliveryError, HumanWait) as exc:
+                if not resolved:
+                    raise
+                # The delivery is incomplete, so the refused action may still be needed.
+                raise PermissionDenied(f"{self.task.id}: {role} teve permissão recusada e não entregou o resultado "
+                                       f"completo. Revise a recusa antes de continuar. Parado. {exc}") from exc
             result = (telemetry.CHANGES_REQUESTED if handoff.get("verdict") == "changes_requested"
                       else telemetry.ACCEPTED)
             return handoff
@@ -676,10 +691,12 @@ class Flow:
         finally:
             self.delivery.records.record(record(metrics, result, cause, **reported))
 
-    def _check_denials(self, role: str, metrics: Metrics, detail: str = "") -> None:
-        if metrics.denials:
+    def _check_denials(self, role: str, metrics: Metrics, failure: str | None = None) -> None:
+        """A session that failed never resolves a refusal."""
+        reason = refusals.unresolved(metrics)
+        if metrics.denials and (reason or failure):
             raise PermissionDenied(f"{self.task.id}: {role} teve {metrics.denials} permissão(ões) recusada(s). "
-                                   f"Revise a recusa antes de continuar. Parado.{detail}")
+                                   f"Revise a recusa antes de continuar. Parado. {reason or failure}")
 
     def _read_result(self, role: str, own: str, before: str, start: str, justified: set[str]) -> dict:
         """Validate what the session committed. Only an incomplete handoff can be recovered."""
@@ -858,6 +875,10 @@ class Flow:
         lines += [f"Mudança em teste existente: {path} · {stage['role']} · "
                   f"{'remoção' if stage['removed'] else 'alteração'} · {stage['base']}..{stage['commit']} · "
                   f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages]
+        if role in REVIEWERS:
+            # As in _visible, neither review learns about the other one.
+            other = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}[role]
+            lines += [refusals.line(item) for item in self.refusals if item["role"] != other]
         return [*lines, *extra]
 
     def _claims(self, role: str, extra: Sequence[str]) -> list[str]:

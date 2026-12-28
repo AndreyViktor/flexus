@@ -16,7 +16,7 @@ GROUPS = {
     "resume": "resume",
     "roles": "escalation escalation_records escalation_resume facts handoffs role_flow role_scope second_review "
              "test_declaration workflow_flow",
-    "recovery": "causes gates recovery requests reuse state status validity waits",
+    "recovery": "causes gates recovery refusals requests reuse state status validity waits",
     "cycle": "backlog calibration context cycle events executions experiment experiment_decision experiment_report "
              "findings home installations integration ledger limits linux notices opening parallel prices "
              "profile_agents_flow profile_marker profile_selection releases "

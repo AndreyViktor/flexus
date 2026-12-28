@@ -72,6 +72,15 @@ def escalations(events: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda row: (row["task"] or "", row["cycle"] or "", row["session"] or 0))
 
 
+def refusals(records: list[dict]) -> list[dict]:
+    """Refusals resolved inside their session, by task, cycle and session. A denied session stopped the cycle."""
+    rows = [{"task": record["task"], "cycle": record["cycle"], "session": record["session"], "role": record["role"],
+             **{key: item[key] for key in ("tool", "by", "action", "paths")}}
+            for record in records if record.get("result") not in (None, telemetry.DENIED)
+            for item in record.get("refusals") or ()]
+    return sorted(rows, key=lambda row: (row["task"] or "", row["cycle"] or "", row["session"] or 0))
+
+
 def lifecycle(events: list[dict], sessions: list[dict]) -> dict:
     """Lifecycle events, interventions, wait time and session time of each task with sessions or events.
 

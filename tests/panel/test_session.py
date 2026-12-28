@@ -38,6 +38,13 @@ class DetailTest(unittest.TestCase):
         self.assertEqual(found["files"], [{"path": "a.py", "reads": 3, "repeated": 1},
                                           {"path": "b.py", "reads": 1, "repeated": 0}])
 
+    def test_resolved_refusals_of_the_session(self):
+        item = {"tool": "Bash", "by": "classifier", "action": "delete", "paths": ["a.txt"], "repeated": False}
+        shown = {key: item[key] for key in ("tool", "by", "action", "paths")}
+        self.assertEqual(detail(record(refusals=[item]))["refusals"], [shown])
+        for raw in (record(refusals=None), record(refusals=[item], result="denied")):
+            self.assertIsNone(detail(raw)["refusals"])
+
     def test_old_or_open_session_says_what_is_missing(self):
         found = detail(record(ended_at=None, partial=True, tool_output=None, reads=None))
         self.assertEqual((found["context"], found["tools"], found["files"], found["usual"]), (None, None, None, None))

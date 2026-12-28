@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from panel.records import EXPERIMENT, KINDS
+from runner import telemetry
 from runner.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER, handoff_path
 
 # Fields of the handoff that say what the session did. The others serve the next role and not a person.
@@ -70,9 +71,17 @@ def _files(record: dict) -> list[dict] | None:
                    for path, blobs in record["reads"].items()), key=lambda item: (-item["reads"], item["path"]))
 
 
+def _refusals(record: dict) -> list[dict] | None:
+    """Refused permissions that the session resolved. A denied one stopped the cycle."""
+    if record["refusals"] is None or record["result"] in (None, telemetry.DENIED):
+        return None
+    return [{key: item[key] for key in ("tool", "by", "action", "paths")} for item in record["refusals"]]
+
+
 def detail(record: dict, row: dict, known: dict, project: Path) -> dict:
     """The row of the session with its raw record. Known has the usual times of panel.live."""
     return {**row, "stage": record["stage"], "tokens": {kind: record[key] for kind, key in KINDS.items()},
             "context": _context(record), "tools": _tools(record), "files": _files(record),
+            "refusals": _refusals(record),
             "usual": known["session"].get((row["role"], row["model"], row["effort"])),
             "delivery": delivery(project, row)}

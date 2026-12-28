@@ -473,6 +473,7 @@ def build(inputs: dict) -> dict:
             "workflows": report_sections.profiles(events),
             "additional_verification": report_sections.additional_verification(sessions),
             "escalations": report_sections.escalations(events),
+            "refusals": report_sections.refusals(records),
             "parallel": report_sections.parallelism(events, sessions),
             "calibration": calibration.build(
                 sessions, events, {task for task in task_ids if inputs["tasks"].get(task, [None])[0] == "DONE"},
@@ -600,6 +601,11 @@ def markdown(document: dict) -> str:
         lines += _table(["tarefa", "ciclo", "sessão", "papel", "original", "usado", "motivo", "contagem"],
                         [[row["task"], row["cycle"], row["session"], row["role"], agent(row["original"]),
                           agent(row["used"]), row["reason"], row["count"]] for row in document["escalations"]])
+    if document["refusals"]:
+        lines += ["", "## Recusas resolvidas", ""]
+        lines += _table(["tarefa", "ciclo", "sessão", "papel", "ferramenta", "quem recusou", "ação", "caminhos"],
+                        [[row["task"], row["cycle"], row["session"], row["role"], row["tool"], row["by"],
+                          row["action"], ", ".join(row["paths"]) or None] for row in document["refusals"]])
     lines += _simultaneity(document["parallel"])
     lines += calibration.markdown(document["calibration"], _table)
     quality = document["quality"]

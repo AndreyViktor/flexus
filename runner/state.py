@@ -365,6 +365,12 @@ class Execution:
                 failures[role] = failures.get(role, 0) + 1
             self._update(recoveries_left=left)
 
+    def refused(self, items: list[dict]) -> None:
+        """Keep the refusals resolved in a session, so the review is told after a resumption too."""
+        if self.document:
+            self.document["task"].setdefault("refusals", []).extend(items)
+            self._write(self.document)
+
     def escalate(self, role: str, session: int, escalation: dict) -> None:
         """Record the escalated agent of the session about to start, the last one of each role."""
         if self.document:

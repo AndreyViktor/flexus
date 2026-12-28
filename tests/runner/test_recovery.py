@@ -266,9 +266,9 @@ class RecoveryTests(DeliveryCase):
                                            "cache_read_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens",
                                            "output_tokens", "cost_usd", "estimated_cost", "cost_difference", "denials", "models", "calls",
                                            "initial_context_tokens", "max_context_tokens", "incremental_divergence",
-                                           "partial", "tool_output", "reads", "responses", "result", "cause",
+                                           "partial", "tool_output", "reads", "responses", "refusals", "result", "cause",
                                            "renews_at", "limit", "overage"})
-            self.assertEqual(record["version"], "0.6.0")
+            self.assertEqual(record["version"], "0.7.0")
         self.assertEqual([(item["role"], item["attempt"], item["result"]) for item in records],
                          [(PLANNER, 1, "accepted"), (TESTER, 1, "accepted"), (DEVELOPER, 1, "rejected"),
                           (DEVELOPER, 2, "accepted"), (REVIEWER, 1, "accepted")])

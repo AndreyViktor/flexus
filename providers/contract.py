@@ -17,7 +17,7 @@ import tempfile
 import time
 from typing import Callable
 
-from . import tools
+from . import refusals, tools
 
 # Receives the metrics known so far, whenever the incremental sum changes.
 Progress = Callable[["Metrics"], None]
@@ -59,6 +59,8 @@ class Metrics:
     # Each response once, in order of arrival: [model, uncached, cache write, cache read, output]. None without them.
     # The output is the final count of the message, or null when the harness did not report it.
     responses: list[list] | None = None
+    # Refused permissions of the session: tool, by, action, paths and repeated. None when a detail is missing.
+    refusals: list[dict] | None = None
 
 
 # Token categories of each model in Metrics.models.
@@ -143,6 +145,15 @@ def renewal(moment: datetime.datetime) -> str | None:
     return f"{moment:%Y-%m-%dT%H:%M:%SZ}" if moment > now() else None
 
 
+def _refusal(item: object) -> bool:
+    """Only values of closed lists and paths inside the project."""
+    return (isinstance(item, dict) and item.get("tool") in (*refusals.TOOLS, "other")
+            and item.get("by") in (*refusals.REASONS, None) and item.get("action") in refusals.ACTIONS
+            and type(item.get("repeated")) is bool and isinstance(item.get("paths"), list)
+            and all(isinstance(path, str) and not Path(path).is_absolute() and ".." not in Path(path).parts
+                    for path in item["paths"]))
+
+
 class Transcript:
     """Accumulate one session from the JSON events of a harness."""
 
@@ -184,7 +195,8 @@ class Transcript:
     def measure(self, duration: float) -> Metrics:
         """Keep only numbers, so that no text of a session reaches the metrics."""
         known = {field.name for field in fields(Metrics)} - {"models", "incremental_divergence", "partial",
-                                                              "tool_output", "reads", "responses"}
+                                                              "tool_output", "reads", "responses",
+                                                              "refusals"}
         values = {name: value for name, value in self.metrics.items() if name in known and type(value) in (int, float)}
         models = self.metrics.get("models")
         if isinstance(models, dict):
@@ -218,6 +230,10 @@ class Transcript:
         values["reads"] = {path: list(blobs) for path, blobs in self.files.reads.items()
                            if not Path(path).is_absolute() and ".." not in Path(path).parts
                            and all(tools.BLOB.fullmatch(blob) for blob in blobs)}
+        found = self.metrics.get("refusals")
+        if isinstance(found, list) and all(map(_refusal, found)):
+            values["refusals"] = [{key: item[key] for key in ("tool", "by", "action", "paths", "repeated")}
+                                  for item in found]
         if self.usage:
             # Without a final count, the output of a response is null, never its initial usage.
             values["responses"] = [[model, *(usage[key] for key in TOKEN_CATEGORIES[:3]), self.final.get(identity)]

@@ -375,6 +375,22 @@
             "^(technical_planner|tester|developer)$": {"type": "integer", "minimum": 1}
           }
         },
+        "refusals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "session", "tool", "by", "action", "paths"],
+            "properties": {
+              "role": {"enum": ["technical_planner", "tester", "developer", "reviewer", "second_reviewer"]},
+              "session": {"type": "integer", "minimum": 1},
+              "tool": {"type": "string"},
+              "by": {"type": "string"},
+              "action": {"enum": ["read", "write", "delete", "git", "test"]},
+              "paths": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
         "escalated": {
           "type": "object",
           "additionalProperties": false,

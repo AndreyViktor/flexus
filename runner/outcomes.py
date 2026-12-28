@@ -35,7 +35,7 @@ class RecoverableError(DeliveryError):
 
 
 class PermissionDenied(DeliveryError):
-    """The harness refused a permission. Nothing follows without a person."""
+    """A refused permission that the session did not resolve. Nothing follows without a person."""
 
     cause = PERMISSION
 

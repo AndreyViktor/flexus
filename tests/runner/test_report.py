@@ -211,6 +211,18 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
         self.assertEqual(report.markdown(first), report.markdown(second))
 
+    def test_resolved_refusals_have_their_section_without_the_denied_session(self):
+        item = {"tool": "Bash", "by": "classifier", "action": "delete", "paths": ["a.txt"], "repeated": False}
+        records = [record("T900", "developer", 1, refusals=[item]),
+                   record("T900", "developer", 2, result="denied", refusals=[{**item, "action": "push"}]),
+                   record("T900", "developer", 3, result=None, refusals=[item]), record("T900", "reviewer", 4)]
+        document = report.build(inputs(records))
+        self.assertEqual(document["refusals"], [{
+            "task": "T900", "cycle": "c1", "session": 1, "role": "developer", "tool": "Bash", "by": "classifier",
+            "action": "delete", "paths": ["a.txt"]}])
+        self.assertIn("## Recusas resolvidas", report.markdown(document))
+        self.assertNotIn("Recusas resolvidas", report.markdown(report.build(inputs([record("T900", "tester", 1)]))))
+
     def test_a_cycle_that_opened_no_task_changes_nothing(self):
         # T100 C8
         records = [record("T900", "developer", 1)]

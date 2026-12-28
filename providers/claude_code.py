@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 
 from . import tools
+from .refusals import Refusals
 from .contract import (CONFIGURATION, MODEL_ACCESS, PROVIDER, QUOTA, SECURITY, TOKEN_CATEGORIES, UNKNOWN, Harness, HarnessError,
                        Interruption, Transcript, model_name, renewal)
 
@@ -102,11 +103,22 @@ class ClaudeTranscript(Transcript):
     credits: bool = False
     # Tool calls of the main session waiting for their result: class, directory and candidate paths.
     pending: dict | None = None
+    # Tool calls of every agent and the permissions refused among them.
+    refusals: Refusals | None = None
     # Message being streamed by parent_tool_use_id, from its message_start.
     streaming: dict | None = None
 
     def read(self, event: dict) -> None:
         kind = event.get("type")
+        if self.refusals is None:
+            self.refusals = Refusals(self.cwd)
+        if kind == "system" and event.get("subtype") == "permission_denied":
+            self.refusals.deny(event)
+        if kind == "assistant":
+            message = event.get("message")
+            for block in message.get("content") or () if isinstance(message, dict) else ():
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    self.refusals.call(block)
         if kind == "system" and event.get("subtype") == "init":
             self._verify(event)
             self.observed_model = model_name(event["model"])
@@ -142,7 +154,8 @@ class ClaudeTranscript(Transcript):
                              "cache_write_tokens": item["cacheCreationInputTokens"],
                              "cache_read_tokens": item["cacheReadInputTokens"], "output_tokens": item["outputTokens"]}
                       for name, item in event["modelUsage"].items()}
-            self.metrics = {"cost_usd": event["total_cost_usd"], "denials": len(event["permission_denials"])}
+            self.metrics = {"cost_usd": event["total_cost_usd"], "denials": len(event["permission_denials"]),
+                            "refusals": self.refusals.resolve(event["permission_denials"])}
             if models:
                 totals = {key: sum(item[key] for item in models.values()) for key in next(iter(models.values()))}
                 self.metrics.update(totals, models=models, cached_input_tokens=totals["cache_read_tokens"],

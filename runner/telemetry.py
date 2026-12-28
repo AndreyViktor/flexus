@@ -22,7 +22,7 @@ from runner.versions import order
 
 DIRECTORY = "flexus-runs"
 # Version of the session record. Records without one predate it.
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 # Keys missing from each earlier version, so that a record of that version is read with them as None.
 # Derived from runner.versions.RECORD_HISTORY.
 ADDED = {version: tuple(key for later in versions.record_versions() if order(later) > order(version)

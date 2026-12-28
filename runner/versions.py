@@ -104,6 +104,7 @@ RECORD_HISTORY = {
     "0.4.0": ("tool_output", "reads"),
     "0.5.0": ("responses", "estimated_cost"),
     "0.6.0": ("cost_difference",),
+    "0.7.0": ("refusals",),
 }
 
 

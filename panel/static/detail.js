@@ -89,6 +89,13 @@ function files(found) {
       && fold("arquivos", `Mais ${found.files.length - SHOWN}`, rows(found.files.slice(SHOWN))));
 }
 
+function refusals(found) {
+  if (!found.refusals || !found.refusals.length) return null;
+  return part("Recusas resolvidas", "Permissões recusadas que a sessão contornou por um caminho permitido.",
+    table([wide("Caminhos"), wide("Ferramenta"), wide("Ação"), wide("Quem recusou")],
+    found.refusals.map(({ tool, by, action, paths }) => [paths.join(", ") || say.NONE, tool, action, by])));
+}
+
 function item({ label, mark: name, text }) {
   const [level, verdict] = MARKS[name] || [null, name];
   return el("li", {}, level && [mark(level), " "], label && el("strong", {}, label),
@@ -159,5 +166,5 @@ export function detail({ detail: found, chosen }, closed, task, step, base = "#s
   const live = Boolean(phase && phase.kind === "session" && phase.session === found.number);
   return frame(closed, el("h3", {}, role(found.role), el("span", { class: "plain" }, ` · ${agent(found)}`)),
     step && step.passes > 1 && passes(task, step, chosen, base), summary(found, live), delivery(found), context(found),
-    el("div", { class: "pair" }, cost(found), tools(found)), files(found));
+    el("div", { class: "pair" }, cost(found), tools(found)), files(found), refusals(found));
 }
