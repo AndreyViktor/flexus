@@ -1,0 +1,27 @@
+{
+  "version": "0.4.0",
+  "task": "T106",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_each_gate_of_an_open_round_has_its_situation",
+    "cause": "AssertionError: {} != {'stable': 'passed', 'lint': 'running', 'unit': 'waiting'}"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "symbols": ["OpenRoundGatesTest.test_each_gate_of_an_open_round_has_its_situation"],
+      "criteria": ["C2"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/panel/panel_case.py", "symbols": ["event"]}
+  ],
+  "limitations": [
+    "O RED cobre três das cinco situações de C2 (passou, rodando e espera), sem reprovado nem reaproveitado; durações, início e a passagem encerrada ficam para o developer.",
+    "Os eventos gates_open, gate_provisional e gate_start são montados como dicionários com panel_case.event; o Telemetry ainda não grava gate_start nem as chaves reused da versão 0.16.0.",
+    "Não há teste para C1, C3, C4, C5, C6, C7 nem C8. O developer precisa acrescentá-los conforme a verificação de cada critério no plano.",
+    "Na sandbox, tests/panel/test_server.py e tests/panel/test_single_panel.py falham com PermissionError ao abrir porta, por isso o gate panel não passa aqui. Esses dois módulos só rodam inteiros fora da sandbox.",
+    "A execução do RED foi feita pelo módulo isolado e pelo gate panel completo; a saída do gate panel mostra o teste novo como o único falhando por comportamento."
+  ]
+}
