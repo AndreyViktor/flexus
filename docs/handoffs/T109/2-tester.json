@@ -1,0 +1,31 @@
+{
+  "version": "0.4.0",
+  "task": "T109",
+  "role": "tester",
+  "red": {
+    "gate": "providers",
+    "test": "test_write_refused_outside_the_sandbox_and_redone_inside_is_not_a_repetition",
+    "cause": "AssertionError: None != [('Write', 'classifier', 'outside', False)]"
+  },
+  "tests": [
+    {
+      "path": "tests/providers/test_refusals.py",
+      "symbols": [
+        "RefusalTests.test_write_refused_outside_the_sandbox_and_redone_inside_is_not_a_repetition"
+      ],
+      "criteria": ["C1", "C3"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/providers/test_adapters.py",
+      "symbols": ["AdapterTests.setUp", "AdapterTests.scenario", "AdapterTests.launch", "claude_init", "claude_result"]
+    }
+  ],
+  "limitations": [
+    "O RED cobre só uma gravação fora do projeto, recusada por classifier e refeita dentro da sandbox. Os casos de remoção, de repetição, de recusa por regra ou hook e de subagente ficam sem teste até as demais etapas.",
+    "A asserção confere ferramenta, motivo, ação e repetição. Não confere o caminho registrado da ação recusada nem o texto que o harness envia.",
+    "Os eventos system/permission_denied e o campo decision_reason_type seguem o binário e a documentação do Claude Code, não uma sessão real.",
+    "O teste não prova que o ciclo segue ou para: a decisão é do runner, coberta pelos testes de tests/runner/test_refusals.py que ainda não existem."
+  ]
+}
