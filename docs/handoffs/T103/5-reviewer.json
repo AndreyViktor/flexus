@@ -1,0 +1,159 @@
+{
+  "version": "0.4.0",
+  "task": "T103",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Executei num clone, com harness simulado, o que a suíte não cobre: parada no tester e três retomadas seguidas, no Flexus e num consumidor; FAIL e BLOCKED de outra origem no HEAD; um e dois excessos num ciclo novo e na retomada de um consumidor; e status em texto e em JSON contra o schema 0.5.0. Tudo saiu certo. O RED falha pela falta do reaproveitamento no consumidor, que é o requisito. Fiz dez mutações: uma reprova, a que tira a gravação da retomada recusada, e nove passam nos módulos ligados a elas, em R1, R2 e R3. Uma delas teve um erro só na rodada carregada, em teste sem relação, que passou ao repetir. Nota: um PASS que T049 já reaproveitou no commit final conta como PASS desse commit no ciclo seguinte do consumidor, e a tela cita esse commit, não o da execução. O plano decidiu assim, como em T101. Limites na evidência.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_runtime_gates.py prova no consumidor outro ciclo e outra tarefa, e test_reuse.py, outro ciclo e promoção na função de decisão. Na retomada, provei nesta revisão: parada no tester, a primeira retomada roda o gate uma vez, e a segunda e a terceira mostram PASS reaproveitado do HEAD sem rodar, no Flexus e no consumidor. A suíte não prova essa parte (R1)."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_a_consumer_never_reuses_at_the_start continua igual e verde: um commit só com documento faz tudo rodar. Em reuse_pass, a lista mais ampla de um ciclo novo de consumidor é vazia."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_reuse.py cobre outro commit, árvore suja, outra versão, FAIL e BLOCKED mais recentes. test_runtime_resumption.py cobre o registro ilegível. Nesta revisão, na retomada em reviewer de um consumidor, um FAIL e depois um BLOCKED de outro ciclo no HEAD fizeram o gate rodar, apesar do PASS da tarefa."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_gates.py cobre um e dois excessos e a falha por código. test_runtime_tick.py prova dois excessos na retomada agendada: nenhuma sessão, uma unidade gasta, espera mantida e limit no tick seguinte. Nesta revisão, num consumidor, um excesso no ciclo novo e na retomada deu PASS repetido, dois encerraram, e o excesso junto com um BLOCKED e o do RED saíram marcados."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Nesta revisão, num consumidor: o terminal cita o commit reaproveitado e a repetição; o evento gate traz reused_from e repeated; status mostra stable FAIL (repetido) na conferência parada e na retomada recusada, e quick PASS reaproveitado de com o commit e stable PASS (repetido) na retomada adotada, com o JSON válido no schema 0.5.0. A suíte cobre parte disso (R3)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "tests/worktrees/test_runtime_resumption.py",
+      "problem": "Nenhum teste exige a regra do mesmo commit na retomada. test_a_second_resumption_at_the_same_commit_reuses_the_pass_of_the_first para no reviewer, onde T049 já reaproveitava o PASS da tarefa. Desligar before_session com --resume passa em test_runtime_gates.py, test_runtime_resumption.py e test_runtime_tick.py. O plano pedia parada no tester e também o caso do Flexus, que não existe. A evidência cita esse teste para C1. O código atual está certo nos dois projetos.",
+      "correction": "Parar no tester, no Flexus e num consumidor: a primeira retomada roda o gate e a segunda mostra PASS reaproveitado do HEAD. Um caso com FAIL de outro ciclo no HEAD, que faz a retomada rodar o gate.",
+      "cause": {
+        "description": "O caso para no reviewer, etapa em que a lista de T049 já contém o PASS do HEAD.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C4",
+      "file": "tests/worktrees/test_runtime_gates.py",
+      "problem": "A repetição só é exigida em gates.execute, em confirm_failure e na retomada agendada. Seis mutações passam nos módulos ligados a elas: tirar repeat de check_base, que desliga a repetição no início do ciclo de um consumidor; tirar repeat de confirm_red; não marcar exceeded no RED; não marcar exceeded quando outro gate está BLOCKED; tirar reuse e repeat da etapa feature; e deixar experimentos reaproveitarem. Com a segunda, a terceira ou a quarta, tick volta a repetir sem gastar o limite nesses casos. O código atual está certo.",
+      "correction": "Um consumidor com um e com dois excessos no ciclo novo; em test_gates.py, exceeded no segundo excesso do RED e no excesso junto com um BLOCKED; e um caso para a etapa feature e outro para o experimento.",
+      "cause": {
+        "description": "Os casos de excesso no ciclo cobrem só a retomada agendada do Flexus, parada no tester.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C5",
+      "file": "tests/runner/test_status.py",
+      "problem": "O plano pedia em test_status.py a retomada adotada e a recusada, e o arquivo só mudou o caminho do schema. Passam duas mutações: tirar cycle in resumed de snapshot, que esconde de status os gates repetidos antes de uma retomada adotada, e tirar (repetido) do texto. Só test_runtime_tick.py olha repeated, no JSON da retomada recusada, sem validar o schema. O código atual mostra os dois certos.",
+      "correction": "Em test_status.py, uma retomada adotada com um gate reaproveitado e outro repetido antes da tarefa, com o texto e o JSON validado pelo schema, e o texto (repetido) na conferência parada.",
+      "cause": {
+        "description": "Os casos previstos no plano para status não foram escritos.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": null,
+      "file": "docs/GATES.md",
+      "problem": "Em Conferência inicial, o texto diz que consumidores, experimentos, a promoção e a retomada usam só a regra do mesmo commit. A seção dessa regra diz que experimentos e a promoção não a usam, e é o que o código faz.",
+      "correction": "Dizer que consumidores e a retomada usam só a regra do mesmo commit, e que experimentos e a promoção não reaproveitam.",
+      "cause": {
+        "description": "A frase de T101 ganhou o complemento sem separar quem usa a regra nova.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "Só acrescenta repeated ao construtor do evento gate, exigida pela 0.17.0. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "Só acrescenta repeated ao construtor do evento gate, exigida pela 0.17.0. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Troca só a versão atual esperada, de 0.16.0 para 0.17.0."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "Só acrescenta três casos de C4. Os existentes ficaram iguais."
+    },
+    {
+      "path": "tests/runner/test_opening.py",
+      "approved": true,
+      "reason": "A igualdade de gates continua exata, agora com as duas chaves novas, e há um caso novo de C5."
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "approved": true,
+      "reason": "Só acrescenta os casos antes da sessão. Os de T101 ficaram iguais."
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "approved": true,
+      "reason": "Recorder só repassa as opções de _write, com o mesmo registro do histórico, e há um caso novo de spend."
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "approved": true,
+      "reason": "Muda só o caminho do schema, que passou a 0.5.0."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Acrescenta a coluna da 0.17.0 a cada evento e mantém as anteriores. A versão sem fixture passa a 0.18.0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Muda só o caminho do schema, que passou a 0.5.0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "O tester acrescentou o caso do RED. O developer manteve a asserção dele e somou o evento e o commit de outra tarefa. O resto é o caminho do schema."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "Só acrescenta um caso. Ele é fraco para C1, como diz R1, mas prova o registro ilegível na retomada."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso dos dois excessos e os imports dele."
+    }
+  ]
+}
