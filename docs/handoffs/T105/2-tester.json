@@ -1,0 +1,63 @@
+{
+  "version": "0.4.0",
+  "task": "T105",
+  "role": "tester",
+  "red": {
+    "gate": "runner-roles",
+    "test": "test_flow_with_directed_correction_asks_each_full_id_query_once",
+    "cause": "AssertionError: 58 != 0 : consultas com IDs completos repetidas"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_reading.py",
+      "symbols": [
+        "ReadingTests.test_flow_with_directed_correction_asks_each_full_id_query_once"
+      ],
+      "criteria": [
+        "C1"
+      ]
+    },
+    {
+      "path": "tests/runner/test_reading.py",
+      "symbols": [
+        "ReadingTests.test_external_commit_between_sessions_stops_the_cycle",
+        "ReadingTests.test_branch_change_between_sessions_is_followed_by_the_cycle"
+      ],
+      "criteria": [
+        "C2"
+      ]
+    },
+    {
+      "path": "tests/runner/test_reading.py",
+      "symbols": [
+        "ReadingTests.test_change_made_by_a_gate_stops_the_cycle",
+        "ReadingTests.test_loose_file_after_a_session_stops_the_cycle"
+      ],
+      "criteria": [
+        "C3"
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": [
+        "DeliveryCase.run_task",
+        "DeliveryCase.assertStops"
+      ]
+    }
+  ],
+  "limitations": [
+    "O RED conta, no fluxo com correção dirigida, as consultas ao Git com ID completo repetidas. Consultas sem ID completo, como HEAD, status e branch, não entram na contagem.",
+    "C2 e C3 passam no código atual: protegem a mudança, mas não são RED. Só o caso de correção dirigida reprova.",
+    "O caso de troca de branch prova que o ciclo conclui no novo branch. Não prova que a leitura de HEAD foi refeita, porque o protótipo também passa.",
+    "A contagem usa o fluxo padrão de planner, tester, developer e reviewer só com correção dirigida. Não mede o fluxo de retomada nem a duração, que é do developer em C4.",
+    "Os casos de C2 e C3 partem do papel de planner, e o de alteração em gate para no developer. Não cobrem o reviewer nem a retomada."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui tests/runner/test_reading.py no grupo roles, para que o gate runner-roles execute o RED"
+    }
+  ]
+}

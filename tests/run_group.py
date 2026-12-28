@@ -14,7 +14,7 @@ SUITE = ROOT / "tests/runner"
 # precisa rodar antes da promoção. Cada nome é test_<nome>.py.
 GROUPS = {
     "resume": "resume",
-    "roles": "escalation escalation_records escalation_resume facts handoffs role_flow role_scope second_review "
+    "roles": "escalation escalation_records escalation_resume facts handoffs reading role_flow role_scope second_review "
              "test_declaration workflow_flow",
     "recovery": "causes gates recovery refusals requests reuse state status validity waits",
     "cycle": "backlog calibration context cycle events executions experiment experiment_decision experiment_report "

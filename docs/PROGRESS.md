@@ -19,4 +19,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** Sem ganho medido, a mudança não entra. As mensagens de árvore suja precisam continuar iguais.
 
-**Próximo passo.** Test Engineer escreve o RED.
+**Próximo passo.** Developer implementa `runner/reading.py` e troca as consultas. O RED de `tests/runner/test_reading.py` falha por `AssertionError` na contagem do fluxo com correção dirigida.
