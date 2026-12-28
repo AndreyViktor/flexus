@@ -1,0 +1,85 @@
+{
+  "version": "0.4.0",
+  "task": "T108",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Conferi a conta com o backlog e o roadmap reais (90%, 17 milestones, 15 com 100%, só T011 fora) e bate com a evidência. Desenhei no Node a seção com esses dados e com um caso com os seis grupos, fases de mesmo nome, só com adiada e vazia: porcentagem, IDs, estado de cada tarefa e aceite pendente saem certos. O RED falha pela falta de Source.progress, que é o requisito. Fiz 27 mutações nos arquivos novos, em parts.js e em app.js: 11 reprovam e 16 passam, a maioria na página. O código está certo nesses pontos, então R1 e R2 são lacunas de teste e não bloqueiam. T076 pertence mesmo à fase J. Os arquivos alterados são os do plano. A aparência, o foco e o toque seguem sem navegador, limite declarado na evidência.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/panel/test_milestones.py cobre parcial com adiada, completo, sem concluída, vazio, só com adiada, 199 de 200 e a soma sem repetir tarefa. Trocar o arredondamento ou o nulo por 0 reprova. Na página, conferi nesta revisão com os dados reais: N 71% e 15 de 21, O 0% e 0 de 5, projeto 90% e 99 de 110."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/panel/test_milestones.py separa acceptance e person da conta, e test_progress_page.py exige o texto com o ID no milestone e no resumo. Com os dados reais, T068 aparece como aceite pendente em L e T110 como espera em N."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_progress_page.py: o cabeçalho é um link nativo com endereço, aria-expanded e data-key, que abre e fecha. Clique, Enter e toque num link são do navegador, e app.js trata a troca de endereço, o foco e Esc. Desenhei nesta revisão os seis grupos: cada tarefa sai com ID, título, primeira frase e o estado certo. Sem navegador, limite declarado em docs/evidence/T108.md."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/panel/test_milestones.py, sem roadmap e com roadmap sem a tabela, e test_progress_page.py: só o total, sem título nem cartão de milestones. Criar o cartão Fora dos milestones sem fases reprova."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "A frase sobre esforço aparece no resumo desenhado. Source.progress lê só docs/TASKS.md e docs/ROADMAP.md. MENUS de app.js abre o terceiro grupo com progress, /progress entra em VIEWS, que test_server.py percorre no gate panel, e docs/PAINEL.md e docs/DOGFOODING.md descrevem a tela, a conta e o formato."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/panel/test_progress_page.py",
+      "problem": "O teste do milestone aberto procura Concluída, A fazer e Adiada no texto da página inteira, e a legenda e as notas já trazem Concluídas, A fazer e Adiadas. Trocar o estado de toda tarefa por Concluída, ou por Sem registro, passa. Também passam a retirada do aceite pendente ao lado da tarefa, a do estado person de parts.js e a de acceptance da lista em milestones.py. O código atual mostra o estado certo.",
+      "correction": "Conferir o estado dentro do bloco de cada tarefa, com um caso por grupo, inclusive a que espera uma pessoa e a concluída com aceite pendente, de modo que uma troca reprove.",
+      "cause": {
+        "description": "A asserção usa trechos que a legenda e as notas da mesma página também contêm.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "tests/panel/test_progress_page.py",
+      "problem": "Partes da tela e da conta sem caso que as exija. Nesta revisão, cada mutação abaixo passa em test_milestones.py e test_progress_page.py: porcentagem do milestone trocada por —; contagem N de M removida; barra sem nenhum grupo; IDs das adiadas removidos; aviso do milestone vazio removido; escolha do botão mantida ao trocar de projeto; objetivo da fase vazio; duas fases de mesmo nome com o mesmo endereço; tarefa com aceite já registrado (ACEITO) contada como aceite pendente; Fora dos milestones oculto quando completo; progress fora de move() em app.js. ProgressMenuTest só compara um trecho do código-fonte. O código atual acerta nesses casos.",
+      "correction": "Um caso por regra que falhe com a mutação, começando pela porcentagem e contagem de cada milestone na página, pela barra e pelo endereço de duas fases de mesmo nome.",
+      "cause": {
+        "description": "Os casos da página cobrem os textos de C2 e o link, e os dados são conferidos só em Python.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/milestones.py",
+      "problem": "Uma faixa escrita de outra forma, como T001 até T004, T001—T004 com travessão longo ou **T001** a **T004**, conta só as pontas, sem aviso. Com T001 e T004 concluídas e as do meio a fazer, o milestone mostra 100% e fica oculto. As tarefas do meio aparecem só em Fora dos milestones. O guia lista as formas aceitas, e o roadmap deste projeto só usa essas.",
+      "correction": "Aceitar também até, travessão longo e negrito em volta do ID, ou avisar na tela que a coluna Tarefas tem texto que não foi reconhecido.",
+      "cause": {
+        "description": "TASKS só reconhece a e travessão curto ou hífen entre os IDs, e o resto vira ID isolado.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_milestones.py",
+      "approved": true,
+      "reason": "No intervalo do developer, o caso do RED mantém a asserção de 66 e ganha a do total contado e da adiada. A preparação passou para written(), com o mesmo efeito, e o resto é acréscimo."
+    }
+  ]
+}
