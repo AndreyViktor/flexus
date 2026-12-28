@@ -1,0 +1,169 @@
+{
+  "version": "0.4.0",
+  "task": "T105",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O Runner não repete uma consulta ao Git quando nada pode ter mudado o resultado.",
+      "verification": "RED em tests/runner/test_reading.py: conta os processos reais de um fluxo com correção dirigida e reprova consulta entre commits completos feita duas vezes. Em docs/evidence/T105.md, processos antes e depois em test_role_flow.py e no teste de uso test_resume_takes_cost_and_capture_authorizations_only_from_the_command."
+    },
+    {
+      "id": "C2",
+      "criterion": "Depois de sessão, gate, commit ou troca de branch, a consulta é refeita.",
+      "verification": "tests/runner/test_reading.py: um caso por evento, com mudança externa entre duas consultas iguais, e a segunda traz o valor novo. Reprova se a memória aceitar HEAD, nome de branch ou ID abreviado."
+    },
+    {
+      "id": "C3",
+      "criterion": "Árvore limpa, HEAD e escopo continuam lidos do Git no momento da decisão.",
+      "verification": "tests/runner/test_reading.py: arquivo solto e commit fora do papel feitos durante a sessão, e alteração feita durante o gate, param o ciclo. Seguem passando test_recovery.py, test_gates.py, test_runtime_promotion.py e test_runtime_resumption.py, que conferem as mensagens."
+    },
+    {
+      "id": "C4",
+      "criterion": "Os testes afetados ficam mais rápidos na mesma máquina. Sem ganho, a mudança não entra. Os testes continuam com Git real, e nenhum sai.",
+      "verification": "docs/evidence/T105.md: duração de test_role_flow.py e test_runtime_usage.py no commit inicial e no final, na mesma máquina e sem outra carga, com o comando. Contagem de testes por AST antes e depois, sem teste removido nem skip novo."
+    }
+  ],
+  "steps": [
+    "RED: test_reading.py conta os processos com um substituto de subprocess.run que chama o real, sobre DeliveryCase de tests/runner/delivery_case.py. Incluir o módulo no grupo roles de tests/run_group.py.",
+    "Criar runner/reading.py. git(root, *args) mantém o contrato de BASELINE['git'] e guarda, com functools.lru_cache limitado, só a resposta de diff --name-status ou --name-only entre dois IDs completos, show <ID>:caminho e ls-tree <ID> -- caminho. O resto vai sempre ao Git.",
+    "No mesmo módulo, ler commit, branch e árvore num só processo, com git status --porcelain=v2 --branch --no-ahead-behind. A função devolve os três valores e não decide: cada chamador mantém a ordem das conferências e a mensagem atual.",
+    "Trocar git = BASELINE['git'] por essa função em runner/delivery.py, roles.py, cycle.py e resumption.py.",
+    "delivery.py: _read_result usa um só HEAD, lido junto da conferência de árvore limpa. _session lê before antes de montar o prompt e o passa a _facts.",
+    "scripts/flexus-worktree.py: Worktrees.active, require_commit, check_with_gates e check_feature usam a leitura única. Em check_with_gates e check_feature, a árvore e o HEAD já conferidos não são lidos de novo por require_commit logo depois.",
+    "Medir antes e depois uma vez por módulo e escrever a evidência. Se não houver ganho, não entregar a mudança."
+  ],
+  "files": [
+    {
+      "path": "runner/reading.py",
+      "symbols": [
+        "git"
+      ],
+      "reason": "C1 e C2: consultas fixas guardadas e leitura única do estado do checkout",
+      "new": true
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "git",
+        "Delivery.resume",
+        "Flow._session",
+        "Flow._read_result",
+        "Flow._facts"
+      ],
+      "reason": "C1 e C3: maior parte das consultas repetidas"
+    },
+    {
+      "path": "runner/roles.py",
+      "symbols": [
+        "git",
+        "changes"
+      ],
+      "reason": "C1: 606 das 2.360 consultas do Runner em test_role_flow.py saem de changes"
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "git",
+        "run"
+      ],
+      "reason": "C1: backlog de commits fixos e conferência inicial"
+    },
+    {
+      "path": "runner/resumption.py",
+      "symbols": [
+        "git",
+        "project_config",
+        "agents_changed"
+      ],
+      "reason": "C1: configuração de commits fixos"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "Worktrees.active",
+        "require_commit",
+        "check_with_gates",
+        "check_feature"
+      ],
+      "reason": "C1 e C3: até 11 processos antes de cada rodada para ler o mesmo estado"
+    },
+    {
+      "path": "tests/runner/test_reading.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C2 e C3",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "todo test*.py de tests/runner precisa de um grupo"
+    },
+    {
+      "path": "docs/evidence/T105.md",
+      "symbols": [],
+      "reason": "processos e durações antes e depois",
+      "new": true
+    },
+    {
+      "path": "docs/evidence/T105/count_processes.py",
+      "symbols": [],
+      "reason": "script que reproduz a contagem",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/resumption.py: _validator já usa functools.cache para um valor que não muda",
+    "runner/gates.py: snapshot já lê status --porcelain=v2 --branch e separa as linhas que começam com #",
+    "tests/runner/delivery_case.py: before_action e after_commit permitem uma mudança externa durante a sessão; extra_gates, durante o gate",
+    "docs/evidence/T104/load_round.py: script de medição guardado junto da evidência"
+  ],
+  "constraints": [
+    "scripts/run-codex-tasks.py é a entrada congelada da fase A e não muda.",
+    "Os testes continuam com Git real, e nenhum sai.",
+    "Os textos 'alterações não commitadas', 'alterações locais', 'commit validado' e 'Valide o HEAD' continuam nos mesmos casos. No protótipo, uma mensagem única reprovou dois testes de test_runtime_promotion.py e um de test_runtime_consumer.py.",
+    "flexus-worktree.py importa módulos de runner dentro das funções, e não no topo."
+  ],
+  "dependencies": [
+    "T102, concluída"
+  ],
+  "decisions": [
+    "A memória não precisa ser limpa por evento: só guarda perguntas cujos commits estão escritos por ID completo, e a resposta delas não muda. HEAD, branches, refs, índice e árvore nunca são guardados.",
+    "Falha do Git não é guardada, porque o objeto pode passar a existir. lru_cache já não guarda exceções.",
+    "diff --numstat fica fora da memória: o resultado depende do .gitattributes da árvore.",
+    "HEAD do início de cada papel e o de depois do aceite continuam lidos do Git, porque uma pessoa pode fazer um commit entre as etapas.",
+    "Ler before antes do prompt é mais rígido que hoje: um commit feito durante a montagem passa a contar no escopo da sessão."
+  ],
+  "test_strategy": [
+    "O RED precisa falhar por AssertionError na contagem, e não por ImportError: use Delivery e runner.roles.git, que já existem, e não importe runner.reading no topo do arquivo do RED.",
+    "Os casos de C2 e C3 já passam hoje e protegem a mudança. Diga isso em limitations. O reviewer pode prová-los guardando também HEAD na memória.",
+    "Depois do developer: grupos roles, recovery, resume e cycle, e os worktrees-* que tocam active e require_commit. O Runner roda todos os gates.",
+    "WorktreeCase.setUp copia os arquivos listados por runtime_files(ROOT, 'HEAD'): faça o commit de runner/reading.py antes de rodar tests/worktrees, ou o módulo falta na fixture."
+  ],
+  "edge_cases": [
+    "Repositório sem commit: status mostra '# branch.oid (initial)', e a conferência precisa falhar como rev-parse HEAD falha hoje.",
+    "HEAD destacado: status mostra '(detached)', enquanto rev-parse --abbrev-ref mostra 'HEAD'.",
+    "Runtime com arquivo ignorado: active usa --ignored, e a linha começa com '!'.",
+    "status.showStash ligado acrescenta uma linha que começa com # e não é alteração.",
+    "diff com um só ID compara com a árvore e nunca pode ser guardado.",
+    "O mesmo ID em dois repositórios: a raiz faz parte da chave."
+  ],
+  "invariants": [
+    "A resposta guardada depende só dos objetos nomeados no comando.",
+    "Nenhuma conferência de árvore, HEAD ou escopo usa um valor lido antes da sessão ou do gate que ela confere.",
+    "Mensagens, códigos de saída e texto dos prompts não mudam."
+  ],
+  "out_of_scope": [
+    "Consultas de runner/gates.py, refs.py, attempts.py, executions.py e integration.py: comparam com a árvore ou leem refs.",
+    "Chamadas ao Git feitas pelas próprias fixtures, 616 em test_role_flow.py",
+    "Rodar mais de uma rodada de gates ao mesmo tempo",
+    "Juntar os ls-tree e show do catálogo e das instruções num só processo: são perguntas diferentes, e não repetidas"
+  ],
+  "risks": [
+    "Medidas do plano em 9db46d2, com contagem ligada: test_role_flow.py abre 2.976 processos (2.360 do Runner) em 28,4 s, e o teste de uso, 673 em 12,4 s. O protótipo em clone temporário chegou a cerca de 2.100 e 21,6 a 23,5 s, e a 507 e 9,9 a 10,2 s. O developer mede de novo.",
+    "O protótipo passou nos grupos roles, recovery, resume e cycle e nos worktrees-* de tick, resumption, control, gates, interruption, signals e usage. Falharam dois testes de promotion e um de consumer, os três só pela mensagem de árvore suja. O protótipo não faz parte da entrega.",
+    "A duração varia com a carga da máquina. Meça os dois commits em seguida, sem outro ciclo rodando."
+  ]
+}
