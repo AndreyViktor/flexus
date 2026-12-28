@@ -1,0 +1,186 @@
+{
+  "version": "0.4.0",
+  "task": "T108",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Cada milestone mostra a porcentagem de tarefas DONE sobre o total, sem as adiadas, e o projeto mostra a soma.",
+      "verification": "tests/panel/test_milestones.py, por Source.progress() com backlog e roadmap na fixture: milestone parcial com uma tarefa DEFERRED (a adiada sai do total e aparece à parte), completo (100), sem nenhuma concluída (0) e vazio, sem tarefa ou só com adiadas (percent nulo, nunca 0 nem 100). 199 de 200 dá 99, não 100. O projeto conta cada tarefa do backlog uma vez, inclusive a que está em dois milestones e a que não está em nenhum."
+    },
+    {
+      "id": "C2",
+      "criterion": "Aceite pendente e espera por uma pessoa aparecem separados da porcentagem.",
+      "verification": "tests/panel/test_milestones.py: DONE + ACEITE_PENDENTE conta como concluída e aparece em acceptance; TODO ou BLOCKED com [AGUARDA_HUMANO] não conta e aparece em person; TODO + ACEITE_PENDENTE é só a fazer. tests/panel/test_progress_page.py: os dois aparecem em texto próprio, com o ID, no milestone e no resumo do projeto."
+    },
+    {
+      "id": "C3",
+      "criterion": "Abrir um milestone lista as tarefas, com a descrição simples e o estado, por mouse, teclado e toque.",
+      "verification": "tests/panel/test_progress_page.py, com Node e document simulado: o cabeçalho é um link com aria-expanded, data-key e endereço próprio, que clique, Enter e toque acionam; aberto, lista cada tarefa com link, título, primeira frase da descrição e estado, inclusive a adiada; o mesmo link fecha, e um endereço inexistente mantém a lista e avisa. Interação real conferida no navegador ou declarada como limite na evidência."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um projeto sem fases no roadmap mostra só o total.",
+      "verification": "tests/panel/test_milestones.py: sem docs/ROADMAP.md, e com roadmap sem tabela de Fase e Tarefas, a lista de milestones é vazia e o total continua certo. tests/panel/test_progress_page.py: a página mostra o total e nenhum título de milestones. Projeto sem backlog mostra o texto de vazio, e /progress responde 200."
+    },
+    {
+      "id": "C5",
+      "criterion": "A tela diz que a porcentagem conta tarefas, não esforço, e lê só o backlog e o roadmap. Andamento é uma seção do menu, conforme o desenho, com documentação nos guias.",
+      "verification": "tests/panel/test_progress_page.py: a frase aparece na página e a seção abre o terceiro grupo do menu em app.js, antes de Workflows. tests/panel/test_server.py: progress entra em VIEWS e responde sem registros. Leitura de PAINEL.md e DOGFOODING.md, com o formato de roadmap reconhecido."
+    }
+  ],
+  "steps": [
+    "RED em tests/panel/test_milestones.py: Source.progress() com um milestone parcial que tem uma tarefa adiada (C1). A falha esperada é a ausência de Source.progress.",
+    "Criar panel/milestones.py com duas funções: a leitura das fases do texto do roadmap e a conta por milestone e do projeto sobre board()['tasks'], que já traz state, acceptance, human_wait, title e summary. Não reler o backlog com outro parser.",
+    "Em panel/source.py, Source.progress lê docs/ROADMAP.md a cada chamada, como _board faz com o backlog, e usa self._board()['tasks']. Em panel/__main__.py, só somar progress a VIEWS: Panel.get já chama o método com esse nome.",
+    "Criar panel/static/sections/progress.js: resumo do projeto (stats, barra e legend de charts.js), botão de concluídos e um cartão por milestone. Reusar toggle, card, stats, badge, empty, notice e taskLink de parts.js e frame de detail.js, que dá Fechar e Esc.",
+    "Em parts.js, dar a STATES o estado de espera por uma pessoa. Em style.css, a barra dividida por proporção e a grade das tarefas, só com variáveis existentes.",
+    "Registrar a seção em MENUS de app.js e incluí-la em move(), que volta a Status ao trocar de projeto com um item aberto.",
+    "Cobrir C2 a C5 e corrigir a linha J de docs/ROADMAP.md, que omite T076, para ela entrar no milestone da própria fase.",
+    "Atualizar PAINEL.md (pergunta, tela, regra da conta, formato do roadmap e API) e DOGFOODING.md. Conferir com os documentos reais deste checkout e gravar docs/evidence/T108.md com os números e os limites."
+  ],
+  "files": [
+    {
+      "path": "panel/milestones.py",
+      "symbols": [],
+      "reason": "fases do roadmap e conta por milestone e do projeto",
+      "new": true
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.progress"
+      ],
+      "reason": "leitura nova, com o backlog de _board"
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "VIEWS"
+      ],
+      "reason": "endereço /progress"
+    },
+    {
+      "path": "panel/static/sections/progress.js",
+      "symbols": [],
+      "reason": "seção Andamento",
+      "new": true
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "MENUS",
+        "move"
+      ],
+      "reason": "menu e troca de projeto com um milestone aberto"
+    },
+    {
+      "path": "panel/static/parts.js",
+      "symbols": [
+        "STATES"
+      ],
+      "reason": "estado de espera por uma pessoa na etiqueta"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [],
+      "reason": "barra por estado e grade de tarefas"
+    },
+    {
+      "path": "tests/panel/test_milestones.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C1, C2 e C4",
+      "new": true
+    },
+    {
+      "path": "tests/panel/test_progress_page.py",
+      "symbols": [],
+      "reason": "a seção desenhada no Node, para C2 a C5",
+      "new": true
+    },
+    {
+      "path": "docs/ROADMAP.md",
+      "symbols": [],
+      "reason": "incluir T076 na linha da fase J"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "tela, regra da conta, formato do roadmap e API"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "linha de Andamento na tabela de Painel local"
+    },
+    {
+      "path": "docs/evidence/T108.md",
+      "symbols": [],
+      "reason": "evidência por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "docs/design/painel/Andamento.dc.html: estrutura, textos e interação. Onde divergir em fonte, espaço ou cor, vale o painel.",
+    "panel/board.py board: título e descrição já sem marcadores nem links, e awaits separa espera e aceite. _text limpa os links do nome da fase.",
+    "docs/ROADMAP.md: duas tabelas, 'Fase | Tarefas | Saída' e 'Fase | Marco | Tarefas | Saída'. Faixas com 'a' e com travessão curto, e listas com vírgula e 'e'. As outras tabelas não têm as duas colunas.",
+    "panel/static/sections/cycles.js: opened, same, box e known dão item aberto pelo endereço, foco e aviso de endereço que não existe. O botão 'Mostrar os N' guarda a escolha e chama page.redraw.",
+    "tests/panel/test_cycles_page.py PAGE: página no Node com document mínimo e process.exit no fim. Ela chama section.chosen e descarta os eventos, então o teste novo precisa de um script próprio, que também acione o botão.",
+    "tests/panel/test_server.py test_every_section_answers_for_a_project_without_records percorre VIEWS e cobre /progress sem mudança."
+  ],
+  "constraints": [
+    "O painel só lê, e os dados vêm só do backlog e do roadmap. Nenhuma mudança em runner/ nem nos registros.",
+    "Nenhum teste lê docs/TASKS.md nem docs/ROADMAP.md do checkout: tests/config/test_planning_documents.py reprova. Use a fixture.",
+    "Regras em Python com teste, e só desenho em JavaScript. Sem cor em .js e sem HTML montado de texto.",
+    "Em style.css, a parte do diagrama e a dos gráficos não podem ter classe em comum (test_style.py).",
+    "Texto livre no roadmap não pode derrubar a seção: tabela ou linha fora do formato é ignorada."
+  ],
+  "dependencies": [
+    "T092, concluída: peças e tema do painel"
+  ],
+  "decisions": [
+    "Milestone é cada linha de uma tabela do roadmap com as colunas Fase e Tarefas, na ordem do arquivo. A coluna Tarefas decide quem pertence, não o prefixo do título no backlog.",
+    "Nome: a fase e o Marco sem o número da frente, como 'N · Instalação única'. Sem Marco, 'Fase A'. O objetivo é a coluna Saída. O endereço usa a fase em minúsculas e sem símbolos (b-dogfooding), com sufixo se repetir.",
+    "Uma faixa inclui só os IDs que existem no backlog. Um ID citado que não existe lá não conta.",
+    "Tarefas fora de todos os milestones entram no total e num último cartão, Fora dos milestones, sem contar como milestone. Sem milestones no roadmap, esse cartão não existe. Hoje é T011, depois da correção de T076.",
+    "Grupos, sem sobreposição e nesta ordem: concluída (com ou sem aceite pendente), adiada, em andamento, espera uma pessoa ([AGUARDA_HUMANO] ainda aberta), bloqueada e a fazer. A barra mostra todos menos a adiada, então a parte verde é a porcentagem.",
+    "A porcentagem é inteira, arredondada para baixo e calculada em Python. 100 significa tudo concluído.",
+    "Ficam ocultos, até o botão, só os milestones com 100% e sem aceite pendente. O vazio e o que tem aceite pendente continuam visíveis, e o aberto pelo endereço também.",
+    "No lugar de 'A seguir' do desenho, a linha do milestone dá a quantidade a fazer e os IDs em andamento, em espera e com aceite pendente. A ordem de execução não segue a do backlog, e o painel não a deduz.",
+    "O desenho traz 'Últimos 7 dias', que exigiria os registros de sessão. A especificação limita a leitura ao backlog e ao roadmap, então fica fora.",
+    "A descrição simples é a primeira frase de summary, cortada em ponto seguido de espaço e maiúscula, ao lado do título. A descrição inteira continua em Tarefas."
+  ],
+  "test_strategy": [
+    "Dados por Source com repository de panel_case.py e os dois documentos escritos na fixture, com as duas formas de tabela.",
+    "Um caso por forma de lista: 'T001', 'T002–T003', 'T008, T012 e T009', 'T013 a T015, T020 e T022'.",
+    "Quantidades diferentes por grupo, para que uma troca reprove. A soma do projeto deve ser diferente da soma dos milestones, por causa da repetida e da que está fora.",
+    "A página no Node com os dados que Source devolve, sem JSON escrito à mão.",
+    "Conferência manual com este checkout: 17 milestones, T068 como aceite pendente em L e T110 como espera em N."
+  ],
+  "edge_cases": [
+    "Milestone só com tarefas adiadas: sem porcentagem, com as adiadas na lista.",
+    "BLOCKED sem espera humana: bloqueada, e não espera por uma pessoa.",
+    "IN_PROGRESS com [AGUARDA_HUMANO]: em andamento.",
+    "Duas fases com nomes parecidos ('B · dogfooding' e 'B') têm endereços diferentes.",
+    "Tabela com espaços, alinhamento (:---:) ou a coluna Marco com link.",
+    "Todos os milestones concluídos: a lista fica vazia, com o botão e o total.",
+    "Backlog vazio ou ausente, com ou sem roadmap."
+  ],
+  "invariants": [
+    "A soma dos grupos da barra é o total usado na porcentagem.",
+    "Os outros endereços da API devolvem o mesmo de antes.",
+    "Nenhum texto do projeto vira HTML."
+  ],
+  "out_of_scope": [
+    "Prever data de conclusão ou medir esforço.",
+    "Tarefas concluídas por período, custo e tempo por milestone.",
+    "Mostrar como em andamento a tarefa que roda num worktree e segue TODO no backlog deste checkout. Status já a mostra.",
+    "A contagem de Status e Projetos, que inclui as adiadas no total.",
+    "Outros formatos de roadmap."
+  ],
+  "risks": [
+    "O roadmap dos outros projetos não foi lido. Um que use outra tabela mostra só o total, e o guia precisa dizer o formato reconhecido.",
+    "test_server.py abre porta e pode exigir rodar fora da sandbox.",
+    "A aparência e o toque só se conferem num navegador. Sem um na sessão, ficam nos limites da evidência."
+  ]
+}
