@@ -1,0 +1,127 @@
+{
+  "version": "0.4.0",
+  "task": "T104",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Falta um caso que o plano citava: test_an_abrupt_end_frees_the_slot_of_the_execution ainda falha só porque a máquina está ocupada (R1). Em cópia, com 16 execuções ao mesmo tempo, ele reprovou 3 de 192 vezes; esperando o fim da sessão órfã, 0 de 144. Registrei as sessões simuladas vivas no fim de cada um dos 214 testes, com os nove grupos juntos: só esse deixa uma. Também recontei as esperas e os testes, quebrei a máscara, a leitura sem capture, until e o prazo de cli, e cada quebra reprovou. O resto da entrega está correto.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "Recontei com fixed_waits: 64 esperas em 1ea66f9 e nenhuma em c34cb5c. Li os limites que a busca não vê, e a tabela de docs/evidence/T104.md confere. A falta de espera de R1 não é um limite curto e está em C4."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_a_real_hang_still_fails_with_the_name_of_the_test. Em cópia, until que retorna em silêncio ao esgotar reprova o teste."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_gates.py reprova sem failed_note e sem a leitura fora de capture. test_a_failing_initial_gate_names_its_tests_masked_on_the_terminal prova a linha nos gates iniciais, antes de qualquer sessão."
+    },
+    {
+      "criterion": "C4",
+      "status": "not_proven",
+      "evidence": "A rodada de docs/evidence/T104.md passou, mas um teste de worktrees-signals ainda reprova com a máquina carregada, por OSError: Directory not empty na limpeza: 3 de 192 execuções (R1)."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Comparação por AST que refiz: 213 testes antes, 214 depois, nenhum perdido. O diff não traz skip nem repetição, e cada asserção retirada tem equivalente em ended ou until."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "tests/worktrees/test_runtime_signals.py",
+      "problem": "test_an_abrupt_end_frees_the_slot_of_the_execution mata o Runner, cria resume e termina sem esperar a sessão órfã. Ela segue, grava arquivos e faz commit em other-1 enquanto o cleanup apaga a pasta. Com 16 execuções ao mesmo tempo, 3 de 192 deram ERROR, com OSError: [Errno 66] Directory not empty: 'other-1'. O passo de limpeza do plano cita este teste, e o handoff do developer declara deviations vazio.",
+      "correction": "Esperar o fim da sessão órfã antes de o teste terminar, por exemplo com self.gone(harness['pid']) depois de criar resume, sem esconder uma falha anterior do bloco, quando harness ainda não existe. Registrar na evidência a correção e execuções repetidas deste teste com carga. A rodada dos nove grupos só precisa ser refeita se outra coisa mudar.",
+      "consequence": "O gate worktrees-signals reprova sem defeito no código quando a máquina está ocupada, e o ciclo da pessoa para ou gasta uma recuperação: é o problema que T104 existe para eliminar.",
+      "cause": {
+        "description": "O finally só cria resume; held_consumer não encerra a sessão porque o Runner já terminou. Com a espera acrescentada em cópia, 0 de 144 execuções falharam sob a mesma carga.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "note",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "tests/worktrees/test_runtime_gates.py",
+      "problem": "Restam dois tempos relativos que carga extrema pode estourar: a pausa de 5 s de test_rounds_of_gates, comparada com a duração do gate livre, e o timeout de 10 s do gate stable em test_two_overruns. Passaram na rodada com carga e nos nove grupos juntos.",
+      "correction": "Nenhuma agora. Se um deles falhar, aumentar a folga.",
+      "cause": {
+        "description": "Os dois comparam ou limitam a duração real de um processo Python, que cresce com a carga.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "approved": true,
+      "reason": "acrescenta o caso de C2; os dois casos do tester ficaram iguais. until sem falha e prazo literal, em cópia, reprovam o arquivo"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de C3 e imports; reprova sem a máscara e sem a leitura fora de capture"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "troca só a espera: mesmos códigos de saída e mesmas asserções, conferidos no diff da faixa"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "troca só a espera: mesmos códigos de saída e mesmas asserções, conferidos no diff da faixa; os laços que terminavam em silêncio agora falham"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "as asserções seguem iguais nas duas faixas; o segredo em self.env corrige a fixture do tester, e a espera de 5 s mantém a comparação de duração"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "troca só a espera: mesmos códigos de saída e mesmas asserções, conferidos no diff da faixa; espera também o fim dos gates órfãos"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "troca só a espera: mesmos códigos de saída e mesmas asserções, conferidos no diff da faixa; o bloco with encerra o processo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "troca só a espera: mesmos códigos de saída e mesmas asserções, conferidos no diff da faixa; o laço silencioso agora falha"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": true,
+      "reason": "troca só a espera: mesmos códigos de saída e mesmas asserções, conferidos no diff da faixa. R1 está num teste deste arquivo que a entrega não alterou"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "mesmas asserções; o encontro real ainda deixa uma terceira sessão aparecer no pico, e o gate lento de 30 s continua acima do limite de 10 s"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "approved": true,
+      "reason": "troca só a espera: mesmos códigos de saída e mesmas asserções, conferidos no diff da faixa"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "helpers com um limite único que falham com mensagem ou exceção; a sessão presa sai sem tocar o projeto quando hold some"
+    }
+  ]
+}

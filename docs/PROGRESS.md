@@ -21,4 +21,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Implementação.** Feita, com os resultados e limites na [evidência](evidence/T104.md). A rodada com carga passou nos nove grupos.
 
-**Próximo passo.** Gates do Runner e revisão.
+**Revisão.** A [primeira revisão](handoffs/T104/4-reviewer.json) pediu correção em R1: um teste de `worktrees-signals` não espera a sessão órfã e ainda falha com a máquina carregada.
+
+**Próximo passo.** Correção de R1 pelo developer, gates do Runner e nova revisão.
