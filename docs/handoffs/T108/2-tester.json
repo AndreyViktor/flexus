@@ -1,0 +1,26 @@
+{
+  "version": "0.4.0",
+  "task": "T108",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_deferred_task_leaves_the_total_of_a_partial_milestone",
+    "cause": "AttributeError: 'Source' object has no attribute 'progress'"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_milestones.py",
+      "symbols": ["MilestoneProgressTest.test_deferred_task_leaves_the_total_of_a_partial_milestone"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/panel/panel_case.py", "symbols": ["repository"]}
+  ],
+  "limitations": [
+    "Prova só a fase parcial com uma tarefa adiada (C1): duas de três tarefas contadas dão 66, e a adiada fica fora do total.",
+    "Não prova o arredondamento para baixo em 199 de 200, a fase completa, a fase sem concluída, a vazia nem a soma do projeto (C1).",
+    "Não cobre aceite pendente nem espera de pessoa (C2), o total sem fases no roadmap (C4), nem a página /progress, a seção no Node e o menu (C3 e C5).",
+    "A evidência é simulada: roadmap e backlog são escritos na fixture, sem ler docs/TASKS.md nem docs/ROADMAP.md do checkout."
+  ]
+}
