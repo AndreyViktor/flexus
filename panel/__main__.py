@@ -28,7 +28,7 @@ FILES = {"/" if path.name == "index.html" else f"/{path.relative_to(STATIC).as_p
 POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
           "form-action 'none'; frame-ancestors 'none'")
 VIEWS = ("status", "tasks", "costs", "performance", "quality", "comparison", "experiment", "workflows", "configuration",
-         "flexus")
+         "flexus", "progress")
 VIEW = re.compile(rf"/api/projects/([a-z0-9-]+)/({'|'.join(VIEWS)})")
 TASK = re.compile(r"/api/projects/([a-z0-9-]+)/tasks/(T\d{3})")
 PAIR = re.compile(r"/api/projects/([a-z0-9-]+)/comparison/tasks(?:/(T\d{3})/(T\d{3}))?")

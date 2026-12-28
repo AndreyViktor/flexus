@@ -12,6 +12,7 @@ const STATES = {
   done: ["✓", "Concluída", "good"], DONE: ["✓", "Concluída", "good"], TODO: ["○", "A fazer", "soft"],
   IN_PROGRESS: ["●", "Em andamento", "single"],
   BLOCKED: ["✕", "Bloqueada", "critical"], DEFERRED: ["◌", "Adiada", "soft"],
+  person: ["‖", "Espera uma pessoa", "warning"],
 };
 const HELD = ["◌", "Parou", "warning"];
 const LEVELS = { critical: "✕", warning: "!", good: "✓" };

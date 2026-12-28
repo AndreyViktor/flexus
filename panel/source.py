@@ -13,7 +13,8 @@ from typing import Callable
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import board, costs, cycles as history, diagram, live, performance, proposal, quality, rounds, runtime, session, timeline
+from panel import board, costs, cycles as history, diagram, live, milestones, performance, proposal, quality, rounds, runtime, session
+from panel import timeline
 from panel import trials
 from panel import workflows
 from panel.comparison import comparison
@@ -23,6 +24,7 @@ from runner import backlog, executions, experiment, experiment_report, ledger, p
 from runner.roles import DEVELOPER, TESTER
 
 BACKLOG = "docs/TASKS.md"
+ROADMAP = "docs/ROADMAP.md"
 CATALOGS = ("quality-gates/dogfood.json", "quality-gates/project.json")
 # The alerts of the execution that the page shows in the card of its task.
 STOPS = (live.LOST, "stopped", "waiting", "ready", "paused", "cancelled")
@@ -143,6 +145,12 @@ class Source:
         path = self.project / BACKLOG
         return board.board(path.read_text(encoding="utf-8") if path.is_file() else "", self.delivered, self._quality(),
                            self.ran, runtime.reads_marks(self.promoted), self._held())
+
+    def progress(self) -> dict:
+        """Only the backlog and the roadmap, without the records."""
+        texts = [(self.project / name).read_text(encoding="utf-8") if (self.project / name).is_file() else ""
+                 for name in (BACKLOG, ROADMAP)]
+        return milestones.progress(board.board(texts[0])["tasks"], texts[1])
 
     def _held(self) -> set[str]:
         return {record.task for record in executions.records(self.common) if executions._holds(record, record.task)}

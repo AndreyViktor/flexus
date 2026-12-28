@@ -13,6 +13,7 @@ O painel transforma esses registros em respostas para uma pessoa:
 | Está rodando? Está indo bem? | Status |
 | Preciso fazer alguma coisa agora? | Status, em "Atenção agora" e "Esperam uma pessoa" |
 | O que vem depois? | Status, em "Próxima tarefa" ou "Na fila deste ciclo" |
+| Quanto falta no projeto e em cada milestone? | Andamento |
 | O que aconteceu em um ciclo que já passou? | Ciclos |
 | O que o agente fez nesta etapa? | Detalhe da sessão, em Status e em Tarefas |
 | Para onde vai o dinheiro? O que dá para reduzir? | Custos |
@@ -70,10 +71,15 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Desempenho | `#desempenho` | Tempo de cada entrega, rodadas de gates, tempo de cada gate e contexto de cada papel |
 | Qualidade | `#qualidade` | Aprovação na primeira revisão, categorias, origem e lista de problemas |
 | Experimento | `#experimento` | Só aparece em projeto com experimento |
+| Andamento | `#andamento`, `#andamento/n` | Porcentagem do projeto, aceites pendentes, esperas por uma pessoa e adiadas, e um cartão por milestone do roadmap. O cartão aberto lista as tarefas |
 | Workflows | `#workflows`, `#workflows/padrao/developer` | Um cartão com diagrama por workflow, a escolha do agente a partir da caixa e o histórico de cada agente |
 | Configuração | `#configuracao` | Valores do projeto, quem definiu cada um e gates |
 | Runtime | `#runtime` | Versão ativa, responsabilidades, aliases e preços |
 | Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais, e como ocultar um |
+
+**Andamento.** A porcentagem é a das tarefas `DONE` sobre o total sem as adiadas, inteira e arredondada para baixo, então 100% é tudo concluído. Ela conta tarefas, não esforço, e não prevê data. Sem tarefa a contar, aparece "—". Cada tarefa pertence a um só grupo: concluída, com ou sem aceite pendente, adiada, em andamento, espera uma pessoa (`[AGUARDA_HUMANO]` ainda aberta), bloqueada ou a fazer. Aceite pendente e espera por uma pessoa aparecem à parte, com os IDs. Só ficam ocultos, até o botão, os milestones com 100% e sem aceite pendente. A leitura vem só de `docs/TASKS.md` e `docs/ROADMAP.md` deste checkout, sem os registros. Uma tarefa que roda num worktree continua com o estado do backlog daqui, e Status a mostra.
+
+Milestone é cada linha de uma tabela do roadmap com as colunas `Fase` e `Tarefas`, na ordem do arquivo. `Marco`, quando existe, completa o nome, sem o número da frente, e `Saída` é o objetivo. `Tarefas` aceita IDs e faixas, como `T001`, `T002–T003`, `T008, T012 e T009` e `T013 a T022`, e só conta os que existem no backlog. O projeto conta cada tarefa uma vez. As que não estão em nenhum milestone aparecem em **Fora dos milestones**. Sem essas tabelas, a tela mostra só o total. O endereço usa a fase em minúsculas, como `b-dogfooding`.
 
 **Várias execuções.** Com mais de uma execução aberta, somando os projetos do painel, Status mostra um cartão por execução. São elas os ciclos que rodam ou não puderam ser verificados, as conferências iniciais e as paradas. No topo, `Agora nesta máquina` diz o total, quem usa e quem espera a vez dos gates e, por repositório, a integração. Depois vêm `Precisam de você` (falha, Runner encerrado, pausa, cancelamento e espera sem retomada autorizada, com o limite usado ou mais de 30 minutos atrasada) e `Continuam sozinhas`. Os cartões de outros projetos dizem o nome deles, e uma caixa abre o outro projeto naquela etapa. O cartão em espera diz o que espera e desde quando, e a caixa correspondente fica marcada: gates ou RED, integração ou, nos arquivos em comum, a etapa seguinte ao plano. Pausar e cancelar valem só para a execução do cartão, e o comando para copiar traz `--execution`. Com uma execução só, não há resumo, grupos nem `--execution`.
 
@@ -155,6 +161,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | `/api/projects/{id}/tasks` e `/tasks/T080` | Backlog. Uma tarefa com dependências, dependentes, histórico e problemas |
 | `/api/projects/{id}/cycles` e `/cycles/{ciclo}/T080` | `cycles`, sem os diagramas, com caixas, ligações, parada, totais e o que falta (`missing`: `events`, `end`, `queue`, `times`, `cost`), e `open`, o diagrama da tarefa pedida ou `null` |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
+| `/api/projects/{id}/progress` | `total`, `milestones`, cada um com porcentagem, grupos, IDs por situação e tarefas (`list`), `concluded` e `outside`, as tarefas fora dos milestones, ou `null` |
 | `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |
 | `/api/projects/{id}/comparison` | Por etapa, um ponto por tarefa e, por workflow, as linhas dos agentes, a diferença, as tarefas mistas, o que não foi medido e a evolução |
 | `/api/projects/{id}/comparison/tasks` e `/comparison/tasks/T080/T093` | Por tarefa concluída, o mesmo de `costs` com workflow, correções, totais e as células do mapa com nível, além dos cortes dos níveis, das tarefas abertas, das pedidas que não servem e da diferença do par |

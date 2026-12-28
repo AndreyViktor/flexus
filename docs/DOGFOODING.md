@@ -502,6 +502,7 @@ O menu separa o que é do projeto aberto do que o Flexus define para todos.
 | Comparar | Qual modelo e esforço custa, demora e reprova menos em cada etapa, com um ponto por tarefa e a evolução. Na aba Tarefas, custo e tempo de cada entrega, a diferença entre duas por etapa e um mapa por tarefa e etapa, em que cada célula abre modelo, esforço, tempo, tokens, contexto, retrabalho e a comparação com o usual. Tarefas diferentes não provam que um modelo é melhor. |
 | Custos, Desempenho e Qualidade | Para onde vão o gasto e o tempo, a entrega típica de cada workflow e o que as revisões mais reprovam. |
 | Experimento | Execuções por condição e a decisão do relatório, em projeto com experimento. |
+| Andamento | Quanto falta em cada milestone do roadmap: a porcentagem de tarefas concluídas, sem as adiadas, e à parte o que espera um aceite ou uma pessoa. Abrir um milestone lista as tarefas. Sem fases no roadmap, mostra só o total. O [formato reconhecido](PAINEL.md#telas) está no guia do painel. |
 | Workflows | Leve, Padrão e Crítico em diagramas, com modelo, versão e esforço de cada etapa, e a preparação da troca a partir da caixa. |
 | Configuração | Valores e gates do projeto, quem definiu cada valor e o que falta para o Runner aceitar um ciclo. |
 

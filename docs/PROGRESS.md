@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. O afetado é `panel`.
 
 **Possíveis bloqueios.** Nenhum. A conferência visual e do toque depende de um navegador na sessão, e o que faltar fica nos limites da evidência.
+
+**Situação.** Implementação entregue pelo developer, com [evidências](evidence/T108.md) e [handoff](handoffs/T108/3-developer.json). A aparência e o toque não foram conferidos num navegador. Próximo passo: revisão.
