@@ -9,6 +9,7 @@ import signal
 import subprocess
 import time
 import unittest
+from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
@@ -548,6 +549,20 @@ class CycleGateTests(WorktreeCase):
         self.assertEqual((check["state"], check["failed"]), ("stopped", ["stable"]))
         self.assertIn("nenhuma tarefa começou", text)
         self.assertIn("Gates reprovados: stable", text)
+        self.assertFalse((self.root / "prompts.jsonl").exists())
+
+    def test_a_failing_initial_gate_names_its_tests_masked_on_the_terminal(self):
+        # T104 C3: the cycle's terminal names the failed tests of an initial gate, masked, before any session.
+        secret = "segredoficticio789"
+        code = (f"import sys; sys.stderr.write('FAIL: test_{secret} (suite.Case)\\nAssertionError: {secret}\\n'); "
+                "raise SystemExit(1)")
+        self.init()
+        consumer = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}]))
+        with patch.dict(os.environ, FLEXUS_TEST_TOKEN=secret):
+            output = self.run_consumer(consumer)
+        self.assertRegex(output, rf"(?m)^Testes que falharam: test_{re.escape(telemetry.MASK)} \(suite\.Case\)$")
+        self.assertNotIn(secret, output)
+        self.assertNotIn("Traceback", output)
         self.assertFalse((self.root / "prompts.jsonl").exists())
 
     def test_waiting_for_the_turn_is_not_shown_as_checking(self):

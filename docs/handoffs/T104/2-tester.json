@@ -1,0 +1,52 @@
+{
+  "version": "0.4.0",
+  "task": "T104",
+  "role": "tester",
+  "red": {
+    "gate": "config",
+    "test": "test_no_test_of_the_worktrees_waits_for_a_fixed_time",
+    "cause": "AssertionError: Lists differ: ['tests/worktrees/test_runtime_consumer.py"
+  },
+  "tests": [
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "symbols": ["WaitTests.test_no_test_of_the_worktrees_waits_for_a_fixed_time"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "symbols": ["WaitTests.test_each_forbidden_form_is_found_and_the_named_limit_is_not", "fixed_waits"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "symbols": ["GateTests.test_failed_tests_are_named_masked_on_the_terminal_with_or_without_capture"],
+      "criteria": ["C3"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": ["CycleGateTests.test_a_failing_initial_gate_names_its_tests_masked_on_the_terminal"],
+      "criteria": ["C3"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "RED de C1 confirmado no gate config: a busca estática acha 65 esperas com tempo fixo em tests/worktrees; a lista completa sai na asserção",
+    "C2 sem RED: um travamento real reprovando com o nome do teste falharia hoje por AttributeError, porque HANG_SECONDS ainda não existe. O caso fica para o developer",
+    "A busca estática não vê os limites em range(N) de fixtures, como AGENT, hold_in e os gates presos; a conversão precisa conferi-los por leitura",
+    "C3 no runner: o RED confirma a ausência da linha Testes que falharam com e sem capture, não a mascaragem em execução; a saída bruta do gate continua antes do resumo e o teste não a exige",
+    "C3 nos gates iniciais: o RED usa um gate sintético com linha FAIL do unittest; não cobre a promoção nem a CLI",
+    "C4 e C5 não têm RED: são medição com carga e comparação de listas, registradas na evidência",
+    "Só o teste do RED e os módulos afetados foram rodados nesta sessão; a suíte completa de tests/worktrees e tests/runner não rodou aqui"
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "acrescenta o caso de C3 e os imports de re, patch e MASK; nenhum caso existente foi alterado"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta o caso de C3 nos gates iniciais e o import de patch; nenhum caso existente foi alterado"
+    }
+  ]
+}

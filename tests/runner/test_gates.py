@@ -6,14 +6,17 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from runner import gates
+from runner.telemetry import MASK
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = "quality-gates/project.json"
@@ -137,6 +140,32 @@ class GateTests(unittest.TestCase):
         self.run_stage(code=1)
         time.sleep(3)
         self.assertFalse(marker.exists())
+
+    def test_failed_tests_are_named_masked_on_the_terminal_with_or_without_capture(self):
+        # T104 C3: the terminal names the failed tests, masked as in the prompt, with no traceback or assertion text.
+        secret = "segredoficticio789"
+        failing = self.gate("bad", f"import sys\nsys.stderr.write('FAIL: test_{secret} (suite.Case)\\n"
+                                   f"AssertionError: {secret} ausente\\n')\nraise SystemExit(1)")
+        self.catalog(self.gate("good"), failing)
+        self.commit()
+        expected = rf"(?m)^Testes que falharam: test_{re.escape(MASK)} \(suite\.Case\)$"
+        with patch.dict(os.environ, FLEXUS_TEST_TOKEN=secret):
+            output, _ = self.run_stage(code=1)
+            catalog = gates.read_catalog((self.root / CATALOG).read_text(), CATALOG, gates.PROJECT)
+            terminal = io.StringIO()
+            with contextlib.redirect_stdout(terminal), self.assertRaises(gates.GateFailure):
+                gates.conclude(gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog,
+                                             lambda title, text: None), "task")
+        for label, text in (("cli", output), ("capture", terminal.getvalue())):
+            with self.subTest(run=label):
+                # The raw output of a gate runs before the summary and stays as it is; the summary has no secret.
+                summary = text[text.index("Resultados da etapa task:"):]
+                self.assertRegex(summary, r"(?m)^FAIL +bad · [^\n]*\nTestes que falharam: ")
+                self.assertRegex(summary, expected)
+                self.assertEqual(text.count("Testes que falharam:"), 1)
+                self.assertNotIn(secret, summary)
+                self.assertNotIn("AssertionError", summary)
+                self.assertNotIn("Traceback", summary)
 
     def test_profiles_decide_applicability_with_reason(self):
         self.write("tsconfig.json", "{}")
