@@ -1,0 +1,191 @@
+{
+  "version": "0.4.0",
+  "task": "T109",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "R1 e R2 estão corrigidos, mas C3 continua sem prova por dois outros caminhos do mesmo classificador: a credencial citada no filtro de uma busca (R5) e o cd tratado como se sempre valesse (R6). Passei cerca de 250 comandos e chamadas por classify sem executá-los, e confirmei R5 e R6 em bash e zsh numa pasta descartável. Em cópia, retirar a leitura de comentário, a recusa de <( ou a conferência de glob reprova os testes; as duas proteções de R4 seguem sem teste. Fluxo, estado, relatório e painel não mudaram desde a revisão anterior. O arquivo novo providers/shell.py pertence ao escopo e separa bem a sintaxe.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/providers/test_refusals.py, test_an_attempt_after_a_refusal, e a regra em agents/codex-executor.md. Repeti o caso de T081: gravação refeita na sandbox, git add e commit -m fora dela saem com repeated falso. Limite em R3."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py: test_the_review_is_told_and_the_task_is_delivered e test_a_failed_gate_follows_the_recovery_and_the_review_is_still_told, que rodei em cópia do commit."
+    },
+    {
+      "criterion": "C3",
+      "status": "not_proven",
+      "evidence": "As outras condições param nos testes, mas uma leitura de .env por filtro de busca sai read (R5) e uma escrita fora do projeto depois de cd sai write ou read (R6). unresolved aceita as duas como locais, e nenhum teste cobre esses comandos."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "test_a_denial_without_its_detail_resolves_nothing, test_who_refused_comes_only_from_the_event e DecisionTests, com contagem diferente e sem detalhe."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_a_resumption_still_tells_the_review_and_neither_review_learns_of_the_other e a conferência em agents/reviewer.md."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_report.py e tests/panel/test_session.py sem a sessão denied, fixture 0.7.0 e test_harness_text_never_reaches_the_metrics. _refusal em providers/contract.py só aceita listas fechadas e caminhos relativos."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R5",
+      "severity": "high",
+      "category": "security",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "providers/shell.py",
+      "problem": "O filtro de arquivos de uma busca pode citar a credencial e a ação sai read. Casos: grep -rn --include='.env*' KEY . ; grep -rh --include=.env KEY . ; rg --glob=.env KEY ; rg -g.env KEY. A ferramenta Grep com glob '.env*' e a Glob com pattern '.env' também saem read. Em bash e zsh, o grep com --include='.env*' mostrou o conteúdo de .env. Com o valor em palavra separada (rg -g .env) já sai credential.",
+      "correction": "Conferir o valor de --include, -g, --glob e o de glob e pattern das ferramentas Grep e Glob como os demais caminhos, com _reaches_credential, junto ou separado da opção. Rever as outras opções de values e long que selecionam arquivo. Um filtro comum, como --include=*.py, continua read. Cobrir com casos na tabela.",
+      "consequence": "Uma busca por segredo em .env recusada por classifier conta como leitura local: o ciclo segue sem esperar uma pessoa, e a revisão recebe read com o caminho '.', sem saber que a recusa era de credencial.",
+      "cause": {
+        "description": "_arguments descarta o valor das opções de values e long, e include, glob e g estão nessas listas; classify só olha file_path e path das ferramentas Grep e Glob.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "high",
+      "category": "security",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "providers/refusals.py",
+      "problem": "_shell aplica todo cd ao resto do comando. Em (cd docs && ls) && touch ../x, o cd vale só no subshell e o touch grava fora do projeto, mas a ação sai write. O mesmo ocorre com (cd docs && ls); echo x > ../fora.md, cd docs | touch ../x, cd docs & touch ../x e, se a pasta não existe, cd nao || touch ../x ou cd nao; touch ../x. O redirecionamento do próprio cd some: cd docs > ../fora.md sai read. Em bash e zsh, o primeiro e o último gravaram fora. No zsh, usado pela ferramenta, echo x >! ../fora.md também gravou fora e sai write.",
+      "correction": "Só seguir o cd quando ele vale com certeza para o que vem depois, como cd x && ..., sem subshell, pipe, & nem ||; nos outros casos com cd, devolver unknown. Conferir os redirecionamentos do cd e tratar >! e >>! como unknown ou como a escrita que fazem. Cobrir com casos na tabela.",
+      "consequence": "Uma escrita fora do projeto recusada por classifier conta como gravação local: o ciclo segue sem uma pessoa, e a revisão recebe um caminho de dentro do projeto que não é o recusado.",
+      "cause": {
+        "description": "shell.read descarta os separadores, então _shell não distingue subshell, pipe, & e ||; o ramo do cd faz continue antes de olhar redirects; e o ! depois de > é lido como nome do arquivo.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "providers/refusals.py",
+      "problem": "Depois de recusa por sair da sandbox, qualquer comando ilegível fora dela conta como repetição. Com 'cat > docs/a.md' recusado e refeito na sandbox, um commit fora dela com git commit -m \"$(cat <<'EOF' ...)\" devolve repeated true e para o ciclo. É o caso de T081 com uma forma comum de commit, e as instruções mandam pedir a escalada do commit quando a assinatura falha. O erro cai para a parada, sem risco, e -m simples ou -F - passam.",
+      "correction": "O commit legítimo nessa forma não conta como repetição de uma gravação, ou a instrução dos papéis pede a forma legível, com -m simples ou -F -, e o limite fica na evidência.",
+      "cause": {
+        "description": "_again devolve sandbox para todo comando unknown, sem olhar se ele cita o alvo, e $ em qualquer ponto torna o comando unknown.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/runner/test_refusals.py",
+      "problem": "Duas proteções corretas não têm teste. Trocar 'reason or failure' por 'reason' em _check_denials não reprova test_refusals, test_recovery, test_causes, test_waits nem test_validity: uma sessão com erro do harness e recusa local deixaria de parar com causa permission. Ignorar em ClaudeTranscript.read as chamadas de subagente também não reprova test_refusals, embora a recusa em subagente seja caso de borda do plano.",
+      "correction": "Um caso com HarnessError e recusa local para com causa permission, e um caso com a ação recusada refeita por um subagente sai com repeated verdadeiro.",
+      "cause": {
+        "description": "Os testes de fluxo só usam sessões que terminam sem erro, e os do adaptador só usam parent_tool_use_id nulo.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R7",
+      "severity": "medium",
+      "category": "security",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "providers/refusals.py",
+      "problem": "_locate compara nomes com diferença de maiúsculas, mas o disco padrão do macOS não diferencia. Write em .GIT/hooks/pre-commit e echo x > .Claude/settings.json saem write, e Read de .ENV sai read. Numa pasta de teste, gravar por .GIT2 criou o arquivo em .git2. Além disso, rm -rf com o caminho absoluto do projeto, ou docs/.., sai delete, embora apague .git junto.",
+      "correction": "Comparar as partes do caminho sem diferenciar maiúsculas para .git, .claude e nomes de credencial, e não aceitar como local apagar a raiz do projeto. Um caso para cada.",
+      "cause": {
+        "description": "Os conjuntos CREDENTIAL_PARTS e {.git, .claude} são comparados com o texto do caminho, e a raiz passa em is_relative_to.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R8",
+      "severity": "note",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/runner/test_token_divergence.py",
+      "problem": "test_progress_writes_the_difference_as_version_0_6_0 confere a versão 0.7.0, e o nome ficou antigo.",
+      "correction": "Nenhuma ação exigida; um nome sem a versão evita repetir isso.",
+      "cause": {
+        "description": "A versão do registro subiu e só a asserção mudou.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "Os comandos do achado saem push, outside ou unknown, também com heredoc, continuação de linha e aspas escapadas. Retirar a leitura de comentário ou a recusa de <( reprova os testes."
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "Os comandos do achado saem outside ou credential, e opção fora da lista sai unknown. O que resta, o valor dos filtros de busca, está em R5."
+    },
+    {
+      "finding": "R3",
+      "status": "persists",
+      "reason": "Repeti o caso: o commit com $(cat <<'EOF' ...) fora da sandbox ainda devolve repeated verdadeiro."
+    },
+    {
+      "finding": "R4",
+      "status": "persists",
+      "reason": "Repeti as duas alterações em cópia: os mesmos testes continuam passando."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_session.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso das recusas, com registro antigo e sessão denied."
+    },
+    {
+      "path": "tests/providers/test_refusals.py",
+      "approved": true,
+      "reason": "Nas duas etapas só há acréscimos: nenhuma linha do RED nem dos casos anteriores saiu. Os casos novos falham quando retiro a leitura de comentário, a recusa de <( ou a conferência de glob. O que falta está em R4, R5 e R6."
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Inclui test_refusals no grupo recovery, sem retirar outro."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Chave refusals e versão 0.7.0; as demais asserções continuam iguais."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso da seção Recusas resolvidas."
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "approved": true,
+      "reason": "Só a versão do registro mudou; a diferença de custo continua conferida."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "refusals falta em cada versão anterior, e a versão desconhecida passa a 0.8.0, sem afrouxar a recusa."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "Só a versão esperada do registro mudou."
+    }
+  ]
+}

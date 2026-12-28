@@ -16,4 +16,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** Nenhum. O plano recomenda o perfil `critical`, porque a mudança afeta permissões. A decisão é de uma pessoa.
 
-**Desenvolvimento.** Implementado, com [evidências e limites](evidence/T109.md). R1 e R2 da [revisão](handoffs/T109/4-reviewer.json) foram corrigidos na [correção](handoffs/T109/5-developer.json), com a leitura do shell em `providers/shell.py`. Próximo passo: nova revisão.
+**Desenvolvimento.** Implementado, com [evidências e limites](evidence/T109.md). R1 e R2 da [revisão](handoffs/T109/4-reviewer.json) foram corrigidos na [correção](handoffs/T109/5-developer.json), com a leitura do shell em `providers/shell.py`. A [segunda revisão](handoffs/T109/6-reviewer.json) confirmou R1 e R2 e pediu a correção de R5 (credencial no filtro de uma busca) e R6 (escrita fora do projeto depois de `cd`). Próximo passo: correção pelo developer.
