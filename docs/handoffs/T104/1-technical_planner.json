@@ -1,0 +1,132 @@
+{
+  "version": "0.4.0",
+  "task": "T104",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Os testes de tests/worktrees esperam o evento que provam, com um limite único, HANG_SECONDS, que só detecta travamento.",
+      "verification": "tests/config/test_worktree_waits.py, no gate config: busca estática (ast) em tests/worktrees/*.py que reprova timeout numérico literal em qualquer chamada, número literal em .wait() e time.monotonic() somado a número literal, e lista arquivo:linha. docs/evidence/T104.md traz a lista dos limites antes (1ea66f9) e depois, inclusive os que ficam dentro do código das fixtures, que a busca não vê."
+    },
+    {
+      "id": "C2",
+      "criterion": "Um travamento real continua reprovando, com o nome do teste.",
+      "verification": "tests/config/test_worktree_waits.py: num subprocesso, casos temporários de WorktreeCase com HANG_SECONDS reduzido e um processo que nunca responde, um caso para cli, um para until e um para ended. A saída sai com código 1 e gates.failed_tests traz o nome dos três testes."
+    },
+    {
+      "id": "C3",
+      "criterion": "Quando um gate reprova, o terminal mostra os testes que falharam, pela mesma leitura mascarada de T049, também nos gates iniciais.",
+      "verification": "tests/runner/test_gates.py: gate com teste que falha, segredo fictício no nome do teste e no texto da falha; a saída de conclude traz a linha Testes que falharam com [MASCARADO], sem o segredo, sem Traceback e sem o texto da asserção, com e sem capture. tests/worktrees/test_runtime_gates.py: consumidor cujo gate inicial reprova mostra a mesma linha no terminal do ciclo, antes de qualquer sessão."
+    },
+    {
+      "id": "C4",
+      "criterion": "Os grupos worktrees-* passam com a máquina carregada.",
+      "verification": "Uma rodada dos nove grupos worktrees-* ao mesmo tempo, com carga artificial, por docs/evidence/T104/load_round.py. docs/evidence/T104.md registra comando, commit, número de processos de carga, CPUs, uptime no início e no fim, duração e resultado de cada grupo, inclusive das rodadas que falharem."
+    },
+    {
+      "id": "C5",
+      "criterion": "Nenhum teste sai, nenhuma asserção enfraquece, e uma falha não é repetida até passar.",
+      "verification": "Comparação, na evidência, da lista de testes de tests/worktrees no commit inicial e no final: nenhum perdido. A revisão confere o diff das asserções e que não entrou repetição de teste nem skip."
+    }
+  ],
+  "steps": [
+    "RED (tester): criar tests/config/test_worktree_waits.py com a busca estática de C1 e os casos de C2; acrescentar o caso de C3 em tests/runner/test_gates.py e o dos gates iniciais em tests/worktrees/test_runtime_gates.py. Declarar o RED no gate config, que é rápido, pelo teste da busca estática; os demais ficam cobertos na lista tests do handoff.",
+    "C3 (developer): em runner/gates.py, conclude imprime, logo após a linha de um resultado FAIL com result.tests, a linha 'Testes que falharam: ...', com o texto de runner.prompt.failed_note(result), que já lê .tests e mascara. Um FAIL sem teste identificado, como o de um verificador, não ganha linha. Em execute, tirar a condição 'if capture' do cálculo de run.tests, para a promoção e a CLI também mostrarem os nomes depois da saída bruta.",
+    "C1 e C2, base (developer): em tests/worktrees/worktree_case.py, criar HANG_SECONDS = 300, lido do módulo a cada chamada e nunca como valor padrão de parâmetro; usá-lo em cli e until, retirando o parâmetro seconds; criar ended(process, code) para o fim de um processo com o código esperado; e esperar com until o fim do processo em kill_held_cycle, held_consumer e release_held.",
+    "C1, conversão (developer): trocar por esses helpers todos os timeout=, wait(N), communicate(timeout=N) e laços com deadline dos nove test_runtime_*.py. Um laço que hoje termina em silêncio ao esgotar, como a espera de partial.txt em test_runtime_control.py e a da sessão em test_runtime_resumption.py e test_runtime_interruption.py, passa a falhar com mensagem.",
+    "C1, fixtures (developer): os limites dentro do código simulado também estouram com carga. AGENT desiste em range(300), 15 s, e hold_in troca por range(1200); os gates presos usam range(600), range(400) e monotonic() + 30; processos auxiliares dormem 25 ou 30 s. Prender pelo arquivo hold e soltar quando ele some, com um teto maior que HANG_SECONDS que só evita processo órfão. Ajustar junto o texto que change_agent procura em hold_in e em test_runtime_tick.py.",
+    "C1, corridas (developer): em test_tick_serves_more_projects_than_slots_within_the_maximum, trocar o encontro por sleep(0.3) por um encontro real: cada sessão espera o pico registrar duas ativas. O encontro só vale depois de um arquivo criado antes do tick, porque as sessões de waiting_consumer abrem sozinhas. A pausa curta depois do encontro continua, para flagrar uma terceira.",
+    "C1, limpeza (developer): esperar o fim de cada harness ou gate órfão antes de o teste terminar, porque ele ainda grava na pasta temporária que o cleanup apaga. Casos: test_an_abrupt_end_frees_the_slot_of_the_execution, test_each_project_has_its_own_lock_which_stays_with_an_orphan_harness, test_an_abrupt_end_frees_the_turn_of_gates e o SIGKILL de test_an_interrupted_or_killed_check_leaves_no_task_session_or_state.",
+    "C2, blocos with Popen (developer): Popen.__exit__ espera sem limite, então um wait que estoura dentro do bloco trava o gate sem dizer o teste. Garantir que cada bloco encerra o grupo do processo antes de sair, reutilizando background, held_consumer e kill_held_cycle. Sem isso hoje: test_runtime_signals.py nos dois cycle.communicate, test_runtime_promotion.py na segunda promoção e test_runtime_gates.py na conferência com hold.",
+    "C4 e C5 (developer): escrever docs/evidence/T104/load_round.py, que abre os processos de carga, roda os nove grupos ao mesmo tempo pelos comandos do catálogo, grava as saídas fora do Git e encerra a carga no fim, também em falha. Rodar num clone temporário do commit. Se um grupo falhar, corrigir a causa, registrar a rodada e só então rodar outra.",
+    "Documentação (developer): atualizar o parágrafo Testes que falharam de docs/GATES.md, acrescentar a regra das esperas em docs/ENGINEERING-STANDARDS.md e escrever docs/evidence/T104.md, com o link na linha da tarefa."
+  ],
+  "files": [
+    {"path": "runner/gates.py", "symbols": ["conclude", "execute"], "reason": "C3: mostrar os testes que falharam no resumo da etapa, com e sem capture"},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["HANG_SECONDS", "AGENT", "WorktreeCase.cli", "WorktreeCase.until", "WorktreeCase.ended", "WorktreeCase.kill_held_cycle", "WorktreeCase.hold_in", "WorktreeCase.held_consumer", "WorktreeCase.release_held"], "reason": "C1 e C2: limite único e helpers de espera; HANG_SECONDS e ended são novos"},
+    {"path": "tests/config/test_worktree_waits.py", "symbols": [], "reason": "RED de C1 e C2, no gate config, sem gate novo no catálogo", "new": true},
+    {"path": "tests/runner/test_gates.py", "symbols": ["GateTests"], "reason": "RED de C3: linha mascarada no resumo da etapa"},
+    {"path": "tests/worktrees/test_runtime_gates.py", "symbols": ["timed_consumers", "test_a_refused_initial_gate_says_that_no_task_started", "test_the_opening_of_a_cycle_is_recorded_while_its_first_gates_are_held", "test_an_abrupt_end_frees_the_turn_of_gates"], "reason": "C3 nos gates iniciais; C1 nas esperas, no gate preso por range(600) e no gate órfão"},
+    {"path": "tests/worktrees/test_runtime_control.py", "symbols": ["reap", "held_at", "release"], "reason": "C1: esperas de 5 a 30 s e laços que terminam em silêncio"},
+    {"path": "tests/worktrees/test_runtime_signals.py", "symbols": ["wait_for_held_harness"], "reason": "C1 e C2: esperas de 10 a 30 s, processos que dormem 25 e 30 s, órfãos e blocos with sem encerramento"},
+    {"path": "tests/worktrees/test_runtime_tick.py", "symbols": ["test_two_overruns_before_the_session_spend_a_scheduled_resumption_until_the_limit", "test_tick_serves_more_projects_than_slots_within_the_maximum", "test_simultaneous_ticks_open_one_session_and_a_killed_runner_spends_the_unit"], "reason": "C1: jobs com 25 s, laços de 20 s, encontro por sleep(0.3) e gate com timeout de 3 s"},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "symbols": ["test_an_interrupted_or_killed_check_leaves_no_task_session_or_state", "test_killed_cycle_keeps_the_open_session_in_the_state", "test_cycle_killed_during_the_gates_of_the_integration_resumes_without_a_new_session"], "reason": "C1: esperas de 10 a 40 s e gates presos por range(600) e range(400)"},
+    {"path": "tests/worktrees/test_runtime_promotion.py", "symbols": ["flexus", "test_a_second_promotion_is_refused_while_the_first_runs_its_gates"], "reason": "C1 e C2: limites de 20 a 60 s, gate com monotonic() + 30 e bloco with sem encerramento"},
+    {"path": "tests/worktrees/test_runtime_consumer.py", "symbols": ["parallel_controller", "test_parallel_task_that_fails_lets_the_others_end_and_opens_no_new_one", "test_signal_ends_every_parallel_execution_and_keeps_them_resumable"], "reason": "C1: esperas de 60 s"},
+    {"path": "tests/worktrees/test_runtime_resumption.py", "symbols": ["test_killed_cycle_is_resumed_and_tells_the_role"], "reason": "C1: laço de 10 s que termina em silêncio"},
+    {"path": "tests/worktrees/test_runtime_usage.py", "symbols": ["test_killed_cycle_keeps_paid_overage_received_before_session_result", "test_stopped_session_keeps_its_last_known_usage_as_partial"], "reason": "C1: laços e espera de 10 e 20 s"},
+    {"path": "docs/GATES.md", "symbols": ["Testes que falharam"], "reason": "C3: dizer que o terminal também mostra os nomes"},
+    {"path": "docs/ENGINEERING-STANDARDS.md", "symbols": [], "reason": "C1: regra curta de espera por evento em tests/worktrees"},
+    {"path": "docs/evidence/T104.md", "symbols": [], "reason": "Limites antes e depois, comparação de testes e rodada com carga", "new": true},
+    {"path": "docs/evidence/T104/load_round.py", "symbols": [], "reason": "C4: rodada reproduzível dos grupos worktrees-* com carga artificial", "new": true},
+    {"path": "docs/TASKS.md", "symbols": ["T104"], "reason": "Estado e link das evidências"},
+    {"path": "docs/PROGRESS.md", "symbols": ["T104"], "reason": "Andamento da tarefa"}
+  ],
+  "patterns": [
+    "runner/prompt.py: failed_note junta e mascara os identificadores; integration.py e delivery.py já o usam",
+    "tests/worktrees/worktree_case.py: until, background e held_consumer são a base das esperas por evento",
+    "tests/config/test_planning_documents.py: busca estática com ast sobre arquivos do repositório",
+    "tests/config/test_run_group.py: test_failing_and_unimportable_tests_fail_the_group_with_their_names roda testes temporários num subprocesso e lê os nomes com gates.failed_tests",
+    "tests/runner/test_recovery.py: test_recovery_lists_the_failed_tests_without_the_output usa FLEXUS_TEST_TOKEN como segredo fictício",
+    "docs/evidence/T102.md e docs/evidence/T102/compare_tests.py: formato da medição com uptime e comparação das listas de testes",
+    "tests/worktrees/test_runtime_tick.py: simulate_clock altera a cópia do runtime na fixture, sem opção no produto"
+  ],
+  "constraints": [
+    "Nenhum teste sai, nenhuma asserção enfraquece, nenhum skip e nenhuma repetição de teste até passar",
+    "O terminal só ganha nome e classe dos testes, mascarados; nenhuma outra linha da saída do gate aparece com capture",
+    "Um arquivo novo em tests/worktrees não rodaria em gate nenhum, porque o catálogo tem um gate por arquivo; por isso o teste novo fica em tests/config",
+    "Não mudar limites do produto: SIGNAL_WAIT em scripts/flexus-worktree.py, os 10 s de encerramento em providers/contract.py, TIMEOUT em runner/notices.py e QUERY_TIMEOUT em runner/scheduler.py",
+    "Tester e developer declaram em test_changes cada teste existente alterado, inclusive worktree_case.py",
+    "A sessão roda só os módulos afetados; a rodada com carga de C4 é a exceção, porque é o próprio aceite"
+  ],
+  "dependencies": [
+    "T102, concluída: grupos runner-* e as medições que mostraram as falhas",
+    "T049, concluída: failed_tests e a leitura mascarada"
+  ],
+  "decisions": [
+    "HANG_SECONDS vale 300: cerca de 12 vezes o limite atual de 25 s. Só um travamento paga essa espera, porque o teste segue assim que o evento acontece",
+    "Um limite só, sem variação por teste. O nome diz para que ele serve, e o caso de C2 o reduz no módulo",
+    "A linha dos testes sai em conclude, e não a cada gate: é o ponto comum da conferência inicial, das rodadas do ciclo, da promoção e da CLI",
+    "runner.gates importa failed_note de runner.prompt. Não há ciclo: prompt importa telemetry, que não importa gates",
+    "O timeout de 3 s do gate stable em test_two_overruns é o comportamento em teste, mas também vale nas rodadas que devem passar, e a partida do Python pode estourá-lo. Sobe para 10 s, com custo de 14 s no teste, e o sleep(30) do gate lento continua maior que ele",
+    "Pausas que não são limites ficam: sleep(1.05) e sleep(1.1), que separam segundos do estado, e sleep(1), que dá duração mínima à espera medida",
+    "O RED confirmado cobre a busca estática. O caso de C2 com cli já reprovaria hoje pelo limite de 25 s, então prova a permanência do comportamento, e não uma ausência"
+  ],
+  "test_strategy": [
+    "C1: a busca estática falha hoje em dezenas de linhas e passa com a conversão completa. Um exemplo sintético na própria suíte prova que cada forma proibida é encontrada",
+    "C2: os casos temporários sobrescrevem command para um processo que dorme e usam HANG_SECONDS = 1. PYTHONPATH traz a raiz e tests/worktrees, para não alterar o sys.path da suíte config",
+    "C3: em tests/runner/test_gates.py, dois gates, um que passa e um que reprova, para provar que a linha vem só no reprovado; repetir sem capture. O teste dos gates iniciais usa um consumidor cujo gate imprime a linha FAIL do unittest e sai com 1",
+    "Durante a conversão, rodar cada test_runtime_*.py alterado pelo comando do catálogo",
+    "C4: carga de duas vezes o número de CPUs, em processos Python ocupados, durante toda a rodada"
+  ],
+  "edge_cases": [
+    "Gate FAIL sem teste identificado: verificador, comando que não é unittest ou excesso de tempo",
+    "Dois gates com a mesma execução: o segundo resultado repete os testes do primeiro, com same_as",
+    "Mais de 20 testes que falham: vale o limite MAX_TESTS",
+    "Gate de diagnóstico, que não impede: a linha também aparece, porque ele reprovou",
+    "test_rounds_of_gates_of_different_executions_take_turns compara a duração do gate com a da espera: com carga, a partida do Python pode passar de 1 s. Aumentar a espera segurada, sem mudar a asserção",
+    "Fixture apagada com um processo preso ainda vivo: ele precisa terminar sozinho",
+    "Um teste que falha dentro de um with com processo preso não pode esconder a falha original"
+  ],
+  "invariants": [
+    "O resumo da etapa mantém as linhas e a ordem atuais; a linha nova só é acrescentada",
+    "GateFailure.tests, os eventos, o prompt da recuperação e a impressão digital da falha não mudam no ciclo",
+    "O prompt continua sem saída de gate além dos nomes",
+    "Nenhum processo da fixture sobra depois do teste",
+    "O catálogo quality-gates/dogfood.json não muda"
+  ],
+  "out_of_scope": [
+    "Reduzir a duração dos testes ou as chamadas ao Git, que é T105",
+    "Limites de tempo de tests/runner, tests/panel, tests/providers e tests/config",
+    "Dividir worktrees-tick ou limitar quantos gates rodam ao mesmo tempo",
+    "Repetir um gate que reprova por código",
+    "Mostrar os testes na confirmação do RED"
+  ],
+  "risks": [
+    "A rodada com carga pode passar de 30 min. Rodar em segundo plano, com limite maior que o padrão de 10 min",
+    "Os testes conferem processos vivos por process_identity e abrem sessões próprias, e a sandbox restringe isso. Se a rodada falhar por acesso, pedir a escalada pelo mecanismo normal; recusada, registrar C4 como pendente",
+    "Com carga, um limite do produto pode estourar num teste, como os 10 s de um aviso. Nesse caso, ajustar a cópia do runtime na fixture e registrar na evidência, sem mudar o produto",
+    "O ciclo usa o runtime ativo: a linha nova no terminal só aparece nos ciclos depois da promoção",
+    "A conversão toca nove arquivos de teste. A revisão precisa separar troca de espera de troca de asserção"
+  ]
+}
