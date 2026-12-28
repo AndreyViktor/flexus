@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `runner-recovery`, `runner-cycle`, `worktrees-gates`, `worktrees-resumption`, `worktrees-tick` e `worktrees-control`.
 
 **Possíveis bloqueios.** Nenhum.
+
+**Entrega do developer.** Implementação e [evidências](evidence/T103.md) prontas. Falta a revisão.

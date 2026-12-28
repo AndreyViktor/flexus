@@ -455,7 +455,8 @@ class ResumptionTests(WorktreeCase):
         self.init()
         consumer = self.consumer()
         (self.root / "quota").write_text("T001 reviewer")
-        self.run_consumer(consumer, code=3)
+        self.cli(self.runtime, "run", "--project-dir", str(consumer), "--harness", "claude-code", "--tasks", "T001",
+                 code=3)
         commit = self.git(consumer, "rev-parse", "HEAD")
         resume = ("run", "--project-dir", str(consumer), "--resume", "--now")
         for _ in range(2):

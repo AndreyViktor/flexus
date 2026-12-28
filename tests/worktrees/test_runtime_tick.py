@@ -155,7 +155,7 @@ class TickTests(WorktreeCase):
         self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [
             {"id": "stable", "python": ["-c", code], "timeout": 3}]}))
         self.simulate_clock()
-        self.wait_for_quota(at="T001 developer")
+        self.wait_for_quota(at="T001 tester")
         waiting, sessions = self.execution(), len(self.prompts())
         slow.touch()
         runs.unlink()
@@ -171,7 +171,11 @@ class TickTests(WorktreeCase):
         self.assertEqual([(event["event"], event.get("used")) for event in self.events()][-1], ("refused", 1))
         self.cli(self.runtime, "tick")
         self.assertEqual((self.execution(), len(runs.read_text().split())), (spent, 2))
-        self.assertEqual(self.events()[-1]["cause"], "limit")
+        self.assertEqual(self.events()[-1]["event"], "limit")
+        # Status still shows the gate that the refused resumption repeated.
+        status = json.loads(self.cli(self.runtime, "status", "--json"))
+        self.assertIn(("stable", "FAIL", True), [(gate["gate"], gate["status"], gate["repeated"])
+                                                 for gate in status["execution"]["gates"]])
 
     def test_tick_applies_a_pending_pause_instead_of_resuming(self):
         self.simulate_clock()

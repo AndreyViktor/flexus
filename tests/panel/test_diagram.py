@@ -28,7 +28,7 @@ def gate(name, start, end, status="PASS"):
     """A round of the task gate as the Runner writes it, with every key of the gate event 0.12.0."""
     return event("gate", end, commit=COMMIT, gate=name, gate_stage="task", scope="task", required=True,
                  status=status, duration_seconds=60.0 * (end - start), excused=False, waiver_expires=None,
-                 same_as=None, definition=None, reused_from=None, started_at=at(start), finished_at=at(end), tests=[])
+                 same_as=None, definition=None, reused_from=None, started_at=at(start), finished_at=at(end), tests=[], repeated=False)
 
 
 def passes(steps):

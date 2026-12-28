@@ -276,7 +276,7 @@ class OwnerTest(Case):
         catalog.parent.mkdir()
         catalog.write_text('{"version": "0.1.0", "gates": [{"id": "testes", "command": ["true"]}]}')
         common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "commit": "a" * 40,
-                  "gate_stage": "task", "scope": "project", "required": True, "excused": False, "reused_from": None,
+                  "gate_stage": "task", "scope": "project", "required": True, "excused": False, "reused_from": None, "repeated": False,
                   "same_as": None, "waiver_expires": None, "definition": "x", "cycle": CYCLE}
         write(self.runs / f"{CYCLE}.events.ndjson",
               [{**gate(name, 1, 2), **common} for name in ("testes", "diff-check", "removido")])
