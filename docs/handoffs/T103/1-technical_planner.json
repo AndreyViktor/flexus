@@ -1,0 +1,292 @@
+{
+  "version": "0.4.0",
+  "task": "T103",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Antes da sessão, um gate de comando reaproveita o último PASS do mesmo commit, com a mesma definição e o mesmo runtime, mesmo vindo de outra tarefa, ciclo ou promoção. Vale para o Flexus e para consumidores, no início e na retomada.",
+      "verification": "tests/worktrees/test_runtime_gates.py: consumidor que começa outro ciclo no mesmo commit, e no commit em que outra tarefa terminou, mostra PASS reaproveitado antes da tarefa. tests/worktrees/test_runtime_resumption.py: segunda retomada no mesmo commit, no Flexus e num consumidor, reaproveita o PASS que a primeira gravou. tests/runner/test_reuse.py: um caso por origem (outra tarefa, outro ciclo, promoção) na função de decisão."
+    },
+    {
+      "id": "C2",
+      "criterion": "Num consumidor só vale o mesmo commit: a lista de documentos de T101 é do Flexus.",
+      "verification": "test_a_consumer_never_reuses_at_the_start, que já existe em tests/worktrees/test_runtime_gates.py, continua verde: um commit só com docs/ROADMAP.md faz tudo rodar. O teste da mesma mudança no Flexus, test_planning_document_commit_reuses_the_promoted_pass, continua reaproveitando."
+    },
+    {
+      "id": "C3",
+      "criterion": "Commit diferente, árvore suja, versão de ferramenta diferente ou registro ilegível: tudo roda. Um FAIL ou BLOCKED mais recente impede o reaproveitamento.",
+      "verification": "tests/runner/test_reuse.py: um caso por condição na função de decisão, com FAIL e BLOCKED no mesmo commit depois do PASS, inclusive quando o PASS é da tarefa retomada e o FAIL é de outra origem. tests/worktrees/test_runtime_resumption.py: um registro ilegível faz a retomada rodar tudo, com o aviso que cita o arquivo."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um gate que excede o tempo antes da sessão é repetido uma vez. O segundo excesso encerra o ciclo e conta no limite de retomadas. Um excesso nunca vira PASS.",
+      "verification": "tests/runner/test_gates.py: com a repetição ligada, um excesso seguido de aprovação dá PASS da segunda execução; dois excessos dão FAIL e erro marcado, com duas execuções e não três; falha por código não é repetida; sem a repetição, uma só execução. tests/worktrees/test_runtime_tick.py: dois excessos na retomada agendada não abrem sessão, somam 1 em cycle.auto_resume.used e mantêm a espera; no limite, tick exige uma pessoa. Gate reprovado por código continua sem consumir."
+    },
+    {
+      "id": "C5",
+      "criterion": "Terminal, evento e status dizem o que foi reaproveitado, de qual commit, e o que foi repetido.",
+      "verification": "tests/worktrees: na retomada e no consumidor, a saída, o evento gate (reused_from, repeated) e status, em texto e em --json validado pelo schema 0.5.0, trazem o commit e a repetição, inclusive depois de dois excessos. tests/runner/test_status.py e test_opening.py: conferência parada com gate reaproveitado e gate repetido. tests/runner/test_versions.py: fixture 0.17.0 e leitura de todas as anteriores."
+    }
+  ],
+  "steps": [
+    "RED no gate worktrees-gates: consumidor que para na primeira sessão (arquivo api-error) e começa outro ciclo no mesmo commit; exigir PASS reaproveitado do commit antes de '] T001'. Hoje check_base não recebe reuse, e a asserção falha.",
+    "runner/reuse.py: função nova que escolhe os eventos e chama gates.last_pass uma única vez. Se há resultado da mesma definição no próprio HEAD, só os eventos do HEAD decidem. Sem nenhum, valem os eventos e a lista mais amplos do caso: T101 no ciclo novo do Flexus, T049 na tarefa retomada, nenhum no consumidor novo e no commit de merge.",
+    "scripts/flexus-worktree.py, reuse_pass: antes da sessão (execution.document é None), usar reuse.recorded_gates(target.common, records.events) e a função nova; None ali desliga todo o reaproveitamento, também o de T049. Depois da sessão, manter a regra atual de T049 sem mudança. Experimento continua sem reaproveitar.",
+    "scripts/flexus-worktree.py: check_base passa reuse a run_gates; check_feature passa reuse e repetição só antes da sessão, e só com o mesmo commit.",
+    "runner/gates.py, execute: parâmetro repeat, desligado por padrão. No primeiro excesso com repeat, avisar no terminal, dar saída nova ao Run e devolvê-lo a waiting, sem chamar ended nem begun outra vez. Result ganha repeated e o motivo diz que a primeira execução excedeu o limite. same_as herda o campo.",
+    "runner/gates.py, conclude: quando um gate que impede foi repetido e excedeu de novo, o erro levantado, GateFailure ou GateUnavailable, sai com exceeded verdadeiro (atributo de GateError, falso por padrão). A causa não muda.",
+    "runner/gates.py, confirm_failure: mesma repetição para o RED conferido na retomada, só se o excesso não confirmou o RED. Cada execução chama report, então ficam dois eventos red, sem chave nova.",
+    "runner/versions.py e telemetry.py: EVENT_VERSION 0.17.0, com repeated (booleano) em gate, e a fixture. Telemetry.save aceita a tarefa, que preenche os eventos ainda não gravados.",
+    "runner/state.py: Execution.spend relê o estado, copia auto_resume de self.cycle, que já traz a unidade usada, e grava com touch=False, sem adotar nem mudar a espera.",
+    "scripts/flexus-worktree.py, run_cycle: dentro de with records, execution, tratar GateError com exceeded numa retomada ainda não adotada: gravar os eventos com a tarefa e, com schedule, chamar spend e marcar a unidade como gasta em Schedule, para refuse não descontá-la. Relançar o erro.",
+    "runner/status.py: mostrar os gates repetidos antes da sessão na retomada. Hoje eles têm task null e commit diferente do base, e o filtro de snapshot os descarta. Aceitar os de ciclo com evento resume da tarefa e os de ciclo sem task_start que citam a tarefa desde started_at. Acrescentar repeated ao texto e ao JSON.",
+    "runner/opening.py, describe: cada gate terminado ganha reused_from e repeated, que _checking mostra. status passa a 0.5.0 e o schema é renomeado com git mv.",
+    "Guias e docs/evidence/T103.md."
+  ],
+  "files": [
+    {
+      "path": "runner/reuse.py",
+      "symbols": [
+        "recorded_gates"
+      ],
+      "reason": "função de escolha dos eventos antes da sessão, sobre last_pass"
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "execute",
+        "Run",
+        "Result",
+        "GateError",
+        "conclude",
+        "confirm_failure",
+        "last_pass"
+      ],
+      "reason": "repetição única por excesso de tempo e marca do segundo excesso; last_pass não muda"
+    },
+    {
+      "path": "runner/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "chave repeated em gate na versão 0.17.0"
+    },
+    {
+      "path": "runner/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.gate",
+        "Telemetry.save"
+      ],
+      "reason": "grava repeated e a rodada de uma retomada que não foi adotada"
+    },
+    {
+      "path": "runner/state.py",
+      "symbols": [
+        "Execution"
+      ],
+      "reason": "gasta a unidade da retomada agendada sem adotar"
+    },
+    {
+      "path": "runner/cycle.py",
+      "symbols": [
+        "Schedule.refuse"
+      ],
+      "reason": "não devolve a unidade gasta pelo segundo excesso"
+    },
+    {
+      "path": "runner/opening.py",
+      "symbols": [
+        "describe"
+      ],
+      "reason": "reused_from e repeated nos gates da conferência"
+    },
+    {
+      "path": "runner/status.py",
+      "symbols": [
+        "VERSION",
+        "snapshot",
+        "_checking",
+        "text"
+      ],
+      "reason": "gates da retomada, repetição e versão 0.5.0"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_gates",
+        "run_cycle",
+        "reuse_pass",
+        "check_with_gates",
+        "check_feature",
+        "check_base",
+        "confirm_red",
+        "main"
+      ],
+      "reason": "liga reaproveitamento e repetição antes da sessão, trata o segundo excesso e atualiza a ajuda de --json"
+    },
+    {
+      "path": "schemas/status-0.4.0.schema.json",
+      "symbols": [],
+      "reason": "renomeado para 0.5.0; nenhum outro arquivo o lê depois disso"
+    },
+    {
+      "path": "schemas/status-0.5.0.schema.json",
+      "symbols": [],
+      "reason": "repeated em execution.gates; reused_from e repeated em check.gates",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "symbols": [
+        "ReuseTests"
+      ],
+      "reason": "C1 a C3 na função de decisão"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "symbols": [],
+      "reason": "C4: um excesso, dois excessos, falha comum e RED"
+    },
+    {
+      "path": "tests/runner/test_opening.py",
+      "symbols": [],
+      "reason": "C5: conferência parada"
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "symbols": [
+        "SCHEMA"
+      ],
+      "reason": "C5: retomada adotada, retomada recusada por excesso e schema 0.5.0"
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "symbols": [],
+      "reason": "C4: spend mantém estado, espera e updated_at"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "test_task_start_is_a_0_3_0_event"
+      ],
+      "reason": "versão 0.17.0"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED"
+      ],
+      "reason": "versão 0.17.0"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.17.0.ndjson",
+      "symbols": [],
+      "reason": "fixture da versão nova, com todos os eventos",
+      "new": true
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests",
+        "STATUS_SCHEMA"
+      ],
+      "reason": "RED de C1 e casos do consumidor"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [],
+      "reason": "C1, C3 e C5 na retomada"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "wait_for_quota",
+        "advance"
+      ],
+      "reason": "C4: consumo e limite da retomada agendada"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "SCHEMA"
+      ],
+      "reason": "caminho do schema 0.5.0"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "Reaproveitamento, Conferência inicial e a repetição por excesso"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "eventos 0.17.0, status 0.5.0 e o consumo na retomada agendada, onde hoje diz que uma recusa anterior à sessão não consome"
+    },
+    {
+      "path": "docs/evidence/T103.md",
+      "symbols": [],
+      "reason": "evidência por critério e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/gates.py: last_pass é a única função de decisão; reusable já a chama com outra lista",
+    "scripts/flexus-worktree.py: reuse_pass já filtra por commit com only no commit de merge, o mesmo filtro de que C1 precisa",
+    "runner/telemetry.py: pause e cancel já gravam um arquivo com a tarefa e sem task_start, e relatório e painel o aceitam",
+    "tests/worktrees/test_runtime_gates.py: initial_round, reused_before e test_missing_or_unreadable_records_and_another_node_run_everything mostram como montar cada condição",
+    "tests/worktrees/test_runtime_tick.py: wait_for_quota, advance e wait_again montam a espera e o relógio simulados",
+    "runner/versions.py: a docstring lista o que uma versão nova exige"
+  ],
+  "constraints": [
+    "Sem segunda regra de reaproveitamento: toda decisão passa por gates.last_pass.",
+    "FAIL e BLOCKED nunca são reaproveitados; verificadores sem comando rodam sempre; a etapa release e a CLI runner.gates nunca reaproveitam nem repetem.",
+    "O limite de tempo de cada gate não muda.",
+    "Nenhum teste sai e nenhuma asserção enfraquece. Testes novos entram nos módulos existentes, sem mudar tests/run_group.py."
+  ],
+  "dependencies": [
+    "T049 e T101, concluídas: definition, last_pass, recorded_gates e environment"
+  ],
+  "decisions": [
+    "Antes da sessão é execution.document None. Cobre a conferência inicial, a retomada e a verificação de uma tarefa já encerrada. Os gates depois de uma sessão não mudam e não são repetidos.",
+    "O resultado do próprio HEAD tem precedência sobre a lista mais ampla. Um FAIL em outro commit não impede o PASS do HEAD, porque nada diz sobre ele.",
+    "T049 continua valendo na retomada, também no consumidor: é a lista de acompanhamento da mesma tentativa, já aceita, e não a de T101. Um FAIL mais recente no HEAD, de qualquer origem, a impede.",
+    "Um PASS no HEAD que já era reaproveitado por T049 conta como PASS do HEAD, como em T101.",
+    "O segundo excesso mantém a execução em espera e gasta uma unidade. Assim tick tenta de novo até o limite e então pede uma pessoa. Hoje a recusa não gasta nada, e tick repete sem fim. Num ciclo novo e em run --resume não há unidade a gastar.",
+    "Os eventos da retomada recusada pelo segundo excesso são gravados, para que os gates que passaram nela sejam reaproveitados na próxima. As demais recusas continuam sem gravar nada.",
+    "started_at e duration_seconds do evento são os da segunda execução. repeated diz que houve a primeira.",
+    "Versão de ferramenta é a de T101: Python, pacotes, Git e Node. Outra ferramenta do consumidor, como o Xcode, fica como limite documentado."
+  ],
+  "test_strategy": [
+    "RED por comportamento em tests/worktrees/test_runtime_gates.py, gate worktrees-gates. Falha por asserção, não por argumento desconhecido.",
+    "Excesso de tempo com um gate que espera enquanto um arquivo fora do repositório existe e registra cada execução. No caso de um só excesso, a primeira execução deixa a marca que faz a segunda passar.",
+    "Nos testes de worktrees, limite de cerca de 3 s no catálogo do consumidor: dois excessos cabem nos 25 s de cli(), e a execução que passa tem folga numa máquina ocupada.",
+    "Para o gate rodar na retomada do consumidor, parar no tester: o HEAD é o commit do planner, ainda sem PASS. Parar no developer repete o RED, e parar no reviewer já reaproveita."
+  ],
+  "edge_cases": [
+    "Segunda execução que falha por código: FAIL comum, sem gastar unidade.",
+    "Todos os gates de comando reaproveitados: a rodada não toma a vez da máquina.",
+    "Segundo excesso junto com outro gate BLOCKED: o erro é GateUnavailable e ainda conta no limite.",
+    "Gate diagnóstico ou com exceção que excede duas vezes: é repetido, mas não encerra o ciclo.",
+    "HEAD de merge: só o PASS do próprio commit.",
+    "Dois gates com a mesma execução: uma repetição, com o resultado nos dois."
+  ],
+  "invariants": [
+    "Uma rodada que altera o projeto descarta todos os resultados, inclusive o do gate repetido.",
+    "A entrega depois de uma sessão tem os mesmos gates e resultados de hoje.",
+    "Eventos e registros de versões anteriores continuam legíveis.",
+    "Uma retomada recusada por outro motivo não grava estado nem eventos e não consome."
+  ],
+  "out_of_scope": [
+    "Escolher gates pelos caminhos alterados e mudar o limite de tempo de um gate.",
+    "Mostrar a repetição no painel: o aceite cita terminal, evento e status.",
+    "Mostrar em status a rodada anterior à retomada enquanto ela roda.",
+    "Repetir gates depois de uma sessão, na integração ou na promoção."
+  ],
+  "risks": [
+    "Os registros ficam ao alcance de uma sessão com escrita em .git, que pode forjar um PASS. O limite já aceito em T049 e T101 passa a valer para consumidores no início do ciclo.",
+    "Um gate de consumidor que depende de arquivos ignorados pelo Git pode mudar de resultado no mesmo commit. Documentar como limite."
+  ]
+}
