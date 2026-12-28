@@ -119,8 +119,10 @@ def describe(members: list[dict], events: list[dict], now: str,
     results = [event for event in members if event["event"] == "gate"]
     current = open_round(members) if standing in (RUNNING, UNKNOWN) else None
     opening = next((event for event in reversed(members) if event["event"] == "gates_open"), None)
-    finished = current["provisional"] if current else [
-        {"gate": event["gate"], "status": event["status"]} for event in results if event["status"] != "NOT_APPLICABLE"]
+    # A round still open tells neither what it reuses nor what it repeated, which only the gate events record.
+    finished = [{**item, "reused_from": None, "repeated": False} for item in current["provisional"]] if current else [
+        {"gate": event["gate"], "status": event["status"], "reused_from": event.get("reused_from"),
+         "repeated": bool(event.get("repeated"))} for event in results if event["status"] != "NOT_APPLICABLE"]
     waited = sum(event["duration_seconds"] for event in members if event["event"] == "gate_wait")
     if waiting:
         waited += _seconds(waiting, now)

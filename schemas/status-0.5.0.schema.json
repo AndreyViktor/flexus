@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Flexus status 0.4.0",
+  "title": "Flexus status 0.5.0",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,7 +15,7 @@
   ],
   "properties": {
     "version": {
-      "const": "0.4.0"
+      "const": "0.5.0"
     },
     "at": {
       "$ref": "#/$defs/moment"
@@ -148,8 +148,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["gate", "status"],
-            "properties": {"gate": {"type": "string"}, "status": {"enum": ["PASS", "FAIL", "BLOCKED"]}}
+            "required": ["gate", "status", "reused_from", "repeated"],
+            "properties": {"gate": {"type": "string"}, "status": {"enum": ["PASS", "FAIL", "BLOCKED"]},
+                           "reused_from": {"oneOf": [{"$ref": "#/$defs/commit"}, {"type": "null"}]},
+                           "repeated": {"type": "boolean"}}
           }
         },
         "pending": {"type": "array", "items": {"type": "string"}},
@@ -411,6 +413,7 @@
               "status",
               "commit",
               "reused_from",
+              "repeated",
               "at"
             ],
             "properties": {
@@ -437,6 +440,9 @@
                     "type": "null"
                   }
                 ]
+              },
+              "repeated": {
+                "type": "boolean"
               },
               "at": {
                 "$ref": "#/$defs/moment"

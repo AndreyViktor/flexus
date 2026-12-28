@@ -450,6 +450,25 @@ class ResumptionTests(WorktreeCase):
         self.assertRegex(before, r"(?m)^PASS +stable · .*PASS reaproveitado de [0-9a-f]{12}")
         self.assertNotIn("PASS reaproveitado", output.split("T001: retomada em reviewer", 1)[0])
 
+    def test_a_second_resumption_at_the_same_commit_reuses_the_pass_of_the_first(self):
+        # T103 C1, C3 and C5: stop at the reviewer twice; an unreadable record makes everything run.
+        self.init()
+        consumer = self.consumer()
+        (self.root / "quota").write_text("T001 reviewer")
+        self.run_consumer(consumer, code=3)
+        commit = self.git(consumer, "rev-parse", "HEAD")
+        resume = ("run", "--project-dir", str(consumer), "--resume", "--now")
+        for _ in range(2):
+            output = self.cli(self.runtime, *resume, code=3)
+            self.assertIn(f"PASS reaproveitado de {commit[:12]}", output)
+        broken = consumer / ".git/flexus-runs/20000101T000000-1.events.ndjson"
+        broken.write_text("{quebrado}\n")
+
+        output = self.cli(self.runtime, *resume, code=3)
+
+        self.assertIn(f"registro ilegível {broken.name}", output)
+        self.assertNotIn("PASS reaproveitado", output)
+
     def test_resume_rebuilds_the_package_for_the_commit_made_during_the_stop(self):
         # T036 C3: a configuration commit during the stop; the resumed prompt cites only the new HEAD.
         self.init()

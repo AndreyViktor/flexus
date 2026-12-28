@@ -121,6 +121,7 @@ class Schedule:
         self.events: Events | None = None
         self.pending: dict | None = None
         self.notify: Callable[[dict], None] | None = None
+        self.spent = False
 
     def decide(self, document: dict | None, events: Events,
                notify: Callable[[dict], None] | None = None) -> dict | None:
@@ -141,10 +142,15 @@ class Schedule:
         event, self.pending = self.pending, None
         self.events.append(event, state.now())
 
+    def spend(self) -> None:
+        """The unit of the pending resumption was recorded without an adoption."""
+        self.spent = True
+
     def refuse(self, error: Exception) -> None:
         if self.pending:
-            # The unit was not spent, because nothing was adopted.
-            event = {**self.pending, "event": REFUSED, "cause": cause_of(error), "used": self.pending["used"] - 1}
+            # Unless it was spent, the unit comes back, because nothing was adopted.
+            used = self.pending["used"] - (0 if self.spent else 1)
+            event = {**self.pending, "event": REFUSED, "cause": cause_of(error), "used": used}
             self.pending = None
             self._record(event)
 

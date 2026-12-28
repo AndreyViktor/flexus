@@ -35,7 +35,9 @@ EVENT_HISTORY = {
              "0.4.0": ("definition", "reused_from"),
              "0.5.0": ("started_at", "finished_at"),
              # The identifiers of the unittest cases that failed, masked, never other lines of the output.
-             "0.16.0": ("tests",)},
+             "0.16.0": ("tests",),
+             # The first run exceeded the time limit, and the result is the one of the second.
+             "0.17.0": ("repeated",)},
     "red": {"0.1.0": ("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds")},
     "recovery": {"0.1.0": ("cause", "used", "limit")},
     "correction": {"0.1.0": ("round", "findings", "review")},

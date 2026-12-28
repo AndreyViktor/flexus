@@ -409,6 +409,22 @@ class StorageTests(StateCase):
         self.assertEqual(self.load()["task"]["session"], "0199c0de-aaaa-7bbb-8ccc-0123456789ab")
 
 
+class SpendTests(StateCase):
+    def test_spending_a_resumption_keeps_the_state_the_wait_and_its_time(self):
+        # T103 C4
+        execution = Recorder(self.directory, {**CYCLE, "auto_resume": {"limit": 2, "used": 1}})
+        self.begin(execution=execution)
+        recorded = execution.load()
+        recorded["cycle"]["auto_resume"]["used"] = 0
+        recorded["updated_at"] = "2026-01-01T00:00:00Z"
+        execution._write(recorded, touch=False)
+
+        execution.spend()
+
+        recorded["cycle"]["auto_resume"]["used"] = 1
+        self.assertEqual(execution.load(), recorded)
+
+
 class AttemptTests(StateCase):
     def test_new_attempt_archives_the_previous_one_unchanged(self):
         with self.assertRaises(RuntimeError), self.begin():

@@ -53,7 +53,7 @@ class OpeningTests(unittest.TestCase):
         found = current([*EARLIER, start(), opened(10, "stable", "quick"), provisional("quick", 11)])
         self.assertEqual((found["state"], found["next"], found["seconds"], found["pending"]),
                          ("running", "T002", 180, ["stable"]))
-        self.assertEqual(found["gates"], [{"gate": "quick", "status": "PASS"}])
+        self.assertEqual(found["gates"], [{"gate": "quick", "status": "PASS", "reused_from": None, "repeated": False}])
         self.assertEqual(found["usual"], {"median": 240, "longest": 240, "of": 1})
 
     def test_no_usual_time_without_an_approved_check_of_the_same_gates(self):
@@ -77,6 +77,13 @@ class OpeningTests(unittest.TestCase):
                          ("stopped", "configuration", ["stable"], 60))
         self.assertEqual(current([start()], active=GONE)["state"], "lost")
         self.assertEqual(current([start()], active=UNVERIFIED)["state"], "unknown")
+
+    def test_a_stopped_check_tells_what_it_reused_and_what_it_repeated(self):
+        # T103 C5
+        reused = {**gate("quick", 10, 10), "reused_from": "b" * 40, "started_at": None, "finished_at": None}
+        found = current([start(), reused, gate("stable", 10, 11, status="FAIL", repeated=True), end(11)])
+        self.assertEqual([(item["gate"], item["reused_from"], item["repeated"]) for item in found["gates"]],
+                         [("quick", "b" * 40, False), ("stable", None, True)])
 
     def test_a_round_that_left_no_result_names_no_gate(self):
         found = current([start(), opened(10, "stable"), provisional("stable", 11), end(11, cause="security")])

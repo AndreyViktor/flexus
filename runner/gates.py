@@ -56,6 +56,9 @@ VOLATILE = (
 class GateError(RuntimeError):
     """The gates cannot support the conclusion of the stage."""
 
+    # A gate that impedes exceeded its time limit again after being repeated.
+    exceeded = False
+
 
 class GateUnavailable(GateError):
     """A mandatory gate could not run or none applies. Another session does not correct this."""
@@ -152,6 +155,9 @@ class Result:
     # Wall-clock seconds since the epoch when the run started and ended. None when the gate did not run.
     started: float | None = None
     finished: float | None = None
+    # The first run exceeded the time limit, so this result is the one of the second. Exceeded tells that of this run.
+    repeated: bool = False
+    exceeded: bool = False
 
     @property
     def impedes(self) -> bool:
@@ -328,6 +334,14 @@ def verdict(gate: Gate, root: Path, code: int, before: tuple | None) -> tuple[st
     return PASS, ""
 
 
+def overrun(gate: Gate) -> str:
+    return f"excedeu o limite de {gate.timeout}s"
+
+
+def announce_repetition(gate: Gate) -> None:
+    print(f"Gate {gate.id} {overrun(gate)}; repetindo uma vez.", flush=True)
+
+
 def run_command(gate: Gate, root: Path, output: IO[bytes] | None = None) -> tuple[str, str]:
     before = evidence_signature(gate, root)
     process = launch(gate, root, output)
@@ -337,7 +351,7 @@ def run_command(gate: Gate, root: Path, output: IO[bytes] | None = None) -> tupl
         code = process.wait(gate.timeout)
     except subprocess.TimeoutExpired:
         stop(process)
-        return FAIL, f"excedeu o limite de {gate.timeout}s"
+        return FAIL, overrun(gate)
     except BaseException:
         stop(process)
         raise
@@ -383,6 +397,7 @@ class Run:
     before: tuple | None = None
     text: str = ""
     tests: tuple[str, ...] = ()
+    repeated: bool = False
 
 
 def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
@@ -390,7 +405,7 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
             reuse: Callable[[Gate], str | None] | None = None, turn: Turn | None = None,
             opened: Callable[[list[str], list[str]], None] | None = None,
             ended: Callable[[str, str, float, tuple[str, ...]], None] | None = None,
-            begun: Callable[[str], None] | None = None) -> list[Result]:
+            begun: Callable[[str], None] | None = None, repeat: bool = False) -> list[Result]:
     """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
 
     Command gates run at the same time, up to catalog.parallel. Outputs, report and terminal follow the catalog order,
@@ -398,7 +413,8 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
     PASS still valid for HEAD, or None to run it. Turn is held while commands run, before their time counts.
     Opened receives the gates about to run and the reused ones, begun each gate as it starts, and ended the status, the
     seconds and the failed tests of each one as it finishes. What ended receives is provisional: a round that changed
-    the project is discarded as a whole.
+    the project is discarded as a whole. With repeat, a command that exceeds its time limit runs once more: begun and
+    ended are called once for the two runs.
     """
     decided: list[Result | None] = []
     first: dict[tuple, int] = {}
@@ -420,7 +436,7 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
 
     def begin(run: Run) -> None:
         run.started, run.wall = time.monotonic(), time.time()
-        if begun:
+        if begun and not run.repeated:
             begun(run.gate.id)
 
     def end(run: Run, status: str, reason: str) -> None:
@@ -464,7 +480,15 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
                     if code is None and run.gate.timeout is not None and \
                             time.monotonic() - run.started > run.gate.timeout:
                         stop(run.process)
-                        end(run, FAIL, f"excedeu o limite de {run.gate.timeout}s")
+                        if repeat and not run.repeated:
+                            announce_repetition(run.gate)
+                            run.repeated, run.process = True, None
+                            run.output.close()
+                            run.output = tempfile.TemporaryFile()
+                            running.remove(run)
+                            waiting.insert(0, run)
+                            continue
+                        end(run, FAIL, overrun(run.gate))
                     elif code is not None:
                         end(run, *verdict(run.gate, context.root, code, run.before))
                     else:
@@ -500,8 +524,12 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
             else:
                 capture(title, text)
                 mark = fingerprint(text)
-            result = Result(gate, run.status, run.reason or f"{run.duration:.1f}s", fingerprint=mark,
-                            duration=run.duration, tests=run.tests, started=run.wall, finished=run.finished)
+            reason = run.reason or f"{run.duration:.1f}s"
+            if run.repeated:
+                reason += f"; repetido, pois a primeira execução {overrun(gate)}"
+            result = Result(gate, run.status, reason, fingerprint=mark,
+                            duration=run.duration, tests=run.tests, started=run.wall, finished=run.finished,
+                            repeated=run.repeated, exceeded=run.reason == overrun(gate))
         elif result is None:
             previous = finished[gate.execution]
             note = f"mesma execução de {previous.gate.id}"
@@ -578,7 +606,8 @@ def last_pass(root: Path, gate: Gate, signature: str, events: Sequence[dict],
 
 def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],
                     capture: Capture | None = None, report: Callable[[Result, bool], None] | None = None,
-                    turn: Turn | None = None, opened: Callable[[list[str], list[str]], None] | None = None) -> None:
+                    turn: Turn | None = None, opened: Callable[[list[str], list[str]], None] | None = None,
+                    repeat: bool = False) -> None:
     """Prove that a mandatory project gate fails with every expected text in its output.
 
     Opened receives the gate about to run. Report receives the result and whether it confirmed RED, after the project is
@@ -595,17 +624,22 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
         before = snapshot(context.root)
         if opened:
             opened([gate.id], [])
-        started = time.monotonic()
-        status, reason, text = captured(lambda output: run_command(gate, context.root, output))
-        duration = time.monotonic() - started
-        changed = snapshot(context.root) != before
-    if capture:
-        capture(f"RED · gate {gate.id}", text)
-    if changed:
-        raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
-    missing = [item for item in expected if item not in text]
-    if report:
-        report(Result(gate, status, reason, duration=duration), status == FAIL and not missing)
+        for repeated in (False, True):
+            started = time.monotonic()
+            status, reason, text = captured(lambda output: run_command(gate, context.root, output))
+            duration = time.monotonic() - started
+            if capture:
+                capture(f"RED · gate {gate.id}", text)
+            if snapshot(context.root) != before:
+                raise GateTampering(f"Gate {gate.id} alterou o projeto. Resultados descartados; confira git status.")
+            missing = [item for item in expected if item not in text]
+            confirmed = status == FAIL and not missing
+            if report:
+                report(Result(gate, status, reason, duration=duration, repeated=repeated), confirmed)
+            exceeded = reason == overrun(gate)
+            if confirmed or repeated or not (repeat and exceeded):
+                break
+            announce_repetition(gate)
     if status == FAIL and not missing:
         print(f"RED confirmado · {gate.id} {reason} · {' · '.join(expected)}", flush=True)
         return
@@ -615,8 +649,10 @@ def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str
         raise GateFailure(f"RED não confirmado: o gate {gate.id} passou sem a implementação.", fingerprint(text))
     if status == BLOCKED:
         raise GateUnavailable(f"RED não confirmado: o gate {gate.id} {reason}.")
-    raise GateFailure(f"RED não confirmado: o gate {gate.id} {reason}, sem a causa esperada: {' · '.join(missing)}.",
-                      fingerprint(text))
+    error = GateFailure(f"RED não confirmado: o gate {gate.id} {reason}, sem a causa esperada: {' · '.join(missing)}.",
+                        fingerprint(text))
+    error.exceeded = repeated and exceeded
+    raise error
 
 
 def conclude(results: list[Result], stage: str) -> None:
@@ -637,11 +673,15 @@ def conclude(results: list[Result], stage: str) -> None:
                for result in results):
         problems.append(f"Nenhuma evidência: nenhum gate obrigatório do projeto se aplica à etapa {stage}.")
         correctable = False
-    if problems and correctable:
+    if not problems:
+        return
+    if correctable:
         tests = tuple(dict.fromkeys(test for result in impeding for test in result.tests))[:MAX_TESTS]
-        raise GateFailure(" ".join(problems), " ".join(result.fingerprint for result in impeding), tests)
-    if problems:
-        raise GateUnavailable(" ".join(problems))
+        error = GateFailure(" ".join(problems), " ".join(result.fingerprint for result in impeding), tests)
+    else:
+        error = GateUnavailable(" ".join(problems))
+    error.exceeded = any(result.repeated and result.exceeded for result in impeding)
+    raise error
 
 
 def main() -> int:

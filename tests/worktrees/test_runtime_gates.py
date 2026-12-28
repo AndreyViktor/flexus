@@ -18,7 +18,7 @@ from runner.status import open_round
 
 from worktree_case import BACKLOG, CATALOG, GATE, ROLES, WorktreeCase
 
-STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.4.0.schema.json"
+STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
 
 
 class CycleGateTests(WorktreeCase):
@@ -338,6 +338,15 @@ class CycleGateTests(WorktreeCase):
         output = self.run_consumer(consumer, code=0)
 
         self.assertEqual(self.reused_before(output), [commit[:12]])
+        reused, = [event for event in self.rounds_of(consumer) if event["event"] == "gate"
+                   and event["gate"] == "stable" and event["task"] is None and event["reused_from"]]
+        self.assertEqual((reused["reused_from"], reused["repeated"]), (commit, False))
+
+        # The commit on which the first task ended is where the next one starts.
+        finished = self.git(consumer, "rev-parse", "HEAD")
+        output = self.cli(self.runtime, "run", "--project-dir", str(consumer), "--harness", "codex",
+                          "--tasks", "T002")
+        self.assertEqual(self.reused_before(output, "T002"), [finished[:12]])
 
     def timed_consumers(self, count):
         """Consumers whose gate records its rounds and holds those of the projects listed in gate-hold."""

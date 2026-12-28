@@ -13,7 +13,7 @@ from runner import state, telemetry
 from runner.state import Execution
 from runner.telemetry import Telemetry
 
-SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.4.0.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
 ROLES = (PLANNER, TESTER, DEVELOPER, REVIEWER)
 MARKER = "marcador-do-agente-123"
 # The recorded state needs the facts of the cycle and the agent of each role, as in test_state.

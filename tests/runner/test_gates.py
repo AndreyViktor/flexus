@@ -550,6 +550,51 @@ with open({str(self.log)!r}, "a") as log:
         self.assertEqual(reported, [])
         self.assertEqual(sorted(self.log.read_text().splitlines()), ["clean", "writer"])
 
+    def overrunning(self, *slow_runs, code="pass"):
+        """A gate with a short limit that exceeds it in the given runs, and the round that executes it."""
+        runs = self.root.parent / "runs"
+        script = (f"import time; from pathlib import Path; log = Path({str(runs)!r}); log.open('a').write('run\\n'); "
+                  f"time.sleep(30) if len(log.read_text().split()) in {set(slow_runs) or {0}!r} else None; {code}")
+        if not self.git("for-each-ref"):
+            self.commit()
+        catalog = gates.Catalog((gates.Gate("slow", gates.PROJECT, (sys.executable, "-c", script), timeout=1),))
+        return gates.Context(self.root, "HEAD", frozenset()), catalog, runs
+
+    def test_an_overrun_is_repeated_once_and_never_becomes_a_pass(self):
+        # T103 C4
+        for slow, repeat, status, repeated, count in (((1,), True, gates.PASS, True, 2),
+                                                      ((1, 2), True, gates.FAIL, True, 2),
+                                                      ((1,), False, gates.FAIL, False, 1)):
+            with self.subTest(slow=slow, repeat=repeat):
+                (self.root.parent / "runs").unlink(missing_ok=True)
+                context, catalog, runs = self.overrunning(*slow)
+                seen = []
+                with contextlib.redirect_stdout(io.StringIO()):
+                    result, = gates.execute(context, "task", catalog, repeat=repeat,
+                                            begun=seen.append, ended=lambda name, *_: seen.append(name))
+                    self.assertEqual((result.status, result.repeated, len(runs.read_text().split()), seen),
+                                     (status, repeated, count, ["slow", "slow"]))
+                    if status == gates.PASS:
+                        gates.conclude([result], "task")
+                    else:
+                        with self.assertRaises(gates.GateFailure) as raised:
+                            gates.conclude([result], "task")
+                        self.assertEqual(raised.exception.exceeded, repeated)
+
+    def test_a_failure_by_code_is_not_repeated(self):
+        context, catalog, runs = self.overrunning(code="raise SystemExit(1)")
+        with contextlib.redirect_stdout(io.StringIO()):
+            result, = gates.execute(context, "task", catalog, repeat=True)
+        self.assertEqual((result.status, result.repeated, len(runs.read_text().split())), (gates.FAIL, False, 1))
+
+    def test_the_red_of_a_resumption_is_repeated_after_an_overrun(self):
+        context, catalog, runs = self.overrunning(1, code="print('cause'); raise SystemExit(1)")
+        reports = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates.confirm_failure(context, "task", catalog, "slow", ("cause",), repeat=True,
+                                  report=lambda result, confirmed: reports.append((result.repeated, confirmed)))
+        self.assertEqual(reports, [(False, False), (True, True)])
+
     def test_timeout_stops_only_its_gate(self):
         # C3: the other gate ends normally.
         marker = self.root.parent / "survived"

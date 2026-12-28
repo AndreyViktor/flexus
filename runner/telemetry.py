@@ -31,7 +31,7 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.16.0"
+EVENT_VERSION = "0.17.0"
 # Events of a round of gates or of a wait while it goes on. They only tell its progress, so the measures leave them out.
 ROUND = ("gates_waiting", "gates_open", "gate_start", "gate_provisional", "files_waiting", "integration_waiting", "integration_open")
 # Events of the lifecycle of a cycle, from 0.7.0.
@@ -415,7 +415,7 @@ class Telemetry:
                     excused=result.excused, waiver_expires=waiver_expires and waiver_expires.isoformat(),
                     same_as=result.same_as, definition=definition, reused_from=result.reused_from,
                     started_at=_moment(result.started), finished_at=_moment(result.finished),
-                    tests=[mask(name) for name in result.tests])
+                    tests=[mask(name) for name in result.tests], repeated=result.repeated)
 
     def gate_wait(self, stage: str, commit: str, started_at: str, seconds: float) -> None:
         """A round of gates waited for its turn. The wait is not part of the duration of any gate."""
@@ -480,8 +480,14 @@ class Telemetry:
         self._event("task_end", result=result, commit=commit, acceptance_pending=acceptance_pending)
         self._ended = True
 
-    def save(self) -> None:
-        """Write the events kept while no task opened, as in a promotion. Without events, no file."""
+    def save(self, task: str | None = None) -> None:
+        """Write the events kept while no task opened, as in a promotion. Without events, no file.
+
+        A task names them, when a resumption is refused before adopting it.
+        """
+        if task:
+            for event in self.events[self._written:]:
+                event["task"] = task
         if self.events:
             self._flush()
 

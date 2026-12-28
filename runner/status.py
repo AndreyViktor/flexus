@@ -17,7 +17,7 @@ from runner.opening import open_round
 from runner.report import TOKENS
 from runner.report_sections import ABSENT, MEASURED, REPORTED, _value
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 # Minutes without activity of a running cycle after which the status warns.
 IDLE_MINUTES = 10
 ROLES = ("technical_planner", "tester", "developer", "reviewer")
@@ -118,12 +118,21 @@ def snapshot(inputs: dict, now: datetime.datetime) -> dict:
     events = [event for event in inputs["events"] if event["cycle"] in cycles and event["task"] == task["id"]]
     records = [record for record in inputs["records"] if record["cycle"] in cycles and record["task"] == task["id"]]
     gates = {}
+    resumed = {event["cycle"] for event in events if event["event"] == "resume"}
+    started = {event["cycle"] for event in inputs["events"] if event["event"] == "task_start"}
     for event in inputs["events"]:
-        # The gates of the initial commit of a cycle run before its first task opens, without its name.
-        if (event["event"] == "gate" and event["cycle"] in cycles
-                and (event["task"] == task["id"] or event["task"] is None and event["commit"] == task.get("base"))):
+        if event["event"] != "gate":
+            continue
+        cycle, name = event["cycle"], event["task"]
+        # Before its task opens, a cycle records gates without its name: those of its initial commit and those that a
+        # resumption repeats. A resumption refused by a gate that exceeded twice names the task and opens none.
+        opened = cycle in cycles and (name == task["id"] or name is None and (
+            cycle in resumed or event["commit"] == task.get("base")))
+        refused = cycle not in started and name == task["id"] and event["at"] >= task["started_at"]
+        if opened or refused:
             gates[event["gate"]] = {"gate": event["gate"], "status": event["status"], "commit": event["commit"],
-                                    "reused_from": event.get("reused_from"), "at": event["at"]}
+                                    "reused_from": event.get("reused_from"), "repeated": bool(event.get("repeated")),
+                                    "at": event["at"]}
     stage = task["stage"]
     role = stage if stage in ROLES else None
     done = [item["role"] for item in task["roles"] if item["commit"] is not None]
@@ -161,6 +170,11 @@ def _shown(value: dict) -> str:
     return NOT_INFORMED if value["origin"] == ABSENT else str(value["value"])
 
 
+def _gate(gate: dict) -> str:
+    reused = f" reaproveitado de {gate['reused_from'][:12]}" if gate["reused_from"] else ""
+    return f"{gate['gate']} {gate['status']}{reused}{' (repetido)' if gate['repeated'] else ''}"
+
+
 def _checking(check: dict) -> list[str]:
     """Lines of the check of the project before the first task."""
     lines = [f"Conferência do projeto antes da primeira tarefa · ciclo {check['cycle']}"]
@@ -179,7 +193,7 @@ def _checking(check: dict) -> list[str]:
     if usual := check["usual"]:
         took += f" · usual {int(usual['median'] // 60)} min, de {usual['of']} conferência(s)"
     lines.append(took)
-    done = " · ".join(f"{gate['gate']} {gate['status']}" for gate in check["gates"])
+    done = " · ".join(_gate(gate) for gate in check["gates"])
     lines.append(f"Gates terminados: {done or 'nenhum'}")
     if check["pending"]:
         lines.append(f"Faltam: {', '.join(check['pending'])}")
@@ -211,9 +225,7 @@ def text(snapshot: dict) -> str:
         lines.append(f"Tempo desde o início da tentativa: {execution['elapsed_seconds']['value'] // 60} min")
         tokens = " · ".join(f"{key} {_shown(value)}" for key, value in execution["tokens"].items())
         lines.append(f"Tokens da tentativa: {tokens}{' (parcial)' if execution['partial'] else ''}")
-        gates = " · ".join(f"{gate['gate']} {gate['status']}"
-                           + (f" reaproveitado de {gate['reused_from'][:12]}" if gate["reused_from"] else "")
-                           for gate in execution["gates"])
+        gates = " · ".join(_gate(gate) for gate in execution["gates"])
         lines.append(f"Gates: {gates or 'nenhum registrado'}")
         if current := execution["round"]:
             name = "Confirmação do RED" if current["red"] else f"Rodada de gates {current['stage']}"

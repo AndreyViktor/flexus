@@ -72,6 +72,41 @@ class ReuseTests(unittest.TestCase):
         return gates.last_pass(self.root, self.gate, gates.definition(self.gate, runtime, environment), events,
                                reuse.PLANNING_FILES, reuse.PLANNING_DIRECTORIES)
 
+    def before(self, wider=(), environment="v1"):
+        """The decision before a session, from the recorded results and the wider list of the case."""
+        return reuse.before_session(self.root, self.gate, gates.definition(self.gate, RUNTIME, environment),
+                                    reuse.recorded_gates(self.root / ".git", []), list(wider),
+                                    reuse.PLANNING_FILES, reuse.PLANNING_DIRECTORIES)
+
+    def test_a_pass_of_head_from_any_origin_is_reused_before_a_session(self):
+        # T103 C1: another cycle or task and a promotion, with no wider list.
+        for directory in (telemetry.DIRECTORY, reuse.PROMOTIONS):
+            with self.subTest(directory=directory):
+                path = self.recorded(directory, "20260101T000000-1", gates.PASS, "2026-01-01T00:00:00Z")
+                self.assertEqual(self.before(), self.passed)
+                path.unlink()
+
+    def test_what_stops_a_reuse_before_a_session(self):
+        # T103 C2 and C3
+        self.recorded(telemetry.DIRECTORY, "20260101T000000-1", gates.PASS, "2026-01-01T00:00:00Z")
+        older = reuse.recorded_gates(self.root / ".git", [])
+        self.assertIsNone(self.before(environment="v2"))
+        self.write("code.py", "x = 2\n")
+        self.assertIsNone(self.before())
+        self.git("checkout", "-q", "--", "code.py")
+        for number, status in enumerate((gates.FAIL, gates.BLOCKED), 2):
+            with self.subTest(status=status):
+                path = self.recorded(reuse.PROMOTIONS, f"20260101T00000{number}-1", status,
+                                     f"2026-01-01T00:00:0{number}Z")
+                # A later refusal at HEAD prevails over the earlier PASS that the wider list still holds.
+                self.assertIsNone(self.before(older))
+                path.unlink()
+        self.write("docs/ROADMAP.md", "x\n")
+        self.commit()
+        # Another commit: only the wider list of the case decides.
+        self.assertIsNone(self.before())
+        self.assertEqual(self.before(older), self.passed)
+
     def test_planning_documents_reuse_at_the_start_of_a_cycle(self):
         # T101 C1: every listed document, and nothing with a similar name.
         self.assertIsNone(self.initial())

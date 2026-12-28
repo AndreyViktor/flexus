@@ -1,6 +1,7 @@
-"""Reuse an earlier PASS at the start of a new cycle, when only planning documents changed since it.
+"""Choose the recorded results that decide a reuse before a session.
 
-The passes come from the events of every recorded cycle and promotion. The task stage of T049 stays in runner.gates.
+The results of HEAD come from the events of every recorded cycle and promotion. Without one, a new cycle of Flexus may
+reuse a PASS when only planning documents changed since it. The decision itself is gates.last_pass.
 """
 from __future__ import annotations
 
@@ -31,6 +32,15 @@ def environment() -> str:
             tools.append(f"{name} ausente")
     packages = {f"{found.metadata['Name']}=={found.version}" for found in importlib.metadata.distributions()}
     return json.dumps([sys.version, *tools, sorted(packages)])
+
+
+def before_session(root: Path, gate: gates.Gate, signature: str, recorded: Sequence[dict], wider: Sequence[dict],
+                   files: frozenset[str], directories: tuple[str, ...]) -> str | None:
+    """The results of HEAD itself decide, from any task, cycle or promotion. Without one, the wider list of the case."""
+    head = gates.git(root, "rev-parse", "HEAD").strip()
+    here = [event for event in recorded if event.get("commit") == head and event.get("gate") == gate.id
+            and event.get("definition") == signature]
+    return gates.last_pass(root, gate, signature, here or wider, files, directories)
 
 
 def recorded_gates(common: Path, current: Sequence[dict]) -> list[dict] | None:

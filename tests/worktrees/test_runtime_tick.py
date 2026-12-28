@@ -16,7 +16,7 @@ import unittest
 
 from runner.state import process_identity
 
-from worktree_case import BACKLOG, ENTRY, ROLES, WorktreeCase
+from worktree_case import BACKLOG, CATALOG, ENTRY, GATE, ROLES, WorktreeCase
 
 
 class TickTests(WorktreeCase):
@@ -146,6 +146,32 @@ class TickTests(WorktreeCase):
                 self.assertEqual((self.git(self.dev, "for-each-ref"), self.git(self.dev, "status", "--porcelain")),
                                  (refs, ""))
         self.assertEqual([event["event"] for event in self.events()], ["wait", "refused"])
+
+    def test_two_overruns_before_the_session_spend_a_scheduled_resumption_until_the_limit(self):
+        # T103 C4 and C5
+        slow, runs = self.root / "slow", self.root / "runs"
+        code = (f"import time; from pathlib import Path; Path({str(runs)!r}).open('a').write('run\\n'); "
+                f"time.sleep(30) if Path({str(slow)!r}).exists() else None; {GATE}")
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [
+            {"id": "stable", "python": ["-c", code], "timeout": 3}]}))
+        self.simulate_clock()
+        self.wait_for_quota(at="T001 developer")
+        waiting, sessions = self.execution(), len(self.prompts())
+        slow.touch()
+        runs.unlink()
+        self.advance(hours=2)
+
+        output = self.cli(self.runtime, "tick", code=1)
+
+        self.assertIn("repetindo uma vez", output)
+        self.assertEqual(len(runs.read_text().split()), 2)
+        spent = self.execution()
+        waiting["cycle"]["auto_resume"]["used"] = 1
+        self.assertEqual((spent, len(self.prompts())), (waiting, sessions))
+        self.assertEqual([(event["event"], event.get("used")) for event in self.events()][-1], ("refused", 1))
+        self.cli(self.runtime, "tick")
+        self.assertEqual((self.execution(), len(runs.read_text().split())), (spent, 2))
+        self.assertEqual(self.events()[-1]["cause"], "limit")
 
     def test_tick_applies_a_pending_pause_instead_of_resuming(self):
         self.simulate_clock()

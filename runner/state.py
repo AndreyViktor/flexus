@@ -290,6 +290,12 @@ class Execution:
         self._write(adopted)
         self.document = adopted
 
+    def spend(self) -> None:
+        """Keep the unit of a scheduled resumption refused before adopting. The state and its wait stay as recorded."""
+        if document := self.load():
+            document["cycle"]["auto_resume"] = dict(self.cycle["auto_resume"])
+            self._write(document, touch=False)
+
     def charge(self) -> None:
         """Keep paid extra usage, after which later sessions of this and of resumed runs need authorization."""
         self.cycle = {**self.cycle, "overage": True}
