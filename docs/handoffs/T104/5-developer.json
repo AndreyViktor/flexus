@@ -1,0 +1,35 @@
+{
+  "version": "0.4.0",
+  "task": "T104",
+  "role": "developer",
+  "summary": "R1 corrigido: o teste do fim abrupto espera a sessão órfã terminar antes de o cleanup apagar o projeto. Com uma asserção temporária, a sessão ficava viva em 10 de 10 execuções antes e em 0 de 10 depois.",
+  "evidence": [
+    "docs/evidence/T104.md"
+  ],
+  "decisions": [
+    "A espera só acontece quando a sessão foi registrada, para não esconder uma falha anterior do teste",
+    "A rodada dos nove grupos não foi refeita, porque só este teste mudou"
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "symbols": [
+        "SignalTests.test_an_abrupt_end_frees_the_slot_of_the_execution"
+      ]
+    }
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "reason": "R1: o teste cria resume e espera o fim da sessão órfã; as asserções não mudaram"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "o finally espera a sessão órfã com gone, depois de criar resume. Sob carga, 192 de 192 execuções passaram; essa rodada também não reproduziu a falha no commit anterior, e a causa está provada pela sessão viva no fim do teste"
+    }
+  ]
+}
