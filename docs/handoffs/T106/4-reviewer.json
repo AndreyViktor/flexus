@@ -1,0 +1,163 @@
+{
+  "version": "0.4.0",
+  "task": "T106",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os oito critérios estão provados. Fechei o limite da evidência: abri a página no Brave sem janela, com a política de segurança do painel, dados fictícios escritos pela Telemetry e sem abrir porta. Conferi rodada aberta, RED, espera, conferência inicial, passagens encerradas, dois temas, teclado, troca de tela, reabertura e 390 px, sem erro no console. Um gate real que reprova gravou só o identificador mascarado. De quatro mutações, três são pegas por teste; a que descarta os testes antes de gate_provisional passa (R1). Não bloqueiam: R1, a página sem teste automatizado (R2) e três ajustes de tela (R3 a R5). Observação: /status deste projeto tem hoje 195.222 bytes, contra o limite de 200 KB do plano, e T107 vai acrescentar dados.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_gates.py: com um gate por vez, cada begun vem depois do ended anterior. tests/worktrees/test_runtime_gates.py: gate_start no arquivo com o gate preso, na rodada e no RED. tests/runner/test_versions.py: fixture 0.16.0 e todas as anteriores lidas, com as colunas de EXPECTED completas."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/panel/test_gates_round.py: as cinco situações por Source.status(), com início e duração. Falha ao gravar gates_open sem reused e ao encerrar a rodada em gate_start. No navegador: um grupo por situação, e o tempo do gate rodando continuou a contar sozinho."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_events.py falha sem a máscara em gate_provisional. Execução própria com um unittest real de nome fictício sensível: gate_provisional e gate gravam test_[MASCARADO], sem o valor nem a mensagem da falha. No navegador, os nomes aparecem na rodada aberta e na passagem anterior, e um nome com HTML entra como texto."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/panel/test_gates_round.py: espera com round nulo, fase waiting e caixa held; conferência em check.round, com a caixa check. No navegador, as duas esperas dizem que nenhum gate começou, e a conferência mostra a rodada no cartão dela."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/panel/test_gates_round.py: mediana das últimas 10 aprovações que rodaram, e nula sem medida ou com experimento. No navegador, o gate sem medida não tem barra, e o que tem mostra o usual, a quantidade e que já passou dele. panel/static/rounds.js só chama left com usual."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_style.py: os quatro valores e o contraste sobre card, bg e hover. No navegador, o menor contraste dos textos da rodada e das caixas foi 5,60 no claro e 6,40 no escuro."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/panel/test_theme.py: três opções com sistema claro e escuro, mudança do sistema, reabertura, valor inválido e sem armazenamento. No navegador: escolha pelo teclado, mantida em seis telas sem recarregar e com Claro ainda gravado e selecionado depois de fechar e abrir o navegador."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "docs/PAINEL.md (Rodada de gates, Conferência inicial, Temas, Verde) e docs/DOGFOODING.md (0.16.0, gate_start, reused, tests) conferidos contra o código e a página. 0.15.0 só aparece como versão anterior."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "tests/runner/test_gates.py",
+      "problem": "Nenhum teste cobre o caminho dos testes que falharam do execute até gate_provisional. Trocar run.tests por () na chamada de ended em runner/gates.py passa em test_gates.py, test_events.py e test_runtime_gates.py. Com essa regressão, a rodada aberta diria que a saída não identificou nenhum teste. O caso de test_gates.py recebe os testes em ended e os ignora.",
+      "correction": "No caso test_opened_and_ended_tell_the_round_while_it_runs, um gate com saída de unittest e capture, exigindo os identificadores recebidos por ended. No caso com processos reais de test_runtime_gates.py, exigir tests em gate_provisional de um gate reprovado.",
+      "cause": {
+        "description": "a máscara é testada direto na Telemetry, sem passar pelo executor de gates",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "panel/static/rounds.js",
+      "problem": "A regra de não estimar sem medida, os grupos e a rodada mostrada uma só vez existem só no JavaScript, sem teste automatizado. O DOM simulado da evidência não foi versionado, e esta revisão conferiu no navegador à mão. Uma mudança em meter, left ou path de status.js que quebre isso passa em todos os gates.",
+      "correction": "Um caso que rode rounds.js no Node com um DOM mínimo, como test_theme.py faz com theme.js: gate com e sem usual, usual ultrapassado, um grupo por situação e a rodada uma vez com a caixa aberta e fechada.",
+      "cause": {
+        "description": "os testes do painel conferem os dados de Source.status(), e não o que a página desenha",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "panel/static/rounds.js",
+      "problem": "A barra do gate fica cheia e na cor de aviso quando o tempo passa da mediana, também no gate já aprovado. Cerca de metade das aprovações normais passa da mediana. Um gate que leva 25 s com mediana de 20 s aparece em Prontos com a barra de alerta, sem texto que explique. pace, em parts.js, só avisa acima do tempo mais longo.",
+      "correction": "Não usar a cor de aviso no gate terminado e, no que roda, avisar só acima do mais longo já medido, como pace.",
+      "cause": {
+        "description": "o limite de over é a mediana, e não o maior tempo",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "panel/static/detail.js",
+      "problem": "Com a caixa Conferência aberta durante a conferência inicial, o detalhe mostra a rodada aberta e, logo abaixo, Passagens com sem rodada de gates. Os dois textos se contradizem. O texto da passagem já existia, mas agora aparece ao lado da rodada.",
+      "correction": "Não listar a passagem da conferência enquanto ela não tem gate gravado.",
+      "cause": {
+        "description": "checked, em panel/diagram.py, cria uma passagem também para a conferência que ainda roda",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C3",
+      "file": "panel/static/rounds.js",
+      "problem": "A chave da dobra tem ciclo, etapa, gate e posição, mas não a rodada. Numa segunda rodada do mesmo ciclo, o gate que a pessoa fechou depois de reprovar continua fechado ao reprovar de novo, e o que ficou aberto por ter reprovado começa a rodada seguinte aberto. O guia diz que o reprovado vem aberto.",
+      "correction": "Incluir opened_at da rodada na chave.",
+      "cause": {
+        "description": "openRound monta a chave só com ciclo e etapa, e fold guarda o estado por chave",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/panel_case.py",
+      "approved": true,
+      "reason": "O auxiliar gate só ganha a chave tests, exigida em 0.16.0. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "Só a chave tests no auxiliar, pelo mesmo motivo."
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "approved": true,
+      "reason": "O caso do RED ficou igual, e os casos novos cobrem C2 a C5."
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "approved": true,
+      "reason": "A leitura do tema escuro acompanha data-theme com as mesmas exigências, e o caso novo confere os quatro valores de C6."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Versão atual e gate_start entre os eventos que as anteriores não têm. O caso novo falha sem a máscara."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "As asserções acompanham a assinatura nova, agora exigem os reaproveitados e a ordem de begun. Nada foi afrouxado. A lacuna está em R1."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "As linhas de EXPECTED passam a ter uma coluna por versão, o que antes faltava, e as chaves posteriores são conferidas contra a fixture atual. Ficou mais rigoroso."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "Depois da abertura agora vem gate_start. Os dois casos exigem o começo do gate preso e a ausência de resultado dele."
+    }
+  ]
+}
