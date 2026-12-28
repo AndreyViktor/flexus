@@ -14,6 +14,7 @@ Fontes do desenho iniciado em 2026-12-25 com o [guia do painel](../../PAINEL.md)
 | [Gates](Gates.dc.html) | Status, com a rodada de gates por dentro | T106 | Aprovado por uma pessoa em 2026-12-26 |
 | [Ciclos](Ciclos.dc.html) | Ciclos anteriores em diagramas | T107 | Aprovado por uma pessoa em 2026-12-26 |
 | [Andamento](Andamento.dc.html) | Andamento do projeto por milestone | T108 | Aprovado por uma pessoa em 2026-12-26 |
+| [GatesLista](GatesLista.dc.html) | Gates em lista lateral e descrição da tarefa | T112 | Aprovado por uma pessoa em 2026-12-28 |
 
 ## Tema e peças
 

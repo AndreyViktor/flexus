@@ -348,3 +348,34 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 
 - **Restrições.** Nenhuma permissão nova. Repetir a mesma ação recusada, dividida ou por outra ferramenta, para o ciclo com causa `permission`. Comando e saída brutos não entram no registro.
 - **Documentação.** ADR, porque a regra "uma recusa encerra a sessão" muda no `AGENTS.md`, no workflow e no dogfooding.
+
+## T111
+
+**Correção automática por padrão.** Uma entrega recusada por erro corrigível volta ao mesmo papel sem esperar uma pessoa. A opção `--recoveries` já existe, mas começa em 0. Em 2026-12-28, um ciclo parou duas vezes por isso. Uma pessoa escolheu 2 por tarefa.
+
+| Aceite | Verificação |
+| --- | --- |
+| Sem opção, um ciclo novo autoriza 2 correções automáticas por tarefa, no Flexus e nos outros projetos. | Gate reprovado e declaração incompleta, com o ciclo seguindo. |
+| `flexus.yaml` ajusta o número, inclusive 0, e `--recoveries` vale mais que o arquivo. | Um caso por origem. |
+| O início do ciclo e a prévia mostram quantas há e de onde veio o número. | Saída dos dois. |
+| A mesma falha repetida, permissão recusada e uso pago continuam parando o ciclo. | Um caso de cada. |
+| Um ciclo registrado antes da mudança mantém o número que gravou. | Retomada de registro anterior. |
+
+- **Restrições.** O teto continua 3. O campo novo só entra em um projeto depois que ele usar a versão que o aceita.
+- **Documentação.** Configuração e dogfooding.
+
+## T112
+
+**Gates em lista e descrição da tarefa.** Conforme o [desenho](../design/painel/README.md) `GatesLista`, aprovado por uma pessoa em 2026-12-28.
+
+| Aceite | Verificação |
+| --- | --- |
+| O detalhe da etapa mostra os gates em uma lista lateral com situação, nome e tempo. Os aprovados ficam recolhidos, e a lista rola sem mudar o resto da página. | Rodada com 20 gates. |
+| Ao lado, o gate escolhido mostra a descrição, os testes que falharam e o tempo de costume. Abre no reprovado ou, sem reprovado, no que está rodando. | Rodada em cada situação. |
+| Em tela estreita, o detalhe aparece abaixo do gate escolhido. | Larguras de 390 e 1280 px. |
+| Cada gate pode ter no catálogo uma frase simples. Sem ela, o painel mostra só o comando. | Catálogo com e sem a frase. |
+| O catálogo do Flexus traz as frases do desenho, e uma versão anterior que não conhece o campo não quebra em silêncio. | Catálogo e leitura pela versão anterior. |
+| Em Status, um ícone ao lado do título mostra a descrição da tarefa, com milestone e dependências, ao passar o mouse, focar ou clicar. | Mouse, teclado e toque. |
+
+- **Restrições.** Um campo novo no catálogo só vale depois da promoção. Se o runtime ativo recusar o campo, as frases entram depois dela, e a evidência registra isso.
+- **Fora do escopo.** As frases dos outros projetos, que entram quando eles usarem a versão nova.

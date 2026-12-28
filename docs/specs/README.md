@@ -1,4 +1,4 @@
-# Especificações das fases G a N
+# Especificações das fases G a P
 
 Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exemplo `#t013`.
 
@@ -13,6 +13,7 @@ Cada fase tem um arquivo. Cada tarefa tem uma seção com o próprio ID, por exe
 | M | Execução simultânea | [fase-m-simultaneidade.md](fase-m-simultaneidade.md) |
 | N | Isolamento, instalação única e portabilidade | [fase-n-instalacao.md](fase-n-instalacao.md) |
 | O | Roteiros e decisões pelo painel | [fase-o-roteiros.md](fase-o-roteiros.md) |
+| P | Qualidade do código e das entregas | [fase-p-qualidade.md](fase-p-qualidade.md) |
 
 ## Onde fica cada informação
 

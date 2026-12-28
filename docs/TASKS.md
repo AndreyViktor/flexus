@@ -146,6 +146,8 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T108 | DONE | T092 | N · andamento do projeto | Mostra quanto falta em cada milestone do roadmap, com porcentagem e as tarefas de cada um. [Especificação](specs/fase-n-instalacao.md#t108). [Evidências](evidence/T108.md). |
 | T109 | DONE | T007 | N · seguir depois de uma recusa resolvida | Evita que o ciclo pare quando o agente resolve sozinho uma permissão recusada. Ele tenta de novo por um caminho permitido, como dentro da sandbox. Para e espera uma pessoa quando a ação recusada ainda é necessária. [Especificação](specs/fase-n-instalacao.md#t109). [Evidências](evidence/T109.md) |
 | T110 | TODO | T091 | N · prova em Linux e no Windows | Comprova em máquinas reais o que T091 entregou. Restam dois aceites da [especificação](specs/fase-n-instalacao.md#t091): a suíte e os gates passam em um Linux limpo, com as correções que isso pedir, e uma pessoa segue o guia em um Windows real, da instalação do WSL2 ao painel aberto no navegador. [AGUARDA_HUMANO] Uma pessoa autoriza o uso do Docker desta máquina e da rede, ou indica outro Linux, e segue o [guia](INSTALLATION.md) em um Windows real. |
+| T111 | TODO | T007 | N · correção automática por padrão | Evita que um ciclo pare quando o próprio agente pode corrigir a entrega. Um gate reprovado ou uma declaração incompleta volta ao mesmo papel, até 2 vezes por tarefa, e cada projeto pode mudar esse número. [Especificação](specs/fase-n-instalacao.md#t111). |
+| T112 | TODO | T106,T107 | N · gates em lista e descrição da tarefa | Mostra os gates em uma lista ao lado do detalhe, com uma frase simples para cada um. Em Status, um ícone mostra a descrição da tarefa sem mudar de tela. [Especificação](specs/fase-n-instalacao.md#t112). |
 
 ## Fase O
 
@@ -158,3 +160,18 @@ Roteiros e decisões pelo painel. Pedido de uma pessoa em 2026-12-25.
 | T097 | TODO | T086 | O · agente só para uma tarefa | Troca o modelo de uma só tarefa, sem mudar o projeto. A troca de modelo ou esforço de um papel é feita ao retomar e não altera `flexus.yaml` nem as tarefas seguintes. [Especificação](specs/fase-o-roteiros.md#t097). |
 | T098 | TODO | T092,T096 | O · editor de roteiros | Monta e acompanha a sequência de ciclos em caixas. Cada mudança no roteiro pede nova autorização. [Especificação](specs/fase-o-roteiros.md#t098). |
 | T099 | TODO | T066,T096,T097 | O · precisa de você | Reúne em uma tela tudo o que espera a sua decisão. Vale para todos os projetos, com o motivo e as ações possíveis, e separa o que volta sozinho. [Especificação](specs/fase-o-roteiros.md#t099). |
+
+## Fase P
+
+Qualidade do código e das entregas. Pedidos de uma pessoa em 2026-12-28.
+
+| ID | Estado | Depende de | Entrega | Descrição |
+| --- | --- | --- | --- | --- |
+| T113 | TODO | T006 | P · conferir a entrega antes de encerrar | Faz o agente achar e corrigir na mesma sessão o que esqueceu de preencher. Ele roda um comando com as mesmas regras que o Flexus aplica depois. [Especificação](specs/fase-p-qualidade.md#t113). |
+| T114 | TODO | T005 | P · limite de complexidade e de tamanho | Impede que funções e arquivos cresçam sem controle. Um gate confere só o que a tarefa mexeu e cobra que o código já complexo saia melhor do que entrou. [Especificação](specs/fase-p-qualidade.md#t114). |
+| T115 | TODO | T114,T118 | P · dividir o início do ciclo | Divide em partes menores a função mais complexa do Flexus, `run_cycle`, sem mudar o que ela faz. [Especificação](specs/fase-p-qualidade.md#t115). [FLUXO:lightweight] Refatoração sem mudança de comportamento, coberta pelos testes atuais e com a divisão na especificação |
+| T116 | TODO | T115 | P · dividir o andamento do ciclo | Divide em partes menores a função `run`, que conduz as tarefas de um ciclo, sem mudar o que ela faz. [Especificação](specs/fase-p-qualidade.md#t116). [FLUXO:lightweight] Refatoração sem mudança de comportamento, coberta pelos testes atuais e com a divisão na especificação |
+| T117 | TODO | T113,T116 | P · dividir o controle da entrega | Separa em módulos a classe `Flow`, que conduz e confere cada etapa de uma tarefa, sem mudar o que ela faz. [Especificação](specs/fase-p-qualidade.md#t117). [FLUXO:lightweight] Refatoração sem mudança de comportamento, coberta pelos testes atuais e com a divisão na especificação |
+| T118 | TODO | T114 | P · mudanças que nenhum teste nota | Mostra à revisão onde faltam testes. O Flexus altera uma linha por vez em uma cópia e lista as alterações que nenhum teste percebeu. A lista não reprova a entrega. [Especificação](specs/fase-p-qualidade.md#t118). |
+| T119 | TODO | T114 | P · outras regras de análise do código | Pega antes da revisão código sem uso, links quebrados, erros prováveis e segredos gravados por engano. A duplicação aparece só como aviso. [Especificação](specs/fase-p-qualidade.md#t119). |
+| T120 | TODO | T115 | P · dividir os comandos do Flexus | Separa em módulos o restante do maior arquivo do projeto, sem mudar nenhum comando. [Especificação](specs/fase-p-qualidade.md#t120). [FLUXO:lightweight] Refatoração sem mudança de comportamento, coberta pelos testes atuais e com a divisão na especificação |
