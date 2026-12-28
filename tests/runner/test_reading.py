@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from delivery_case import DeliveryCase, DEVELOPER, REVIEWER, FULL, PLANNER
+from runner import reading
 
 FULL_ID = re.compile(r"\b[0-9a-f]{40}\b")
 GATE_WRITES = {"id": "escreve", "python": ["-c", "from pathlib import Path; Path('gerado.txt').write_text('x')"]}
@@ -41,6 +42,27 @@ class ReadingTests(DeliveryCase):
         self.assertEqual((result, self.roles()), (0, FULL + [DEVELOPER, REVIEWER]))
         repeats = sum(count - 1 for count in Counter(queries).values())
         self.assertEqual(repeats, 0, "consultas com IDs completos repetidas")
+
+    def test_only_questions_about_full_commit_ids_are_kept(self):
+        def ask():
+            return [reading.git(self.root, "show", f"{revision}:docs/notas.md") for revision in ("HEAD", "fixa")] + [
+                reading.git(self.root, "diff", "--name-only", first, "--")]
+
+        self.write("docs/notas.md", "antes\n")
+        self.commit("docs: antes")
+        self.git("checkout", "-qb", "fixa")
+        first = self.git("rev-parse", "HEAD")
+        kept = reading.git(self.root, "show", f"{first}:docs/notas.md")
+        self.assertEqual(ask(), ["antes", "antes", ""])
+        self.write("docs/notas.md", "depois\n")
+        self.assertEqual(ask()[2], "docs/notas.md")  # A diff with one ID reads the working tree.
+        self.commit("docs: depois")
+        self.assertEqual(ask(), ["depois", "depois", "docs/notas.md"])
+        with patch("subprocess.run", side_effect=AssertionError("consultou o Git de novo")):
+            self.assertEqual(reading.git(self.root, "show", f"{first}:docs/notas.md"), kept)
+            for revision in (first[:12], "HEAD"):
+                with self.assertRaises(AssertionError):
+                    reading.git(self.root, "show", f"{revision}:docs/notas.md")
 
     def test_external_commit_between_sessions_stops_the_cycle(self):
         def commit_outside_the_role():

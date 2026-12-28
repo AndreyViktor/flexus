@@ -1,0 +1,30 @@
+{
+  "version": "0.4.0",
+  "task": "T105",
+  "role": "developer",
+  "summary": "O Runner guarda as respostas de perguntas com commits de ID completo e lê commit, branch e árvore num só processo. Em test_role_flow.py os processos do Git caem de 2.901 para 2.014 e a duração de 28,5 s para 20,5 s.",
+  "evidence": ["docs/evidence/T105.md"],
+  "decisions": [
+    "show de commit com ID completo passa por uma única memória de bytes, usada por git(), por resumption.project_config e por gates.file_at.",
+    "A conferência da árvore depois da sessão usa clean_checkout, que repete as duas mensagens de check_clean_git da fase A, porque o script congelado não muda.",
+    "cycle.py só troca o git: a conferência inicial do ciclo acontece uma vez e segue com check_clean_git."
+  ],
+  "deviations": [
+    {"reason": "file_at relia show e ls-tree do mesmo commit base a cada rodada de gates, contra C1", "paths": ["runner/gates.py"]}
+  ],
+  "components": [
+    {"path": "runner/reading.py", "symbols": ["git", "once", "content", "text", "checkout", "clean_checkout"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow._session", "Flow._read_result", "Flow._facts"]},
+    {"path": "runner/gates.py", "symbols": ["file_at"]},
+    {"path": "runner/roles.py", "symbols": ["changes"]},
+    {"path": "runner/cycle.py", "symbols": ["run"]},
+    {"path": "runner/resumption.py", "symbols": ["project_config"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["Worktrees.active", "require_commit", "check_with_gates", "check_feature"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_reading.py", "symbols": ["ReadingTests.test_only_questions_about_full_commit_ids_are_kept"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_reading.py", "reason": "a contagem deixa fora o gate diff-check (diff --check <base> --), que compara a árvore e precisa rodar toda vez; e há um caso novo para C2: HEAD, branch e ID abreviado não são guardados"}
+  ]
+}

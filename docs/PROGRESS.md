@@ -19,4 +19,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** Sem ganho medido, a mudança não entra. As mensagens de árvore suja precisam continuar iguais.
 
-**Próximo passo.** Developer implementa `runner/reading.py` e troca as consultas. O RED de `tests/runner/test_reading.py` falha por `AssertionError` na contagem do fluxo com correção dirigida.
+**Entrega.** `runner/reading.py` e as trocas de consulta feitas. Processos do Git em `test_role_flow.py` de 2.901 para 2.014, e duração de 28,5 s para 20,5 s. Detalhes e limites na [evidência](evidence/T105.md).
+
+**Próximo passo.** Revisão.
