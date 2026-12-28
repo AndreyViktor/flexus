@@ -259,6 +259,7 @@ prompt = sys.stdin.read()""")
         self.cli(self.runtime, "limits", "--executions", "1")
         first, second, third = (self.consumer() for _ in range(3))
         self.hold_in(first)
+        harness = None
         try:
             with self.held_consumer(first) as holder:
                 with self.background(second) as (waiter, log):
@@ -273,6 +274,9 @@ prompt = sys.stdin.read()""")
                 self.run_consumer(third, code=0)
         finally:
             (self.root / "resume").touch()
+            # The released session still writes and commits in its project, which the cleanup deletes.
+            if harness:
+                self.gone(harness["pid"])
 
 
 if __name__ == "__main__":
