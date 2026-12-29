@@ -41,7 +41,7 @@ flowchart TD
 Once per machine, with no clone, after the version tag is published:
 
 ```sh
-uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.12.0'
+uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.14.0'
 cd your-project && flexus run --harness claude-code --dry-run
 ```
 

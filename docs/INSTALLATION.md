@@ -2,7 +2,7 @@
 
 O comando `flexus` é instalado uma vez por máquina e usado dentro de qualquer projeto. Cada versão tem um número, e cada projeto declara em `flexus.yaml` a que exige. A decisão está no [ADR 0043](adr/0043-comando-flexus-e-versao-minima.md).
 
-**Versão publicada.** `v0.12.0`, em 2026-12-28.
+**Versão publicada.** `v0.14.0`, em 2026-12-29.
 
 **O que o projeto precisa ter.** Um repositório Git com `docs/TASKS.md` e o catálogo de gates `quality-gates/project.json`, descrito em [Gates](GATES.md), já em um commit. O `flexus.yaml` ajusta a [configuração](CONFIGURATION.md).
 
@@ -11,7 +11,7 @@ O comando `flexus` é instalado uma vez por máquina e usado dentro de qualquer 
 Requisitos: macOS, Linux ou Windows pelo [WSL2](#windows-pelo-wsl2), Python 3.9 ou mais novo, Git 2.31 ou mais novo, o harness escolhido e [uv](https://docs.astral.sh/uv/). Em Linux, o sandbox do Claude Code exige também `bubblewrap` e `socat`, e a retomada automática, o `cron`.
 
 ```sh
-uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.12.0'
+uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.14.0'
 flexus --version
 ```
 
@@ -20,7 +20,7 @@ A primeira chamada instala a versão em `~/.flexus`, só do dono: `source` é um
 Também é possível instalar um pacote gerado por `release`:
 
 ```sh
-uv tool install ./flexus-0.12.0-py3-none-any.whl
+uv tool install ./flexus-0.14.0-py3-none-any.whl
 ```
 
 ## Windows pelo WSL2
@@ -61,7 +61,7 @@ No Windows, o Flexus roda dentro do WSL2. O Windows nativo não é atendido, por
 
    ```sh
    curl -LsSf https://astral.sh/uv/install.sh | sh
-   uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.12.0'
+   uv tool install 'git+https://github.com/AndreyViktor/flexus.git@v0.14.0'
    flexus --version
    ```
 
@@ -121,8 +121,8 @@ flexus panel --stop
 
 ```yaml
 # flexus.yaml
-flexus: ">=0.12"   # mínima: roda na versão ativa, se ela atender
-# flexus: "0.12.0" # fixa: roda exatamente nessa versão
+flexus: ">=0.14"   # mínima: roda na versão ativa, se ela atender
+# flexus: "0.14.0" # fixa: roda exatamente nessa versão
 ```
 
 Use aspas. Sem o campo, o projeto roda na versão ativa. A ativa é a mais nova instalada, salvo um `rollback` pedido por uma pessoa. Uma instalação que não atende recusa o projeto antes de abrir sessão e mostra o comando de atualização.
@@ -130,7 +130,7 @@ Use aspas. Sem o campo, o projeto roda na versão ativa. A ativa é a mais nova 
 ## Atualizar
 
 ```sh
-uv tool install --force 'git+https://github.com/AndreyViktor/flexus.git@v0.13.0'
+uv tool install --force 'git+https://github.com/AndreyViktor/flexus.git@v0.14.0'
 flexus status
 ```
 
