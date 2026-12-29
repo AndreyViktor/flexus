@@ -1,0 +1,226 @@
+{
+  "version": "0.4.0",
+  "task": "T111",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Sem opção, um ciclo novo autoriza 2 correções automáticas por tarefa, no Flexus e nos outros projetos.",
+      "verification": "RED no gate worktrees-gates, em test_runtime_gates.py: run sem --recoveries, no Flexus e num consumidor, em que o developer entrega primeiro uma declaração test_changes incompleta e depois um gate reprovado. O ciclo termina com T001 DONE, três sessões de developer e authorizations.recoveries 2 no estado. Hoje para na primeira falha com código 1. Em test_configuration.py, o padrão resolvido é 2."
+    },
+    {
+      "id": "C2",
+      "criterion": "flexus.yaml ajusta o número, inclusive 0, e --recoveries vale mais que o arquivo.",
+      "verification": "test_runtime_gates.py, um caso por origem: sem nada, só arquivo (3 e 0), só opção (0 e 3), arquivo 3 com opção 0 e arquivo 0 com opção 1, conferindo authorizations.recoveries no estado. test_configuration.py aceita 0 a 3 e recusa -1, 4, texto, booleano, fração e nulo, com erro que nomeia recoveries."
+    },
+    {
+      "id": "C3",
+      "criterion": "O início do ciclo e a prévia mostram quantas há e de onde veio o número.",
+      "verification": "Nos mesmos casos de C2, a linha de recuperações traz o número, ou desligadas, e a origem (padrão, flexus.yaml ou --recoveries) na saída de run e de run --dry-run. Um caso com workflows.standard.recoveries menor mostra o teto do perfil. Na retomada, a origem é o ciclo registrado."
+    },
+    {
+      "id": "C4",
+      "criterion": "A mesma falha repetida, permissão recusada e uso pago continuam parando o ciclo.",
+      "verification": "Com o padrão novo, sem --recoveries, em tests/worktrees: break-gate para com causa no_progress após duas sessões de developer e uma recuperação restante; permissão recusada para com causa permission sem outra sessão; uso pago para com causa permission, já coberto por test_paid_overage_opens_no_other_session_without_authorization. test_causes.py e test_refusals.py seguem sem mudança."
+    },
+    {
+      "id": "C5",
+      "criterion": "Um ciclo registrado antes da mudança mantém o número que gravou.",
+      "verification": "test_runtime_resumption.py: registro com authorizations.recoveries 0 e flexus.yaml com recoveries 3. A retomada com o gate ainda reprovado mostra 0, abre uma só sessão de developer, para com causa delivery e mantém 0 no estado. Reprova se a retomada ler o padrão ou o arquivo."
+    }
+  ],
+  "steps": [
+    "Tester, antes do RED: acrescentar --recoveries 0 aos testes que precisam parar no primeiro gate reprovado, nos símbolos listados em files. Com o código atual isso não muda nenhum resultado, e todos passam antes e depois. Justificar cada arquivo em test_changes.",
+    "Tester: RED de C1 no gate worktrees-gates, com um interruptor novo de uso único em AGENT, de worktree_case.py, que faça a primeira sessão do developer alterar tests/T001 sem declarar e a seguinte declarar. Reusar flaky-gate para o gate reprovado. Escrever no mesmo papel os casos de C2 a C5.",
+    "Developer: declarar recoveries, inteiro de 0 a 3, no schema e com valor 2 nos defaults, ao lado de auto_resume.",
+    "Developer: em scripts/flexus-worktree.py, resolver número e origem numa função ao lado de resumption_limit, chamada depois de resolve_config nos dois ramos de run_cycle, e imprimir uma linha junto de Retomadas automáticas. A validação de --recoveries continua antes de qualquer leitura de configuração.",
+    "Developer: para a origem, saber se flexus.yaml declara o campo com uma função pequena em flexus_config/configuration.py que reuse read_project_config. A saída de resolve_config não ganha outro campo além de recoveries.",
+    "Developer: passar --recoveries 0 em run_experiment, como já ocorre com --auto-resume 0.",
+    "Developer: atualizar a ajuda de --recoveries, a documentação listada e escrever a evidência."
+  ],
+  "files": [
+    {
+      "path": "defaults/flexus-0.1.0.json",
+      "symbols": [
+        "recoveries"
+      ],
+      "reason": "Padrão 2 do projeto, no nível de auto_resume."
+    },
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "properties.recoveries"
+      ],
+      "reason": "Campo novo, inteiro de 0 a 3."
+    },
+    {
+      "path": "flexus_config/configuration.py",
+      "symbols": [
+        "read_project_config",
+        "resolve_config"
+      ],
+      "reason": "Informar se flexus.yaml declara recoveries, para a origem mostrada."
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "resumption_limit",
+        "run_cycle",
+        "run_experiment",
+        "add_cycle_options"
+      ],
+      "reason": "Resolver número e origem, mostrar a linha, manter o experimento em 0 e corrigir a ajuda."
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "symbols": [
+        "test_auto_resume_is_five_by_default_and_accepts_zero_to_twenty"
+      ],
+      "reason": "Caso novo ao lado deste: padrão e valores aceitos e recusados."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "AGENT",
+        "WorktreeCase.stop_at_gate"
+      ],
+      "reason": "Interruptor da declaração incompleta e, se preciso, da permissão recusada. stop_at_gate passa --recoveries 0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests",
+        "test_failed_pinned_gate_stops_before_next_session"
+      ],
+      "reason": "RED de C1 e casos de C2, C3 e C4. O teste existente passa --recoveries 0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "symbols": [
+        "test_resume_finishes_the_cycle_with_its_original_selection_and_limit"
+      ],
+      "reason": "Caso de C5. O teste existente passa --recoveries 0 no run inicial."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "test_task_after_a_resumed_one_uses_the_agents_of_its_own_profile",
+        "test_experiment_ignores_the_automatic_resumption_of_the_project"
+      ],
+      "reason": "O primeiro passa --recoveries 0. O segundo é o modelo do caso do experimento, que ignora recoveries do projeto."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "test_refused_run_points_to_the_resumable_execution",
+        "test_three_tasks_cross_two_quota_windows_only_with_tick"
+      ],
+      "reason": "Passam --recoveries 0: um espera a causa delivery e o outro confere recoveries_left 0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [
+        "test_interrupted_cycle_leaves_execution_state_on_disk"
+      ],
+      "reason": "Passa --recoveries 0, porque espera a causa delivery."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "symbols": [
+        "test_resume_takes_cost_and_capture_authorizations_only_from_the_command"
+      ],
+      "reason": "Passa --recoveries 0, porque confere sessões e authorizations com 0."
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "Campo recoveries, diferença para workflows.<perfil>.recoveries e recusa do campo por runtime anterior."
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "Recuperação autorizada diz que o padrão é 0. Trocar por padrão, precedência, linha mostrada, experimento e consumidor fixado em versão anterior."
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "O item Recuperação de Entrega por papéis diz que o padrão é 0."
+    },
+    {
+      "path": "docs/adr/0009-recuperacao-e-observabilidade.md",
+      "symbols": [],
+      "reason": "Autorização explícita registra o padrão 0. Anotar a mudança, a data e a decisão da pessoa."
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "Resumo do ADR 0009, se a frase deixar de descrever a decisão."
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "O exemplo usa --recoveries 1, que agora reduz o padrão."
+    },
+    {
+      "path": "docs/evidence/T111.md",
+      "symbols": [],
+      "reason": "Evidência por critério, com a saída da prévia e do início.",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "scripts/flexus-worktree.py: resumption_limit e a linha Retomadas automáticas resolvem auto_resume do mesmo modo: registro, opção, arquivo.",
+    "tests/worktrees/test_runtime_tick.py: test_option_prevails_over_the_setting_of_the_project cobre precedência com consumidor, prévia e estado num só laço.",
+    "docs/CONFIGURATION.md: o item Retomada automática é o modelo do item novo.",
+    "tests/worktrees/worktree_case.py: AGENT lê interruptores como arquivos da fixture, e flaky-gate se apaga no primeiro uso."
+  ],
+  "constraints": [
+    "O teto continua 3, em MAX_RECOVERIES de flexus_config/workflows.py.",
+    "O campo não entra no flexus.yaml deste repositório nem no de outro projeto: um runtime anterior o recusa como campo desconhecido.",
+    "--recoveries 0 é diferente da opção ausente. Não usar args.recoveries or.",
+    "O schema do estado, schemas/execution-0.1.0.schema.json, não muda: a origem é só mostrada.",
+    "Seguir as regras de espera de docs/ENGINEERING-STANDARDS.md em tests/worktrees, sem tempo fixo."
+  ],
+  "dependencies": [
+    "T007, concluída. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "O campo novo é recoveries, no topo de flexus.yaml. workflows.<perfil>.recoveries já existe com valor 3 e continua só como teto, conforme o ADR 0028: também limita o número vindo de --recoveries.",
+    "A linha mostrada usa recuperações, o termo do Runner, porque correções já nomeia a correção dirigida. Exemplo: Recuperações automáticas: até 2 por tarefa (padrão). Com 0, desligadas (flexus.yaml).",
+    "Quando o teto de um perfil é menor que o número, a mesma linha o informa, para não anunciar mais do que o ciclo permite.",
+    "Na retomada, inclusive por tick, o número vem do estado, como hoje, e a origem mostrada é o ciclo registrado.",
+    "experiment fixa 0, para que as execuções novas continuem comparáveis às já registradas.",
+    "Os testes que dependem da parada imediata declaram --recoveries 0 em vez de mudar o resultado esperado, porque o assunto deles é outro."
+  ],
+  "test_strategy": [
+    "O plano foi ensaiado num clone descartável com padrão 2 no schema, nos defaults e no script. Só os testes listados em files reprovaram por causa dele, incluindo os que usam stop_at_gate em test_runtime_resumption.py e test_runtime_control.py. Com --recoveries 0 neles, esses testes passaram.",
+    "No ensaio passaram config, worktrees-promotion, worktrees-signals e os quatro grupos de tests/run_group.py. providers não foi rodado.",
+    "Agrupar C2 e C3 num laço com subTest. A prévia cobre todas as origens, e o ciclo real só as que o estado precisa provar, porque cada execução simulada leva segundos.",
+    "Durante a sessão, rodar o teste do RED e os módulos afetados. test_runtime_resumption.py levou mais de cinco minutos na sandbox."
+  ],
+  "edge_cases": [
+    "Arquivo com recoveries 0 e opção ausente: desligadas, origem flexus.yaml.",
+    "Arquivo que declara 2, igual ao padrão: a origem é flexus.yaml.",
+    "Projeto sem flexus.yaml ou com o arquivo vazio: 2, origem padrão.",
+    "Prévia sem --harness, que resolve a configuração no outro ramo de run_cycle.",
+    "run --parallel: cada execução filha resolve o próprio número e mostra a linha.",
+    "Duas falhas diferentes gastam as 2 recuperações, e a terceira para com limite atingido."
+  ],
+  "invariants": [
+    "A lista do que é corrigível e a comparação de falhas repetidas em runner/delivery.py não mudam.",
+    "Revisão não se recupera.",
+    "--resume recusa --recoveries, e um valor fora de 0 a 3 é recusado antes de qualquer sessão.",
+    "Uma retomada nunca aumenta o número gravado."
+  ],
+  "out_of_scope": [
+    "Mudar o teto, os defaults de workflows ou o número de correções dirigidas.",
+    "Gravar a origem no estado, nos eventos ou no status.",
+    "Painel: panel/diagram.py mostra como limite o teto do perfil antes da primeira recuperação, e isso já ocorre hoje.",
+    "Atualizar o runtime ou o flexus.yaml dos projetos consumidores."
+  ],
+  "risks": [
+    "Na sandbox desta sessão, 17 testes de tests/panel (test_server.py e test_single_panel.py) reprovam porque abrir porta local é negado. Não vem da mudança.",
+    "Um projeto com workflows.<perfil>.recoveries menor que 2 continua limitado por ele, mesmo com --recoveries maior. A documentação precisa separar os dois campos.",
+    "O caso de permissão recusada em C4 exige que o agente simulado do Claude Code informe permission_denials, que hoje vai sempre vazio em AGENT."
+  ]
+}
