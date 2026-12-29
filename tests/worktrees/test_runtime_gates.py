@@ -16,51 +16,10 @@ from panel.source import Source
 from runner import telemetry
 from runner.status import open_round
 
+from agent_scripts import CHECK, LIMITS
 from worktree_case import BACKLOG, CATALOG, GATE, ORPHAN_SECONDS, ROLES, WorktreeCase
 
 STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
-
-
-# Added to the simulated agent: run the line of the prompt on the commit of the session and compare the project and the
-# runtime before and after it.
-CHECK = r"""
-import shlex
-import stat
-import hashlib
-
-
-def snapshot():
-    common = Path(subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                          text=True).strip())
-    found = {}
-    for root in {Path.cwd(), common.parent, fixture / "usuario" / ".flexus" / "runtime"}:
-        for path in [root, *root.rglob("*")]:
-            info = path.lstat()
-            content = hashlib.sha256(path.read_bytes()).hexdigest() if stat.S_ISREG(info.st_mode) else None
-            found[str(path)] = (info.st_mode, info.st_mtime_ns, content)
-    return common, found
-
-
-line = re.search(r"^Conferência da entrega: (.+)$", prompt, re.M)[1]
-common = snapshot()[0]
-deadline = time.monotonic() + ORPHAN_SECONDS
-# The Runner records the ID of the session when it reads the first event, and then only waits.
-while not any(json.loads(state.read_text())["task"].get("session") == session
-              for state in common.glob("**/flexus-state/current.json")):
-    assert time.monotonic() < deadline
-    time.sleep(0.05)
-# A tracked file with a newer time makes git status rewrite the index, unless the command forbids it.
-os.utime("docs/TASKS.md")
-before = snapshot()[1]
-done = subprocess.run(shlex.split(line), capture_output=True, text=True)
-after = snapshot()[1]
-with (fixture / "checks.jsonl").open("a") as log:
-    print(json.dumps({"role": role, "code": done.returncode, "output": done.stdout + done.stderr,
-                      "before": shlex.split(line)[-1],
-                      "parent": subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip(),
-                      "changed": sorted(path for path in {*before, *after} if before.get(path) != after.get(path))}),
-          file=log)
-"""
 
 
 class CycleGateTests(WorktreeCase):
@@ -77,6 +36,26 @@ class CycleGateTests(WorktreeCase):
         retry = self.cli(self.runtime, "run", "--harness", "codex", code=1)
         self.assertIn("IN_PROGRESS", retry)
         self.assertEqual(len(self.prompts()), 3)
+
+    def test_limits_compare_each_delivery_with_the_initial_commit_of_the_task(self):
+        branches = "".join(f"    if value == {number}:\n        return {number}\n" for number in range(12))
+        self.write("limits.py", f"def measured(value):\n{branches}    return 0\n")
+        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [
+            {"id": "stable", "python": ["-c", GATE]},
+            {"id": "code-limits", "verifier": "code-limits", "stages": ["task"]}]}))
+        self.first = self.commit("função acima do limite")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.change_agent("backlog.write_text(content)\n", LIMITS + "backlog.write_text(content)\n")
+        self.init()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "1")
+        sessions = self.prompts()
+        # The last delivery keeps the 12 of the second, which passes only against the 13 of the initial commit.
+        self.assertEqual([record["role"] for record in sessions],
+                         ["technical_planner", "tester", "developer", "developer", "reviewer", "developer",
+                          "reviewer"])
+        recovery, = re.findall(r"^Recuperação do papel: (.*)$", sessions[3]["prompt"], re.M)
+        self.assertIn("limits.py:1 measured: complexidade 14, limite 12", recovery)
+        self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
 
     def test_recoverable_developer_gate_failure_uses_authorized_session(self):
         self.init()

@@ -72,6 +72,13 @@ def update_commits(root: Path, task_id: str, prefix: str | None = None) -> dict[
     return found
 
 
+def compared_base(root: Path, task_id: str, base: str, prefix: str | None = None) -> str:
+    """The initial commit of the task or, after updates with the source branch, the source that the last one brought."""
+    updates = update_commits(root, task_id, prefix)
+    chain = git(root, "rev-list", "--first-parent", f"{base}..HEAD").split() if updates else []
+    return next((updates[commit] for commit in chain if commit in updates), base)
+
+
 def plan_update(root: Path, task_id: str, plan: str, prefix: str | None = None) -> tuple[str, str] | None:
     """The update applied after an accepted plan and the commit of the source that it brought, or None.
 

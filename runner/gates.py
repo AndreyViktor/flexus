@@ -22,7 +22,9 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, inside_project, resolve_config, unique_json_object, validate
 from providers.contract import CONFIGURATION, DELIVERY, SECURITY
+from runner import code_limits
 from runner.backlog import TASK_ROW
+from runner.failures import MAX_TESTS, failed_tests, fingerprint
 from runner.prompt import failed_note
 from runner.reading import once, text
 
@@ -42,19 +44,6 @@ EVIDENCE = re.compile(r"\[Evidências?\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 Capture = Callable[[str, str], None]
 # Takes the turn of a round of gates and holds it while the context is open.
 Turn = Callable[[], ContextManager]
-# What varies between two runs of the same failure. Only the first directory below a temporary root is random.
-TEMPORARY = "|".join([*(re.escape(root) for root in sorted({tempfile.gettempdir(), os.path.realpath(tempfile.gettempdir())},
-                                                           key=len, reverse=True)),
-                      r"(?:/private)?/var/folders/[^/\s]+/[^/\s]+/T", r"(?:/private)?(?:/var)?/tmp"])
-VOLATILE = (
-    (re.compile(rf"(?:{TEMPORARY})/[^/\s'\":,)]+"), "<tmp>"),
-    (re.compile(r"\b0x[0-9a-fA-F]+\b"), "<address>"),
-    (re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\]):\d+"), "<address>"),
-    (re.compile(r"\b\d{2}:\d{2}:\d{2}(?:[.,]\d+)?"), "<time>"),
-    (re.compile(r"\b\d+(?:[.,]\d+)?\s?(?:ms|s|seconds?|segundos?)\b"), "<time>"),
-)
-
-
 class GateError(RuntimeError):
     """The gates cannot support the conclusion of the stage."""
 
@@ -139,6 +128,8 @@ class Context:
     profiles: frozenset[str]
     backlog: str = "docs/TASKS.md"
     progress: str = "docs/PROGRESS.md"
+    # Initial commit of the task, or the source that an update brought. None compares with base.
+    initial: str | None = None
 
 
 @dataclass(frozen=True)
@@ -234,22 +225,6 @@ def snapshot(root: Path) -> list[str]:
     return [line for line in lines if not line.startswith("# branch.ab ")]
 
 
-# Only the name and the class of a failed unittest case, never what follows them on the line.
-FAILED_TEST = re.compile(r"(?m)^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)")
-MAX_TESTS = 20
-
-
-def failed_tests(text: str) -> tuple[str, ...]:
-    found = dict.fromkeys(f"{name} ({owner})" for name, owner in FAILED_TEST.findall(text))
-    return tuple(found)[:MAX_TESTS]
-
-
-def fingerprint(text: str) -> str:
-    for pattern, replacement in VOLATILE:
-        text = pattern.sub(replacement, text)
-    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
-
-
 def check_whitespace(context: Context, output: IO[bytes] | None = None) -> str | None:
     result = subprocess.run(["git", "--no-pager", "diff", "--check", context.base, "--"], cwd=context.root,
                             stdout=output, stderr=None if output is None else subprocess.STDOUT)
@@ -298,7 +273,8 @@ def check_progress(context: Context, output: IO[bytes] | None = None) -> str | N
             f"mova-as para docs/history/progress/") if found else None
 
 
-VERIFIERS = {"diff-check": check_whitespace, "task-evidence": check_evidence, "progress": check_progress}
+VERIFIERS = {"diff-check": check_whitespace, "task-evidence": check_evidence, "progress": check_progress,
+             "code-limits": code_limits.check}
 
 
 def stop(process: subprocess.Popen) -> None:

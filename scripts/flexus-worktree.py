@@ -244,12 +244,22 @@ def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> di
     return texts
 
 
-def gate_context(root: Path, trusted: str | None, previous: str | None) -> gates.Context:
+def gate_context(root: Path, trusted: str | None, previous: str | None,
+                 initial: str | None = None) -> gates.Context:
     """Compare the project with the previous commit. Trusted is the commit whose profiles remain applicable."""
     from runner import gates
 
     empty = git(root, "hash-object", "-t", "tree", "/dev/null")
-    return gates.Context(root, previous or empty, gates.profiles_since(root, trusted or empty))
+    return gates.Context(root, previous or empty, gates.profiles_since(root, trusted or empty),
+                         initial=initial)
+
+
+def task_reference(root: Path, document: dict | None, refs: str | None) -> str | None:
+    """Commit that the limits of the code compare with, or None before the first task."""
+    from runner.refs import compared_base
+
+    task = (document or {}).get("task")
+    return compared_base(root, task["id"], task["base"], refs) if task else None
 
 
 def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
@@ -257,11 +267,11 @@ def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
               capture: gates.Capture | None = None, report: Callable | None = None,
               reuse: Callable | None = None, turn: gates.Turn | None = None,
               opened: Callable | None = None, ended: Callable | None = None,
-              begun: Callable | None = None, repeat: bool = False) -> None:
+              begun: Callable | None = None, repeat: bool = False, initial: str | None = None) -> None:
     from runner import gates
 
     require_commit(root, revision)
-    context = gate_context(root, trusted, previous)
+    context = gate_context(root, trusted, previous, initial)
     print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
     results = gates.execute(context, stage, selected, capture, report, reuse, turn, opened, ended, begun, repeat)
     gates.conclude(results, stage)
@@ -630,18 +640,6 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                                                                            "expires", None),
                                            gates.definition(result.gate, revision, environment))
 
-    def recorded_events() -> list[dict]:
-        """Events of this cycle and, on a resume, those of earlier cycles recorded in the repository."""
-        earlier = []
-        if document:
-            for path in sorted((target.common / telemetry.DIRECTORY).glob(f"*.{telemetry.CYCLE_EVENTS}")):
-                try:
-                    earlier += telemetry.load_events(path)
-                except (OSError, ValueError):
-                    continue
-        names = {event.get("cycle") for event in records.events}
-        return [*(event for event in earlier if event.get("cycle") not in names), *records.events]
-
     def reuse_pass(root: Path, environment: str, only: str | None = None):
         """Only restricts the wider list of the case to the passes of one commit."""
         # On a resume, the gates repeated before the session run before the recorded attempt is adopted.
@@ -653,7 +651,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             if experiment or (recorded := reuse.recorded_gates(target.common, records.events)) is None:
                 return None
         if task.get("id"):
-            events = gates.task_passes(recorded_events(), task["id"], task.get("attempt"))
+            events = gates.task_passes(reuse.cycle_events(target.common, records.events, bool(document)),
+                                       task["id"], task.get("attempt"))
             changeable = gates.tracking_files(task["id"])
         elif before:
             # Only a new cycle of Flexus may start from another commit, since its planning documents are known.
@@ -689,6 +688,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                       capture=records.log, report=report_gate(head, environment),
                       reuse=reuse_pass(root, environment, head if merged else None),
                       turn=gate_turn("task", head), repeat=execution.document is None,
+                      initial=task_reference(root, execution.document or document, claims.refs),
                       **round_progress("task", head))
             worktrees.require_active(revision)
             verified_head = head

@@ -114,6 +114,21 @@ class HandoffTests(DeliveryCase):
         result, _ = self.run_task(**{TESTER: [lambda: self.red(tests=tests), self.red]})
         self.assertEqual((result, self.roles()), (0, [PLANNER, TESTER, *FULL[1:]]))
 
+    def test_limit_exception_needs_a_reason_and_reaches_the_review(self):
+        exception = {"path": "product.py", "function": "total", "value": 11, "reason": "tabela de casos"}
+        unexplained = {key: value for key, value in exception.items() if key != "reason"}
+        self.assertStops("3-developer.json.limit_exceptions.0: campo obrigatório ausente: reason", FULL[:3],
+                         developer=[lambda: self.implement(limit_exceptions=[unexplained])])
+        self.sessions.clear()
+        whole = {"path": "tests/test_total.py", "value": 600, "reason": "tabela gerada"}
+        result, _ = self.run_task(developer=[lambda: self.implement(limit_exceptions=[exception, whole])])
+        self.assertEqual(result, 0)
+        handoff = "docs/handoffs/T001/3-developer.json"
+        self.assertEqual(self.fields("Exceção de limite"),
+                         [f"product.py · total · valor 11 · tabela de casos · {handoff}",
+                          f"tests/test_total.py · arquivo · valor 600 · tabela gerada · {handoff}"])
+        self.assertNotIn("Exceção de limite", self.sessions[2]["prompt"])
+
     def test_review_learns_files_changed_outside_the_plan(self):
         def extra(**fields):
             return lambda: (self.write("extra.py", "EXTRA = 1\n"), self.implement(**fields))

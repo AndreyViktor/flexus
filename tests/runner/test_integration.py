@@ -1,4 +1,5 @@
 """Integration in series of an execution in a worktree: real Git and gates, simulated sessions of the roles."""
+from dataclasses import replace
 import fcntl
 import os
 import shutil
@@ -8,9 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from runner import cycle, executions, integration, state
+from runner import code_limits, cycle, executions, gates, integration, state
 from runner.outcomes import DeliveryError, NoProgress
-from runner.refs import integration_prefix
+from runner.refs import compared_base, integration_prefix
 from runner.runtimes import exclusive
 from delivery_case import BACKLOG, DEVELOPER, FULL, REVIEWER, DeliveryCase, case
 from test_state import AGENTS, CYCLE
@@ -124,6 +125,19 @@ class IntegrationTests(DeliveryCase):
         # The commit that entered is the last one whose gates passed.
         self.assertEqual(self.passed[-1], self.tip())
         self.assertEqual(self.of_project("log", "-1", "--format=%s", "main"), "chore(T001): atualizar a branch com main")
+
+    def test_limits_compare_with_the_source_that_an_update_brought(self):
+        branches = "".join(f"    if value == {number}:\n        return {number}\n" for number in range(12))
+        start = self.tip()
+        made = []
+        result, _ = self.run_task(developer=[self.then(lambda: made.append(
+            self.person(test=f"def complex_case(value):\n{branches}    return 0\n")))])
+        self.assertEqual(result, 0)
+        reference = compared_base(self.root, "T001", start, self.claims.refs)
+        self.assertEqual(reference, made[0])
+        context = gates.Context(self.root, start, frozenset())
+        self.assertIn("complex_case: complexidade 13", code_limits.check(context))
+        self.assertIsNone(code_limits.check(replace(context, initial=reference)))
 
     def test_commit_made_during_the_gates_of_the_integration_is_updated_and_checked_again(self):
         made = []

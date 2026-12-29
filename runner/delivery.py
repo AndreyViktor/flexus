@@ -9,16 +9,14 @@ from collections import Counter
 from dataclasses import replace
 import difflib
 import itertools
-import os
 from pathlib import Path
-import re
 import subprocess
 from typing import Callable, Sequence
 
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import MODEL_ACCESS, PROVIDER, Harness, Metrics, Waiting, cause_of
-from runner import findings as backlogged, refusals, telemetry
+from runner import code_limits, findings as backlogged, refusals, telemetry
 from fnmatch import fnmatchcase
 
 from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles, validate_separations
@@ -902,7 +900,8 @@ class Flow:
         """Conclusions of earlier roles, each with the handoff it comes from."""
         return [f"## {CLAIMS}",
                 f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self._visible(role)) or 'nenhum'}",
-                *([self.exception] if self.exception else []), *extra]
+                *([self.exception] if self.exception else []), *extra,
+                *(code_limits.claims(self.root, self.measured) if role in REVIEWERS else [])]
 
     def _requirement(self) -> list[str]:
         """The backlog row and its linked sections at the initial commit, and their difference up to HEAD."""

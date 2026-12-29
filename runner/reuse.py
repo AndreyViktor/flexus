@@ -43,6 +43,19 @@ def before_session(root: Path, gate: gates.Gate, signature: str, recorded: Seque
     return gates.last_pass(root, gate, signature, here or wider, files, directories)
 
 
+def cycle_events(common: Path, current: Sequence[dict], resumed: bool) -> list[dict]:
+    """Events of this cycle and, on a resume, those of earlier cycles recorded in the repository."""
+    earlier = []
+    if resumed:
+        for path in sorted((common / telemetry.DIRECTORY).glob(f"*.{telemetry.CYCLE_EVENTS}")):
+            try:
+                earlier += telemetry.load_events(path)
+            except (OSError, ValueError):
+                continue
+    names = {event.get("cycle") for event in current}
+    return [*(event for event in earlier if event.get("cycle") not in names), *current]
+
+
 def recorded_gates(common: Path, current: Sequence[dict]) -> list[dict] | None:
     """Gate results of every record of the repository and of this cycle, oldest first.
 

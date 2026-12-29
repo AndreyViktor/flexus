@@ -350,6 +350,34 @@
         },
         "tests_added": {
           "$ref": "#/$defs/located"
+        },
+        "limit_exceptions": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "value",
+              "reason"
+            ],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "function": {
+                "$ref": "#/$defs/symbol"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
         }
       }
     },

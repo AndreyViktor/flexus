@@ -1,0 +1,3 @@
+-r requirements-config.txt
+# Análise estática do gate code-limits. Só no desenvolvimento: o pacote publica requirements-config.txt.
+ruff==0.17.8
