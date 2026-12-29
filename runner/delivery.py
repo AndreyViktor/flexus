@@ -901,7 +901,8 @@ class Flow:
         return [f"## {CLAIMS}",
                 f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self._visible(role)) or 'nenhum'}",
                 *([self.exception] if self.exception else []), *extra,
-                *(code_limits.claims(self.root, self.measured) if role in REVIEWERS else [])]
+                *(code_limits.claims(self.root, self.measured, git(self.root, "rev-parse", "HEAD"))
+                  if role in REVIEWERS else [])]
 
     def _requirement(self) -> list[str]:
         """The backlog row and its linked sections at the initial commit, and their difference up to HEAD."""

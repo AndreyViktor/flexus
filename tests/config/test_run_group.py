@@ -70,7 +70,7 @@ class RunGroupDivisionTests(unittest.TestCase):
 
     def test_repeated_file_fails_without_running(self):
         script = self.root / SCRIPT
-        script.write_text(script.read_text(encoding="utf-8").replace('"resume": "resume"', '"resume": "resume waits"'),
+        script.write_text(script.read_text(encoding="utf-8").replace('"resume": "', '"resume": "waits '),
                           encoding="utf-8")
         self.refused("test_waits.py", "repetido")
 

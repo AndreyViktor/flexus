@@ -244,9 +244,13 @@ def _python(changes: list[Change]) -> list[Violation]:
     return _complexity(old, new) + found
 
 
-def declared(root: Path, base: str) -> dict[tuple[str, str | None], dict]:
-    """Exceptions of the developer handoffs added since the reference. The last one of a target holds."""
-    names = git(root, "diff", "--name-only", "--diff-filter=A", "--no-renames", "-z", base, "--", HANDOFFS).split("\0")
+def declared(root: Path, *revisions: str) -> dict[tuple[str, str | None], dict]:
+    """Exceptions of the developer handoffs added since the reference. The last one of a target holds.
+
+    Revisions is the reference, followed by the commit of the delivery when the tree holds nothing else.
+    """
+    names = git(root, "diff", "--name-only", "--diff-filter=A", "--no-renames", "-z", *revisions, "--",
+                HANDOFFS).split("\0")
     handoffs = sorted((match[1], int(match[2]), match[0]) for name in [*names, *_untracked(root, HANDOFFS)]
                       if (match := DEVELOPER_HANDOFF.fullmatch(name)))
     found = {}
@@ -265,9 +269,9 @@ def _line(item: dict) -> str:
             f"{item['reason']} · {item['handoff']}")
 
 
-def claims(root: Path, base: str) -> list[str]:
+def claims(root: Path, base: str, head: str) -> list[str]:
     """One line for each exception, for the review to judge."""
-    return [_line(item) for item in declared(root, base).values()]
+    return [_line(item) for item in declared(root, base, head).values()]
 
 
 def check(context, output: IO[bytes] | None = None) -> str | None:
