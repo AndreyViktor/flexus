@@ -313,24 +313,26 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     # An experiment holds the lock of Flexus, not one of its disposable repository.
     require_lock(worktrees.common if experiment else target.home, args.lease, target.root)
     worktrees.require_active(revision)
-    from runner import cycle, cycle_start, options, pinned_prompt
+    from runner.cycle import RESUME
+    from runner.cycle_start import CycleStart
+    from runner.options import choose, refuse
+    from runner.pinned_prompt import Instructions
 
-    options.refuse(args, bool(schedule))
-    start = cycle_start.CycleStart(worktrees, revision, args, target, schedule, bool(experiment),
-                                   Path(__file__).resolve())
+    refuse(args, bool(schedule))
+    start = CycleStart(worktrees, revision, args, target, schedule, bool(experiment), Path(__file__).resolve())
     start.attend_request()
     if schedule:
         event = start.decide()
         print(describe_schedule(event), flush=True)
-        if not event or event["event"] != cycle.RESUME:
+        if not event or event["event"] != RESUME:
             return 0
     start.require_ready()
     start.locate_stop()
     target = start.target
     pinned = catalog(worktrees, revision, target if target.consumer else None)
-    instructions = pinned_prompt.Instructions(read_instructions(worktrees, revision, target), INSTRUCTIONS,
-                                              ROLE_INSTRUCTIONS, LOCAL_INSTRUCTIONS if target.consumer else ())
-    choice = options.choose(args, start.document)
+    instructions = Instructions(read_instructions(worktrees, revision, target), INSTRUCTIONS, ROLE_INSTRUCTIONS,
+                                LOCAL_INSTRUCTIONS if target.consumer else ())
+    choice = choose(args, start.document)
     start.announce(choice)
     files = start.reserved_files()
     resolved = start.resolve(choice, observe)

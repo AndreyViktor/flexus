@@ -12,12 +12,15 @@ from typing import Callable
 
 from flexus_config.configuration import resolve_config
 from providers import resolve_agents
-from runner import (cycle, cycle_agents, executions, gates, home, integration, notices, options, parallel, scheduler,
-                    state, telemetry, unnoticed)
+from runner import (cycle, executions, gates, home, integration, notices, parallel, scheduler, state, telemetry,
+                    unnoticed)
 from runner.checkouts import require_commit
+from runner.cycle_agents import (accept_configuration, announced_agents, check_consumer, new_facts, read_settings,
+                                 recorded_profile, resumed_facts)
 from runner.cycle_gates import CycleGates
 from runner.cycle_resume import Preparation, Stop, recorded_stop, resumed_target
 from runner.delivery import Delivery
+from runner.options import Choice, describe_recoveries, recovery_limit, resumption_limit
 from runner.pinned_prompt import Instructions, PinnedPrompt
 
 
@@ -82,7 +85,7 @@ class CycleStart:
         if not args.resume:
             cycle.refuse_paused(self.recorded)
             if args.project_dir:
-                cycle_agents.check_consumer(self.worktrees, self.revision, resolve_config(target.root))
+                check_consumer(self.worktrees, self.revision, resolve_config(target.root))
                 if not args.dry_run:
                     require_commit(target.root, target.base)
         if self.experiment:
@@ -102,7 +105,7 @@ class CycleStart:
             integration.complete(self.target.root, document, self.claims.refs)
         self.stop = recorded_stop(self.target, document, self.claims.refs, bool(self.isolated))
 
-    def announce(self, choice: options.Choice) -> None:
+    def announce(self, choice: Choice) -> None:
         print(f"Runtime: {self.revision} · Desenvolvimento: {self.target.root}", flush=True)
         if self.stop:
             # These limits do come from the record, so the person who resumes sees them.
@@ -114,15 +117,15 @@ class CycleStart:
         files = parallel.Files(self.target.common, self.isolated) if self.isolated else None
         return files if files and files.reserved else None
 
-    def resolve(self, choice: options.Choice, observe: Callable[[str], None] | None) -> Resolved:
+    def resolve(self, choice: Choice, observe: Callable[[str], None] | None) -> Resolved:
         """Resolved once, so a delivery cannot change the agents of the sessions that follow it."""
         args = self.args
-        settings = cycle_agents.read_settings(self.worktrees, self.revision, self.target, self.stop, self.experiment)
-        recoveries, origin = options.recovery_limit(args, self.document, settings, self.target.root)
-        automatic = options.resumption_limit(args, self.document, settings)
+        settings = read_settings(self.worktrees, self.revision, self.target, self.stop, self.experiment)
+        recoveries, origin = recovery_limit(args, self.document, settings, self.target.root)
+        automatic = resumption_limit(args, self.document, settings)
         if choice.harness or self.stop or not args.dry_run:
-            profile = cycle_agents.recorded_profile(self.stop)
-            agents = cycle_agents.announced_agents(settings, choice.harness, profile)
+            profile = recorded_profile(self.stop)
+            agents = announced_agents(settings, choice.harness, profile)
             execution = self._execution(agents, choice.authorizations(recoveries), automatic)
             resolved = Resolved(settings, recoveries, execution, profile, agents)
             if not args.dry_run:
@@ -130,7 +133,7 @@ class CycleStart:
         else:
             resolved = Resolved(settings, recoveries,
                                 state.Execution(self.target.home / state.DIRECTORY, claims=self.claims))
-        print(options.describe_recoveries(recoveries, origin, settings["workflows"]), flush=True)
+        print(describe_recoveries(recoveries, origin, settings["workflows"]), flush=True)
         self._announce_automatic(automatic, choice.harness)
         return resolved
 
@@ -139,17 +142,17 @@ class CycleStart:
         root, schedule = self.target.root, self.schedule
         described = {role: agent.described() for role, agent in agents.items()}
         if self.stop:
-            accepted = cycle_agents.accept_configuration(root, self.document, described, self.args.accept_config,
-                                                         self.claims.refs)
+            accepted = accept_configuration(root, self.document, described, self.args.accept_config,
+                                            self.claims.refs)
             if accepted:
                 self.records.configuration(*accepted)
-            facts = cycle_agents.resumed_facts(self.document, authorizations, bool(schedule))
+            facts = resumed_facts(self.document, authorizations, bool(schedule))
         else:
-            facts = cycle_agents.new_facts(root, self.revision, self.args, authorizations, automatic)
+            facts = new_facts(root, self.revision, self.args, authorizations, automatic)
         return state.Execution(self.target.home / state.DIRECTORY, facts, described,
                                schedule.adopt if schedule else None, settled=self.records.request, claims=self.claims)
 
-    def _open_records(self, choice: options.Choice, observe: Callable[[str], None] | None) -> None:
+    def _open_records(self, choice: Choice, observe: Callable[[str], None] | None) -> None:
         if choice.logs:
             self.records.logging()
         if observe:
@@ -165,7 +168,7 @@ class CycleStart:
             for line in scheduler.advice(worktrees.development, script, harness):
                 print(line, flush=True)
 
-    def run(self, choice: options.Choice, resolved: Resolved, files: parallel.Files | None, pinned: gates.Catalog,
+    def run(self, choice: Choice, resolved: Resolved, files: parallel.Files | None, pinned: gates.Catalog,
             instructions: Instructions) -> int:
         args, target, execution, records = self.args, self.target, resolved.execution, self.records
         checks = CycleGates(self.worktrees, self.revision, target, pinned, records, execution, self.document,
@@ -188,7 +191,7 @@ class CycleStart:
                 self._keep_exceeded(exc, execution)
                 raise
 
-    def _delivery(self, choice: options.Choice, resolved: Resolved, checks: CycleGates, instructions: Instructions,
+    def _delivery(self, choice: Choice, resolved: Resolved, checks: CycleGates, instructions: Instructions,
                   follow: Callable[[set[str], str], None] | None) -> Delivery:
         target, settings = self.target, resolved.settings
         required = ", ".join(gate.id for gate in checks.pinned.gates if gate.required and "task" in gate.stages)
@@ -204,7 +207,7 @@ class CycleStart:
                         agents_of=cache(lambda name: resolve_agents(settings, choice.harness, name)),
                         after_plan=follow, **search)
 
-    def _preparation(self, choice: options.Choice, resolved: Resolved) -> Preparation | None:
+    def _preparation(self, choice: Choice, resolved: Resolved) -> Preparation | None:
         if not self.stop:
             return None
         return Preparation(self.target, self.revision, self.stop, resolved.execution, choice.harness,
