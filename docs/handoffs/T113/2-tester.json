@@ -1,0 +1,62 @@
+{
+  "version": "0.4.0",
+  "task": "T113",
+  "role": "tester",
+  "red": {
+    "gate": "runner-roles",
+    "test": "test_missing_field_is_refused_by_the_command_with_the_runner_reason",
+    "cause": "AssertionError: 2 != 1"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_checking.py",
+      "symbols": [
+        "CheckingTests.test_missing_field_is_refused_by_the_command_with_the_runner_reason",
+        "CheckingTests.test_complete_delivery_exits_zero_at_every_role"
+      ],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_checking.py",
+      "symbols": [
+        "CheckingTests.test_changed_existing_test_without_declaration_names_its_path",
+        "CheckingTests.test_missing_evidence_names_its_path",
+        "CheckingTests.test_developer_without_answer_to_a_finding_names_its_id",
+        "CheckingTests.test_reviewer_without_answer_to_an_earlier_finding_names_its_id"
+      ],
+      "criteria": ["C1", "C2"]
+    },
+    {
+      "path": "tests/runner/test_checking.py",
+      "symbols": [
+        "RunnerStillRefusesTests.test_runner_refuses_the_same_delivery_when_the_command_does_not_run"
+      ],
+      "criteria": ["C5"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/runner/test_resume.py",
+      "symbols": ["ResumeCase"]
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": ["DeliveryCase.implement", "DeliveryCase.hand", "DeliveryCase.request_changes", "DeliveryCase.replace", "case"]
+    }
+  ],
+  "limitations": [
+    "O RED confirma que o comando não existe: _check sai com 2 (invalid choice). A igualdade entre o motivo do comando e o do Runner só é exercida quando o comando existir.",
+    "O teste de entrega completa confere saída 0 em cada papel com harness simulado. Não prova o comando com Claude Code ou Codex reais.",
+    "Não há teste para C3: que o comando não roda gate nem RED, não altera Git nem estado, e recebe a sandbox e os argumentos dos harnesses sem opção nova.",
+    "Não há teste para C4: a linha Conferência da entrega no prompt de cada papel e a instrução de agents/codex-executor.md.",
+    "C5 cobre só a recusa sem o comando, e já passa antes da mudança como guarda. Não cobre a segunda parte, em que a conferência aprova e um gate reprovado ainda para no Runner.",
+    "Os casos cobrem uma recusa por vez, sem recuperação, sem segunda revisão, sem retomada, sem worktree e sem handoff alterado depois de gravado. Esses casos de borda do plano ficam sem teste.",
+    "A chamada fixada pelo teste é _check com a raiz do projeto e o commit de antes da sessão, nesta ordem, como no plano. Um comando com outra ordem de argumentos reprova o RED."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui tests/runner/test_checking.py no grupo roles, sem o qual a divisão do gate reprova"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "version": "0.4.0",
+  "task": "T113",
+  "role": "developer",
+  "summary": "Comando privado _check aplica à entrega da sessão aberta as mesmas funções do Runner, sem gravar. O prompt de cada papel traz a linha pronta e o executor manda rodá-la por último.",
+  "evidence": [
+    "docs/evidence/T113.md"
+  ],
+  "decisions": [
+    "Flow recebe before e confere o papel aberto em _check_open, antes de _reopen, em vez de usar o ramo de recorded esgotado em cada papel",
+    "A tarefa vem do backlog do commit inicial",
+    "A conferência impossível também sai com 1, com o motivo",
+    "O -B fica no comando, mas é redundante com dont_write_bytecode: sem ele o teste de C3 continua passando, ao contrário do que o plano previa"
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/checking.py",
+      "symbols": [
+        "check",
+        "main"
+      ]
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow.__init__",
+        "Flow._stage",
+        "Flow._check_open"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "main",
+        "run_cycle.pinned_prompt"
+      ]
+    },
+    {
+      "path": "agents/codex-executor.md",
+      "symbols": []
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": []
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_checking.py",
+      "symbols": [
+        "CheckingSessionTests",
+        "RunnerStillRefusesTests.test_accepted_delivery_still_stops_at_a_failed_gate"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.test_each_session_checks_its_delivery_without_writing"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_checking.py",
+      "reason": "acrescenta os casos de recuperação, duas revisões, espera humana, handoff anterior alterado, severidade reduzida e gate reprovado depois da aprovação; os casos do tester ficam iguais"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "acrescenta o caso de C3 e C4 com o runtime instalado, previsto no plano; os casos existentes ficam iguais"
+    }
+  ]
+}

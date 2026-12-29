@@ -16,6 +16,8 @@ Local Git staging and signed commits for the current task are authorized. If a s
 
 A refusal is final for the action it names. After an automatic refusal, you may try once by an allowed path: inside the sandbox, or in the form that the check itself asks for. Do not repeat the same action, split it, use another tool for it or leave the sandbox again. Stop when a person or a configured rule refused, when the action is still needed and has no allowed path, or when it involves a push, credentials, cost, network or writing outside the project: record what is missing and leave the task for a person. The Runner stops the cycle for those cases, for a repeated action, when the harness does not say what was refused or who refused it, and when the delivery after a refusal is incomplete. A Codex refusal always stops it.
 
+When the prompt has `Conferência da entrega`, run that command as your last step, after the commit, exactly as written. It applies the Runner's delivery rules to your commit without writing anything, and it runs neither gates nor RED. Exit 1 prints what is missing: fix it, commit again and repeat until it exits 0. If the command cannot run, end the session without looking for another way to run it.
+
 When you return control to the Runner, state the result, the commit and any blocker that needs action.
 
 When `Retomada do ciclo` is present, continue the role from the commits given, keeping the role's initial commit and the test history shown. The delivery requires a new handoff. Earlier accepted stages remain as reference.

@@ -21,6 +21,48 @@ from worktree_case import BACKLOG, CATALOG, GATE, ORPHAN_SECONDS, ROLES, Worktre
 STATUS_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
 
 
+# Added to the simulated agent: run the line of the prompt on the commit of the session and compare the project and the
+# runtime before and after it.
+CHECK = r"""
+import shlex
+import stat
+import hashlib
+
+
+def snapshot():
+    common = Path(subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                          text=True).strip())
+    found = {}
+    for root in {Path.cwd(), common.parent, fixture / "usuario" / ".flexus" / "runtime"}:
+        for path in [root, *root.rglob("*")]:
+            info = path.lstat()
+            content = hashlib.sha256(path.read_bytes()).hexdigest() if stat.S_ISREG(info.st_mode) else None
+            found[str(path)] = (info.st_mode, info.st_mtime_ns, content)
+    return common, found
+
+
+line = re.search(r"^Conferência da entrega: (.+)$", prompt, re.M)[1]
+common = snapshot()[0]
+deadline = time.monotonic() + ORPHAN_SECONDS
+# The Runner records the ID of the session when it reads the first event, and then only waits.
+while not any(json.loads(state.read_text())["task"].get("session") == session
+              for state in common.glob("**/flexus-state/current.json")):
+    assert time.monotonic() < deadline
+    time.sleep(0.05)
+# A tracked file with a newer time makes git status rewrite the index, unless the command forbids it.
+os.utime("docs/TASKS.md")
+before = snapshot()[1]
+done = subprocess.run(shlex.split(line), capture_output=True, text=True)
+after = snapshot()[1]
+with (fixture / "checks.jsonl").open("a") as log:
+    print(json.dumps({"role": role, "code": done.returncode, "output": done.stdout + done.stderr,
+                      "before": shlex.split(line)[-1],
+                      "parent": subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip(),
+                      "changed": sorted(path for path in {*before, *after} if before.get(path) != after.get(path))}),
+          file=log)
+"""
+
+
 class CycleGateTests(WorktreeCase):
     """Gates of the cycle, recoveries, raw output and the evidence they require."""
 
@@ -151,6 +193,22 @@ class CycleGateTests(WorktreeCase):
         output = self.cli(self.runtime, "run", "--harness", "codex")
         self.assertIn("Gates obrigatórios do runtime: diff-check, task-evidence, stable\n", self.prompts()[0]["prompt"])
         self.assertIn("fora da etapa task", output)
+
+    def test_each_session_checks_its_delivery_without_writing(self):
+        self.init()
+        self.change_agent("print(json.dumps(events[1]), flush=True)",
+                          CHECK.replace("ORPHAN_SECONDS", str(ORPHAN_SECONDS)) + "print(json.dumps(events[1]), flush=True)")
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T002", "--worktree")
+        checks = [json.loads(line) for line in (self.root / "checks.jsonl").read_text().splitlines()]
+        prompts = self.prompts()
+        self.assertEqual([check["role"] for check in checks], ROLES * 2)
+        self.assertEqual({record["harness"] for record in prompts}, {"codex", "claude"})
+        for check, record in zip(checks, prompts):
+            self.assertEqual((check["code"], check["changed"]), (0, []), check["output"])
+            self.assertEqual(check["before"], check["parent"])
+            self.assertIn("`Conferência da entrega`, run that command as your last step", record["prompt"])
+            self.assertFalse([arg for arg in record["args"] if "_check" in arg])
 
     def test_context_builder_is_off_by_default_and_recorded_when_chosen(self):
         self.init()

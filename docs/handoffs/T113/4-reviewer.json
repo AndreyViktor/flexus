@@ -1,0 +1,81 @@
+{
+  "version": "0.4.0",
+  "task": "T113",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Rodei _check nesta própria sessão real do Claude Code, dentro da sandbox: 0,8 s, sem recusa, saída 1 com o motivo do handoff ausente, e estado, refs, índice e arquivos iguais antes e depois. Numa cópia, li o HEAD da sessão a partir do início do papel e o caso de recuperação reprovou; sem GIT_OPTIONAL_LOCKS o caso de C3 reprovou por .git/index. Duas outras trocas não reprovaram nada (R1), mas casos provisórios mostraram que o código atual acerta nas duas. O código reaproveita _read_result e os accept, sem cópia de regra. Codex real continua sem prova.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_checking.py: formato, test_changes, evidência e achado sem resposta com o mesmo motivo do Runner. Flow._check_open chama _read_result e o mesmo accept de _session. Casos provisórios desta revisão confirmaram a recuperação com teste alterado e a correção com teste já justificado."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_checking.py: test_changed_existing_test_without_declaration_names_its_path traz o caminho; os demais trazem o campo, o caminho da evidência e o ID do achado."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_gates.py: test_each_session_checks_its_delivery_without_writing, com os dois harnesses simulados, que reprova sem GIT_OPTIONAL_LOCKS. Execução nesta sessão real do Claude Code, na sandbox, sem recusa nem escrita."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "agents/codex-executor.md entra no prompt de todos os papéis por pinned_prompt, e o mesmo teste de tests/worktrees/test_runtime_gates.py confere instrução, linha e HEAD nos quatro papéis."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_checking.py: RunnerStillRefusesTests, sem o comando e com gate reprovado depois da aprovação. _session não mudou e não lê nada do comando."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "tests/runner/test_checking.py",
+      "problem": "Dois comportamentos corretos de Flow._check_open não têm teste. Numa cópia, os 13 casos do módulo passaram com o início do papel trocado pelo HEAD da sessão e com justified sempre vazio. No primeiro caso, uma recuperação que não declara o teste alterado pela sessão recusada sai com 0 no comando e é recusada pelo Runner. No segundo, uma correção que declara de novo um teste já justificado sai com 1, e o Runner a aceita.",
+      "correction": "Um caso de recuperação em que a sessão recusada altera um teste e a seguinte não o declara, com saída 1 e o caminho. Um caso de correção dirigida que repete a declaração já aceita, com saída 0. Cada um reprova com a troca correspondente.",
+      "cause": {
+        "description": "o caso de recuperação só remove um campo do handoff, e nenhum caso de correção altera teste existente",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": null,
+      "file": "docs/DOGFOODING.md",
+      "problem": "A lista do que a conferência não cobre omite as regras de backlog que o ciclo só aplica ao fim da tarefa, em check_backlog e verify_delivery: aceite manual, dependência enfraquecida, [TRIVIAL], [CONTINUA] e ID no título do commit. Na sonda, o planner trocou T002 por T002:tecnica em outra tarefa, o comando saiu com 0 nos quatro papéis e o Runner parou no fim com BacklogViolation.",
+      "correction": "Citar essas regras entre o que o comando não confere, no guia e nos limites da evidência.",
+      "cause": {
+        "description": "os limites foram listados a partir de Flow, sem as conferências de runner/cycle.py",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "só inclui checking no grupo roles, como a divisão dos gates exige"
+    },
+    {
+      "path": "tests/runner/test_checking.py",
+      "approved": true,
+      "reason": "o developer só acrescentou casos e nomes ao import; as asserções do tester ficaram iguais"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de C3 e C4 e o trecho do agente simulado; nenhum caso existente mudou"
+    }
+  ]
+}

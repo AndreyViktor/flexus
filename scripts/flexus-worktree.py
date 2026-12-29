@@ -8,6 +8,7 @@ from functools import cache
 import json
 import os
 from pathlib import Path
+import shlex
 import signal
 import subprocess
 import sys
@@ -551,8 +552,11 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
 
     def pinned_prompt(task, role: str, details: list[str]) -> str:
         worktrees.require_active(revision)
+        check = shlex.join([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_check", str(target.root),
+                            git(target.root, "rev-parse", "HEAD")])
         header = (f"Tarefa: {task.id}", f"Papel: {role}", f"Desenvolvimento: {target.root}",
-                  f"Runtime: {revision}", f"Gates obrigatórios do runtime: {required}", *sources, *details)
+                  f"Runtime: {revision}", f"Gates obrigatórios do runtime: {required}",
+                  f"Conferência da entrega: {check}", *sources, *details)
         selected = (INSTRUCTIONS[0], ROLE_INSTRUCTIONS[role], *INSTRUCTIONS[1:])
         texts = [instructions[path] for path in selected if path in instructions]
         recorded = execution.document if execution.document else document
@@ -1354,6 +1358,11 @@ def main() -> int:
     # The cycle starts in isolated mode, so no other checkout is importable there.
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(source))
+    # Private entry that a session runs on its own delivery. It takes no lock and needs no runtime to be located.
+    if sys.argv[1:2] == ["_check"]:
+        from runner import checking
+
+        return checking.main(sys.argv[2:])
     from runner import controller, limits
     from runner.runtimes import Busy, exclusive, is_version_worktree
     from runner.telemetry import PURPOSES, REASONS

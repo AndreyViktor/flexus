@@ -14,7 +14,7 @@ O título segue `tipo(Txxx): descrição`, com o ID da tarefa no escopo e a desc
 
 ### Entrega por papéis
 
-O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando o Runner aceita o resultado. A tabela é o perfil `standard`; os papéis e limites de cada perfil estão na [configuração](CONFIGURATION.md) e no [ADR 0028](adr/0028-perfis-declarativos.md). Cada sessão faz commit local conforme as [regras de commit](#commits).
+O ciclo de dogfooding abre uma sessão nova para cada papel e só avança quando o Runner aceita o resultado. A tabela é o perfil `standard`; os papéis e limites de cada perfil estão na [configuração](CONFIGURATION.md) e no [ADR 0028](adr/0028-perfis-declarativos.md). Cada sessão faz commit local conforme as [regras de commit](#commits) e, por último, roda a [conferência da entrega](DOGFOODING.md#conferência-da-entrega) do prompt.
 
 | Ordem | Papel | Entrega | O Runner exige |
 | --- | --- | --- | --- |
