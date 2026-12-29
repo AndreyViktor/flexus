@@ -10,7 +10,6 @@ from dataclasses import replace
 import difflib
 import itertools
 from pathlib import Path
-import subprocess
 from typing import Callable, Sequence
 
 from flexus_config.configuration import ConfigError
@@ -26,7 +25,7 @@ from runner.handoffs import (HANDOFF_VERSION, PLAN_WITH_FILES, blocking, plan_cr
 from runner.outcomes import (DeliveryError, HumanWait, ModelUnavailable, NoProgress, OverageNotAuthorized, PermissionDenied,
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
-from runner.reading import clean_checkout, git
+from runner.reading import clean_checkout, git, marked_conflicts
 # ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
 from runner.refs import (CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, plan_update, ref_at,
                          task_base_ref, update_commits)
@@ -73,8 +72,11 @@ class Delivery:
                  records: telemetry.Telemetry | None = None, execution: Execution | None = None, lease: int | None = None,
                  workflows: dict | None = None, check_feature: Callable[[Path], None] | None = None,
                  agents_of: Callable[[str], dict[str, Agent]] | None = None,
-                 after_plan: Callable[[set[str], str], None] | None = None):
+                 after_plan: Callable[[set[str], str], None] | None = None,
+                 unnoticed: Callable[[str, str], list[str]] = lambda reference, commit: []):
         self.root = root
+        # Lines of the changes that no test notices, from the reference and the commit of the developer.
+        self.unnoticed = unnoticed
         # Reserves the planned files and brings the source branch, before the role that follows the plan.
         self.after_plan = after_plan
         # Validates HEAD in the feature stage, for a profile whose gates include it.
@@ -894,6 +896,8 @@ class Flow:
             # As in _visible, neither review learns about the other one.
             other = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}[role]
             lines += [refusals.line(item) for item in self.refusals if item["role"] != other]
+            developed = [stage["commit"] for stage in self.stages if stage["role"] == DEVELOPER]
+            lines += [line for commit in developed[-1:] for line in self.delivery.unnoticed(self.measured, commit)]
         return [*lines, *extra]
 
     def _claims(self, role: str, extra: Sequence[str]) -> list[str]:
@@ -952,7 +956,7 @@ class Flow:
         if sorted(answered) != sorted(findings):
             raise RecoverableError(f"{own}: responda exatamente aos achados da revisão "
                                    f"({', '.join(findings) or 'nenhum'}).")
-        marked = self._marked()
+        marked = marked_conflicts(self.root, (path for item in self.integrations for path in item["conflicts"]))
         if marked:
             raise RecoverableError(f"{own}: restam marcadores de conflito em {', '.join(marked)}.")
         missing = [path for path in developed["evidence"] if not versionable(self.root, path)]
@@ -960,15 +964,6 @@ class Flow:
             raise RecoverableError(f"{own}: evidência não encontrada: {', '.join(missing)}.")
         self.delivery.check_gates(self.root)
         self._check_feature()
-
-    def _marked(self) -> list[str]:
-        """Paths of the conflicts of the integrations that still hold a marker of Git."""
-        paths = dict.fromkeys(path for item in self.integrations for path in item["conflicts"])
-        if not paths:
-            return []
-        found = subprocess.run(["git", "grep", "-I", "-l", "-z", "-E", "^(<{7}|>{7}) ", "HEAD", "--",
-                                *(f":(literal){path}" for path in paths)], cwd=self.root, capture_output=True)
-        return [name.partition(":")[2] for name in found.stdout.decode("utf-8", errors="replace").split("\0") if name]
 
     def _check_feature(self) -> None:
         """The feature stage runs after the task stage, before any review, when the profile requires it."""

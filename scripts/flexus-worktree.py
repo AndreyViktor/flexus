@@ -462,7 +462,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     An experiment target is a disposable repository: its agents come from the development configuration and its
     sessions are recorded in the telemetry of the development. Observe receives the name of the telemetry cycle.
     """
-    from runner import executions, runtimes
+    from runner import executions, options, runtimes
 
     if experiment:
         target = experiment
@@ -480,27 +480,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         raise RuntimeError("A execução requer o lock do controlador.")
     runtimes.acquire(args.lease, target.root)
     worktrees.require_active(revision)
-    fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
-                                      ("--recoveries", args.recoveries), ("--harness", args.harness),
-                                      ("--auto-resume", args.auto_resume), ("--purpose", args.purpose),
-                                      ("--context-builder", args.context_builder or None),
-                                      ("--previous-attempts", args.previous_attempts or None))
-             if value is not None]
-    if args.previous_attempts and not args.context_builder and not args.resume:
-        raise RuntimeError("--previous-attempts exige --context-builder.")
-    if args.confirm_partial and not args.resume:
-        raise RuntimeError("--confirm-partial exige --resume.")
-    if args.now and not args.resume:
-        raise RuntimeError("--now exige --resume.")
-    if args.accept_config and not args.resume:
-        raise RuntimeError("--accept-config exige --resume.")
-    if args.accept_config and schedule:
-        raise RuntimeError("--accept-config exige uma pessoa e não vale para tick.")
-    if args.resume and fixed:
-        raise RuntimeError(f"--resume continua o ciclo registrado e não aceita {', '.join(fixed)}.")
+    options.refuse(args, bool(schedule))
     from flexus_config.configuration import resolve_config
 
-    from runner import attempts, cycle, gates, limits, notices, reuse, state, telemetry
+    from runner import attempts, cycle, gates, limits, notices, reuse, state, telemetry, unnoticed
 
     # Read once, before any session, from a place that no delivery writes.
     policy = notices.load((target.root, target.project, target.common, worktrees.development, worktrees.common, worktrees.runtime,
@@ -803,11 +786,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 records.logging()
             if observe:
                 observe(records.name)
+        # Only Flexus: a consumer does not say how to run one test, and running its own otherwise may have effects.
+        search = {} if target.consumer or experiment else {"unnoticed": unnoticed.Finder(target.root, gate_turn)}
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
                             recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
                             workflows=workflows, check_feature=check_feature,
                             agents_of=cache(lambda name: resolve_agents(settings, harness, name)),
-                            after_plan=after_plan)
+                            after_plan=after_plan, **search)
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
         settings = resolve_config(worktrees.development if experiment else target.root)

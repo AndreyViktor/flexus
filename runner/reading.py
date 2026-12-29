@@ -97,3 +97,13 @@ def clean_checkout(root: Path) -> Checkout:
     if state.head is None:
         git(root, "rev-parse", "HEAD")
     return state
+
+
+def marked_conflicts(root: Path, conflicts) -> list[str]:
+    """Paths of the conflicts that still hold a marker of Git."""
+    paths = dict.fromkeys(conflicts)
+    if not paths:
+        return []
+    found = subprocess.run(["git", "grep", "-I", "-l", "-z", "-E", "^(<{7}|>{7}) ", "HEAD", "--",
+                            *(f":(literal){path}" for path in paths)], cwd=root, capture_output=True)
+    return [name.partition(":")[2] for name in found.stdout.decode("utf-8", errors="replace").split("\0") if name]

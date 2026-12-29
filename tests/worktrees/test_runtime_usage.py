@@ -78,6 +78,19 @@ class UsageTests(WorktreeCase):
         self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--resume", "--allow-overage"))
         self.assertTrue(self.execution()["cycle"]["authorizations"]["overage"])
 
+    def test_a_real_cycle_takes_the_changes_that_no_test_notices_to_the_review(self):
+        self.init()
+        handoff = 'path = Path(re.search(r"^Handoff a gravar:'
+        self.change_agent(handoff, 'if role == "developer":\n'
+                          '    Path("product.py").write_text("def double(value):\\n    return value * 2\\n")\n'
+                          + handoff)
+        self.assertIn("T001: DONE", self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001"))
+        *others, review = [record["prompt"] for record in self.prompts()]
+        self.assertIn("\nMudanças que nenhum teste nota: testadas: 0 · notadas: 0 · não notadas: 0 · deixadas de fora: 1",
+                      review)
+        self.assertIn("\nSem teste ligado: product.py:2\n", review)
+        self.assertFalse([prompt for prompt in others if "\nMudanças que nenhum teste nota:" in prompt])
+
     def emit_usage(self):
         """Make the simulated Claude Code report the usage of two responses, one of them from a subagent."""
         started = "print(json.dumps(events[0]), flush=True)"

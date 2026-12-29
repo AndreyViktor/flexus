@@ -48,7 +48,7 @@ def _first_party(tracked: set[str]) -> set[str]:
     return names
 
 
-def _resolve(module: str, tracked: set[str]) -> str | None:
+def resolve(module: str, tracked: set[str]) -> str | None:
     base = module.replace(".", "/")
     for candidate in (f"{base}.py", f"{base}/__init__.py"):
         if candidate in tracked:
@@ -56,7 +56,7 @@ def _resolve(module: str, tracked: set[str]) -> str | None:
     return None
 
 
-def _imported(path: str, tree: ast.AST) -> list[list[str]]:
+def imported(path: str, tree: ast.AST) -> list[list[str]]:
     """Return, for each import, the module names that may satisfy it, in order of preference."""
     package = PurePosixPath(path).parent.parts
     found = []
@@ -85,10 +85,10 @@ def undeclared_imports(root: Path, revision: str, entries: list[str]) -> list[tu
         if not path.endswith(".py"):
             continue
         tree = ast.parse(git(root, "show", f"{revision}:{path}"), filename=path)
-        for options in _imported(path, tree):
+        for options in imported(path, tree):
             if options[-1].split(".")[0] not in first_party:
                 continue
-            resolved = next(filter(None, (_resolve(name, tracked) for name in options)), None)
+            resolved = next(filter(None, (resolve(name, tracked) for name in options)), None)
             if resolved not in declared:
                 missing.add((options[-1], path))
     return sorted(missing)

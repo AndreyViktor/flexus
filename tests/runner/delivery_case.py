@@ -76,6 +76,7 @@ class DeliveryCase(unittest.TestCase):
         self.allow_overage = False
         self.feature_check = False
         self.agents_of = None
+        self.unnoticed = None
         self.extra_gates = []
         self.before_action = lambda: None
         self.after_commit = lambda: None
@@ -219,6 +220,8 @@ class DeliveryCase(unittest.TestCase):
         options = {"check_feature": check_feature} if self.feature_check else {}
         if self.agents_of:
             options["agents_of"] = self.agents_of
+        if self.unnoticed:
+            options["unnoticed"] = self.unnoticed
         with patch.object(harness, "launch", launch, create=True), patch.object(harness, "check", create=True), \
                 contextlib.redirect_stdout(io.StringIO()) as output, self.records, self.execution:
             result = cycle.run(self.root, limit, False, selected, check_clean_git=check_gates, execution=self.execution,

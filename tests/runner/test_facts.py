@@ -30,6 +30,23 @@ class FactsAndRequirementTests(DeliveryCase):
         lines = [line for line in self.sessions[-1]["prompt"].splitlines() if "unit" in line and verified in line]
         self.assertGreaterEqual(len(lines), 1, "gate unit do commit verificado")
 
+    def test_only_the_review_receives_the_changes_that_no_test_notices(self):
+        """T118: the lines go to the facts of the review, about the commit of the developer, and reject nothing."""
+        asked = []
+
+        def unnoticed(reference, commit):
+            asked.append((reference, commit))
+            return ["Mudanças que nenhum teste nota: resumo", "Não notada: product.py:5 · `a` → `b`"]
+
+        self.unnoticed = unnoticed
+        start = self.git("rev-parse", "HEAD")
+        result, _ = self.run_task()
+        self.assertEqual((result, self.roles()), (0, FULL))
+        self.assertEqual(asked, [(start, self.sessions[-1]["before"])])
+        self.assertEqual(["Não notada" in session["prompt"] for session in self.sessions], [False, False, False, True])
+        facts = self.sessions[-1]["prompt"].split("## Alegações")[0]
+        self.assertIn("Não notada: product.py:5 · `a` → `b`", facts)
+
     def test_claim_lines_name_the_handoff_they_come_from(self):
         planner = [lambda: self.plan(exception=EXCEPTION)]
         result, _ = self.run_task(**{PLANNER: planner, REVIEWER: [
