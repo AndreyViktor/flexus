@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import shlex
 import signal
-import subprocess
 import sys
 import time
 from typing import Callable
@@ -42,14 +41,10 @@ SIGNAL_WAIT = 30
 
 
 def git(root: Path, *args: str, strip: bool = True) -> str:
-    result = subprocess.run(
-        ["git", *args], cwd=root, capture_output=True,
-    )
-    if result.returncode:
-        message = (result.stderr.strip() or result.stdout.strip()).decode("utf-8", errors="replace")
-        raise RuntimeError(f"git {' '.join(args)}: {message}")
-    output = result.stdout.decode("utf-8")
-    return output.strip() if strip else output
+    """Imported on use, because main sets the path of the modules."""
+    from runner import checkouts
+
+    return checkouts.git(root, *args, strip=strip)
 
 
 @dataclass(frozen=True)
@@ -132,17 +127,6 @@ class Target:
         return self.origin or self.root
 
 
-def require_commit(root: Path, revision: str) -> None:
-    from runner import reading
-
-    state = reading.checkout(root)
-    head = state.head or git(root, "rev-parse", "HEAD")
-    if state.branch == "HEAD" or head != revision:
-        raise RuntimeError(f"Valide o HEAD de uma branch em {root}.")
-    if state.dirty:
-        raise RuntimeError(f"{root} contém alterações locais. Confira git status.")
-
-
 def locate_consumer(worktrees: Worktrees, root: Path) -> Target:
     if not root.is_dir():
         raise RuntimeError(f"--project-dir não é um diretório: {root}")
@@ -188,18 +172,9 @@ def check_consumer(worktrees: Worktrees, revision: str, settings: dict) -> None:
             raise RuntimeError(f"O ciclo ainda exige paths.{document} igual a {expected}.")
 
 
-def tracked(root: Path, revision: str, path: str) -> str | None:
-    """Return a regular file of a commit, or None when it is absent there."""
-    entry = git(root, "ls-tree", revision, "--", path)
-    if not entry:
-        return None
-    if not entry.startswith("100"):
-        raise RuntimeError(f"{revision[:12]}:{path} precisa ser um arquivo regular.")
-    return git(root, "show", f"{revision}:{path}", strip=False)
-
-
 def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...]) -> gates.Catalog:
     from runner import gates
+    from runner.checkouts import tracked
 
     text = tracked(root, revision, path)
     if text is None:
@@ -235,6 +210,8 @@ def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None)
 
 def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> dict[str, str]:
     """Return the text of each instruction. A consumer brings its own local rules, which are optional."""
+    from runner.checkouts import tracked
+
     texts = {}
     for path in (*INSTRUCTIONS, *ROLE_INSTRUCTIONS.values()):
         local = target.consumer and path in LOCAL_INSTRUCTIONS
@@ -242,40 +219,6 @@ def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> di
         if text is not None:
             texts[path] = f"## {path}\n{text}"
     return texts
-
-
-def gate_context(root: Path, trusted: str | None, previous: str | None,
-                 initial: str | None = None) -> gates.Context:
-    """Compare the project with the previous commit. Trusted is the commit whose profiles remain applicable."""
-    from runner import gates
-
-    empty = git(root, "hash-object", "-t", "tree", "/dev/null")
-    return gates.Context(root, previous or empty, gates.profiles_since(root, trusted or empty),
-                         initial=initial)
-
-
-def task_reference(root: Path, document: dict | None, refs: str | None) -> str | None:
-    """Commit that the limits of the code compare with, or None before the first task."""
-    from runner.refs import compared_base
-
-    task = (document or {}).get("task")
-    return compared_base(root, task["id"], task["base"], refs) if task else None
-
-
-def run_gates(root: Path, revision: str, stage: str, selected: gates.Catalog,
-              *, trusted: str | None = None, previous: str | None = None,
-              capture: gates.Capture | None = None, report: Callable | None = None,
-              reuse: Callable | None = None, turn: gates.Turn | None = None,
-              opened: Callable | None = None, ended: Callable | None = None,
-              begun: Callable | None = None, repeat: bool = False, initial: str | None = None) -> None:
-    from runner import gates
-
-    require_commit(root, revision)
-    context = gate_context(root, trusted, previous, initial)
-    print(f"Gates da etapa {stage} em {revision[:12]}", flush=True)
-    results = gates.execute(context, stage, selected, capture, report, reuse, turn, opened, ended, begun, repeat)
-    gates.conclude(results, stage)
-    require_commit(root, revision)
 
 
 def activate(worktrees: Worktrees, revision: str, *, data: Path | None = None) -> None:
@@ -303,6 +246,7 @@ def activate(worktrees: Worktrees, revision: str, *, data: Path | None = None) -
 def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: bool,
                           folder: Path | None = None) -> None:
     from runner import home
+    from runner.checkouts import require_commit
 
     revision = worktrees.resolve(reference)
     require_commit(worktrees.development, revision)
@@ -335,6 +279,7 @@ def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: b
 def promote_gates(worktrees: Worktrees, revision: str, selected: gates.Catalog, active: str | None) -> None:
     """Run the release stage and record its results, failed ones too, for the start of later cycles."""
     from runner import gates, reuse, telemetry
+    from runner.cycle_gates import run_gates
 
     environment = reuse.environment()
     with telemetry.Telemetry(worktrees.common / reuse.PROMOTIONS) as records:
@@ -459,7 +404,9 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     options.refuse(args, bool(schedule))
     from flexus_config.configuration import resolve_config
 
-    from runner import attempts, cycle, gates, limits, notices, reuse, state, telemetry, unnoticed
+    from runner import attempts, cycle, gates, notices, state, telemetry, unnoticed
+    from runner.checkouts import require_commit, tracked
+    from runner.cycle_gates import CycleGates
 
     # Read once, before any session, from a place that no delivery writes.
     policy = notices.load((target.root, target.project, target.common, worktrees.development, worktrees.common, worktrees.runtime,
@@ -534,7 +481,6 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     from providers import resolve_agents
     from runner.delivery import Delivery
 
-    verified_head = target.base
     sources = ([f"Regras locais: {', '.join(LOCAL_INSTRUCTIONS)} do projeto em {target.base}",
                 f"Demais instruções: Flexus em {revision}"] if target.consumer else [])
 
@@ -564,116 +510,6 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                                 previous_attempts=bool(recorded["cycle"].get("previous_attempts")))
         return "\n\n".join(("\n".join(header), *texts, package))
 
-    def gate_turn(stage: str, commit: str) -> gates.Turn | None:
-        """The turn of a round of gates among the executions of the machine. A dry run takes none."""
-        if args.dry_run:
-            return None
-        return lambda: limits.gate_turn(worktrees.common,
-                                        lambda since, seconds: records.gate_wait(stage, commit, since, seconds),
-                                        lambda: records.gates_waiting(stage, commit))
-
-    def round_progress(stage: str, commit: str) -> dict:
-        """Callbacks that record a round of gates while it runs."""
-        return {"opened": lambda names, reused: records.gates_open(stage, commit, False, names, reused),
-                "begun": lambda name: records.gate_start(stage, commit, name),
-                "ended": lambda name, status, seconds, tests: records.gate_provisional(stage, commit, name, status,
-                                                                                      seconds, tests)}
-
-    def confirm_red(red: dict) -> None:
-        worktrees.require_active(revision)
-        head = git(target.root, "rev-parse", "HEAD")
-
-        def opened(names: list[str], reused: list[str]) -> None:
-            # The only gate of a RED starts as the round opens.
-            records.gates_open("task", head, True, names, reused)
-            records.gate_start("task", head, red["gate"])
-
-        gates.confirm_failure(gate_context(target.root, target.base, verified_head), "task", pinned,
-                              red["gate"], (red["test"], red["cause"]), records.log,
-                              lambda result, confirmed: records.red("task", head, result, confirmed),
-                              gate_turn("task", head), opened, repeat=execution.document is None)
-        worktrees.require_active(revision)
-
-    def report_gate(commit: str, environment: str, stage: str = "task"):
-        return lambda result: records.gate(stage, commit, result, getattr(pinned.waivers.get(result.gate.id),
-                                                                           "expires", None),
-                                           gates.definition(result.gate, revision, environment))
-
-    def reuse_pass(root: Path, environment: str, only: str | None = None):
-        """Only restricts the wider list of the case to the passes of one commit."""
-        # On a resume, the gates repeated before the session run before the recorded attempt is adopted.
-        task = (execution.document or document or {}).get("task") or {}
-        before = execution.document is None
-        recorded = None
-        if before:
-            # An experiment measures its own runs. An unreadable record could hide the last result, so all run.
-            if experiment or (recorded := reuse.recorded_gates(target.common, records.events)) is None:
-                return None
-        if task.get("id"):
-            events = gates.task_passes(reuse.cycle_events(target.common, records.events, bool(document)),
-                                       task["id"], task.get("attempt"))
-            changeable = gates.tracking_files(task["id"])
-        elif before:
-            # Only a new cycle of Flexus may start from another commit, since its planning documents are known.
-            events = [] if args.resume or target.consumer else recorded
-            changeable = reuse.PLANNING_FILES, reuse.PLANNING_DIRECTORIES
-        else:
-            return None
-        if only:
-            events = [event for event in events if event.get("commit") == only]
-
-        def decide(gate: gates.Gate) -> str | None:
-            signature = gates.definition(gate, revision, environment)
-            if before:
-                return reuse.before_session(root, gate, signature, recorded, events, *changeable)
-            return gates.last_pass(root, gate, signature, events, *changeable)
-
-        return decide
-
-    def check_with_gates(root: Path) -> None:
-        nonlocal verified_head
-        from runner import reading
-
-        state = reading.clean_checkout(root)
-        worktrees.require_active(revision)
-        if state.branch == "HEAD":
-            raise RuntimeError(f"Valide o HEAD de uma branch em {root}.")
-        head = state.head
-        if head != verified_head:
-            # An update of the source branch joins two changes, so only a PASS of this same commit counts for it.
-            merged = len(git(root, "rev-list", "--parents", "-n", "1", head).split()) > 2
-            environment = reuse.environment()
-            run_gates(root, head, "task", pinned, trusted=target.base, previous=verified_head,
-                      capture=records.log, report=report_gate(head, environment),
-                      reuse=reuse_pass(root, environment, head if merged else None),
-                      turn=gate_turn("task", head), repeat=execution.document is None,
-                      initial=task_reference(root, execution.document or document, claims.refs),
-                      **round_progress("task", head))
-            worktrees.require_active(revision)
-            verified_head = head
-
-    verified_feature = None
-
-    def check_feature(root: Path) -> None:
-        """The feature stage of a profile that requires it, on the commit that already passed the task stage."""
-        nonlocal verified_feature
-        from runner import reading
-
-        state = reading.clean_checkout(root)
-        worktrees.require_active(revision)
-        if state.branch == "HEAD":
-            raise RuntimeError(f"Valide o HEAD de uma branch em {root}.")
-        head = state.head
-        if head != verified_feature:
-            environment, before = reuse.environment(), execution.document is None
-            run_gates(root, head, "feature", pinned, trusted=target.base, previous=target.base,
-                      capture=records.log, report=report_gate(head, environment, "feature"),
-                      reuse=reuse_pass(root, environment, head) if before else None,
-                      turn=gate_turn("feature", head), repeat=before,
-                      **round_progress("feature", head))
-            worktrees.require_active(revision)
-            verified_feature = head
-
     choice = options.choose(args, document)
     harness, selected, maximum = choice.harness, choice.selected, choice.maximum
     print(f"Runtime: {revision} · Desenvolvimento: {target.root}", flush=True)
@@ -693,7 +529,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 files.wait(planned, execution.attend, records.files_wait, records.files_waiting)
                 integration.refresh(plan)
 
-    delivery = None
+    delivery = agents = None
     execution = state.Execution(target.home / state.DIRECTORY, claims=claims)
     workflows = None
     if harness or document or not args.dry_run:
@@ -745,18 +581,21 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 records.logging()
             if observe:
                 observe(records.name)
-        # Only Flexus: a consumer does not say how to run one test, and running its own otherwise may have effects.
-        search = {} if target.consumer or experiment else {"unnoticed": unnoticed.Finder(target.root, gate_turn)}
-        delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=recoveries, allow_overage=choice.overage, records=records, execution=execution, lease=args.lease,
-                            workflows=workflows, check_feature=check_feature,
-                            agents_of=cache(lambda name: resolve_agents(settings, harness, name)),
-                            after_plan=after_plan, **search)
     else:
         # The dry-run without harness also shows and checks the profiles of the configuration.
         settings = resolve_config(worktrees.development if experiment else target.root)
         workflows = settings["workflows"]
         recoveries, origin = options.recovery_limit(args, document, settings, target.root)
+    checks = CycleGates(worktrees, revision, target, pinned, records, execution, document, claims.refs,
+                        dry_run=args.dry_run, experiment=bool(experiment))
+    if agents is not None:
+        # Only Flexus: a consumer does not say how to run one test, and running its own otherwise may have effects.
+        search = {} if target.consumer or experiment else {"unnoticed": unnoticed.Finder(target.root, checks.gate_turn)}
+        delivery = Delivery(target.root, agents, pinned_prompt, checks.check_with_gates, checks.confirm_red,
+                            recoveries=recoveries, allow_overage=choice.overage, records=records, execution=execution, lease=args.lease,
+                            workflows=workflows, check_feature=checks.check_feature,
+                            agents_of=cache(lambda name: resolve_agents(settings, harness, name)),
+                            after_plan=after_plan, **search)
     print(options.describe_recoveries(recoveries, origin, workflows), flush=True)
     automatic = options.resumption_limit(args, document, settings)
     print(f"Retomadas automáticas: {f'até {automatic} no ciclo' if automatic else 'desligadas'}.", flush=True)
@@ -768,21 +607,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         for line in scheduler.advice(worktrees.development, stable / ENTRY, harness):
             print(line, flush=True)
 
-    def check_base() -> None:
-        # A consumer commit is not validated by a promotion, so it must pass before any session starts.
-        environment = reuse.environment()
-        run_gates(target.root, target.base, "task", pinned, trusted=target.base, previous=target.base,
-                  capture=records.log, report=report_gate(target.base, environment),
-                  reuse=reuse_pass(target.root, environment), turn=gate_turn("task", target.base), repeat=True,
-                  **round_progress("task", target.base))
-
     if isolated:
-        integration = integrations.Integration(isolated, target.common, execution, check_with_gates, records)
+        integration = integrations.Integration(isolated, target.common, execution, checks.check_with_gates, records)
     with records, execution:
         try:
             result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
-                               check_clean_git=check_with_gates, execution=execution, resume=document,
-                               check_base=check_base if target.consumer or experiment else None,
+                               check_clean_git=checks.check_with_gates, execution=execution, resume=document,
+                               check_base=checks.check_base if target.consumer or experiment else None,
                                prepare_resume=prepare_resume, records=records, workflows=workflows,
                                integration=integration, parallel=None if args.resume else args.parallel)
         except gates.GateError as exc:
