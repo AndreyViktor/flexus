@@ -1,0 +1,131 @@
+{
+  "version": "0.4.0",
+  "task": "T118",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Dois defeitos no resultado entregue à revisão. R1: alterações não notadas saem como notadas quando os testes ligados vêm de módulos homônimos, e em runner/executions.py a saída escondeu 7 de 14 avisos. R2: em parte dos avisos o texto da alteração está errado ou igual ao original. Conferi com uma alteração neutra, só um comentário, no lugar de cada mutação: nenhuma notada falsa em T107, T113, runner/limits.py e providers/refusals.py, então a medição de C7 se mantém nesses casos. T108 não foi conferida assim. Rodei a ferramenta sobre a própria T118 (60 testadas, 18 não notadas), base de R3. code-limits contra ad9cfe9 passa. As sondas rodaram em clones temporários, sem a vaga da máquina, que a sandbox não deixa gravar.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_unnoticed.py, com os casos de linhas alteradas, quantidade e tempo. Na execução sobre a própria T118, só arquivos Python fora de testes apareceram, com 60 testadas e 115 fora por quantidade."
+    },
+    {
+      "criterion": "C2",
+      "status": "not_proven",
+      "evidence": "A linha de resumo existe, com os motivos, mas a contagem de notadas e não notadas fica errada com módulos de teste homônimos (R1): runner/opening.py deu 43 notadas e 0 não notadas, e o certo é 41 e 2."
+    },
+    {
+      "criterion": "C3",
+      "status": "not_proven",
+      "evidence": "Só a revisão recebe as linhas, e a tarefa termina DONE (tests/runner/test_facts.py). Uma falha na procura vira uma linha, conferido por sonda. Falta a alteração correta em todo aviso (R2)."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_unnoticed.py: checkout, refs, índice e arquivos iguais, laço com processo filho encerrado e SIGTERM na espera e durante uma alteração. Nas minhas execuções também não sobrou diretório temporário."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Caso de arquivo em tests/runner/test_unnoticed.py e execuções reais desta revisão em runner/opening.py e runner/executions.py. O erro de contagem delas está em C2, por R1."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_unnoticed.py espera a vaga ocupada e só testa depois de solta. tests/worktrees/test_runtime_usage.py leva o resumo ao prompt da revisão num ciclo real, com harness simulado."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "docs/evidence/T118.md traz comandos, commits, duração e utilidade em três entregas. Com a alteração neutra, as seleções de testes de T107 e T113 passaram todas, sem notada falsa."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "runner/line_probe.py",
+      "problem": "chosen carrega no mesmo processo todos os módulos ligados. Dois com o mesmo nome em pastas diferentes dão ImportError (module incorrectly imported), o processo sai com 1 e _run conta a alteração como notada. Há três pares em tests/: test_executions.py, test_opening.py e test_refusals.py. Com uma alteração neutra, saíram como notadas 37 de 43 em runner/opening.py e 20 de 60 em runner/state.py, todas por esse erro. Renomeando só os homônimos do painel, runner/executions.py passou de 7 para 14 não notadas, e runner/opening.py, de 0 para 2.",
+      "correction": "Uma alteração só conta como notada quando um teste ligado falha ou o tempo dela estoura. Módulos homônimos precisam rodar sem conflito, por exemplo em processos separados. Um processo que termina sem rodar os testes por outro motivo não pode contar como notada em silêncio. Incluir um caso com dois módulos homônimos em pastas diferentes e uma alteração que nenhum nota.",
+      "consequence": "Numa tarefa que altere runner/state.py, runner/executions.py ou runner/opening.py, a revisão lê que os testes notaram alterações que nenhum nota e aprova sem ver a falta de teste. É o que a ferramenta existe para mostrar, e nada na saída indica o erro.",
+      "cause": {
+        "description": "A rodada com rastreio usa um processo por módulo, e a das alterações junta os módulos num só, sem conferir se os testes chegaram a rodar.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "runner/mutations.py",
+      "problem": "O aviso pode mostrar uma alteração que não é a feita. Quando só a continuação de uma chamada ou de um return de várias linhas mudou, before e after leem a mesma linha antes e depois do trecho encolher: na CLI, trocar 1, 2) por 1, 3) saiu como `1, 3)` → `total = v`, e o que houve foi a chamada virar pass. Além disso, _short corta em 80 caracteres, e uma troca depois disso aparece igual dos dois lados, como em runner/checking.py:39 de T113. Em 45 tarefas do histórico, com 5.449 alterações, foram 145 do primeiro caso e 148 do segundo.",
+      "correction": "O aviso mostra o que foi trocado: o trecho original e o que entrou no lugar, também quando a linha é uma continuação e quando a troca fica depois do corte. Um caso de teste para cada.",
+      "consequence": "A revisão recebe uma alteração falsa ou dois textos iguais, não sabe o que os testes deixaram passar e pode descartar uma falta de teste real ou registrar um achado errado. Acontece no uso comum, ao acrescentar um argumento a uma chamada de várias linhas.",
+      "cause": {
+        "description": "O texto sai da linha de mesmo número nos dois arquivos, e não do trecho trocado, e o corte ignora a posição da troca.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/runner/test_unnoticed.py",
+      "problem": "Comportamentos corretos sem teste. A ferramenta, rodada sobre a própria T118, mostrou que nenhum teste ligado nota Copies.restore sem voltar ao commit, o que somaria alterações de arquivos diferentes, nem a troca do if not name de _passed, que liga a todos os testes as linhas executadas fora de um teste. Nenhum teste cita a linha de falha da procura, o resultado único para as duas revisões, que o plano previa, nem a ausência da procura em consumidores e experimentos.",
+      "correction": "Um caso para cada: alterações em dois arquivos seguidos na mesma cópia, linha executada em setUpClass, falha na procura com a revisão aberta, uma só procura com segunda revisão e ciclo de consumidor sem as linhas no prompt.",
+      "cause": {
+        "description": "Os casos usam um só arquivo de produto por entrega, e a ligação ao ciclo é testada só no caminho comum.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "runner/unnoticed.py",
+      "problem": "ARQUIVO com ./ na frente é aceito e dá um resultado errado: ./product.py saiu com 0 e todas as alterações como nenhum teste ligado, e product.py as testa. Um caminho que não existe mostra o comando git show que falhou, sem dizer que o arquivo não está no commit.",
+      "correction": "Normalizar o caminho antes de usar e recusar, com uma mensagem clara, o que não é um arquivo Python do commit.",
+      "cause": {
+        "description": "O argumento vai sem tratamento para git show, que aceita ./, e para comparações de texto, que não.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só inclui unnoticed no grupo resume, sem tirar módulo."
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "approved": true,
+      "reason": "Só passa a função simulada a Delivery quando o caso a define."
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso das linhas no prompt da revisão."
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "approved": true,
+      "reason": "Só acrescenta casos. Os do tester não mudaram, e a única linha trocada é a de import."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "approved": true,
+      "reason": "Só acrescenta o ciclo real com um arquivo Python alterado."
+    }
+  ]
+}
