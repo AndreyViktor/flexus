@@ -137,40 +137,6 @@ def locate_consumer(worktrees: Worktrees, root: Path) -> Target:
     return Target(root, common, git(root, "rev-parse", "--verify", "HEAD^{commit}"), consumer=True)
 
 
-def resumed_target(target: Target, revision: str, document: dict) -> Target:
-    """Check that the record belongs here. A consumer keeps the gates and local rules of the initial commit of the cycle.
-
-    The Runner compares that commit with its own ref before any gate or session.
-    """
-    recorded = document["cycle"]
-    branch = git(target.root, "rev-parse", "--abbrev-ref", "HEAD")
-    if branch == "HEAD":
-        raise RuntimeError(f"Retomada recusada: valide o HEAD de uma branch em {target.root}.")
-    for name, then, current in (
-            ("projeto", recorded["project"], str(target.root)),
-            ("branch", recorded["branch"], branch),
-            ("runtime", recorded["runtime"], revision)):
-        if then != current:
-            raise RuntimeError(f"Retomada recusada: o ciclo registrado usa {name} {then}, e o atual é {current}.")
-    return replace(target, base=recorded["base"]) if target.consumer else target
-
-
-def check_consumer(worktrees: Worktrees, revision: str, settings: dict) -> None:
-    from runner import releases
-    from runner.delivery import TRACKING
-
-    declared, required = settings.get("runtime"), settings.get("flexus")
-    releases.check_fields(declared, required)
-    if declared not in (None, revision):
-        raise RuntimeError(f"O projeto declara o runtime {declared} em flexus.yaml, e o ciclo usa {revision}. Troque "
-                           "o campo runtime pelo campo flexus.")
-    if required is not None and not releases.satisfies(required, releases.number(worktrees.development, revision)):
-        raise releases.refusal(worktrees, required, revision)
-    for document, expected in zip(("tasks", "progress"), TRACKING):
-        if settings["paths"][document] != expected:
-            raise RuntimeError(f"O ciclo ainda exige paths.{document} igual a {expected}.")
-
-
 def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...]) -> gates.Catalog:
     from runner import gates
     from runner.checkouts import tracked
@@ -318,61 +284,6 @@ def describe_schedule(event: dict | None) -> str:
     }[event["event"]]
 
 
-def configuration_revision(root: Path, document: dict, refs: str | None, head: str) -> str:
-    """Commit whose configuration a resumed cycle reads: without what an integration brought from the source branch.
-
-    That is HEAD, or the parent of the first update and, after it, the last commit that only changes the agents.
-    """
-    from runner.refs import update_commits
-    from runner.resumption import config_commit
-
-    task = document["task"]
-    updates = update_commits(root, task["id"], refs)
-    chain = git(root, "rev-list", "--first-parent", "--reverse", f"{task['base']}..{head}").split()
-    first = next((index for index, commit in enumerate(chain) if commit in updates), None)
-    if first is None:
-        return head
-    configured = [commit for commit in chain[first:] if config_commit(root, task["id"], commit)]
-    return configured[-1] if configured else git(root, "rev-parse", f"{chain[first]}^1")
-
-
-def accept_configuration(root: Path, document: dict, described: dict,
-                         authorized: bool, refs: str | None = None) -> tuple[list[str], list[str]] | None:
-    """Compare the agents with the record and, when authorized, adopt the configuration commits made after the stop.
-
-    The document is updated in memory only, so the first write of the resumption records the change with the rest.
-    Return the accepted commits and the roles that changed, or None when there was nothing to accept.
-    """
-    from runner.resumption import configuration_commits
-
-    record = document["task"]
-    commits = configuration_commits(root, record["id"], document, refs)
-    # A record from before the second review has no agent for it, and its task never opens one.
-    described = {role: agent for role, agent in described.items() if role in record["agents"]}
-    changed = [role for role in described if described[role] != record["agents"][role]]
-    if not commits:
-        if changed:
-            raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed)} diferem dos registrados.")
-        return None
-    listed = ", ".join(commit[:12] for commit in commits)
-    if not authorized:
-        raise RuntimeError(f"Retomada recusada: os agentes de {', '.join(changed) or 'nenhum papel'} diferem dos "
-                           f"registrados pelos commits de configuração {listed}. Use --accept-config para aceitá-los.")
-    print(f"Configuração aceita dos commits {listed}:", flush=True)
-    for role in described:
-        before, after = record["agents"][role], described[role]
-        if before != after:
-            print(f"  {role}: {before['harness']} · {before['model']} · {before['effort']} → "
-                  f"{after['harness']} · {after['model']} · {after['effort']}", flush=True)
-    if not changed:
-        print("  nenhum papel muda de harness, modelo ou esforço", flush=True)
-    configurations = record.get("configurations") or [{"session": 1, "commits": [], "agents": record["agents"]}]
-    record["configurations"] = [*configurations, {"session": record["sessions"] + 1, "commits": list(commits),
-                                                  "agents": described}]
-    record["agents"] = described
-    return list(commits), changed
-
-
 def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
               experiment: Target | None = None, observe: Callable[[str], None] | None = None) -> int:
     """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it.
@@ -403,9 +314,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     options.refuse(args, bool(schedule))
     from flexus_config.configuration import resolve_config
 
-    from runner import attempts, cycle, gates, notices, state, telemetry, unnoticed
-    from runner.checkouts import require_commit, tracked
+    from runner import cycle, cycle_agents, gates, notices, state, telemetry, unnoticed
+    from runner.checkouts import require_commit
     from runner.cycle_gates import CycleGates
+    from runner.cycle_resume import Preparation, recorded_stop, resumed_target
     from runner.pinned_prompt import Instructions, PinnedPrompt
 
     # Read once, before any session, from a place that no delivery writes.
@@ -437,7 +349,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         cycle.refuse_paused(recorded_state)
     if args.project_dir:
         if not args.resume:
-            check_consumer(worktrees, revision, resolve_config(target.root))
+            cycle_agents.check_consumer(worktrees, revision, resolve_config(target.root))
         if not args.dry_run and not args.resume:
             require_commit(target.root, target.base)
     if experiment:
@@ -451,30 +363,14 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         integrations.require_git()
         isolated = executions.find(target.common, target.execution)
 
-    document = None
-    prepare_resume = None
+    document = stop = None
     if args.resume:
         document = cycle.recorded_execution(recorded_state, early=args.now)
         target = resumed_target(target, revision, document)
         state.require_idle(document, "Retomada recusada")
         if isolated and not args.dry_run:
             integrations.complete(target.root, document, claims.refs)
-        head = git(target.root, "rev-parse", "HEAD")
-        configured = configuration_revision(target.root, document, claims.refs, head) if isolated else head
-
-        def prepare_resume(role: str | None) -> None:
-            resumed_target(target, revision, document)
-            if git(target.root, "rev-parse", "HEAD") != head:
-                raise RuntimeError("Retomada recusada: HEAD mudou depois da conferência do ciclo.")
-            attempts.preserve(target.root, head, document, execution, role=role, confirmed=args.confirm_partial,
-                              dry_run=args.dry_run)
-            if not args.dry_run:
-                # After an integration, the files of the worktree also hold what the source branch brought.
-                restored = resolve_config(target.root, **({} if configured == head else {
-                    "committed_config": tracked(target.root, configured, "flexus.yaml") or "{}",
-                    "profile_override": []}))
-                if resolve_agents(restored, harness, recorded_profile) != agents:
-                    raise RuntimeError("Retomada recusada: os agentes mudaram durante a preparação do checkout.")
+        stop = recorded_stop(target, document, claims.refs, bool(isolated))
     pinned = catalog(worktrees, revision, target if target.consumer else None)
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = Instructions(read_instructions(worktrees, revision, target), INSTRUCTIONS, ROLE_INSTRUCTIONS,
@@ -501,63 +397,38 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 files.wait(planned, execution.attend, records.files_wait, records.files_waiting)
                 integration.refresh(plan)
 
-    delivery = agents = None
-    execution = state.Execution(target.home / state.DIRECTORY, claims=claims)
-    workflows = None
+    delivery = agents = prepare_resume = None
+    settings = cycle_agents.read_settings(worktrees, revision, target, stop, bool(experiment))
+    workflows = settings["workflows"]
+    recoveries, origin = options.recovery_limit(args, document, settings, target.root)
+    automatic = options.resumption_limit(args, document, settings)
+    # The dry-run without harness only shows and checks the profiles of the configuration.
     if harness or document or not args.dry_run:
         # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
-        committed_config = tracked(target.root, configured, "flexus.yaml") if document else None
-        if document and committed_config is None:
-            ignored = attempts.paths(attempts.git(target.root, "ls-files", "--others", "--ignored",
-                                                 "--exclude-standard", "-z", "--", "flexus.yaml"))
-            if b"flexus.yaml" not in ignored:
-                committed_config = "{}"
-        settings = resolve_config(worktrees.development if experiment else target.root,
-                                  committed_config=committed_config,
-                                  profile_override=[] if document else None)
-        if document and target.consumer:
-            check_consumer(worktrees, revision, settings)
-        workflows = settings["workflows"]
-        recoveries, origin = options.recovery_limit(args, document, settings, target.root)
-        authorizations = choice.authorizations(recoveries)
-        # The record is compared with the agents of its own profile. A record from before T038 names none.
-        recorded_profile = document["task"].get("workflow", {}).get("name") if document else None
-        agents = resolve_agents(settings, harness, recorded_profile)
-        for role, agent in agents.items():
-            print(f"Papel {role}: {agent}", flush=True)
+        profile = cycle_agents.recorded_profile(stop)
+        agents = cycle_agents.announced_agents(settings, harness, profile)
         described = {role: agent.described() for role, agent in agents.items()}
+        authorizations = choice.authorizations(recoveries)
         if document:
-            accepted = accept_configuration(target.root, document, described, args.accept_config, claims.refs)
+            accepted = cycle_agents.accept_configuration(target.root, document, described, args.accept_config,
+                                                         claims.refs)
             if accepted:
                 records.configuration(*accepted)
-            facts = {**state.fixed_cycle(document), "authorizations": authorizations}
-            if schedule:
-                # Written with the adoption, so a killed Runner does not give the unit back.
-                facts["auto_resume"] = {**facts["auto_resume"], "used": facts["auto_resume"]["used"] + 1}
+            facts = cycle_agents.resumed_facts(document, authorizations, bool(schedule))
         else:
-            facts = {
-                "project": str(target.root), "branch": git(target.root, "rev-parse", "--abbrev-ref", "HEAD"),
-                "purpose": args.purpose or telemetry.PURPOSE,
-                "base": git(target.root, "rev-parse", "HEAD"), "runtime": revision, "harness": harness,
-                "authorizations": authorizations}
-            if args.context_builder:
-                facts["context_builder"] = True
-            if args.previous_attempts:
-                facts["previous_attempts"] = True
-            if automatic := options.resumption_limit(args, document, settings):
-                facts["auto_resume"] = {"limit": automatic, "used": 0}
+            facts = cycle_agents.new_facts(target.root, revision, args, authorizations, automatic)
         execution = state.Execution(target.home / state.DIRECTORY, facts, described,
                                     schedule.adopt if schedule else None, settled=records.request, claims=claims)
+        if stop:
+            prepare_resume = Preparation(target, revision, stop, execution, harness, profile, agents,
+                                         args.confirm_partial, args.dry_run)
         if not args.dry_run:
             if choice.logs:
                 records.logging()
             if observe:
                 observe(records.name)
     else:
-        # The dry-run without harness also shows and checks the profiles of the configuration.
-        settings = resolve_config(worktrees.development if experiment else target.root)
-        workflows = settings["workflows"]
-        recoveries, origin = options.recovery_limit(args, document, settings, target.root)
+        execution = state.Execution(target.home / state.DIRECTORY, claims=claims)
     checks = CycleGates(worktrees, revision, target, pinned, records, execution, document, claims.refs,
                         dry_run=args.dry_run, experiment=bool(experiment))
     if agents is not None:
@@ -571,7 +442,6 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                             agents_of=cache(lambda name: resolve_agents(settings, harness, name)),
                             after_plan=after_plan, **search)
     print(options.describe_recoveries(recoveries, origin, workflows), flush=True)
-    automatic = options.resumption_limit(args, document, settings)
     print(f"Retomadas automáticas: {f'até {automatic} no ciclo' if automatic else 'desligadas'}.", flush=True)
     if automatic and not schedule:
         from runner import home, scheduler
