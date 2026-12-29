@@ -426,6 +426,25 @@ def resumption_limit(args: argparse.Namespace, document: dict | None, settings: 
     return settings["auto_resume"] if args.auto_resume is None else args.auto_resume
 
 
+def recovery_limit(args: argparse.Namespace, document: dict | None, settings: dict, root: Path) -> tuple[int, str]:
+    """The recoveries of the cycle and where the number came from, with the precedence of resumption_limit."""
+    from flexus_config.configuration import project_declares
+
+    if document:
+        return document["cycle"]["authorizations"]["recoveries"], "ciclo registrado"
+    if args.recoveries is not None:
+        return args.recoveries, "--recoveries"
+    return settings["recoveries"], "flexus.yaml" if project_declares(root, "recoveries") else "padrão"
+
+
+def describe_recoveries(limit: int, origin: str, workflows: dict) -> str:
+    """The line of the start and of the preview. A profile with a lower cap is named, as it allows fewer."""
+    count = f"até {limit} por tarefa" if limit else "desligadas"
+    caps = "".join(f"; até {profile['recoveries']} no perfil {name}"
+                   for name, profile in workflows.items() if profile["recoveries"] < limit)
+    return f"Recuperações automáticas: {count} ({origin}){caps}."
+
+
 def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
               experiment: Target | None = None, observe: Callable[[str], None] | None = None) -> int:
     """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it.
@@ -706,11 +725,12 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     else:
         harness, selected = args.harness, args.tasks
         maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks or ()) or args.parallel or 1)
-        authorizations = {"recoveries": args.recoveries or 0, "logs": args.logs, "overage": args.allow_overage}
+        authorizations = {"recoveries": args.recoveries, "logs": args.logs, "overage": args.allow_overage}
     if not 1 <= maximum <= 35:
         raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
     recoveries, logs, allow_overage = (authorizations[name] for name in ("recoveries", "logs", "overage"))
-    if not 0 <= recoveries <= MAX_RECOVERIES:
+    # An absent option is resolved after the configuration is read. A given one is refused before that.
+    if recoveries is not None and not 0 <= recoveries <= MAX_RECOVERIES:
         raise RuntimeError(f"--recoveries deve estar entre 0 e {MAX_RECOVERIES}.")
     if not 0 <= (args.auto_resume or 0) <= cycle.MAX_AUTO_RESUMES:
         raise RuntimeError(f"--auto-resume deve estar entre 0 e {cycle.MAX_AUTO_RESUMES}.")
@@ -748,6 +768,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         if document and target.consumer:
             check_consumer(worktrees, revision, settings)
         workflows = settings["workflows"]
+        recoveries, origin = recovery_limit(args, document, settings, target.root)
+        authorizations["recoveries"] = recoveries
         # The record is compared with the agents of its own profile. A record from before T038 names none.
         recorded_profile = document["task"].get("workflow", {}).get("name") if document else None
         agents = resolve_agents(settings, harness, recorded_profile)
@@ -790,6 +812,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         # The dry-run without harness also shows and checks the profiles of the configuration.
         settings = resolve_config(worktrees.development if experiment else target.root)
         workflows = settings["workflows"]
+        recoveries, origin = recovery_limit(args, document, settings, target.root)
+    print(describe_recoveries(recoveries, origin, workflows), flush=True)
     automatic = resumption_limit(args, document, settings)
     print(f"Retomadas automáticas: {f'até {automatic} no ciclo' if automatic else 'desligadas'}.", flush=True)
     if automatic and not schedule:
@@ -915,6 +939,7 @@ def run_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace
     cycle_parser = argparse.ArgumentParser()
     add_cycle_options(cycle_parser, ("experiment",))
     cycle_args = cycle_parser.parse_args(["--tasks", args.task, "--purpose", "experiment", "--auto-resume", "0",
+                                          "--recoveries", "0",
                                           *(["--harness", args.harness] if args.harness else []),
                                           *(["--context-builder"] if args.condition == "B" else [])])
     cycle_args.lease = args.lease
@@ -1323,7 +1348,8 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
     parser.add_argument("--max-tasks", type=int)
     add_harness_option(parser)
     parser.add_argument("--recoveries", type=int, metavar="N",
-                        help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. Padrão: 0")
+                        help="sessões extras autorizadas por tarefa para falhas corrigíveis, de 0 a 3. "
+                             "Padrão: recoveries de flexus.yaml, ou 2")
     parser.add_argument("--auto-resume", type=int, metavar="N",
                         help="retomadas que tick pode fazer sozinho no ciclo, de 0 a 20. "
                              "Padrão: auto_resume de flexus.yaml, ou 5")

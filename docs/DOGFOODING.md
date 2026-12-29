@@ -176,7 +176,9 @@ Ele para no primeiro motivo, então o agente corrige, faz novo commit e repete. 
 python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --tasks TNNN --recoveries 1
 ```
 
-`--recoveries N` autoriza até N sessões extras por tarefa, de 0 a 3, somando todos os papéis. Cada uma tem o custo de uma sessão comum. O padrão é 0.
+`--recoveries N` autoriza até N sessões extras por tarefa, de 0 a 3, somando todos os papéis. Cada uma tem o custo de uma sessão comum.
+
+Um ciclo novo sem a opção usa `recoveries` de [`flexus.yaml`](CONFIGURATION.md) ou, sem o campo, 2. A opção prevalece sobre o arquivo, e `--recoveries 0` desliga. O início e o `--dry-run` mostram o número e a origem (`padrão`, `flexus.yaml` ou `--recoveries`), por exemplo `Recuperações automáticas: até 2 por tarefa (padrão).`, e citam o perfil cujo teto for menor. A retomada, inclusive por `tick`, mantém o número gravado e mostra a origem `ciclo registrado`. `experiment` usa sempre 0, para continuar comparável aos registros anteriores. Um consumidor fixado num runtime anterior mantém o padrão 0 daquela versão.
 
 | Volta ao mesmo papel | Para o ciclo |
 | --- | --- |

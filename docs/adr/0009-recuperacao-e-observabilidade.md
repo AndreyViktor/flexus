@@ -8,7 +8,9 @@ Qualquer recusa do Runner parava o ciclo, mesmo quando outra sessão do mesmo pa
 
 ## Decisão
 
-**Autorização explícita.** `--recoveries N` define as sessões extras por tarefa, de 0 a 3. O padrão 0 mantém o comportamento anterior, porque cada sessão tem custo.
+**Autorização explícita.** `--recoveries N` define as sessões extras por tarefa, de 0 a 3. O padrão 0 mantinha o comportamento anterior, porque cada sessão tem custo.
+
+**Atualização de 2026-12-29 (T111).** Por decisão da pessoa responsável, o padrão passou a 2, para o ciclo não parar quando o próprio agente pode corrigir a entrega. `recoveries` em `flexus.yaml` ajusta o número, inclusive 0, e a opção prevalece. As demais regras deste ADR não mudam.
 
 **Lista fechada do que é corrigível.** Só falhas de conteúdo da entrega voltam ao papel de origem. Erros de ambiente, escopo, estado e permissão param. O parecer da revisão não é repetido, para que o Runner não procure uma aprovação até obtê-la.
 

@@ -3,6 +3,7 @@
   "profiles": "auto",
   "workflow": "feature-delivery",
   "auto_resume": 5,
+  "recoveries": 2,
   "paths": {
     "tasks": "docs/TASKS.md",
     "progress": "docs/PROGRESS.md",

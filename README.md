@@ -65,7 +65,7 @@ python3 -m venv .venv
 # Inspect and run the backlog
 .venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py status
 .venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --dry-run
-.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001 --recoveries 1
+.venv/bin/python ~/.flexus/runtime/scripts/flexus-worktree.py run --harness claude-code --tasks T001
 ```
 
 Projects run at the same time, with no maximum number of executions by default and one round of gates at a time, and an exhausted quota stops only the execution that was refused. `limits --executions N|none --gates N --excess wait|refuse` shows or changes the limits.

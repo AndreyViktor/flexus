@@ -14,6 +14,7 @@
     },
     "workflow": { "const": "feature-delivery" },
     "auto_resume": { "type": "integer", "minimum": 0, "maximum": 20 },
+    "recoveries": { "type": "integer", "minimum": 0, "maximum": 3 },
     "workflows": {
       "type": "object",
       "additionalProperties": false,

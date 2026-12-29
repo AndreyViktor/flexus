@@ -75,6 +75,12 @@ def read_project_config(root: Path, validator: Draft202012Validator, content: st
     return project
 
 
+def project_declares(project_dir: Path, field: str) -> bool:
+    """Whether flexus.yaml sets the field instead of taking the default, to name where a value came from."""
+    validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
+    return field in read_project_config(project_dir.resolve(), validator)
+
+
 def validate(data: object, validator: Draft202012Validator, source: str) -> None:
     error = next(validator.iter_errors(data), None)
     if error is None:

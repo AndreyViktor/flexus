@@ -1,0 +1,22 @@
+{
+  "version": "0.4.0",
+  "task": "T111",
+  "role": "developer",
+  "summary": "Ciclo novo autoriza 2 recuperações por tarefa; recoveries em flexus.yaml ajusta de 0 a 3, --recoveries prevalece, e o início e a prévia mostram número, origem e teto menor de perfil. A retomada mantém o número gravado.",
+  "evidence": ["docs/evidence/T111.md"],
+  "decisions": [
+    "A origem sai de project_declares, que relê flexus.yaml; a saída de resolve_config só ganha recoveries.",
+    "A linha cita todo perfil com teto menor que o número, porque o perfil de cada tarefa só é conhecido depois."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "scripts/flexus-worktree.py", "symbols": ["recovery_limit", "describe_recoveries", "run_cycle", "run_experiment", "add_cycle_options"]},
+    {"path": "flexus_config/configuration.py", "symbols": ["project_declares"]},
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["properties.recoveries"]},
+    {"path": "defaults/flexus-0.1.0.json", "symbols": ["recoveries"]}
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_gates.py", "reason": "test_context_builder_is_off_by_default_and_recorded_when_chosen passa --recoveries 0 no ciclo com break-gate: ele compara os papéis com um ciclo que para no primeiro gate reprovado, e o padrão 2 abria outra sessão de developer"}
+  ]
+}

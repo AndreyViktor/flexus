@@ -274,7 +274,8 @@ class CycleGateTests(WorktreeCase):
         (self.root / "prompts.jsonl").unlink()
         self.git(self.dev, "reset", "-q", "--hard", self.first)
         (self.root / "break-gate").touch()
-        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder", code=1)
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder", "--recoveries", "0",
+                 code=1)
         (self.root / "break-gate").unlink()
         self.assertIs(self.execution()["cycle"]["context_builder"], True)
         packaged = self.prompts()
