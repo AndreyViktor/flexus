@@ -1,0 +1,120 @@
+{
+  "version": "0.4.0",
+  "task": "T111",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Numa cópia, a retomada que lê a configuração, --recoveries 0 tratado como opção ausente e a linha sem o teto do perfil reprovaram os testes novos. Duas trocas não reprovaram nada (R1 e R2). Sondas com harness simulado e o padrão novo: consumidor sem opção corrigiu a declaração e o gate; permissão recusada e uso pago pararam com causa permission, uma sessão de developer e 2 recuperações restantes; run --parallel mostrou o número certo nas duas execuções filhas; experiment ficou desligado. O RED falha pelo comportamento ausente. Sem bloqueio: interrupted_consumer, em worktree_case.py, agora abre uma sessão a mais e para por no_progress, sem afetar os testes que o usam.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_gates.py: test_default_recoveries_correct_an_incomplete_declaration_and_a_failed_gate, no Flexus. Num consumidor, o caso sem opção grava 2, e a sonda desta revisão repetiu as duas falhas e terminou em DONE com três sessões de developer."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_recoveries_source_count_and_profile_cap_are_shown_and_recorded confere o número gravado em sete combinações de arquivo e opção, e reprova quando a opção 0 é tratada como ausente. test_recoveries_is_two_by_default_and_accepts_zero_to_three cobre os valores aceitos e recusados."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "O mesmo teste confere número e origem na prévia e no início, e o teto menor do perfil na prévia."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Falha repetida: test_default_stops_a_repeated_failure_with_one_recovery_left. Com 2 recuperações: tests/runner/test_refusals.py para a permissão recusada e test_paid_overage_stops_before_a_recovery_without_spending_it para o uso pago. As sondas pela CLI, sem opção, confirmaram as duas últimas."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_resumption.py: test_resume_keeps_the_recorded_recoveries_and_ignores_the_project_setting, que reprova quando a retomada lê a configuração."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/worktrees/test_runtime_consumer.py",
+      "problem": "Nenhum teste prova que experiment ignora o padrão e o recoveries do projeto. Numa cópia sem \"--recoveries\", \"0\" em run_experiment, os seis testes de experimento passaram, e uma sonda com recoveries: 3 e gate reprovado abriu outra sessão de developer. Isso gastaria mais e tornaria a execução incomparável às já registradas. O código atual está correto.",
+      "correction": "Um caso ao lado de test_experiment_ignores_the_automatic_resumption_of_the_project, com recoveries: 3 em flexus.yaml, que exija a linha Recuperações automáticas: desligadas e reprove sem o 0 fixo.",
+      "cause": {
+        "description": "o plano indicou o teste vizinho como modelo do caso, e o tester registrou a falta só como limitação",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/worktrees/test_runtime_resumption.py",
+      "problem": "A origem mostrada na retomada não é conferida. Trocar ciclo registrado por padrão em recovery_limit não reprova o caso de C5, que só exige desligadas e a ausência de flexus.yaml na linha. O código atual mostra a origem certa.",
+      "correction": "Exigir (ciclo registrado) na linha em test_resume_keeps_the_recorded_recoveries_and_ignores_the_project_setting.",
+      "cause": {
+        "description": "o teste foi escrito antes do texto da linha e não foi completado depois",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": null,
+      "file": "docs/DOGFOODING.md",
+      "problem": "A tabela do status ainda diz que o limite das recuperações é o de run --recoveries. Agora ele também vem de flexus.yaml ou do padrão. O item Escalonamento de docs/CONFIGURATION.md tem a mesma imprecisão, ao dizer que vale dentro de --recoveries.",
+      "correction": "Citar o número de recuperações do ciclo, sem prender à opção, nos dois trechos.",
+      "cause": {
+        "description": "a revisão da documentação cobriu só os trechos que citavam o padrão 0",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_configuration.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de recoveries"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "só passa --recoveries 0 no ciclo que precisa parar no primeiro gate; as asserções não mudaram"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "o tester acrescenta os casos de C1 a C4 e passa --recoveries 0 num teste; o developer passa --recoveries 0 em test_context_builder_is_off_by_default_and_recorded_when_chosen; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "só passa --recoveries 0, porque o teste confere a causa delivery"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "acrescenta o caso de C5 e passa --recoveries 0 num ciclo que precisa parar no primeiro gate"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "só passa --recoveries 0 em dois testes; as asserções não mudaram"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "approved": true,
+      "reason": "só passa --recoveries 0, e authorizations continua conferido com 0"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "interruptores novos do agente simulado, parecer sobre os testes que o Runner lista e --recoveries 0 em stop_at_gate; o comportamento sem os interruptores não mudou"
+    }
+  ]
+}
