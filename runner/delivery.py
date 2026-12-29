@@ -252,9 +252,13 @@ class Delivery:
 
 
 class Flow:
-    """State of one delivery. A resumed one goes through the same order over the handoffs already accepted."""
+    """State of one delivery. A resumed one goes through the same order over the handoffs already accepted.
 
-    def __init__(self, delivery: Delivery, task: Task, resumption: Resumption | None = None, preview: bool = False):
+    With before, the HEAD before the open session, a preview also reads and accepts what that session committed.
+    """
+
+    def __init__(self, delivery: Delivery, task: Task, resumption: Resumption | None = None, preview: bool = False,
+                 before: str | None = None):
         self.delivery = delivery
         self.root = delivery.root
         self.task = task
@@ -280,6 +284,7 @@ class Flow:
         self.resumption = resumption
         self.recorded = list(resumption.accepted) if resumption else []
         self.preview = preview
+        self.before = before
         # IDs of the accepted plan, or None in a trivial task, whose review numbers the acceptance from C1.
         self.criteria: list[str] | None = None
         # Paths of the files of an accepted plan 0.3.0, or None when no such plan lists them.
@@ -447,6 +452,8 @@ class Flow:
             self.stages.append(stage)
             return handoff
         resumption, self.resumption = self.resumption, None
+        if self.before:
+            self._check_open(role, resumption, accept)
         # What only the next session is told. A recovery replaces it.
         notes: list[str] = []
         if resumption:
@@ -607,6 +614,16 @@ class Flow:
 
         return used, {"original": base.described(), "used": used.described(), "reason": step["reason"],
                       "count": step["count"]}
+
+    def _check_open(self, role: str, resumption: Resumption, accept: Callable[[dict, str], None]) -> None:
+        """Read and accept the commit of the open session as _session does, and stop there."""
+        pending = resumption.pending
+        if not pending or pending["role"] != role:
+            raise DeliveryError(f"{self.task.id}: não há sessão aberta de {role} no estado registrado.")
+        own = handoff_path(self.task.id, resumption.document["task"]["sessions"], role)
+        justified = set(altered_tests(self.root, self.stages)) if role == DEVELOPER else set()
+        accept(self._read_result(role, own, self.before, pending["base"], justified), own)
+        raise _Reached(role)
 
     def _session(self, role: str, attempt: int, own: str, start: str, justified: set[str],
                  details: Sequence[str], accept: Callable[[dict, str], None], facts: Sequence[str] = (),

@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from delivery_case import DEVELOPER, FULL, RED_TEST, ROOT, case
+from delivery_case import BACKLOG, DEVELOPER, FULL, RED_TEST, REVIEWER, ROOT, SECOND, case, finding
 from test_resume import ResumeCase
 
 COMMAND = ROOT / "scripts" / "flexus-worktree.py"
@@ -85,6 +85,67 @@ class CheckingTests(CheckingCase):
         self.assertEqual([code for code, _ in self.checks], [0] * len(FULL))
 
 
+class CheckingSessionTests(CheckingCase):
+    """Sessions whose replay differs from a first delivery (T113)."""
+
+    def codes(self):
+        return [code for code, _ in self.checks]
+
+    def test_recovery_session_is_checked_from_the_commit_before_it(self):
+        self.recoveries = 1
+        result, _ = self.execute(developer=[lambda: self.implement(summary=None), self.implement])
+        self.assertEqual((result, self.codes()), (0, [0, 0, 1, 0, 0]))
+
+    def test_both_reviews_and_their_correction_are_checked(self):
+        self.feature_check = True
+        self.backlog("T001 | TODO | — | somar valores | [FLUXO:critical] risco em cálculo. total soma a lista")
+        first, second = "docs/handoffs/T001/4-reviewer.json", "docs/handoffs/T001/5-second_reviewer.json"
+
+        def request(name):
+            self.request_changes(name)
+            self.state("IN_PROGRESS")
+
+        def correct():
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": f"{first}#R1", "action": "trata vazio"},
+                                              {"finding": f"{second}#R2", "action": "trata vazio"}])
+
+        result, _ = self.execute(developer=[self.implement, correct],
+                                 reviewer=[lambda: request("R1"), self.approve_open],
+                                 second_reviewer=[lambda: request("R2"), self.review])
+        self.assertEqual((result, self.roles()), (0, FULL + [SECOND, DEVELOPER, REVIEWER, SECOND]))
+        self.assertEqual(self.codes(), [0] * len(self.sessions))
+
+    def test_wait_for_a_person_exits_zero_without_a_handoff(self):
+        def wait():
+            self.state("BLOCKED")
+            self.replace(BACKLOG, "total soma a lista |", "total soma a lista. [AGUARDA_HUMANO] decidir |")
+
+        self.execute(technical_planner=[wait])
+        self.assertEqual(self.codes(), [0])
+
+    def test_earlier_handoff_changed_by_the_session_names_its_path(self):
+        def rewrite():
+            self.implement()
+            self.write(self.sessions[0]["handoff"], "{}")
+
+        with self.assertRaises((RuntimeError, ValueError)):
+            self.execute(developer=[rewrite])
+        code, lines = self.checks[-1]
+        self.assertEqual(code, 1)
+        self.assertIn(self.sessions[0]["handoff"], "\n".join(lines))
+
+    def test_finding_persisting_with_a_lower_severity_is_refused(self):
+        def correct():
+            self.replace("product.py", "sum(values)", "sum(values or ())")
+            self.hand(DEVELOPER, resolutions=[{"finding": "R1", "action": "trata vazio"}])
+
+        reason = self.refused(developer=[self.implement, correct],
+                              reviewer=[lambda: self.request_changes("R1"),
+                                        lambda: self.review(findings=[finding("R1", "note")])])
+        self.assertIn("R1", reason)
+
+
 class RunnerStillRefusesTests(CheckingCase):
     """The command is an aid. Without it, the Runner refuses the same delivery (T113, C5)."""
 
@@ -93,6 +154,11 @@ class RunnerStillRefusesTests(CheckingCase):
             self.execute(developer=[lambda: self.implement(summary=None)])
         self.assertIn("summary", str(raised.exception))
         self.assertEqual(self.checks, [])
+
+    def test_accepted_delivery_still_stops_at_a_failed_gate(self):
+        with self.assertRaisesRegex(RuntimeError, "unit"):
+            self.execute(developer=[self.ungreen])
+        self.assertEqual(self.checks[-1][0], 0)
 
 
 if __name__ == "__main__":
