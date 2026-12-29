@@ -138,6 +138,8 @@ python3 -m venv .venv
 .venv/bin/python -m flexus_config --project-dir /caminho/do/projeto --profiles swift react
 ```
 
+Para desenvolver o Flexus ou rodar o backlog dele, instale `requirements-dev.txt`, que inclui `requirements-config.txt` e a versão exata do Ruff do gate [`code-limits`](GATES.md#limites-do-código).
+
 A CLI imprime JSON resolvido no sucesso. Configuração ou manifesto inválido retorna código 1, com o arquivo ou campo pertinente em stderr. Erros de sintaxe da CLI retornam 2. A inspeção lê os arquivos declarados e seus metadados locais, sem carregar `.env`, executar comandos do consumidor ou consultar provedores. A CLI legada `scripts/run-codex-tasks.py` continua usando seu contrato da fase A.
 
 O campo opcional `flexus` diz a versão do Flexus que o projeto exige: uma mínima, como `">=0.12"`, que roda na versão ativa, ou uma fixa, como `"0.12.0"`. Use aspas. Sem o campo, o projeto roda na ativa. A [instalação](INSTALLATION.md) explica a escolha e a atualização. O campo antigo `runtime`, com o hash completo de um commit validado, continua aceito, com aviso, e não vale junto com `flexus`. O `flexus.yaml` do próprio Flexus não recebe nenhum dos dois.

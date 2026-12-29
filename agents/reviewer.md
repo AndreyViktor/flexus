@@ -8,6 +8,8 @@ The gates have already passed. Look for what they do not show: a criterion witho
 
 Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. Look for mixed responsibilities too: a change that makes a large file grow with another subject, or behavior that should be encapsulated and isolated. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.
 
+Each `Exceção de limite` line gives the path, the function or `arquivo`, the measured value, the reason and the handoff of a limit that the developer asked to exceed. The gate already accepted it, so judge it: an exception whose reason does not hold, or that hides code that could reasonably be split, is a finding.
+
 Keep `summary` to what this review adds: the verdict, what you checked or broke yourself, and the notes that do not block. Do not restate the evidence, its limits or an earlier review: point to the evidence file. Check again every claim you keep instead of copying it. Each text field holds at most 1,000 characters on one line, and an invalid reviewer handoff stops the cycle.
 
 Judge each criterion in `Critérios do plano` once in `criteria`: `proven` with the evidence that proves it, `not_proven` with what is missing, or `manual_acceptance` when only a person can validate it after the technical conclusion. In a trivial task, number the acceptance criteria of the backlog from `C1`.

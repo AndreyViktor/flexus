@@ -8,6 +8,14 @@ O [catálogo de dogfooding](../quality-gates/dogfood.json) define os comandos do
 
 A suíte `tests/runner` roda em [grupos](DOGFOODING.md#grupos-do-gate-runner), um gate por grupo. Um arquivo `test*.py` novo ali entra em um grupo de [tests/run_group.py](../tests/run_group.py), e sem isso os gates `runner-*` reprovam.
 
+O gate `code-limits` confere os [limites do código](GATES.md#limites-do-código) que a tarefa mexeu. Instale `requirements-dev.txt` no `.venv`. Antes do commit, o developer mede a própria entrega com o mesmo verificador, informando o commit inicial da tarefa:
+
+```sh
+.venv/bin/python -c 'import sys; from pathlib import Path; from runner import code_limits, gates; print(code_limits.check(gates.Context(Path.cwd(), sys.argv[1], frozenset())) or "dentro dos limites")' <commit-inicial>
+```
+
+Para ver a complexidade de um arquivo, use `.venv/bin/ruff check --isolated --select C901 <arquivo>`.
+
 Em `tests/worktrees`, um teste espera o evento que prova, nunca um tempo fixo. Use `until`, `ended`, `gone` ou `cli`, de [worktree_case.py](../tests/worktrees/worktree_case.py), cujo limite `HANG_SECONDS` só detecta travamento. Um processo preso de fixture sai quando o teste o solta, e `ORPHAN_SECONDS` só evita órfão. Todo bloco `with Popen` encerra o grupo do processo antes de sair, porque a saída do bloco espera sem limite. `tests/config/test_worktree_waits.py` reprova o tempo fixo que encontrar. A busca é estática e não vê tentativas contadas com `range`.
 
 Nenhum gate de comando lê `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/FINDINGS.md`, `docs/specs/` ou `docs/design/` do próprio checkout: o ciclo novo [reaproveita os gates](GATES.md#conferência-inicial) quando só esses documentos mudaram. Um teste que precise de um deles usa uma cópia na fixture.

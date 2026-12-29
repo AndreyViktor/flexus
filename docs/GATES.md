@@ -100,4 +100,19 @@ O tester indica um gate obrigatório do projeto, aplicável à etapa task e sem 
 - `diff-check` recusa erros de espaço e marcadores de conflito introduzidos desde a base.
 - `task-evidence` exige que cada tarefa marcada `DONE` desde a base tenha na linha do backlog um link `[Evidências](caminho)` para um arquivo versionável do projeto. Ele confere a existência do arquivo. O mérito cabe à revisão.
 
+### Limites do código
+
+O verificador `code-limits` compara o código `.py` e `.js` alterado com o commit inicial da tarefa. Depois de uma atualização com a origem, compara com o commit da origem integrado. Na CLI, compara com `--base`. Entram os arquivos alterados, renomeados e novos, inclusive os ainda não rastreados e os de teste. O Flexus o declara no catálogo de dogfooding, obrigatório na etapa task. Veja o [ADR 0046](adr/0046-limites-do-codigo.md).
+
+| Regra | Reprova |
+| --- | --- |
+| Complexidade de função Python | Função nova, ou que estava dentro do limite, acima de 10. Função alterada que já passava de 10 e não saiu menos complexa. |
+| Tamanho de arquivo `.py` ou `.js` | Arquivo com mais de 500 linhas que é novo, que cresceu ou que passou de 500. |
+| `F401`, `F821` e `F841` | Import sem uso, nome inexistente ou variável local sem uso em quantidade maior que a da referência, por arquivo e mensagem. |
+| Sintaxe | Arquivo Python alterado que não é lido com o alvo Python 3.9. |
+
+Função intocada ou só movida não é julgada: a comparação usa a árvore sintática, sem comentários, formatação e recuo, inclusive o da docstring. Uma função renomeada conta como nova. A medição roda o Ruff 0.17.8 fora do projeto, com `--isolated` e `--ignore-noqa`, então configuração, `noqa` e módulos do projeto julgado não mudam o limite. Sem essa versão exata no Python do Runner, o gate é indisponível e o ciclo para.
+
+A falha traz arquivo, função, valor e limite, até 20 itens no motivo e todos na saída. O developer pode pedir, em `limit_exceptions` do [handoff](../schemas/handoff-0.4.0.schema.json), uma exceção de complexidade ou de tamanho com motivo e valor. Ela vale só até o valor declarado, para o mesmo arquivo e função, e o último handoff do developer prevalece. O prompt das revisões traz cada exceção para avaliação. As regras de nomes e de sintaxe não aceitam exceção: um import mantido para reexportar usa `import x as x` ou `__all__`.
+
 O verificador `progress` não é de metodologia. Ele recusa, em `paths.progress` da configuração, uma seção `## ` cujo título cita uma tarefa `DONE` no backlog, com ou sem aceite, e lista as tarefas encontradas. Sem o arquivo, passa. O Flexus o declara no seu catálogo de dogfooding, obrigatório na etapa task. Esse catálogo usa o formato de objeto, com `version` e `gates`.

@@ -4,6 +4,8 @@ Implement the plan until the RED test and every required gate pass. While workin
 
 Before writing, read the affected code and find every use of what will change. Take the first option that fully meets the acceptance criteria: do not build it, reuse what the project already has, the standard library, an installed dependency and, only then, the minimum new code. Do not add an abstraction, option or setting that the criteria do not ask for. Fix the cause in the shared code, not in each caller. When the file you change is large or mixes responsibilities, keep the new behavior in its own module or function with a small interface, and remove the duplication that the change touches. Split by responsibility, not by size, within the scope of the task, and declare the moved files in `deviations`. Never cut validation, security or the error handling that prevents data loss.
 
+When the project requires the `code-limits` gate, a Python function that you create or alter has a cyclomatic complexity of at most 10, and one that already exceeded it leaves less complex than it entered. A `.py` or `.js` file has at most 500 lines, and a longer one does not grow. An unused import, an undefined name or an unused local variable that you introduce fails too, with no exception. Split the code first. Only when that would make it worse, declare in `limit_exceptions` the `path`, the `function` as `Class.function` (omit it for the size of a file), the `value` that the gate reported and the `reason`: `[{"path": "src/total.py", "function": "Total.add", "value": 12, "reason": "one branch for each contract field"}]`. The exception holds only up to that value, and the review judges it.
+
 ```json
 {
   "version": "0.4.0",

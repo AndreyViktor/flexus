@@ -47,3 +47,4 @@
 | [0043](adr/0043-comando-flexus-e-versao-minima.md) | Proposto | Um comando `flexus` por máquina, instalado de um pacote com o commit inteiro, e projetos que declaram versão mínima ou fixa; substitui em parte a decisão 0035. |
 | [0044](adr/0044-tarefas-sem-correlacao.md) | Proposto | `run --parallel N` executa juntas só tarefas sem dependência, separação nem arquivos em comum nos planos; as demais esperam e recebem a origem antes de continuar. |
 | [0045](adr/0045-recusa-resolvida.md) | Proposto | Uma recusa automática de ação local, resolvida sem repetição e com entrega completa, deixa de parar o ciclo e vai para a revisão; substitui em parte a decisão 0012. |
+| [0046](adr/0046-limites-do-codigo.md) | Proposto | Um verificador com o Ruff fixado reprova complexidade, tamanho e nomes só no código que a tarefa mexeu, com exceção declarada e julgada na revisão. |

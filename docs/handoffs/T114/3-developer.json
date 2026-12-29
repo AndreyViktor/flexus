@@ -1,0 +1,39 @@
+{
+  "version": "0.4.0",
+  "task": "T114",
+  "role": "developer",
+  "summary": "Verificador code-limits com Ruff 0.17.8, referência no commit inicial da tarefa ou na origem integrada, limit_exceptions no handoff e no prompt das revisões, gate no catálogo, documentação e ADR 0046.",
+  "evidence": ["docs/evidence/T114.md", "docs/adr/0046-limites-do-codigo.md"],
+  "decisions": [
+    "A docstring é comparada sem o recuo, para uma função movida para uma classe não contar como alterada.",
+    "O prompt da revisão lê os handoffs entre dois commits completos, para não repetir consulta ao Git.",
+    "A promoção em duas etapas exige retirar por um commit a entrada do catálogo e o teste que a exige, como na evidência."
+  ],
+  "deviations": [
+    {"reason": "gates.py não podia crescer: a identificação das falhas saiu para um módulo próprio, com os nomes ainda importáveis de runner.gates", "paths": ["runner/failures.py"]},
+    {"reason": "test_runtime_gates.py já passava de 500 linhas e não podia crescer com o caso novo: os scripts do agente simulado saíram dele", "paths": ["tests/worktrees/agent_scripts.py"]},
+    {"reason": "o teste da divisão dos grupos esperava o grupo resume só com resume, e o tester incluiu code_limits nele", "paths": ["tests/config/test_run_group.py"]}
+  ],
+  "components": [
+    {"path": "runner/code_limits.py", "symbols": ["check", "declared", "claims", "changed_code"]},
+    {"path": "runner/failures.py", "symbols": ["fingerprint", "failed_tests"]},
+    {"path": "runner/refs.py", "symbols": ["compared_base"]},
+    {"path": "runner/reuse.py", "symbols": ["cycle_events"]},
+    {"path": "runner/gates.py", "symbols": ["Context", "VERIFIERS"]},
+    {"path": "runner/delivery.py", "symbols": ["Flow._claims"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["task_reference", "gate_context", "run_gates"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_code_limits.py", "symbols": ["CodeLimitsTests"]},
+    {"path": "tests/runner/test_handoffs.py", "symbols": ["HandoffTests.test_limit_exception_needs_a_reason_and_reaches_the_review"]},
+    {"path": "tests/runner/test_integration.py", "symbols": ["IntegrationTests.test_limits_compare_with_the_source_that_an_update_brought"]},
+    {"path": "tests/worktrees/test_runtime_gates.py", "symbols": ["CycleGateTests.test_limits_compare_each_delivery_with_the_initial_commit_of_the_task"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_code_limits.py", "reason": "acrescenta os casos de C2 a C9; o caso do RED fica igual, e a função geradora ganhou nome e retorno opcionais com o mesmo resultado padrão"},
+    {"path": "tests/runner/test_handoffs.py", "reason": "acrescenta o caso da exceção sem motivo e das linhas no prompt da revisão"},
+    {"path": "tests/runner/test_integration.py", "reason": "acrescenta o caso da referência depois de atualizar a branch com a origem"},
+    {"path": "tests/worktrees/test_runtime_gates.py", "reason": "acrescenta o caso do ciclo e move CHECK, sem alteração, para agent_scripts.py"},
+    {"path": "tests/config/test_run_group.py", "reason": "o caso do arquivo repetido passa a inserir o nome no grupo resume sem depender do que o grupo já lista"}
+  ]
+}

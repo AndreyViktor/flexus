@@ -57,7 +57,8 @@ Requirements: macOS, Linux or Windows through WSL2 (native Windows is not suppor
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -r requirements-config.txt
+# requirements-dev.txt adds the pinned Ruff that the backlog of Flexus itself requires
+.venv/bin/pip install -r requirements-dev.txt
 
 # Install the first runtime from a clean HEAD (creates ~/.flexus/runtime)
 .venv/bin/python scripts/flexus-worktree.py init HEAD

@@ -20,4 +20,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** O runtime `54f5406` não lê um catálogo com verificador novo. Depois da entrega, uma pessoa promove em duas etapas, conforme o [ADR 0007](adr/0007-catalogo-e-executor-de-gates.md).
 
-**Próximo passo.** Tester.
+**Implementação.** Entregue, com os critérios e os limites na [evidência](evidence/T114.md).
+
+**Próximo passo.** Revisão. Depois, uma pessoa promove em duas etapas.
