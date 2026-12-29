@@ -2,7 +2,9 @@
 
 O comando `flexus` é instalado uma vez por máquina e usado dentro de qualquer projeto. Cada versão tem um número, e cada projeto declara em `flexus.yaml` a que exige. A decisão está no [ADR 0043](adr/0043-comando-flexus-e-versao-minima.md).
 
-**Publicação pendente.** Os comandos com o endereço do GitHub só funcionam depois que uma pessoa publicar a tag da versão.
+**Versão publicada.** `v0.12.0`, em 2026-12-28.
+
+**O que o projeto precisa ter.** Um repositório Git com `docs/TASKS.md` e o catálogo de gates `quality-gates/project.json`, descrito em [Gates](GATES.md), já em um commit. O `flexus.yaml` ajusta a [configuração](CONFIGURATION.md).
 
 ## Instalar
 
