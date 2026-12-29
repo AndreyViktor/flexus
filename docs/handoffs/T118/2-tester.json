@@ -1,0 +1,63 @@
+{
+  "version": "0.4.0",
+  "task": "T118",
+  "role": "tester",
+  "red": {
+    "gate": "runner-resume",
+    "test": "test_only_changed_python_lines_are_tested",
+    "cause": "AssertionError: 1 != 0"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": ["UnnoticedTests.test_only_changed_python_lines_are_tested"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": ["UnnoticedTests.test_summary_names_the_reason_for_a_line_no_test_runs"],
+      "criteria": ["C2"]
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": ["UnnoticedTests.test_file_argument_tests_every_line_of_that_file_only"],
+      "criteria": ["C5"]
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": ["UnnoticedTests.test_checkout_and_git_stay_the_same_and_leave_nothing_behind"],
+      "criteria": ["C4"]
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": ["UnnoticedTests.test_waits_for_the_gate_slot_and_runs_after_it_is_released"],
+      "criteria": ["C6"]
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": ["UnnoticedTests.test_sigterm_while_waiting_leaves_no_process_and_no_file"],
+      "criteria": ["C4"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": ["UnnoticedTests.setUp", "PRODUCT", "CHANGED", "TESTS"]
+    }
+  ],
+  "limitations": [
+    "Formato fixado pelos testes, a confirmar no desenvolvimento: linha de resumo 'testadas: N · notadas: N · não notadas: N · deixadas de fora: N'; linha de cada alteração não notada 'arquivo:linha'; motivo 'nenhum teste ligado'.",
+    "C2 não tem caso para os motivos quantidade e tempo; o limite de quantidade exige dezenas de alterações e o de tempo, a espera de um teste lento.",
+    "C4 não cobre o laço infinito que estoura o tempo da alteração nem o SIGTERM durante a execução; o SIGTERM é provado só enquanto a CLI espera a vez, sem tempo fixo.",
+    "C3 (linhas no prompt da revisão, em tests/runner/test_facts.py) e o ciclo real de C6 (tests/worktrees/test_runtime_usage.py) não têm teste neste RED.",
+    "Os testes usam repositório Git real e processos reais, sem limites reduzidos: a espera tem como teto 120 s, só contra travamento.",
+    "C7 (medição em T107, T108 e T113 e evidência) não é testável aqui.",
+    "Nenhum teste prova o resultado de uma alteração executada de verdade: a análise de mutação é do desenvolvimento."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui o módulo test_unnoticed no grupo resume, para o gate runner-resume rodá-lo; sem isso a divisão reprova antes dos testes"
+    }
+  ]
+}

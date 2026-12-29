@@ -1,0 +1,198 @@
+"""Changes that no test notices: real Git, real processes and the CLI of runner.unnoticed, in a temporary repository."""
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from runner import limits
+
+ROOT = Path(__file__).resolve().parents[2]
+HANG_SECONDS = 120
+SUMMARY = re.compile(r"testadas: (\d+) · notadas: (\d+) · não notadas: (\d+) · deixadas de fora: (\d+)")
+WAITING = re.compile(r"(?i)espera|aguard")
+PRODUCT = """def total(values):
+    return sum(values)
+
+
+def label(value):
+    return "item " + str(value)
+"""
+# Line 2 is changed in a way that a test notices, and line 6 in a way that no test notices.
+CHANGED = PRODUCT.replace("return sum(values)", "return sum(values) + 0").replace("str(value)", 'str(value) + "!"')
+TESTS = """import unittest
+
+from product import label, total
+
+
+class TotalTests(unittest.TestCase):
+    def test_total(self):
+        self.assertEqual(total([1, 2]), 3)
+
+    def test_label_runs(self):
+        label(1)
+"""
+
+
+class UnnoticedTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="flexus-unnoticed-")
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name).resolve()
+        self.root = base / "project"
+        self.scratch = base / "scratch"
+        self.outside = base / "outside"
+        for path in (self.root, self.scratch, self.outside):
+            path.mkdir()
+        self.git("init", "-qb", "main")
+        for key, value in (("user.name", "Flexus Test"), ("user.email", "flexus@example.invalid"),
+                           ("commit.gpgsign", "false")):
+            self.git("config", key, value)
+        self.write("product.py", PRODUCT)
+        self.write("tests/test_product.py", TESTS)
+        self.write("README.md", "# Produto\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "chore: fixture")
+        self.base = self.git("rev-parse", "HEAD")
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+
+    def write(self, path, text):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def commit(self, files):
+        for path, text in files.items():
+            self.write(path, text)
+        self.git("add", ".")
+        self.git("commit", "-qm", "feat(T001): delivery")
+
+    def command(self, *arguments):
+        return [sys.executable, "-B", "-m", "runner.unnoticed", *arguments, "--project-dir", str(self.root)]
+
+    def environment(self):
+        """The temporary directory of the CLI is private, so a leftover shows up in it."""
+        environment = dict(os.environ)
+        environment["TMPDIR"] = str(self.scratch)
+        return environment
+
+    def run_cli(self, *arguments, code=0):
+        result = subprocess.run(self.command(*arguments), cwd=ROOT, capture_output=True, text=True,
+                                timeout=HANG_SECONDS, env=self.environment())
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, code, output)
+        return output
+
+    def summary(self, output):
+        """Tested, noticed, not noticed and left out, from the summary line."""
+        match = SUMMARY.search(output)
+        self.assertIsNotNone(match, output)
+        return tuple(int(number) for number in match.groups())
+
+    def snapshot(self):
+        """Head, refs, status, index and bytes of every file outside .git."""
+        files = {path.relative_to(self.root).as_posix(): path.read_bytes()
+                 for path in self.root.rglob("*")
+                 if path.is_file() and ".git" not in path.relative_to(self.root).parts}
+        return (self.git("rev-parse", "HEAD"), self.git("for-each-ref"), self.git("status", "--porcelain=v1", "--ignored"),
+                (self.root / ".git" / "index").read_bytes(), files)
+
+    def until(self, condition, message):
+        """Wait for an event; the limit only stops a hang."""
+        deadline = time.monotonic() + HANG_SECONDS
+        while not condition():
+            if time.monotonic() > deadline:
+                self.fail(f"tempo esgotado: {message}")
+            time.sleep(0.05)
+
+    def test_only_changed_python_lines_are_tested(self):
+        """C1: the lines that the task adds or changes in Python code, and nothing from tests, docs or old lines."""
+        self.commit({"product.py": CHANGED, "tests/test_product.py": TESTS + "# revisado\n",
+                     "README.md": "# Produto novo\n"})
+        output = self.run_cli("--base", self.base)
+        self.assertEqual(self.summary(output), (2, 1, 1, 0), output)
+        self.assertIn("product.py:6", output)
+        self.assertNotIn("product.py:2", output)
+        self.assertNotIn("README.md", output)
+        self.assertNotIn("test_product.py:", output)
+
+    def test_summary_names_the_reason_for_a_line_no_test_runs(self):
+        """C2: a line that no test executes is left out, with the reason in the output."""
+        self.commit({"product.py": PRODUCT + "\n\ndef spare(value):\n    return value\n"})
+        output = self.run_cli("--base", self.base)
+        self.assertEqual(self.summary(output), (0, 0, 0, 1), output)
+        self.assertIn("nenhum teste ligado", output)
+
+    def test_file_argument_tests_every_line_of_that_file_only(self):
+        """C5: with a file and no --base, every line of that file is tested and no line of another file."""
+        self.commit({"other.py": "def other():\n    return 1\n"})
+        output = self.run_cli("product.py")
+        self.assertEqual(self.summary(output), (2, 1, 1, 0), output)
+        self.assertIn("product.py:6", output)
+        self.assertNotIn("other.py", output)
+
+    def test_checkout_and_git_stay_the_same_and_leave_nothing_behind(self):
+        """C4: head, refs, status, index and file bytes are equal before and after, with no temporary file left."""
+        self.commit({"product.py": CHANGED})
+        before = self.snapshot()
+        self.run_cli("--base", self.base)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(list(self.scratch.iterdir()), [])
+
+    def test_waits_for_the_gate_slot_and_runs_after_it_is_released(self):
+        """C6: while the only gate slot is taken, the CLI says it waits and tests nothing until the slot is freed."""
+        self.commit({"product.py": CHANGED})
+        descriptor, _ = limits.occupy(self.root / ".git", limits.GATES, wait=False)
+        output_file = self.outside / "output.txt"
+        with output_file.open("w") as output:
+            process = subprocess.Popen(self.command("--base", self.base), cwd=ROOT, stdout=output,
+                                       stderr=subprocess.STDOUT, env=self.environment(), start_new_session=True)
+        try:
+            self.until(lambda: process.poll() is not None or WAITING.search(output_file.read_text(encoding="utf-8")),
+                       "a espera da vez")
+            self.assertIsNone(process.poll(), output_file.read_text(encoding="utf-8"))
+            os.close(descriptor)
+            descriptor = None
+            self.assertEqual(process.wait(timeout=HANG_SECONDS), 0, output_file.read_text(encoding="utf-8"))
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+        self.assertEqual(self.summary(output_file.read_text(encoding="utf-8")), (2, 1, 1, 0))
+
+    def test_sigterm_while_waiting_leaves_no_process_and_no_file(self):
+        """C4: an interruption by SIGTERM ends the CLI and its group, and leaves no temporary directory."""
+        self.commit({"product.py": CHANGED})
+        before = self.snapshot()
+        descriptor, _ = limits.occupy(self.root / ".git", limits.GATES, wait=False)
+        output_file = self.outside / "output.txt"
+        with output_file.open("w") as output:
+            process = subprocess.Popen(self.command("--base", self.base), cwd=ROOT, stdout=output,
+                                       stderr=subprocess.STDOUT, env=self.environment(), start_new_session=True)
+        try:
+            self.until(lambda: process.poll() is not None or WAITING.search(output_file.read_text(encoding="utf-8")),
+                       "a espera da vez")
+            self.assertIsNone(process.poll(), output_file.read_text(encoding="utf-8"))
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=HANG_SECONDS)
+        finally:
+            os.close(descriptor)
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(process.pid, 0)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(list(self.scratch.iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
