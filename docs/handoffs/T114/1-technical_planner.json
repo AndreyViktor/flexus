@@ -1,0 +1,292 @@
+{
+  "version": "0.4.0",
+  "task": "T114",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Uma função Python nova tem complexidade ciclomática de até 10.",
+      "verification": "tests/runner/test_code_limits.py, pela CLI runner.gates num repositório temporário com o verificador code-limits: função nova com 10 passa e com 11 reprova. É o RED: hoje o schema do catálogo recusa o verificador."
+    },
+    {
+      "id": "C2",
+      "criterion": "Uma função que já passava de 10 e foi alterada sai menos complexa do que entrou.",
+      "verification": "test_code_limits.py: função que entrou com 13 e foi alterada passa com 12 e reprova com 13 e com 14. Uma que entrou com 9 e sai com 11 também reprova."
+    },
+    {
+      "id": "C3",
+      "criterion": "Um arquivo de código com mais de 500 linhas não cresce, e um novo tem até 500. Vale para Python e para o JavaScript do painel.",
+      "verification": "test_code_limits.py, um subTest por regra em .py e em .js: novo com 500 passa e com 501 reprova; arquivo de 510 alterado com 510 passa e com 511 reprova; arquivo de 499 que vai a 501 reprova."
+    },
+    {
+      "id": "C4",
+      "criterion": "O que a tarefa não mexeu não reprova, e uma função só movida não conta como alterada.",
+      "verification": "test_code_limits.py: função de 13 intocada num arquivo alterado e em arquivo não alterado passa; a mesma função movida no arquivo, para outro arquivo e para dentro de uma classe passa. Uma cópia, com a original no lugar, reprova como nova. Import sem uso que já existia não reprova."
+    },
+    {
+      "id": "C5",
+      "criterion": "A falha diz arquivo, função, valor e limite.",
+      "verification": "test_code_limits.py: a linha de resultado do gate traz caminho, Classe.função, valor e limite, e no caso de arquivo o caminho, as linhas e o limite. Em test_runtime_gates.py, a linha Recuperação do papel do developer traz o mesmo motivo."
+    },
+    {
+      "id": "C6",
+      "criterion": "Uma exceção exige motivo registrado na entrega, e a revisão recebe cada uma para avaliar.",
+      "verification": "test_code_limits.py: com exceção declarada no handoff do developer o gate passa e mostra a exceção; sem ela, ou com valor medido acima do declarado, reprova. tests/runner/test_handoffs.py: limit_exceptions sem reason é recusado pelo Runner, e o prompt da revisão traz uma linha por exceção com caminho, função, valor, motivo e handoff."
+    },
+    {
+      "id": "C7",
+      "criterion": "A comparação usa o commit inicial da tarefa, e a entrega não consegue mudar o limite que a julga.",
+      "verification": "test_code_limits.py: a entrega acrescenta ruff.toml, [tool.ruff] em pyproject.toml, noqa por linha e por arquivo, um ruff.py na raiz e retira o gate do catálogo, e continua reprovada. tests/worktrees/test_runtime_gates.py: numa segunda entrega do developer, a função é comparada com o commit inicial da tarefa, e não com a primeira entrega. tests/runner/test_integration.py: depois de uma atualização com a origem, a referência é o commit da origem integrado."
+    },
+    {
+      "id": "C8",
+      "criterion": "Variável inexistente, import sem uso e variável local sem uso introduzidos pela tarefa reprovam, com arquivo, linha e nome.",
+      "verification": "test_code_limits.py: um caso novo de F821, F401 e F841 reprova, e o mesmo caso já existente no commit inicial passa. Um arquivo Python com erro de sintaxe reprova com o caminho."
+    },
+    {
+      "id": "C9",
+      "criterion": "A versão exata do Ruff está declarada nas dependências de desenvolvimento, e o ponto de partida foi medido de novo com ele antes de fixar o limite.",
+      "verification": "test_code_limits.py: requirements-dev.txt declara a mesma versão que runner/code_limits.py exige, e requirements-config.txt não traz ruff. Com ruff ausente ou de outra versão, simulado por patch, o gate para com GateUnavailable e a instrução de instalação. docs/evidence/T114.md traz o comando e os números da medição."
+    }
+  ],
+  "steps": [
+    "RED (tester): criar tests/runner/test_code_limits.py com repositório Git temporário e a CLI runner.gates em subprocesso, como GateTests.run_stage de tests/runner/test_gates.py. Não importar runner.code_limits no topo, para o RED ser AssertionError e não ImportError. Incluir code_limits no grupo resume, o mais curto, em tests/run_group.py. Gate do RED: runner-resume.",
+    "Criar requirements-dev.txt com -r requirements-config.txt e ruff==0.17.8. O Ruff não entra em requirements-config.txt, porque launcher/flexus_build.py publica esse arquivo como Requires-Dist.",
+    "Criar runner/code_limits.py com check(context, output) -> str | None. Ele lista os arquivos .py e .js alterados com git diff --name-status -M -z, grava as duas versões de cada .py num diretório temporário e roda o Ruff uma vez para os dois lados. Um arquivo renomeado compara com o caminho antigo.",
+    "Medir com [sys.executable, -I, -B, -m, ruff, check, --isolated, --no-cache, --ignore-noqa, --target-version py39, --select C901,F401,F821,F841, --config lint.mccabe.max-complexity=0, --output-format json]. Com o limite 0 sai o valor de toda função, na mensagem (N > 0). location.row é a linha do def, a mesma de node.lineno do ast, que dá Classe.função.",
+    "Casar as funções das duas versões nesta ordem, consumindo cada função antiga uma vez: mesmo lugar e mesmo ast.dump; ast.dump igual em outro lugar (movida); mesmo arquivo e nome qualificado (alterada); única função que sumiu com o mesmo nome (movida e alterada); senão, nova. Reprova se depois > 10 e não houver valor anterior maior que o de agora.",
+    "Registrar code-limits em gates.VERIFIERS, no enum verifier de schemas/gates-0.1.0.schema.json e em quality-gates/dogfood.json, com stages [task]. O reason leva até 20 itens e o total restante; a lista inteira vai para output, que também alimenta o fingerprint da falha repetida.",
+    "Acrescentar initial a gates.Context, a gate_context e a run_gates. check_with_gates passa o commit inicial da tarefa ou, se houver, o commit da origem trazido pela última atualização. Esse cálculo fica numa função pequena de runner/refs.py sobre update_commits. Sem initial vale base, como na CLI.",
+    "Acrescentar limit_exceptions, opcional, ao developer de schemas/handoff-0.4.0.schema.json: {path, function opcional, value, reason}. code_limits.declared(root, base) lê com read_handoff os N-developer.json acrescentados desde a referência; o último vale para o mesmo alvo. O gate aceita a violação só até value. Flow._claims usa a mesma função e acrescenta as linhas ao prompt das revisões.",
+    "Atualizar agents/developer.md, agents/reviewer.md e agents/tester.md, docs/GATES.md, docs/WORKFLOW.md, docs/ENGINEERING-STANDARDS.md, docs/CONFIGURATION.md e README.md, criar o ADR 0046 e a evidência. Rodar o verificador sobre a própria tarefa com base em 1ded4b9 e registrar o resultado.",
+    "Fazer o commit do código, do schema e dos testes antes do commit que inclui code-limits em quality-gates/dogfood.json, porque o runtime ativo só lê o catálogo novo depois de conhecer o verificador."
+  ],
+  "files": [
+    {
+      "path": "runner/code_limits.py",
+      "symbols": [
+        "check",
+        "declared"
+      ],
+      "reason": "C1 a C8: medição, comparação e exceções",
+      "new": true
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [
+        "VERIFIERS",
+        "Context"
+      ],
+      "reason": "registra o verificador e recebe o commit inicial da tarefa"
+    },
+    {
+      "path": "runner/refs.py",
+      "symbols": [
+        "update_commits"
+      ],
+      "reason": "C7: função com a referência da comparação, o commit inicial ou a origem integrada"
+    },
+    {
+      "path": "runner/reuse.py",
+      "symbols": [],
+      "reason": "recebe recorded_events, retirada de run_cycle para compensar a mudança nela"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "gate_context",
+        "run_gates",
+        "run_cycle.check_with_gates",
+        "run_cycle.recorded_events"
+      ],
+      "reason": "C7: passa a referência aos verificadores"
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow._claims"
+      ],
+      "reason": "C6: uma linha por exceção no prompt das revisões; retirar os imports sem uso os e re"
+    },
+    {
+      "path": "schemas/gates-0.1.0.schema.json",
+      "symbols": [
+        "verifier"
+      ],
+      "reason": "aceita code-limits"
+    },
+    {
+      "path": "schemas/handoff-0.4.0.schema.json",
+      "symbols": [
+        "developer.limit_exceptions"
+      ],
+      "reason": "C6: exceção com motivo obrigatório"
+    },
+    {
+      "path": "quality-gates/dogfood.json",
+      "symbols": [
+        "code-limits"
+      ],
+      "reason": "gate obrigatório da etapa task, junto dos demais"
+    },
+    {
+      "path": "requirements-dev.txt",
+      "symbols": [],
+      "reason": "C9: versão exata do Ruff só no desenvolvimento",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "symbols": [],
+      "reason": "RED e casos de C1 a C9",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "inclui o módulo novo no grupo resume"
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "symbols": [],
+      "reason": "C6: exceção sem motivo e linhas no prompt da revisão"
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "symbols": [],
+      "reason": "C7: referência depois de atualizar a branch com a origem"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests"
+      ],
+      "reason": "C5 e C7: commit inicial da tarefa no ciclo e motivo na recuperação"
+    },
+    {
+      "path": "agents/developer.md",
+      "symbols": [],
+      "reason": "como declarar limit_exceptions"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "como avaliar cada exceção"
+    },
+    {
+      "path": "agents/tester.md",
+      "symbols": [],
+      "reason": "os limites valem para arquivos de teste"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "regras, saída e exceções do verificador"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "exceção de limite na entrega por papéis"
+    },
+    {
+      "path": "docs/ENGINEERING-STANDARDS.md",
+      "symbols": [],
+      "reason": "comando do Ruff para o developer medir antes do commit"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "instalação com requirements-dev.txt no desenvolvimento do Flexus"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "instalação de quem roda o backlog do Flexus"
+    },
+    {
+      "path": "docs/adr/0046-limites-do-codigo.md",
+      "symbols": [],
+      "reason": "decisão sobre ferramenta, referência e exceções",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0046"
+    },
+    {
+      "path": "docs/evidence/T114.md",
+      "symbols": [],
+      "reason": "medição de partida, critérios, limites e promoção",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/gates.py: check_progress devolve o motivo com a lista do que reprovou; code-limits segue a mesma assinatura de VERIFIERS.",
+    "tests/runner/test_gates.py: GateTests monta o repositório e chama a CLI; test_dogfood_catalog_requires_the_progress_check_in_task mostra como conferir o catálogo real.",
+    "runner/delivery.py: Flow._claims já leva a exceção ao RED com o handoff de origem; as exceções de limite seguem o formato.",
+    "commit 1e918f0: T039 acrescentou profile_recommendation, opcional, ao schema de handoff vigente sem mudar a versão; limit_exceptions faz o mesmo.",
+    "scripts/flexus-worktree.py: configuration_revision já percorre rev-list --first-parent com update_commits.",
+    "runner/reading.py: git e content leem um commit completo sem repetir processo."
+  ],
+  "constraints": [
+    "O limite, a versão e as opções do Ruff são constantes de runner/code_limits.py, lidas do runtime. Nada vem de arquivo do projeto julgado.",
+    "Um verificador, e não um gate python: o comando de um gate python roda do checkout da entrega, que poderia alterá-lo.",
+    "A própria entrega respeita os limites: gates.py (735 linhas), delivery.py (1.015) e flexus-worktree.py (1.651) não crescem, e run_cycle (82), se alterada, sai menor. Em gates.py, compense movendo um assunto coeso, por exemplo VOLATILE, fingerprint e failed_tests, com os nomes ainda importáveis de runner.gates.",
+    "O handoff de developer desta tarefa não pode usar limit_exceptions: o runtime ativo 54f5406 valida com o schema antigo. Se test_runtime_gates.py crescer, justifique na evidência.",
+    "Ruff ausente ou de outra versão não é falha corrigível: levante GateUnavailable, importada dentro da função para não criar ciclo com runner.gates.",
+    "Sem rede nem instalação: o Ruff 0.17.8 já está no .venv.",
+    "Nada muda para um consumidor que não declara code-limits no próprio catálogo."
+  ],
+  "dependencies": [
+    "T005, concluída: executor e catálogo de gates.",
+    "Ruff 0.17.8, aprovado por uma pessoa em 2026-12-29 e já instalado no .venv."
+  ],
+  "decisions": [
+    "Medição de 2026-12-29 em 1ded4b9 com Ruff 0.17.8 e noqa ignorado ou não: 51 funções acima de 10 no repositório inteiro, 48 delas fora de docs e experiments. O limite 10 fica. Passam de 500 linhas 19 arquivos .py e .js, 8 sem contar testes. O developer repete a medição na evidência.",
+    "Os limites valem para todo .py e .js alterado, inclusive testes, porque o aceite fala em arquivo de código sem exceção.",
+    "Uma função ou um arquivo que estava dentro do limite e o ultrapassa também reprova. O limite de quem já passava é o valor de entrada menos 1 para função e o valor de entrada para arquivo.",
+    "Função igual é a de mesmo ast.dump: comentário, formatação e recuo não contam como alteração. Função renomeada conta como nova.",
+    "F401, F821 e F841 reprovam só quando a contagem por arquivo e mensagem aumenta desde a referência. Eles não aceitam exceção: um import mantido para reexportar usa import x as x ou __all__.",
+    "A exceção guarda o valor autorizado, para um motivo antigo não cobrir uma piora posterior.",
+    "Depois de uma atualização com a origem, a referência passa a ser o commit da origem, como Flow.measured, para não cobrar da tarefa o que veio de outra.",
+    "O gate só roda na etapa task. Em release a base é a versão ativa, e não o início de uma tarefa."
+  ],
+  "test_strategy": [
+    "Repositório temporário, Git e Ruff reais; as funções de complexidade N são geradas com N-1 ifs.",
+    "Cada regra tem o caso que passa e o vizinho que reprova, com caminho, nome, valor e limite conferidos na saída.",
+    "Exceção e prompt da revisão em DeliveryCase; commit inicial no ciclo em WorktreeCase com harness simulado.",
+    "Teste do catálogo real: code-limits obrigatório e só na etapa task."
+  ],
+  "edge_cases": [
+    "Duas funções com o mesmo nome qualificado no arquivo, como property e setter ou definições em if e else.",
+    "Função aninhada: o Ruff soma a interna na externa, então alterar a interna altera as duas.",
+    "Função movida para um módulo novo com o arquivo antigo apagado.",
+    "Última linha sem quebra na contagem de linhas.",
+    "Arquivo apagado, link simbólico, caminho com espaço ou acento e entrega sem .py nem .js.",
+    "Erro de sintaxe na versão antiga: as funções dela não contam como existentes.",
+    "Handoff de developer recusado ou inválido no histórico da tarefa: é ignorado sem derrubar o gate.",
+    "Entrega que só muda documentos: o Ruff nem é chamado."
+  ],
+  "invariants": [
+    "O gate não grava no projeto; o diretório temporário fica fora dele.",
+    "Handoffs 0.4.0 sem limit_exceptions continuam válidos.",
+    "Os demais verificadores e a CLI continuam comparando com base.",
+    "O ciclo, a promoção e a retomada mantêm a ordem dos gates e os eventos."
+  ],
+  "out_of_scope": [
+    "Reduzir funções e arquivos que já passam do limite, das tarefas T115, T116, T117 e T120.",
+    "Outras regras de análise, de T119.",
+    "Complexidade de JavaScript e ferramenta para projetos consumidores.",
+    "Rodar o gate dentro do comando _check.",
+    "Limpar os F401 e F821 que já existem, salvo os e re em delivery.py."
+  ],
+  "risks": [
+    "Promoção: o runtime 54f5406 recusa o catálogo com um verificador que não conhece. Uma pessoa promove em duas etapas, como em 41a6bde e no ADR 0007, ou usa o script do candidato. O gate só vale nos ciclos depois disso.",
+    "O ciclo do próprio Flexus passa a exigir o Ruff no ambiente que roda o Runner. Um ambiente só com requirements-config.txt para com GateUnavailable.",
+    "Um teste novo num arquivo de teste com mais de 500 linhas reprova depois do tester; o developer move o caso ou declara a exceção.",
+    "O teste de ciclo usa harness simulado. O uso real só aparece depois da promoção."
+  ]
+}
