@@ -151,6 +151,7 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T121 | TODO | T108 | N · tela Estatísticas | Deixa o menu do painel mais curto. As telas de gráficos ficam em uma só, com um menu interno, e a tela do experimento sai. [Especificação](specs/fase-n-instalacao.md#t121). |
 | T122 | TODO | T105 | N · dividir o gate mais lento | Encurta a rodada de gates, que só termina com o gate mais demorado. Ele vira dois, com os mesmos testes. [Especificação](specs/fase-n-instalacao.md#t122). |
 | T123 | TODO | T121 | N · comparar com e sem o Context Builder | Mostra nos gráficos se o pacote de contexto está baixando o custo das tarefas. Um filtro separa as tarefas feitas com ele e sem ele. [Especificação](specs/fase-n-instalacao.md#t123). |
+| T124 | TODO | T037 | N · Context Builder por padrão | Entrega a cada agente um contexto inicial já montado, sem depender de uma opção ao iniciar o ciclo. No experimento, isso reduziu o custo em 21,9 %. Cada projeto pode desligar. [Especificação](specs/fase-n-instalacao.md#t124). |
 
 ## Fase O
 

@@ -424,3 +424,19 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 | Uma tarefa que mudou de condição no meio fica fora dos dois grupos. | Tarefa em dois ciclos com condições diferentes. |
 
 - **Restrições.** A tela diz que as tarefas dos dois grupos são diferentes e que modelo e versão também mudaram no período. As execuções do experimento ficam fora.
+
+## T124
+
+**Context Builder por padrão.** O [ADR 0027](../adr/0027-decisao-do-experimento-de-contexto.md) decidiu que o pacote de contexto vira padrão e deixou a mudança para uma tarefa nova. Sem ela, o pacote depende de `--context-builder` em cada ciclo, e os ciclos do Flexus desde 2026-12-26 rodaram sem ele. Pedido de uma pessoa em 2026-12-28.
+
+| Aceite | Verificação |
+| --- | --- |
+| Sem opção, um ciclo novo usa o pacote, no Flexus e nos outros projetos. | Prompt de cada papel nos dois casos. |
+| `flexus.yaml` desliga o pacote no projeto, e uma opção do comando vale mais que o arquivo, para ligar e para desligar. | Um caso por origem. |
+| O início do ciclo e a prévia mostram se o pacote está ligado e de onde veio a escolha. | Saída dos dois. |
+| Um ciclo registrado antes da mudança continua na condição que gravou. | Retomada com e sem o pacote. |
+| O experimento continua comparando sem e com o pacote. | Condições A e B. |
+| `--previous-attempts` continua exigindo autorização explícita. | Ciclo sem a opção. |
+
+- **Restrições.** O limite do pacote e as regras obrigatórias não mudam. O campo novo só entra em um projeto depois que ele usar a versão que o aceita. Acompanhar as causas de parada citadas no ADR 0027.
+- **Documentação.** Configuração, dogfooding e nota no ADR 0027.
