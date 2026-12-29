@@ -1,0 +1,31 @@
+{
+  "version": "0.4.0",
+  "task": "T114",
+  "role": "tester",
+  "red": {
+    "gate": "runner-resume",
+    "test": "test_new_function_passes_at_ten_and_fails_at_eleven",
+    "cause": "AssertionError: 1 != 0 : ERRO: quality-gates/project.json.gates.0.verifier: valor fora do contrato Flexus 0.1.0."
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "symbols": ["CodeLimitsTests.test_new_function_passes_at_ten_and_fails_at_eleven", "function", "CodeLimitsTests.run_stage"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "Cobre só C1: função nova de complexidade 10 passa e de 11 reprova, com arquivo, Classe.função, valor e limite na linha FAIL. C2 a C9 não têm teste ainda.",
+    "A função de teste é gerada com N-1 ifs; não cobre função alterada, movida, aninhada, property, renomeada nem import ou variável sem uso.",
+    "O caso passa pelo Ruff do ambiente da CLI; não mede o limite de arquivo de 500 linhas nem a exceção limit_exceptions.",
+    "O repositório temporário não reusa GateTests: herdar a classe reexecutaria os casos de tests/runner/test_gates.py neste módulo.",
+    "O RED falha na validação do catálogo, antes de qualquer medição; por isso não prova a contagem do Ruff, só que o verificador ainda não existe."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui test_code_limits.py no grupo resume, para o gate runner-resume rodar o RED"
+    }
+  ]
+}
