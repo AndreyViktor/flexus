@@ -376,6 +376,7 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 | Cada gate pode ter no catálogo uma frase simples. Sem ela, o painel mostra só o comando. | Catálogo com e sem a frase. |
 | O catálogo do Flexus traz as frases do desenho, e uma versão anterior que não conhece o campo não quebra em silêncio. | Catálogo e leitura pela versão anterior. |
 | Em Status, um ícone ao lado do título mostra a descrição da tarefa, com milestone e dependências, ao passar o mouse, focar ou clicar. | Mouse, teclado e toque. |
+| Em Ciclos, saem os links "Ciclo que este continua" e "Ciclo que continuou este". A caixa Retomada continua mostrando que o ciclo retomou outro. Decisão de uma pessoa em 2026-12-28, que substitui a ligação pedida em T107. | Ciclo retomado, sem os dois links. |
 
 - **Restrições.** Um campo novo no catálogo só vale depois da promoção. Se o runtime ativo recusar o campo, as frases entram depois dela, e a evidência registra isso.
 - **Fora do escopo.** As frases dos outros projetos, que entram quando eles usarem a versão nova.
