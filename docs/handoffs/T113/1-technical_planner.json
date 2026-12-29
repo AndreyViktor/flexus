@@ -1,0 +1,162 @@
+{
+  "version": "0.4.0",
+  "task": "T113",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O comando aplica à entrega as mesmas regras do Runner, pelo mesmo código: formato, test_changes, evidência inexistente e achado sem resposta.",
+      "verification": "RED em tests/runner/test_checking.py, gate runner-roles: um subTest por regra. Depois do commit da sessão, o comando real roda em subprocesso, e o motivo impresso é igual ao do erro que o Runner levanta em seguida. Achado sem resposta tem dois casos: resolutions do developer e previous_findings do reviewer. Uma entrega completa sai com 0 em cada papel."
+    },
+    {
+      "id": "C2",
+      "criterion": "A resposta diz o que falta, com o caminho ou o ID.",
+      "verification": "tests/runner/test_checking.py: teste existente alterado sem declaração sai com 1 e traz o caminho do teste. Os outros casos de C1 conferem o caminho da evidência, o ID do achado e o nome do campo."
+    },
+    {
+      "id": "C3",
+      "criterion": "O comando roda na sandbox do papel, sem permissão nova, e não altera arquivo, Git nem estado.",
+      "verification": "tests/worktrees/test_runtime_gates.py: as sessões simuladas de Claude Code e de Codex rodam a linha recebida no prompt. Conteúdo, modo e mtime de tudo no checkout, inclusive .git com índice, refs e flexus-state, e no runtime ficam iguais antes e depois. Os argumentos dos dois harnesses não ganham opção. Reprova sem GIT_OPTIONAL_LOCKS=0 ou sem -B."
+    },
+    {
+      "id": "C4",
+      "criterion": "As instruções de cada papel que entrega handoff pedem o comando como último passo.",
+      "verification": "tests/worktrees/test_runtime_gates.py: o prompt de cada papel do ciclo traz a linha Conferência da entrega, com o HEAD de antes da sessão, e a instrução de agents/codex-executor.md. O second_reviewer é conferido por pinned_prompt ou por um ciclo do perfil critical."
+    },
+    {
+      "id": "C5",
+      "criterion": "O Runner continua conferindo tudo depois da sessão, mesmo que o agente diga que conferiu.",
+      "verification": "tests/runner/test_checking.py: as entregas inválidas de C1, sem uso do comando e com o agente dizendo que conferiu, são recusadas. Uma entrega aprovada pelo comando com gate reprovado também para no Runner."
+    }
+  ],
+  "steps": [
+    "RED: tests/runner/test_checking.py sobre ResumeCase de tests/runner/test_resume.py, que grava o estado em disco. after_commit roda scripts/flexus-worktree.py _check com subprocess antes de a sessão simulada terminar. Sem o comando, o argparse sai com 2, e a asserção sobre o motivo falha. Não importar runner.checking no teste, para o RED não ser um erro de import. Incluir checking no grupo roles de tests/run_group.py.",
+    "Criar runner/checking.py. Ele acha a execução com executions.at e executions.home, os refs com executions.Claims, lê o estado com state.Execution(...).load() e o confere com check_record. Depois monta Flow em preview, com Delivery sem agentes e com check_gates, confirm_red e check_feature que não fazem nada.",
+    "Em runner/delivery.py, Flow recebe o commit de antes da sessão. Quando as etapas aceitas acabam, Flow._stage usa pending['base'] como início, chama o mesmo _read_result e o mesmo accept que _session chama, e levanta _Reached. Nada de _reopen, sessão ou gravação nesse caminho.",
+    "Em scripts/flexus-worktree.py, main desvia _check para runner/checking.py logo depois do sys.path, antes de Worktrees.locate. pinned_prompt acrescenta ao cabeçalho a linha Conferência da entrega com shlex.join de sys.executable, -I, -B, o ENTRY do runtime da sessão, _check, a raiz do projeto e o HEAD.",
+    "Em agents/codex-executor.md, que entra no prompt de todos os papéis, pedir o comando como último passo, depois do commit: corrigir o que ele apontar, fazer novo commit e repetir até sair com 0. Se ele não puder rodar, encerrar sem procurar outro caminho.",
+    "Descrever o comando uma vez em docs/DOGFOODING.md, com um link na entrega por papéis de docs/WORKFLOW.md, e escrever docs/evidence/T113.md com o tempo do comando e os limites."
+  ],
+  "files": [
+    {
+      "path": "runner/checking.py",
+      "symbols": [
+        "main"
+      ],
+      "reason": "C1 a C3: comando que reconstrói a sessão aberta pelo estado e só lê",
+      "new": true
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Flow.__init__",
+        "Flow._stage",
+        "Flow._session"
+      ],
+      "reason": "C1: a conferência usa _read_result e os accept que já existem"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "main",
+        "run_cycle.pinned_prompt"
+      ],
+      "reason": "entrada privada _check e a linha no prompt"
+    },
+    {
+      "path": "agents/codex-executor.md",
+      "symbols": [],
+      "reason": "C4: último passo de todos os papéis"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "cita a conferência na entrega por papéis"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "descreve o comando, os códigos de saída e o que ele não confere"
+    },
+    {
+      "path": "tests/runner/test_checking.py",
+      "symbols": [],
+      "reason": "RED de C1 e casos de C2 e C5",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "todo test*.py de tests/runner precisa de um grupo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests"
+      ],
+      "reason": "C3 e C4, em módulo que já tem gate"
+    },
+    {
+      "path": "docs/evidence/T113.md",
+      "symbols": [],
+      "reason": "evidência por critério, tempo e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/delivery.py: Delivery.preview já percorre as etapas aceitas sem sessão nem gravação e termina em _Reached",
+    "scripts/flexus-worktree.py: _cycle, _experiment e _panel são entradas privadas fora do argparse público",
+    "runner/runtimes.py: worker_command monta o processo com sys.executable, -I e -B",
+    "tests/worktrees/worktree_case.py: change_agent troca um trecho do agente simulado sem editar o arquivo da fixture",
+    "tests/runner/test_resume.py: ResumeCase.preview compara estado, HEAD e status antes e depois"
+  ],
+  "constraints": [
+    "Python 3.9 e só as dependências atuais.",
+    "GIT_OPTIONAL_LOCKS=0 no comando, porque git status atualiza o índice.",
+    "Nenhuma opção nova nos harnesses e nenhuma mudança na classificação de recusas.",
+    "scripts/run-codex-tasks.py fica congelado.",
+    "As mensagens de recusa do Runner e o formato do estado e do handoff não mudam.",
+    "Um arquivo novo em tests/worktrees não teria gate no runtime ativo. Os casos entram em um módulo existente, declarado em test_changes, como tests/run_group.py."
+  ],
+  "dependencies": [
+    "T006, concluída"
+  ],
+  "decisions": [
+    "A sessão é reconstruída do estado gravado, com check_record e Flow. Nenhum arquivo de contexto novo e nenhuma cópia de regra. Uma sonda só de leitura com esse caminho, nesta sessão e na sandbox, chegou ao papel aberto em 0,5 s.",
+    "O commit de antes da sessão vai como argumento, porque o estado guarda só o início do papel, e os dois diferem depois de uma recuperação.",
+    "O comando roda depois do commit, já que o Runner lê o handoff no HEAD. Árvore suja sai com o mesmo motivo do Runner.",
+    "Como o Runner, ele para no primeiro motivo. O agente corrige e repete.",
+    "Saída 0 para entrega aceita ou espera humana, e 1 para entrega recusada ou conferência impossível, com o motivo impresso.",
+    "A instrução fica só em agents/codex-executor.md, sem repetição nos quatro arquivos de papel, e vale quando o prompt traz a linha. A revisão adicional do experimento não a traz."
+  ],
+  "test_strategy": [
+    "tests/runner/test_checking.py com Git real e sessões simuladas, comparando o motivo do comando com o do Runner na mesma entrega",
+    "tests/worktrees/test_runtime_gates.py com o runtime instalado e os dois harnesses simulados",
+    "Rodar também test_resume.py, test_role_flow.py, test_recovery.py, test_second_review.py, test_handoffs.py e test_facts.py, que passam por Flow e pelas instruções"
+  ],
+  "edge_cases": [
+    "sessão de recuperação: o commit de antes da sessão difere do início do papel",
+    "correção dirigida: teste já justificado em etapa aceita dispensa nova declaração",
+    "segunda revisão: o estado esperado depende da primeira revisão da rodada",
+    "execução em worktree, com estado e refs próprios, e checkout principal",
+    "runtime em caminho com espaço, e módulos do checkout do projeto que não podem ser importados",
+    "espera humana sem handoff",
+    "handoff anterior alterado: check_record recusa antes, com outro texto e o mesmo caminho"
+  ],
+  "invariants": [
+    "O Runner confere a entrega inteira depois da sessão e não lê nada do que o comando disse.",
+    "O comando não roda gate nem RED, e a saída diz isso.",
+    "A exigência de declarar em test_changes continua."
+  ],
+  "out_of_scope": [
+    "conferir RED, gates, perfil mínimo ou docs de backlog além do que _read_result e accept já conferem",
+    "listar todos os problemas de uma vez",
+    "dividir runner/delivery.py e scripts/flexus-worktree.py, que é das tarefas de refatoração da fase"
+  ],
+  "risks": [
+    "Um harness real pode recusar o comando. A recusa seria classificada como outside ou unknown e pararia o ciclo. Os testes usam harness simulado, e o uso real só aparece depois da promoção. A evidência registra esse limite.",
+    "Um print ou uma gravação no caminho de preview de Flow apareceria na saída ou no estado. O teste de C3 cobre a gravação."
+  ]
+}

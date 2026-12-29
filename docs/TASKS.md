@@ -171,7 +171,7 @@ Qualidade do código e das entregas. Pedidos de uma pessoa em 2026-12-28.
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
-| T113 | TODO | T006 | P · conferir a entrega antes de encerrar | Faz o agente achar e corrigir na mesma sessão o que esqueceu de preencher. Ele roda um comando com as mesmas regras que o Flexus aplica depois. [Especificação](specs/fase-p-qualidade.md#t113). |
+| T113 | IN_PROGRESS | T006 | P · conferir a entrega antes de encerrar | Faz o agente achar e corrigir na mesma sessão o que esqueceu de preencher. Ele roda um comando com as mesmas regras que o Flexus aplica depois. [Especificação](specs/fase-p-qualidade.md#t113). |
 | T114 | TODO | T005 | P · limite de complexidade e de tamanho | Impede que funções e arquivos cresçam sem controle. Um gate confere só o que a tarefa mexeu e cobra que o código já complexo saia melhor do que entrou. [Especificação](specs/fase-p-qualidade.md#t114). |
 | T115 | TODO | T114,T118 | P · dividir o início do ciclo | Divide em partes menores a função mais complexa do Flexus, `run_cycle`, sem mudar o que ela faz. [Especificação](specs/fase-p-qualidade.md#t115). [FLUXO:lightweight] Refatoração sem mudança de comportamento, coberta pelos testes atuais e com a divisão na especificação |
 | T116 | TODO | T115 | P · dividir o andamento do ciclo | Divide em partes menores a função `run`, que conduz as tarefas de um ciclo, sem mudar o que ela faz. [Especificação](specs/fase-p-qualidade.md#t116). [FLUXO:lightweight] Refatoração sem mudança de comportamento, coberta pelos testes atuais e com a divisão na especificação |
