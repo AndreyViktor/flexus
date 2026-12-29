@@ -31,7 +31,7 @@ class UsageTests(WorktreeCase):
     def test_resume_takes_cost_and_capture_authorizations_only_from_the_command(self):
         self.init()
         (self.root / "break-gate").touch()
-        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", code=1)
+        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T001", "--recoveries", "0", code=1)
         (self.root / "break-gate").unlink()
         # A session can write the record, so it cannot be what authorizes paid usage or capture.
         document = self.execution()

@@ -148,8 +148,12 @@ elif role == "tester":
                    tests=[{"path": f"tests/{task}", "symbols": [], "criteria": ["C1"]}], fixtures=[], limitations=[])
 elif role == "reviewer":
     content = content.replace(f"| {task} | IN_PROGRESS |", f"| {task} | DONE |")
+    # The reviewer judges each existing test that the task altered, as the Runner lists them in its prompt.
+    listed = re.search(r"^Testes existentes alterados: (.*)$", prompt, re.M)
+    altered = re.findall(r"tests/[^\s,;)`]+", listed[1] if listed else "")
     handoff.update(verdict="approved", summary="simulated",
-                   criteria=[{"criterion": "C1", "status": "proven", "evidence": "simulated"}])
+                   criteria=[{"criterion": "C1", "status": "proven", "evidence": "simulated"}],
+                   test_changes=[{"path": path, "approved": True, "reason": "simulated"} for path in altered])
 else:
     Path("done").mkdir(exist_ok=True)
     Path("done", task).write_text("simulated\n")
@@ -158,10 +162,20 @@ else:
     record.write_text("simulated\n")
     handoff.update(summary="simulated", evidence=[str(record)], decisions=[], deviations=[], components=[],
                    tests_added=[])
+    # The first session alters an existing test without declaring it. The next sessions declare it, as the
+    # Runner requires after the refusal, and the flaky gate fails only in a session that already declares.
+    declared = (fixture / "declare-test").exists()
+    if declared:
+        handoff["test_changes"] = [{"path": f"tests/{task}", "reason": "simulated"}]
+    switched = (fixture / "undeclared-test").exists()
+    if switched:
+        (fixture / "undeclared-test").unlink()
+        Path("tests", task).write_text("alterado sem declaração\n")
+        (fixture / "declare-test").touch()
     if not (fixture / "omit-evidence").exists():
         content = re.sub(rf"(\| {task} \|.*)evidence \|", rf"\1[Evidências](evidence/{record.name}) |", content)
     Path("fail-gate").unlink(missing_ok=True)
-    if (fixture / "flaky-gate").exists():
+    if (fixture / "flaky-gate").exists() and not switched:
         (fixture / "flaky-gate").unlink()
         Path("fail-gate").touch()
     if task == "T001":
@@ -293,7 +307,7 @@ class WorktreeCase(unittest.TestCase):
 
     def stop_at_gate(self):
         (self.root / "break-gate").touch()
-        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "0", code=1)
         (self.root / "break-gate").unlink()
 
     def kill_held_cycle(self, controller, state_path):

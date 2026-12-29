@@ -56,6 +56,17 @@ class ConfigurationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ConfigError, "auto_resume"):
                     resolve_config(self.root)
 
+    def test_recoveries_is_two_by_default_and_accepts_zero_to_three(self):
+        self.assertEqual(resolve_config(self.root)["recoveries"], 2)
+        for value in (0, 3):
+            self.write("flexus.yaml", f"recoveries: {value}\n")
+            self.assertEqual(resolve_config(self.root)["recoveries"], value)
+        for value in ("-1", "4", '"2"', "true", "1.5", "null"):
+            with self.subTest(value):
+                self.write("flexus.yaml", f"recoveries: {value}\n")
+                with self.assertRaisesRegex(ConfigError, "recoveries"):
+                    resolve_config(self.root)
+
     def test_profiles_use_known_markers_in_fixed_order(self):
         self.manifest({"electron": "1", "react": "1"})
         self.write("tsconfig.renderer.json", "{}")

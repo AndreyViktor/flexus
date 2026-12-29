@@ -69,7 +69,7 @@ class CycleGateTests(WorktreeCase):
     def test_failed_pinned_gate_stops_before_next_session(self):
         self.init()
         (self.root / "break-gate").touch()
-        output = self.cli(self.runtime, "run", "--harness", "codex", "--max-tasks", "2", code=1)
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--max-tasks", "2", "--recoveries", "0", code=1)
         self.assertIn("Gate stable falhou", output)
         self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3])
         self.assertIn("T002 | TODO", (self.dev / BACKLOG).read_text())
@@ -85,6 +85,59 @@ class CycleGateTests(WorktreeCase):
         self.assertEqual([record["role"] for record in self.prompts()],
                          ["technical_planner", "tester", "developer", "developer", "reviewer"])
         self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
+
+    def recoveries_line(self, output):
+        lines = [line for line in output.splitlines() if line.startswith("Recuperações automáticas:")]
+        self.assertEqual(len(lines), 1, output)
+        return lines[0]
+
+    def test_default_recoveries_correct_an_incomplete_declaration_and_a_failed_gate(self):
+        # C1: without --recoveries, the first developer session alters an existing test without declaring it,
+        # the second declares it and fails the gate, and the third passes.
+        self.init()
+        (self.root / "undeclared-test").touch()
+        (self.root / "flaky-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.assertEqual([record["role"] for record in self.prompts()],
+                         ["technical_planner", "tester", "developer", "developer", "developer", "reviewer"])
+        self.assertIn("| T001 | DONE |", (self.dev / BACKLOG).read_text())
+        self.assertEqual(self.execution()["cycle"]["authorizations"]["recoveries"], 2)
+
+    def test_default_stops_a_repeated_failure_with_one_recovery_left(self):
+        # C4: the same gate failure in two developer sessions stops the cycle with one recovery left.
+        self.init()
+        (self.root / "break-gate").touch()
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        self.assertIn("sem progresso", output)
+        self.assertIn("T001 · developer · sessões 2 · recuperações 1", output)
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3] + ["developer"])
+        self.assertIn("T001 | IN_PROGRESS", (self.dev / BACKLOG).read_text())
+
+    def test_recoveries_source_count_and_profile_cap_are_shown_and_recorded(self):
+        # C2 and C3: each origin of the number, in the preview and in the start, and the profile cap.
+        self.init()
+        cases = (
+            (None, (), 2, "padrão"),
+            (3, (), 3, "flexus.yaml"),
+            (0, (), 0, "flexus.yaml"),
+            (None, ("--recoveries", "0"), 0, "--recoveries"),
+            (None, ("--recoveries", "3"), 3, "--recoveries"),
+            (3, ("--recoveries", "0"), 0, "--recoveries"),
+            (0, ("--recoveries", "1"), 1, "--recoveries"),
+        )
+        for setting, options, expected, origin in cases:
+            with self.subTest(setting=setting, options=options):
+                text = f'runtime: "{self.first}"\n' + ("" if setting is None else f"recoveries: {setting}\n")
+                root = self.consumer(files={"flexus.yaml": text})
+                count = f"até {expected} por tarefa" if expected else "desligadas"
+                for extra in (("--dry-run",), ()):
+                    line = self.recoveries_line(self.run_consumer(root, *options, *extra, code=0))
+                    self.assertIn(count, line)
+                    self.assertIn(f"({origin})", line)
+                self.assertEqual(self.execution(root)["cycle"]["authorizations"]["recoveries"], expected)
+        root = self.consumer(files={"flexus.yaml": f'runtime: "{self.first}"\nworkflows:\n  standard:\n'
+                                                   '    recoveries: 1\n'})
+        self.assertIn("até 1", self.recoveries_line(self.run_consumer(root, "--recoveries", "3", "--dry-run", code=0)))
 
     def test_repeated_gate_failure_stops_with_recoveries_left(self):
         self.init()

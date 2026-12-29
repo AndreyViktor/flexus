@@ -18,3 +18,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `config`, `worktrees-gates`, `worktrees-resumption`, `worktrees-consumer`, `worktrees-interruption`, `worktrees-control` e `worktrees-usage`.
 
 **Bloqueios:** nenhum previsto.
+
+**Teste (tester):** RED confirmado no gate `worktrees-gates` pelo caso de C1, com a causa `AssertionError: 1 != 0`. Os casos de C2 a C5 estão escritos; o de C5 também falha. Os testes existentes alterados passam sem mudança de resultado. Handoff em [tester](handoffs/T111/2-tester.json).

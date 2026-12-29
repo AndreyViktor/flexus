@@ -695,7 +695,7 @@ class ConsumerTests(WorktreeCase):
     def test_task_after_a_resumed_one_uses_the_agents_of_its_own_profile(self):
         self.two_profiles({"lightweight": {"agents": {"developer": {"model": "gpt-6-luna"}}}})
         (self.root / "break-gate").touch()
-        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002", code=1)
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "T002", "--recoveries", "0", code=1)
         (self.root / "break-gate").unlink()
         self.assertIn("T002: DONE", self.cli(self.runtime, "run", "--resume"))
         self.assertEqual([item["model"] for item in self.prompts() if item["role"] == "developer"],

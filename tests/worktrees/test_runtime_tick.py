@@ -76,7 +76,8 @@ class TickTests(WorktreeCase):
         self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n| T002 | TODO | T001 | second | evidence |\n"
                             "| T003 | TODO | T002 | third | evidence |\n")
         self.simulate_clock()
-        self.wait_for_quota("--tasks", "T001", "T002", "T003", "--auto-resume", "2", at="T001 developer")
+        self.wait_for_quota("--tasks", "T001", "T002", "T003", "--auto-resume", "2", "--recoveries", "0",
+                            at="T001 developer")
         self.advance(minutes=61)
         self.assertIn("espera por quota até", self.cli(self.runtime, "tick"))
         self.assertEqual(len(self.prompts()), 3)
@@ -739,7 +740,7 @@ if (fixture / "quota").exists()""")
             self.assertIn(hint, self.cli(self.runtime, "run", "--harness", "codex", *options, code=1))
         root = self.consumer()
         (self.root / "break-gate").touch()
-        self.run_consumer(root)
+        self.run_consumer(root, "--recoveries", "0")
         (self.root / "break-gate").unlink()
         self.assertIn(hint, self.run_consumer(root))
         # The refusal of another task stays as it was.

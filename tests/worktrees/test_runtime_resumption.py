@@ -605,13 +605,31 @@ class ResumptionTests(WorktreeCase):
             self.assertIn(expected, output)
         self.assertEqual(self.footprint(), before)
 
+    def test_resume_keeps_the_recorded_recoveries_and_ignores_the_project_setting(self):
+        # C5: the cycle recorded 0; a later flexus.yaml with 3 changes neither the resumed session nor the state.
+        self.write(".gitignore", "flexus.yaml\n")
+        self.first = self.commit("configuração local ignorada")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "0", code=1)
+        self.write("flexus.yaml", "recoveries: 3\n")
+        output = self.cli(self.runtime, "run", "--resume", code=1)
+        line = [item for item in output.splitlines() if item.startswith("Recuperações automáticas:")]
+        self.assertEqual(len(line), 1, output)
+        self.assertIn("desligadas", line[0])
+        self.assertNotIn("flexus.yaml", line[0])
+        self.assertEqual([record["role"] for record in self.prompts()], ROLES[:3] + ["developer"])
+        document = self.execution()
+        self.assertEqual((document["cause"], document["cycle"]["authorizations"]["recoveries"]), ("delivery", 0))
+
     def test_resume_finishes_the_cycle_with_its_original_selection_and_limit(self):
         self.init()
         for options in (("--tasks", "T001", "T002"), ("--max-tasks", "2")):
             with self.subTest(options=options):
                 self.fresh()
                 (self.root / "break-gate").touch()
-                self.cli(self.runtime, "run", "--harness", "codex", *options, code=1)
+                self.cli(self.runtime, "run", "--harness", "codex", *options, "--recoveries", "0", code=1)
                 (self.root / "break-gate").unlink()
                 output = self.cli(self.runtime, "run", "--resume")
                 self.assertIn("T002: DONE", output)

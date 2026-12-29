@@ -18,7 +18,7 @@ class InterruptionTests(WorktreeCase):
     def test_interrupted_cycle_leaves_execution_state_on_disk(self):
         self.init()
         (self.root / "break-gate").touch()
-        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "0", code=1)
         state = self.dev / ".git/flexus-state/current.json"
         self.assertTrue(state.exists(), "estado da execução ausente")
         document = json.loads(state.read_text(encoding="utf-8"))
