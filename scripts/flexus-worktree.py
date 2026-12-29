@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, replace
-from functools import cache
 import json
 import os
 from pathlib import Path
@@ -284,6 +283,25 @@ def describe_schedule(event: dict | None) -> str:
     }[event["event"]]
 
 
+def cycle_target(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> Target:
+    """Project of a cycle that already has the lock of the controller."""
+    if not args.project_dir and not args.execution:
+        return Target(worktrees.development, worktrees.common, revision)
+    target = locate_target(worktrees, args.project_dir, args.execution)
+    return target if target.consumer else replace(target, base=revision)
+
+
+def require_lock(common: Path, lease: int, project: Path) -> None:
+    """The controller passes its open file description, retaining the same lock in this process."""
+    from runner import runtimes
+
+    lock_stat = runtimes.lock_path(common).stat()
+    inherited_stat = os.fstat(lease)
+    if (lock_stat.st_dev, lock_stat.st_ino) != (inherited_stat.st_dev, inherited_stat.st_ino):
+        raise RuntimeError("A execução requer o lock do controlador.")
+    runtimes.acquire(lease, project)
+
+
 def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
               experiment: Target | None = None, observe: Callable[[str], None] | None = None) -> int:
     """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it.
@@ -291,184 +309,32 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     An experiment target is a disposable repository: its agents come from the development configuration and its
     sessions are recorded in the telemetry of the development. Observe receives the name of the telemetry cycle.
     """
-    from runner import executions, runtimes
-
-    if experiment:
-        target = experiment
-    elif args.project_dir or args.execution:
-        target = locate_target(worktrees, args.project_dir, args.execution)
-        if not target.consumer:
-            target = replace(target, base=revision)
-    else:
-        target = Target(worktrees.development, worktrees.common, revision)
-    # The controller passes its open file description, retaining the same lock in this process.
+    target = experiment or cycle_target(worktrees, revision, args)
     # An experiment holds the lock of Flexus, not one of its disposable repository.
-    lock_stat = runtimes.lock_path(worktrees.common if experiment else target.home).stat()
-    inherited_stat = os.fstat(args.lease)
-    if (lock_stat.st_dev, lock_stat.st_ino) != (inherited_stat.st_dev, inherited_stat.st_ino):
-        raise RuntimeError("A execução requer o lock do controlador.")
-    runtimes.acquire(args.lease, target.root)
+    require_lock(worktrees.common if experiment else target.home, args.lease, target.root)
     worktrees.require_active(revision)
-    from runner import options
+    from runner import cycle, cycle_start, options, pinned_prompt
 
     options.refuse(args, bool(schedule))
-    from flexus_config.configuration import resolve_config
-
-    from runner import cycle, cycle_agents, gates, notices, state, telemetry, unnoticed
-    from runner.checkouts import require_commit
-    from runner.cycle_gates import CycleGates
-    from runner.cycle_resume import Preparation, recorded_stop, resumed_target
-    from runner.pinned_prompt import Instructions, PinnedPrompt
-
-    # Read once, before any session, from a place that no delivery writes.
-    policy = notices.load((target.root, target.project, target.common, worktrees.development, worktrees.common, worktrees.runtime,
-                           Path(__file__).resolve().parents[1]))
-    print(f"Notificações: {policy or 'desligadas'}.", flush=True)
-    directory = (worktrees.common if experiment else target.common) / telemetry.DIRECTORY
-    notifier = (notices.Notices(policy, directory, target.project.name, scheduled=schedule is not None)
-                if policy and not args.dry_run else None)
-    # One per process, created before the pending request so that its application is recorded too.
-    records = (telemetry.Telemetry(directory, observer=notifier and notifier.observe)
-               if not args.dry_run else telemetry.Telemetry())
-    # A preview of --worktree belongs to no execution yet, so every one of them may keep its task.
-    claims = executions.Claims(target.common, None if (args.worktree or args.parallel) and args.dry_run
-                               else target.execution or executions.PRINCIPAL)
-    recorded_state = state.Execution(target.home / state.DIRECTORY, settled=records.request)
-    if not args.dry_run:
-        recorded_state.apply_request()
-    elif request := recorded_state.requested():
-        print(f"Pedido pendente: {request['action']}. A execução sem --dry-run o aplica primeiro.", flush=True)
+    start = cycle_start.CycleStart(worktrees, revision, args, target, schedule, bool(experiment),
+                                   Path(__file__).resolve())
+    start.attend_request()
     if schedule:
-        # Only after the pending request. A later one is attended before the session.
-        event = schedule.decide(recorded_state.load(), telemetry.Events(target.common / telemetry.DIRECTORY),
-                                notifier and notifier.decided)
+        event = start.decide()
         print(describe_schedule(event), flush=True)
         if not event or event["event"] != cycle.RESUME:
             return 0
-    if not args.resume:
-        cycle.refuse_paused(recorded_state)
-    if args.project_dir:
-        if not args.resume:
-            cycle_agents.check_consumer(worktrees, revision, resolve_config(target.root))
-        if not args.dry_run and not args.resume:
-            require_commit(target.root, target.base)
-    if experiment:
-        require_commit(target.root, target.base)
-
-    # Only a cycle of an execution in a worktree integrates its task into the source branch.
-    isolated = None
-    if target.execution and target.execution != executions.PRINCIPAL:
-        from runner import integration as integrations
-
-        integrations.require_git()
-        isolated = executions.find(target.common, target.execution)
-
-    document = stop = None
-    if args.resume:
-        document = cycle.recorded_execution(recorded_state, early=args.now)
-        target = resumed_target(target, revision, document)
-        state.require_idle(document, "Retomada recusada")
-        if isolated and not args.dry_run:
-            integrations.complete(target.root, document, claims.refs)
-        stop = recorded_stop(target, document, claims.refs, bool(isolated))
+    start.require_ready()
+    start.locate_stop()
+    target = start.target
     pinned = catalog(worktrees, revision, target if target.consumer else None)
-    required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
-    instructions = Instructions(read_instructions(worktrees, revision, target), INSTRUCTIONS, ROLE_INSTRUCTIONS,
-                                LOCAL_INSTRUCTIONS if target.consumer else ())
-    from providers import resolve_agents
-    from runner.delivery import Delivery
-
-    choice = options.choose(args, document)
-    harness, selected, maximum = choice.harness, choice.selected, choice.maximum
-    print(f"Runtime: {revision} · Desenvolvimento: {target.root}", flush=True)
-    if document:
-        # These limits do come from the record, so the person who resumes sees them.
-        print(f"Ciclo registrado: {', '.join(selected) if selected else 'ordem do backlog'} · limite {maximum} · "
-              f"recuperações {choice.recoveries}", flush=True)
-    integration = None
-    after_plan = None
-    if isolated:
-        from runner import parallel
-
-        files = parallel.Files(target.common, isolated)
-        if files.reserved:
-            def after_plan(planned: set[str], plan: str) -> None:
-                """Only an execution of run --parallel waits for files and receives the source after its plan."""
-                files.wait(planned, execution.attend, records.files_wait, records.files_waiting)
-                integration.refresh(plan)
-
-    delivery = agents = prepare_resume = None
-    settings = cycle_agents.read_settings(worktrees, revision, target, stop, bool(experiment))
-    workflows = settings["workflows"]
-    recoveries, origin = options.recovery_limit(args, document, settings, target.root)
-    automatic = options.resumption_limit(args, document, settings)
-    # The dry-run without harness only shows and checks the profiles of the configuration.
-    if harness or document or not args.dry_run:
-        # Resolved once, so a delivery cannot change the agents of the sessions that follow it.
-        profile = cycle_agents.recorded_profile(stop)
-        agents = cycle_agents.announced_agents(settings, harness, profile)
-        described = {role: agent.described() for role, agent in agents.items()}
-        authorizations = choice.authorizations(recoveries)
-        if document:
-            accepted = cycle_agents.accept_configuration(target.root, document, described, args.accept_config,
-                                                         claims.refs)
-            if accepted:
-                records.configuration(*accepted)
-            facts = cycle_agents.resumed_facts(document, authorizations, bool(schedule))
-        else:
-            facts = cycle_agents.new_facts(target.root, revision, args, authorizations, automatic)
-        execution = state.Execution(target.home / state.DIRECTORY, facts, described,
-                                    schedule.adopt if schedule else None, settled=records.request, claims=claims)
-        if stop:
-            prepare_resume = Preparation(target, revision, stop, execution, harness, profile, agents,
-                                         args.confirm_partial, args.dry_run)
-        if not args.dry_run:
-            if choice.logs:
-                records.logging()
-            if observe:
-                observe(records.name)
-    else:
-        execution = state.Execution(target.home / state.DIRECTORY, claims=claims)
-    checks = CycleGates(worktrees, revision, target, pinned, records, execution, document, claims.refs,
-                        dry_run=args.dry_run, experiment=bool(experiment))
-    if agents is not None:
-        pinned_prompt = PinnedPrompt(worktrees, revision, target, Path(__file__).resolve(), required, instructions,
-                                     execution, document)
-        # Only Flexus: a consumer does not say how to run one test, and running its own otherwise may have effects.
-        search = {} if target.consumer or experiment else {"unnoticed": unnoticed.Finder(target.root, checks.gate_turn)}
-        delivery = Delivery(target.root, agents, pinned_prompt, checks.check_with_gates, checks.confirm_red,
-                            recoveries=recoveries, allow_overage=choice.overage, records=records, execution=execution, lease=args.lease,
-                            workflows=workflows, check_feature=checks.check_feature,
-                            agents_of=cache(lambda name: resolve_agents(settings, harness, name)),
-                            after_plan=after_plan, **search)
-    print(options.describe_recoveries(recoveries, origin, workflows), flush=True)
-    print(f"Retomadas automáticas: {f'até {automatic} no ciclo' if automatic else 'desligadas'}.", flush=True)
-    if automatic and not schedule:
-        from runner import home, scheduler
-
-        # The job belongs to the stable runtime. The worker of a consumer runs from the worktree of its version.
-        stable = home.stable(worktrees.development, worktrees.common)
-        for line in scheduler.advice(worktrees.development, stable / ENTRY, harness):
-            print(line, flush=True)
-
-    if isolated:
-        integration = integrations.Integration(isolated, target.common, execution, checks.check_with_gates, records)
-    with records, execution:
-        try:
-            result = cycle.run(target.root, maximum, args.dry_run, selected, delivery=delivery,
-                               check_clean_git=checks.check_with_gates, execution=execution, resume=document,
-                               check_base=checks.check_base if target.consumer or experiment else None,
-                               prepare_resume=prepare_resume, records=records, workflows=workflows,
-                               integration=integration, parallel=None if args.resume else args.parallel)
-        except gates.GateError as exc:
-            # A second excess before the session of a resumption keeps its gates and spends a scheduled unit, so
-            # that tick stops at the limit instead of repeating without end.
-            if exc.exceeded and document and execution.document is None and not args.dry_run:
-                records.save(document["task"]["id"])
-                if schedule:
-                    execution.spend()
-                    schedule.spend()
-            raise
+    instructions = pinned_prompt.Instructions(read_instructions(worktrees, revision, target), INSTRUCTIONS,
+                                              ROLE_INSTRUCTIONS, LOCAL_INSTRUCTIONS if target.consumer else ())
+    choice = options.choose(args, start.document)
+    start.announce(choice)
+    files = start.reserved_files()
+    resolved = start.resolve(choice, observe)
+    result = start.run(choice, resolved, files, pinned, instructions)
     worktrees.require_active(revision)
     return result
 
