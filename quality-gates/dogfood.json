@@ -18,6 +18,7 @@
     {"id": "providers", "python": ["-m", "unittest", "discover", "-s", "tests/providers", "-v"]},
     {"id": "config", "python": ["-m", "unittest", "discover", "-s", "tests/config", "-v"]},
     {"id": "dependencies", "python": ["-m", "pip", "check"]},
-    {"id": "progress", "verifier": "progress", "stages": ["task"]}
+    {"id": "progress", "verifier": "progress", "stages": ["task"]},
+    {"id": "code-limits", "verifier": "code-limits", "stages": ["task"]}
   ]
 }
