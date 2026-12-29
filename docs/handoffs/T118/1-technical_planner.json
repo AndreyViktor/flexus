@@ -1,0 +1,248 @@
+{
+  "version": "0.4.0",
+  "task": "T118",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Só as linhas de código Python alteradas pela tarefa são testadas, dentro de um limite de tempo e de quantidade.",
+      "verification": "tests/runner/test_unnoticed.py, pela CLI runner.unnoticed com --base num repositório temporário: só linhas do diff aparecem, sem as antigas do mesmo arquivo, as de teste e as de outros tipos de arquivo. Uma entrega com mais alterações que o limite de quantidade para nele, e um limite de tempo curto encerra a rodada; as duas dizem quantas ficaram de fora. É o RED: hoje o módulo não existe."
+    },
+    {
+      "id": "C2",
+      "criterion": "O resultado diz quantas alterações foram testadas, notadas, não notadas e deixadas de fora.",
+      "verification": "test_unnoticed.py: um caso de cada, com os números exatos na linha de resumo, testadas = notadas + não notadas, e o motivo do que ficou de fora: quantidade, tempo ou nenhum teste ligado."
+    },
+    {
+      "id": "C3",
+      "criterion": "A revisão recebe arquivo, linha e alteração das não notadas e decide. O resultado não reprova a entrega.",
+      "verification": "tests/runner/test_facts.py, em DeliveryCase: o prompt do reviewer traz o resumo e uma linha por alteração não notada no bloco de fatos, os outros papéis não recebem nada, e a tarefa termina DONE com alterações não notadas. Uma falha ao procurar vira uma linha com o motivo e a revisão abre. Com segunda revisão, as duas recebem as mesmas linhas de uma só execução. Uma prévia não executa nada."
+    },
+    {
+      "id": "C4",
+      "criterion": "O checkout e o Git da tarefa não mudam, e uma alteração que trava é encerrada.",
+      "verification": "test_unnoticed.py: alteração que vira laço infinito, com um processo filho, é encerrada no limite dela, conta como notada e não deixa processo. HEAD, refs, status, índice e bytes dos arquivos são iguais antes e depois, também numa interrupção por SIGTERM, que não deixa processo nem diretório temporário."
+    },
+    {
+      "id": "C5",
+      "criterion": "O comando também roda sob demanda em um arquivo escolhido.",
+      "verification": "test_unnoticed.py: a CLI com um arquivo e sem --base testa todas as linhas dele e nenhuma de outro. A evidência traz a execução real sobre um arquivo pequeno de runner/, como runner/limits.py."
+    },
+    {
+      "id": "C6",
+      "criterion": "A procura espera a vez da máquina, como os gates.",
+      "verification": "test_unnoticed.py: com a única vaga de gates ocupada por limits.occupy, a CLI mostra a espera e só testa depois que ela é solta. Em tests/worktrees/test_runtime_usage.py ou no menor módulo do ciclo que servir, um ciclo real do Flexus com um .py alterado leva o resumo ao prompt da revisão."
+    },
+    {
+      "id": "C7",
+      "criterion": "A evidência traz a duração e quantos avisos eram úteis em entregas já concluídas, e os limites saem dessa medição.",
+      "verification": "docs/evidence/T118.md: comando, commits, alterações testadas, notadas, não notadas e de fora, duração e avisos úteis em T107, T108 e T113 ou outra tarefa de runner/, com o critério usado para chamar um aviso de útil e os limites escolhidos."
+    }
+  ],
+  "steps": [
+    "RED (tester): criar tests/runner/test_unnoticed.py com repositório Git temporário (product.py e tests/test_product.py) e a CLI `python -m runner.unnoticed --project-dir DIR --base REF` em subprocesso, no formato de tests/runner/test_code_limits.py. Não importar runner.unnoticed no topo, para o RED ser AssertionError. Incluir `unnoticed` no grupo resume de tests/run_group.py. Gate do RED: runner-resume.",
+    "runner/mutations.py, sem processos: as linhas acrescentadas ou alteradas de `git diff -U0 -M base commit`, só de .py fora de roles.TEST_FILE, e a alteração de cada linha. No máximo uma por linha, pela árvore sintática e trocando só o token: comparação (== e !=, < e <=, > e >=, in e not in, is e is not), and e or, retirar not, trocar por pass uma chamada solta, return X por return None, True e False. A primeira que se aplica nessa ordem vale. Descartar a que não compila.",
+    "runner/line_probe.py, só com a biblioteca padrão: como programa, roda os módulos ou os IDs de teste recebidos com unittest, a raiz da cópia em sys.path[0] e o ID do teste atual em os.environ, e grava ID, resultado e duração de cada teste. Copiado como sitecustomize.py num diretório temporário posto em PYTHONPATH, instala sys.settrace e threading.settrace só para os arquivos alterados e grava, no primeiro acesso, o par teste e linha. Assim os subprocessos dos testes também contam.",
+    "runner/unnoticed.py: 1) clonar com git clone --shared num diretório temporário, no commit pedido, sem o remoto e com HOME próprio; um clone por processo em paralelo. 2) Rodar uma vez, com o rastreio, os módulos de teste candidatos: os que a tarefa alterou, depois test_<módulo>.py, depois os que importam o arquivo ou citam o caminho dele, direto ou por um auxiliar da mesma pasta. Teste que falha aqui não serve de prova. 3) Para cada alteração, fazer commit dela no clone, rodar os testes que passaram e executaram a linha, dos mais rápidos aos mais lentos, parar na primeira falha e voltar o clone.",
+    "Limites como constantes de runner/unnoticed.py: tempo total, com até metade para a rodada com rastreio, quantidade de alterações, tempo de cada alteração (piso mais múltiplo do tempo dos testes dela) e soma do tempo de teste por alteração. Quando há mais alterações que o limite, intercalar os arquivos e espalhar as linhas, sempre na mesma ordem. Partir de 600 s e 60 alterações e fixar depois da medição de C7.",
+    "Processos em paralelo com um laço de Popen em sessão própria, como gates.execute, encerrados por gates.stop em estouro de tempo, erro ou interrupção.",
+    "Ligar ao ciclo: Delivery recebe `unnoticed`, uma função (referência, commit) -> linhas, vazia por padrão. Flow._facts a chama no trecho `if role in REVIEWERS` que já existe, com self.measured e o commit da última etapa aceita de developer. O objeto guarda o resultado por referência e commit, para a segunda revisão. run_cycle o cria com gate_turn, só para o próprio Flexus: nem consumidor, nem experimento.",
+    "CLI: `python -m runner.unnoticed [ARQUIVO] --project-dir DIR [--base REF] [--commit REF]`. Exige ARQUIVO ou --base; com os dois, só as linhas alteradas do arquivo. --commit vale HEAD por padrão e serve à medição de entregas antigas. Avisa que alterações locais ficam de fora. Sai com 0 quando termina, mesmo com alterações não notadas, e com 1 em erro.",
+    "Medir em T107 (7fa68d0^..6d58f14), T108 (0d4b570^..9d6439a) e T113 (73f8a6a^..65aa34a), num clone. Comparar com T107/6#R3 e T108/4#R2 de docs/FINDINGS.md, que listam mudanças que nenhum teste notava. Classificar cada aviso, retirar o tipo de alteração que só gera ruído, repetir e fixar os limites.",
+    "Instruções da revisão, documentação, ADR 0047 e evidência. Medir a própria entrega com code-limits, pelo comando de docs/ENGINEERING-STANDARDS.md e o commit ad9cfe9."
+  ],
+  "files": [
+    {
+      "path": "runner/mutations.py",
+      "symbols": [
+        "changed_lines",
+        "mutations"
+      ],
+      "reason": "C1: quais linhas e qual alteração em cada uma",
+      "new": true
+    },
+    {
+      "path": "runner/line_probe.py",
+      "symbols": [],
+      "reason": "C1: testes ligados a cada linha e execução dos escolhidos",
+      "new": true
+    },
+    {
+      "path": "runner/unnoticed.py",
+      "symbols": [
+        "Finder",
+        "main"
+      ],
+      "reason": "C1 a C6: cópias, limites, resultado e CLI",
+      "new": true
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__",
+        "Flow._facts",
+        "Flow._marked"
+      ],
+      "reason": "C3: linhas no prompt da revisão; _marked sai daqui para o arquivo não crescer"
+    },
+    {
+      "path": "runner/reading.py",
+      "symbols": [],
+      "reason": "recebe a leitura dos marcadores de conflito de Flow._marked"
+    },
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "_imported",
+        "_resolve"
+      ],
+      "reason": "tornar públicas para achar os módulos de teste que importam um arquivo"
+    },
+    {
+      "path": "runner/options.py",
+      "symbols": [],
+      "reason": "recusas de opções incompatíveis, tiradas de run_cycle para compensar a ligação nova",
+      "new": true
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "run_cycle"
+      ],
+      "reason": "C3 e C6: liga a procura à entrega com a vez dos gates"
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": [],
+      "reason": "RED e casos de C1, C2, C4, C5 e C6",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "inclui o módulo novo no grupo resume"
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "symbols": [],
+      "reason": "C3: prompt da revisão"
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": [
+        "DeliveryCase.run_task"
+      ],
+      "reason": "C3: passa a função simulada a Delivery"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "symbols": [],
+      "reason": "C6: ciclo real leva o resumo à revisão"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "C3: como ler as linhas e decidir"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "seção com regras, limites, CLI e o que fica de fora"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "o passo entre os gates e a revisão"
+    },
+    {
+      "path": "docs/adr/0047-mudancas-que-nenhum-teste-nota.md",
+      "symbols": [],
+      "reason": "decisão, alternativas e limites",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0047"
+    },
+    {
+      "path": "docs/evidence/T118.md",
+      "symbols": [],
+      "reason": "C5 e C7: medição e critérios",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/code_limits.py: constantes do runtime, diretório temporário fora do projeto e saída com caminho:linha.",
+    "runner/gates.py: launch, stop e execute mostram sessão própria, encerramento do grupo e laço de Popen; main mostra a CLI com SIGINT e SIGTERM virando KeyboardInterrupt.",
+    "runner/limits.py: gate_turn(common, record, waiting) já dá a vez da máquina; run_cycle.gate_turn já o liga aos eventos gate_wait e gates_waiting.",
+    "runner/delivery.py: Flow._facts já acrescenta linhas só para as revisões.",
+    "tests/run_group.py: troca sys.path[0] pela raiz para imitar python -m unittest.",
+    "tests/runner/test_code_limits.py: repositório temporário e CLI em subprocesso."
+  ],
+  "constraints": [
+    "Limites, tipos de alteração e testes escolhidos vêm do runtime. Nada é lido de arquivo de configuração da entrega.",
+    "A própria entrega respeita code-limits contra ad9cfe9: delivery.py (1.015 linhas) e flexus-worktree.py (1.651) não crescem, run_cycle (complexidade 78) sai menor se alterada, e cada função nova tem até 10. O runtime 54f5406 não roda esse gate, então o developer mede.",
+    "limit_exceptions não pode ser usado: o runtime 54f5406 valida o handoff com o schema anterior.",
+    "Python 3.9: posições de nós dentro de f-string estão erradas, então nada dentro de JoinedStr é alterado. As colunas do ast são em bytes UTF-8.",
+    "Sem dependência nova, rede ou evento de telemetria novo.",
+    "O texto da alteração vai ao prompt em uma linha, com tamanho limitado e telemetry.mask."
+  ],
+  "dependencies": [
+    "T114, concluída: Flow.measured e runner/refs.py já dão a referência da tarefa, e code-limits julga esta entrega."
+  ],
+  "decisions": [
+    "Teste ligado é o que executou a linha na rodada com rastreio, inclusive em subprocesso. Protótipo de 2026-12-29: test_code_limits.py passou de 17,4 s para 18,9 s e ligou 11 testes a 216 linhas de code_limits.py, que ele só usa por subprocesso; test_runtime_usage.py ligou 7 IDs a 399 linhas de flexus-worktree.py em 58,7 s.",
+    "Rodar módulos inteiros por alteração não cabe: test_runtime_gates.py leva 359 s em mediana, e a suíte de tests/runner, cerca de 860 s.",
+    "Uma alteração por linha: responde ao pedido, limita a quantidade e evita vários avisos sobre a mesma linha.",
+    "Uma alteração que estoura o próprio tempo conta como notada, e o resumo diz quantas foram assim. A que o tempo total interrompe conta como deixada de fora.",
+    "Linha que nenhum teste medido executou fica de fora com esse motivo, e o resumo traz o arquivo e as linhas. Para a revisão, isso também indica falta de teste.",
+    "Quando nem todos os candidatos ou testes ligados couberam no tempo, o resumo diz quantos rodaram de quantos, porque outro teste poderia notar.",
+    "A procura fica em _facts, e não em Flow.run: só acontece quando uma sessão de revisão vai abrir, então prévia, _check e etapa já aceita não a repetem. Uma retomada da revisão procura de novo, limitada pelo tempo total.",
+    "Só no backlog do Flexus. Um consumidor não declara como rodar um teste isolado, e rodar os dele de outro jeito poderia ter efeitos que os gates evitam.",
+    "Clone com --shared, e não worktree: refs, índice e configuração ficam separados do Git da tarefa, e 9 MB por cópia bastam.",
+    "O commit da alteração no clone evita que um teste que exige árvore limpa conte como quem notou.",
+    "runner/options.py antecipa parte do passo 1 de T115 (as recusas de opções), com as mesmas mensagens, só para run_cycle não crescer."
+  ],
+  "test_strategy": [
+    "Git, unittest e processos reais num repositório temporário pequeno; cada caso com poucas linhas e limites reduzidos por patch ou parâmetro interno, nunca por opção pública só para teste.",
+    "mutations testado direto, por tabela de linha de entrada e saída, um caso por tipo de alteração e um por recusa.",
+    "No fluxo de papéis, função simulada; no ciclo, a real sobre um .py mínimo.",
+    "Esperas por evento, com limite só contra travamento, como pede docs/ENGINEERING-STANDARDS.md."
+  ],
+  "edge_cases": [
+    "Tarefa sem linha Python alterada: uma linha que diz isso, sem clone e sem ocupar a vez.",
+    "Operador numa expressão de várias linhas, linha com acento antes do operador, encadeamento a < b < c e operador dentro de comentário ou texto.",
+    "Arquivo Python novo, renomeado, apagado, fora de um pacote ou com hífen no nome, como scripts/flexus-worktree.py.",
+    "Linha de nível de módulo, que executa no import, antes de qualquer teste: fica ligada a todos os testes do módulo.",
+    "Teste que já falha ou é instável na cópia; módulo de teste que não importa.",
+    "setUpClass e setUpModule, que executam linhas fora de um teste.",
+    "Alteração igual ao original em efeito: aparece como não notada, e a revisão decide.",
+    "Execução em worktree, cujo .git é um arquivo.",
+    "Depois de uma atualização com a origem, só entram as linhas da tarefa sobre a origem integrada."
+  ],
+  "invariants": [
+    "Nenhum resultado, erro ou estouro desta procura muda o veredito, o estado, as recuperações ou o código de saída do ciclo. Interrupção e pausa imediata continuam parando o ciclo.",
+    "A procura nunca roda sem a vez dos gates e a solta em qualquer saída.",
+    "Nenhum arquivo, ref ou configuração do projeto é gravado; diretórios temporários e processos acabam com a rodada.",
+    "Os prompts de planner, tester e developer continuam iguais.",
+    "As mensagens das opções recusadas em run_cycle continuam iguais."
+  ],
+  "out_of_scope": [
+    "JavaScript e projetos consumidores.",
+    "Gate obrigatório, reprovação ou mudança no schema do handoff da revisão.",
+    "Tela no painel, evento e seção no relatório.",
+    "Guardar o resultado entre ciclos e escolher ferramentas externas de mutação.",
+    "Escrever os testes que a medição apontar como faltantes.",
+    "Comando em scripts/flexus-worktree.py: a CLI de módulo basta, como runner.gates."
+  ],
+  "risks": [
+    "Código alterado executa de verdade. O clone sem remoto, o HOME próprio e a falta de alteração em números e textos reduzem o efeito, mas não isolam como uma sandbox. Um neto que abra a própria sessão escapa do encerramento do grupo.",
+    "A rodada com rastreio de um arquivo central, como runner/gates.py, alcança quase toda a suíte e pode usar toda a parte dela no tempo.",
+    "A vez da máquina fica ocupada por até o tempo total em cada revisão, e outros projetos esperam.",
+    "Se a medição mostrar poucos avisos úteis, registre o número e reduza os tipos de alteração; virar gate depende de uma pessoa.",
+    "O passo só vale nos ciclos depois da promoção, e a prova aqui usa harness simulado."
+  ]
+}
