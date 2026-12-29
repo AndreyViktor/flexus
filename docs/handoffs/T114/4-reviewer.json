@@ -1,0 +1,144 @@
+{
+  "version": "0.4.0",
+  "task": "T114",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Repeti a medição do ponto de partida (51 e 48 funções, 19 e 8 arquivos) e rodei o verificador sobre a entrega contra 1ded4b9: nada reprova. Troquei 16 trechos de code_limits.py numa cópia, um por vez: os testes notaram 10, e o que importa dos 6 restantes está em R3. Em 36 sondas com Git e Ruff reais, as supressões do próprio Ruff no arquivo (disable, ignore, file-ignore, noqa) não mudaram o limite. Um arquivo fora de UTF-8 e um def quebrado em duas linhas passam sem medição (R1), e mover uma função para outro arquivo pode reprovar por nome sem uso ou inexistente (R2). Nenhum bloqueia: não há arquivo assim no repositório, e a falha de R2 se corrige em uma linha. A sessão não exercitou o gate num ciclo real, que depende da promoção em duas etapas da evidência.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: test_new_function_passes_at_ten_and_fails_at_eleven. Nas sondas, função decorada, async, de classe, com BOM, CRLF e caminho com acento também reprova com 15. Exceções em R1."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: test_complex_function_that_changes_has_to_leave_better, com 12, 13 e 14 sobre 13. Reprova quando o limite deixa de ser o valor anterior menos 1."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: test_file_size, nas duas linguagens. Reprova sem o tamanho anterior e sem contar a última linha sem quebra."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: test_untouched_and_moved_functions_are_not_judged e test_renamed_file_and_altered_moved_function. Reprovam sem o casamento da função movida, sem a detecção de arquivo renomeado e sem a normalização da docstring. Vale para complexidade; a regra de nomes está em R2."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py confere caminho, função, valor e limite, e tests/worktrees/test_runtime_gates.py confere o mesmo motivo na Recuperação do papel."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: test_exception_holds_up_to_the_declared_value, que reprova com a comparação do valor invertida e com a ordem errada dos handoffs. tests/runner/test_handoffs.py: sem motivo o Runner recusa, e o prompt da revisão traz uma linha por exceção."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: test_delivery_cannot_change_the_limit_that_judges_it e test_initial_commit_is_the_reference; test_runtime_gates.py na correção dirigida e test_integration.py na origem integrada. As sondas com ruff: disable, ignore e file-ignore também reprovaram. R1 traz o que escapa da medição."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: test_new_unused_import_undefined_name_and_unused_variable. A sonda com um segundo F841 igual reprovou, o que nenhum teste cobre (R3)."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "requirements-dev.txt fixa ruff==0.17.8, conferido por test_flexus_declares_the_gate_and_the_exact_ruff. Repeti a medição da evidência e obtive os mesmos números."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "runner/code_limits.py",
+      "problem": "Código que o Ruff não mede passa em silêncio. Um arquivo com a linha coding: latin-1 e um byte fora de UTF-8 é Python válido, mas o Ruff só avisa em stderr, sai com 0 e não devolve nada: nas sondas, uma função de complexidade 15 e um import sem uso passaram. Uma função escrita como def, barra invertida e o nome na linha seguinte também passou com 15, porque _functions descarta a função cuja linha não está em measured. Hoje o repositório não tem nenhum dos dois casos.",
+      "correction": "Reprovar, com o caminho, o arquivo que não é UTF-8 e a função da árvore sintática que ficou sem medida, em vez de ignorar os dois. Um caso de teste para cada.",
+      "cause": {
+        "description": "o código trata a ausência de resultado do Ruff como ausência de problema, e o aviso em stderr não é lido",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C4",
+      "file": "runner/code_limits.py",
+      "problem": "Uma função só movida para outro arquivo reprova quando leva um nome que já estava errado, porque _introduced conta por arquivo. Nas sondas, mover sem alterar uma função com variável local sem uso reprovou com F841, e uma com anotação de nome não importado, com F821, sem exceção possível. scripts/flexus-worktree.py tem 10 F821 desse tipo, como gates.Context, e T115 divide uma função desse arquivo. A correção é de uma linha em cada caso, mas a mensagem trata como novo o que já existia.",
+      "correction": "Descontar de F841 e F821 o que saiu de outro arquivo da mesma entrega com a mesma mensagem, ou dizer em docs/GATES.md que a função movida para outro arquivo responde por esses nomes.",
+      "cause": {
+        "description": "o plano decidiu contar por arquivo e mensagem e não previu o caso da função movida",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C8",
+      "file": "tests/runner/test_code_limits.py",
+      "problem": "Três comportamentos corretos não têm teste. Numa cópia, os 11 casos passaram com a contagem de known sem o desconto, que aceitaria um segundo import ou variável sem uso igual a um já existente; sem os arquivos não rastreados, que docs/GATES.md promete julgar; e aceitando qualquer uma entre várias funções antigas de mesmo nome como origem da movida e alterada, o que afrouxaria o limite.",
+      "correction": "Um caso para cada: segundo F841 com a mesma mensagem reprova, arquivo novo sem git add reprova, e função nova com duas antigas de mesmo nome removidas tem limite 10.",
+      "cause": {
+        "description": "os casos cobrem uma ocorrência por mensagem, sempre com commit, e um só candidato por nome",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C9",
+      "file": "runner/code_limits.py",
+      "problem": "A falta do Ruff só aparece depois do developer. O verificador confere a versão dentro de _ruff, que não roda sem Python alterado, e a conferência inicial compara o commit com ele mesmo. Num ambiente só com requirements-config.txt, o ciclo gasta as sessões de planner, tester e developer antes de parar com a instrução de instalar. Os commits ficam preservados para a retomada.",
+      "correction": "Conferir a versão antes da primeira sessão quando o catálogo da etapa task exige code-limits.",
+      "cause": {
+        "description": "o plano dispensou o Ruff quando não há Python alterado e não separou a conferência da versão",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_run_group.py",
+      "approved": true,
+      "reason": "a troca insere waits no grupo resume sem depender do que ele lista, e o caso continua exigindo a recusa do nome repetido"
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "só acrescenta code_limits ao grupo resume"
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "approved": true,
+      "reason": "o caso do RED ficou igual, e a função geradora produz o mesmo texto com os valores padrão; o resto são casos novos de C2 a C9"
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "approved": true,
+      "reason": "só acrescenta o caso da exceção sem motivo e das linhas no prompt da revisão"
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "approved": true,
+      "reason": "só acrescenta imports e o caso da origem integrada"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "acrescenta o caso do ciclo; CHECK foi para agent_scripts.py com texto idêntico, comparado com o commit inicial"
+    }
+  ]
+}
