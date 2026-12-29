@@ -148,6 +148,9 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T110 | TODO | T091 | N · prova em Linux e no Windows | Comprova em máquinas reais o que T091 entregou. Restam dois aceites da [especificação](specs/fase-n-instalacao.md#t091): a suíte e os gates passam em um Linux limpo, com as correções que isso pedir, e uma pessoa segue o guia em um Windows real, da instalação do WSL2 ao painel aberto no navegador. [AGUARDA_HUMANO] Uma pessoa autoriza o uso do Docker desta máquina e da rede, ou indica outro Linux, e segue o [guia](INSTALLATION.md) em um Windows real. |
 | T111 | TODO | T007 | N · correção automática por padrão | Evita que um ciclo pare quando o próprio agente pode corrigir a entrega. Um gate reprovado ou uma declaração incompleta volta ao mesmo papel, até 2 vezes por tarefa, e cada projeto pode mudar esse número. [Especificação](specs/fase-n-instalacao.md#t111). |
 | T112 | TODO | T106,T107 | N · gates em lista e descrição da tarefa | Mostra os gates em uma lista ao lado do detalhe, com uma frase simples para cada um. Em Status, um ícone mostra a descrição da tarefa sem mudar de tela. Em Ciclos, saem os dois links entre ciclos retomados. [Especificação](specs/fase-n-instalacao.md#t112). |
+| T121 | TODO | T108 | N · tela Estatísticas | Deixa o menu do painel mais curto. As telas de gráficos ficam em uma só, com um menu interno, e a tela do experimento sai. [Especificação](specs/fase-n-instalacao.md#t121). |
+| T122 | TODO | T105 | N · dividir o gate mais lento | Encurta a rodada de gates, que só termina com o gate mais demorado. Ele vira dois, com os mesmos testes. [Especificação](specs/fase-n-instalacao.md#t122). |
+| T123 | TODO | T121 | N · comparar com e sem o Context Builder | Mostra nos gráficos se o pacote de contexto está baixando o custo das tarefas. Um filtro separa as tarefas feitas com ele e sem ele. [Especificação](specs/fase-n-instalacao.md#t123). |
 
 ## Fase O
 

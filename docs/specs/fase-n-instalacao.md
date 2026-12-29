@@ -380,3 +380,47 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 
 - **Restrições.** Um campo novo no catálogo só vale depois da promoção. Se o runtime ativo recusar o campo, as frases entram depois dela, e a evidência registra isso.
 - **Fora do escopo.** As frases dos outros projetos, que entram quando eles usarem a versão nova.
+
+## T121
+
+**Tela Estatísticas.** O menu do projeto tem 12 itens, e 5 são telas de gráficos. Pedido de uma pessoa em 2026-12-28.
+
+| Aceite | Verificação |
+| --- | --- |
+| O menu do projeto mostra Status, Ciclos, Tarefas, Assistente, Estatísticas, Andamento, Workflows e Configuração. | Projeto com e sem experimento. |
+| Estatísticas tem um menu horizontal com Modelos, Tarefas, Custos, Desempenho e Qualidade, em um só nível. As abas internas de Comparar deixam de existir. | Cada aba, com mouse, teclado e toque. |
+| A tela abre na última aba usada no mesmo navegador ou, sem ela, em Modelos. | Reabertura e navegador sem armazenamento. |
+| Os endereços atuais dessas telas abrem a aba correspondente. | Um endereço antigo por tela, com e sem detalhe. |
+| A tela Experimento e o atalho dela em Status saem do painel. O comando, os registros e a documentação do experimento continuam. | Projeto com experimento, e endereço antigo levando a Estatísticas. |
+| Em tela estreita, o menu interno rola sem alargar a página. | Larguras de 390 e 1280 px. |
+
+- **Restrições.** As execuções do experimento continuam fora dos gráficos do projeto. Um experimento em andamento continua aparecendo como ciclo em execução.
+- **Documentação.** Guia do painel e dogfooding.
+
+## T122
+
+**Dividir o gate mais lento.** Os gates rodam juntos, e a rodada termina com o mais lento. Na rodada de T105, `worktrees-tick` levou 737 s de uma rodada de 12,3 min. O segundo, `worktrees-resumption`, levou 577 s.
+
+| Aceite | Verificação |
+| --- | --- |
+| Os testes de `worktrees-tick` rodam em dois gates obrigatórios de duração parecida. | Duração de cada um na mesma máquina. |
+| Nenhum teste sai, se repete ou muda de asserção. | Contagem e nomes antes e depois. |
+| Um teste novo que não entre em nenhum dos dois é acusado. | Teste fora dos grupos. |
+| A rodada completa fica mais rápida. Sem ganho, a mudança não entra. | Ao menos duas rodadas completas antes e depois, com a carga da máquina. |
+
+- **Restrições.** O limite de gates simultâneos não muda. Um gate retirado do catálogo exige o que o catálogo já pede para isso.
+
+## T123
+
+**Comparar com e sem o Context Builder.** O pacote de contexto reduziu o custo em 21,9 % no [experimento](../adr/0027-decisao-do-experimento-de-contexto.md), e uma pessoa quer ver se isso aparece no uso normal. Hoje os eventos não dizem se uma sessão recebeu o pacote.
+
+| Aceite | Verificação |
+| --- | --- |
+| Os eventos registram se a tarefa rodou com o pacote e a versão dele. Os registros anteriores continuam legíveis. | Evento novo com versão de formato, e leitura das versões antigas. |
+| Uma tarefa anterior é classificada pelo estado gravado da execução. Sem estado, aparece como não informada, e nunca como sem pacote. | Um caso de cada. |
+| Um filtro vale para todas as abas de Estatísticas: todas, com pacote e sem pacote. | Cada aba nas três opções. |
+| Custos e Desempenho mostram os dois grupos lado a lado, com mediana e quantidade de tarefas. | Grupos com muitas, poucas e nenhuma tarefa. |
+| Com menos de 5 tarefas em um grupo, a tela diz que a amostra é pequena e não mostra diferença percentual. | 4 e 5 tarefas. |
+| Uma tarefa que mudou de condição no meio fica fora dos dois grupos. | Tarefa em dois ciclos com condições diferentes. |
+
+- **Restrições.** A tela diz que as tarefas dos dois grupos são diferentes e que modelo e versão também mudaram no período. As execuções do experimento ficam fora.
