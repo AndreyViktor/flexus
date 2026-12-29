@@ -184,9 +184,13 @@ def _compiles(data: bytes, path: str) -> bool:
     return True
 
 
-def _line(data: bytes, number: int) -> str:
-    lines = data.splitlines()
-    return lines[number - 1].decode("utf-8", errors="replace").strip() if number <= len(lines) else ""
+def _excerpt(data: bytes, start: int, end: int, replacement: bytes) -> list[str]:
+    """The whole lines of the replaced bytes, before and after the change."""
+    first = data.rfind(b"\n", 0, start) + 1
+    last = data.find(b"\n", end)
+    last = len(data) if last < 0 else last
+    return [text.decode("utf-8", errors="replace").strip()
+            for text in (data[first:last], data[first:start] + replacement + data[end:last])]
 
 
 def mutations(path: str, data: bytes, lines: set[int]) -> list[Mutation]:
@@ -205,5 +209,6 @@ def mutations(path: str, data: bytes, lines: set[int]) -> list[Mutation]:
             continue
         source = data[:item.start] + item.replacement + data[item.end:]
         if _compiles(source, path):
-            found[line] = Mutation(path, line, item.span, _line(data, line), _line(source, line), source)
+            before, after = _excerpt(data, item.start, item.end, item.replacement)
+            found[line] = Mutation(path, line, item.span, before, after, source)
     return [found[line] for line in sorted(found)]

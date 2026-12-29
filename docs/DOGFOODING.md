@@ -183,12 +183,12 @@ Sob demanda, num commit:
 Exige `ARQUIVO` ou `--base`. Só o arquivo testa todas as linhas dele, só `--base` testa as linhas alteradas desde ele, e os dois, as linhas alteradas do arquivo. `--commit` vale `HEAD`. Alterações locais ficam de fora. Sai com 0 quando termina, mesmo com alterações não notadas, e com 1 em erro.
 
 - **O que é alterado.** Linhas acrescentadas ou alteradas de `.py` fora dos testes, no máximo uma alteração por linha, na primeira forma que couber: comparação (`==`/`!=`, `<`/`<=`, `>`/`>=`, `in`/`not in`, `is`/`is not`), `and`/`or`, `not` retirado, chamada solta trocada por `pass`, `return X` por `return None`, `True`/`False`. Nada dentro de f-string, nem o teste de `__main__`.
-- **Testes ligados.** Os módulos candidatos são os que a tarefa alterou, os `test_<módulo>.py` e os que importam o arquivo ou citam o caminho dele. Cada um roda uma vez com rastreio, inclusive nos subprocessos Python, e só os testes que passam e executaram a linha julgam a alteração dela.
+- **Testes ligados.** Os módulos candidatos são os que a tarefa alterou, os `test_<módulo>.py` e os que importam o arquivo ou citam o caminho dele. Cada um roda uma vez com rastreio, inclusive nos subprocessos Python, e só os testes que passam e executaram a linha julgam a alteração dela. Ao julgar, cada módulo roda num processo próprio, para módulos de mesmo nome em pastas diferentes não colidirem. A alteração só conta como notada quando um teste falha, o módulo deixa de importar ou o tempo dela estoura. Uma execução que termina de outro jeito, como por `os._exit`, fica de fora como `execução sem resultado`.
 - **Limites.** 600 s ao todo, até metade no rastreio; 60 alterações testadas; 60 s de tempo de teste por alteração, dos mais rápidos aos mais lentos; e, para cada alteração, 20 s mais três vezes o tempo dos testes. A que passa do próprio tempo conta como notada.
 - **Cópias.** `git clone --shared` num diretório temporário, sem remoto, com `HOME` e `TMPDIR` próprios e sem as variáveis `GIT_*` e `FLEXUS_*`. O código alterado executa de verdade, e isso não é uma sandbox. Um processo que abra a própria sessão escapa do encerramento.
 - **Vez da máquina.** A procura ocupa uma vaga de [gates](#limites-da-máquina) até terminar.
 
-A saída traz `testadas: N · notadas: N · não notadas: N · deixadas de fora: N`, o motivo do que ficou de fora (`quantidade`, `tempo` ou `nenhum teste ligado`) e uma linha `Não notada: arquivo:linha · original → alterada` por alteração.
+A saída traz `testadas: N · notadas: N · não notadas: N · deixadas de fora: N`, o motivo do que ficou de fora (`quantidade`, `tempo`, `nenhum teste ligado` ou `execução sem resultado`) e uma linha `Não notada: arquivo:linha · original → alterada` por alteração. Os dois lados trazem as linhas inteiras do trecho trocado, que numa instrução de várias linhas pode começar antes da linha indicada, cortadas em volta da diferença.
 
 ## Recuperação autorizada
 

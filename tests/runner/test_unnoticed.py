@@ -219,6 +219,44 @@ class UnnoticedTests(unittest.TestCase):
         self.assertEqual(self.summary(output), (0, 0, 0, 2), output)
         self.assertIn("tempo 2", output)
 
+    def test_modules_of_the_same_name_run_apart(self):
+        """C2: two linked modules named alike do not make a change that no test notices count as noticed."""
+        for folder in ("a", "b"):
+            self.write(f"tests/{folder}/test_product.py", TESTS)
+        self.git("add", ".")
+        self.git("commit", "-qm", "test: homonyms")
+        self.base = self.git("rev-parse", "HEAD")
+        self.commit({"product.py": CHANGED})
+        output = self.search()
+        self.assertEqual(self.summary(output), (2, 1, 1, 0), output)
+        self.assertIn("Não notada: product.py:6", output)
+
+    def test_a_run_that_ends_without_a_result_is_left_out(self):
+        """C2: a change that ends the process is neither noticed nor unnoticed, and the output says where."""
+        self.write("guard.py", "import os\n")
+        self.write("tests/test_guard.py", "import unittest\n\nfrom guard import check\n\n\n"
+                   "class GuardTests(unittest.TestCase):\n    def test_check(self):\n        check(1)\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "test: guard")
+        self.commit({"guard.py": "import os\n\n\ndef check(value):\n    if value != 1:\n        os._exit(0)\n"})
+        self.base = self.git("rev-parse", "HEAD~1")
+        output = self.search()
+        self.assertIn("execução sem resultado 1", output)
+        self.assertIn("Sem resultado da execução: guard.py:5", output)
+
+    def test_the_change_is_shown_on_a_continuation_line_and_after_the_cut(self):
+        """C3: the two sides show what was replaced, also far from the start of the line or of the statement."""
+        long = "x" * 100
+        source = f"def f(run, v):\n    run(v,\n        1)\n    return ['{long}', v == 1]\n"
+        first, second = mutations.mutations("m.py", source.encode(), {3, 4})
+        self.assertEqual(unnoticed._sides(first.before, first.after), ("run(v, 1)", "pass"))
+        before, after = unnoticed._sides(second.before, second.after)
+        self.assertNotEqual(before, after)
+        long_compare = mutations.mutations("m.py", f"y = ('{long}', a == 1)\n".encode(), {1})[0]
+        before, after = unnoticed._sides(long_compare.before, long_compare.after)
+        self.assertIn("a == 1", before)
+        self.assertIn("a != 1", after)
+
     def loop(self):
         """A delivery with one change that never ends, in a test that starts a process and records its ID."""
         child = self.outside / "child"

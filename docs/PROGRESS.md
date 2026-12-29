@@ -22,4 +22,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Developer.** Implementado, com as [evidências](evidence/T118.md): `runner/mutations.py`, `runner/line_probe.py`, `runner/unnoticed.py`, a ligação na revisão e a medição em T107, T108 e T113. Próximo passo: gates do Runner e revisão.
 
-**Revisão.** A [primeira revisão](handoffs/T118/4-reviewer.json) pediu correção em R1, alterações contadas como notadas quando os módulos de teste ligados têm o mesmo nome, e R2, texto da alteração errado em parte dos avisos. Próximo passo: correção pelo developer.
+**Revisão.** A [primeira revisão](handoffs/T118/4-reviewer.json) pediu correção em R1, alterações contadas como notadas quando os módulos de teste ligados têm o mesmo nome, e R2, texto da alteração errado em parte dos avisos. O developer [corrigiu as duas](evidence/T118.md#correção-da-primeira-revisão). Próximo passo: gates do Runner e revisão.

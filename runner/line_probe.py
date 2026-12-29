@@ -1,7 +1,8 @@
 """Which lines each test runs, and the run of the chosen tests (T118). Standard library only.
 
 As a program, ``line_probe.py ROOT OUTPUT MODULE...`` runs the test modules with unittest and writes the ID, result and
-duration of each test. With ``--ids FILE`` it runs only those tests, in that order, and stops at the first failure.
+duration of each test. With ``--ids FILE`` it runs only those tests, each module in a process of its own, and stops at
+the first module that does not pass.
 Copied as sitecustomize.py to the site-packages of the interpreter, it records in every Python process of those tests each
 pair of test and line run in the watched files.
 """
@@ -19,6 +20,8 @@ ROOT = "FLEXUS_PROBE_ROOT"
 FILES = "FLEXUS_PROBE_FILES"
 OUTPUT = "FLEXUS_PROBE_OUTPUT"
 TEST = "FLEXUS_PROBE_TEST"
+# Exit codes of a run of tests. Any other one, as of an uncaught error or of os._exit in the code, says nothing about them.
+PASSED, FAILED, NO_RESULT = 10, 11, 12
 
 
 def _originals(root: str, files: list[str]) -> dict[str, list[tuple[str, bytes]]]:
@@ -122,25 +125,44 @@ def flatten(suite):
             yield item
 
 
-def chosen(root: Path, ids: list[list[str]]) -> unittest.TestSuite:
-    loaded = {module: {test.id(): test for test in flatten(load(root, module))}
-              for module in dict.fromkeys(module for module, _ in ids)}
-    return unittest.TestSuite(loaded[module][name] for module, name in ids)
+def chosen(root: Path, module: str, names: list[str]) -> unittest.TestSuite:
+    """The named tests of the module, or its failure to import, which then fails the run."""
+    loaded = {test.id(): test for test in flatten(load(root, module))}
+    broken = [test for test in loaded.values() if type(test).__name__ == "_FailedTest"]
+    return unittest.TestSuite(broken or [loaded[name] for name in names])
+
+
+def isolated(root: str, output: str, ids: str) -> int:
+    """Run each module of the chosen tests in its own process, as the round with the probe did: two modules of the same
+    name cannot be imported together.
+    """
+    import subprocess
+
+    grouped: dict[str, list[str]] = {}
+    for module, name in json.loads(Path(ids).read_text(encoding="utf-8")):
+        grouped.setdefault(module, []).append(name)
+    for number, (module, names) in enumerate(grouped.items()):
+        part = Path(f"{ids}.{number}")
+        part.write_text(json.dumps(names), encoding="utf-8")
+        code = subprocess.run([sys.executable, "-B", __file__, root, output, module, str(part)]).returncode
+        if code != PASSED:
+            return code if code == FAILED else NO_RESULT
+    return PASSED
 
 
 def main(arguments: list[str]) -> int:
-    root, output, *modules = arguments
+    root, output, module, *names = arguments
+    if module == "--ids":
+        return isolated(root, output, *names)
     root = Path(root)
     # As `python -m unittest` does, with the root of the project on the path instead of the directory of this file.
     sys.path[0] = str(root)
-    selected = modules[:1] == ["--ids"]
-    if selected:
-        suite = chosen(root, json.loads(Path(modules[1]).read_text(encoding="utf-8")))
-    else:
-        suite = unittest.TestSuite(load(root, module) for module in modules)
-    Recorder.output, Recorder.module = Path(output), "" if selected else modules[0]
-    result = unittest.TextTestRunner(resultclass=Recorder, failfast=selected, verbosity=1).run(suite)
-    return 0 if result.wasSuccessful() and result.testsRun else 1
+    suite = chosen(root, module, json.loads(Path(names[0]).read_text(encoding="utf-8"))) if names else load(root, module)
+    Recorder.output, Recorder.module = Path(output), module
+    result = unittest.TextTestRunner(resultclass=Recorder, failfast=bool(names), verbosity=1).run(suite)
+    if not result.wasSuccessful():
+        return FAILED
+    return PASSED if result.testsRun else NO_RESULT
 
 
 if __name__ == "sitecustomize":

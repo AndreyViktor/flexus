@@ -26,6 +26,7 @@ from typing import Callable
 import venv
 
 from runner import gates, limits, telemetry
+from runner.line_probe import FAILED, PASSED
 from runner.mutations import Mutation, changed_lines, every_line, mutations
 from runner.reading import checkout, content, git
 from runner.roles import changes
@@ -46,7 +47,7 @@ WORKERS = max(1, min(4, (os.cpu_count() or 1) // 2))
 # Characters of each side of a change in the prompt.
 TEXT = 80
 # Reasons to leave a change out.
-QUANTITY, TIME, UNLINKED = "quantidade", "tempo", "nenhum teste ligado"
+QUANTITY, TIME, UNLINKED, BROKEN = "quantidade", "tempo", "nenhum teste ligado", "execução sem resultado"
 
 
 @dataclass
@@ -70,7 +71,8 @@ class Outcome:
     noticed: int = 0
     exceeded: int = 0
     unnoticed: list[Plan] = field(default_factory=list)
-    left: dict[str, list[Mutation]] = field(default_factory=lambda: {QUANTITY: [], TIME: [], UNLINKED: []})
+    left: dict[str, list[Mutation]] = field(
+        default_factory=lambda: {QUANTITY: [], TIME: [], UNLINKED: [], BROKEN: []})
     measured: int = 0
     modules: int = 0
 
@@ -261,13 +263,13 @@ def _run(copies: Copies, plans: list[Plan], deadline: float, outcome: Outcome) -
         return process, min(time.monotonic() + limit, deadline)
 
     def done(slot, plan, code):
-        if code == 0:
+        if code == PASSED:
             outcome.unnoticed.append(plan)
-        elif code is None and time.monotonic() >= deadline:
-            outcome.left[TIME].append(plan.mutation)
-        else:
+        elif code == FAILED or (code is None and time.monotonic() < deadline):
             outcome.noticed += 1
             outcome.exceeded += code is None
+        else:
+            outcome.left[TIME if code is None else BROKEN].append(plan.mutation)
         copies.restore(slot)
 
     _pool(plans, start, done)
@@ -329,6 +331,15 @@ def _short(text: str) -> str:
     return text if len(text) <= TEXT else text[:TEXT - 1] + "…"
 
 
+def _sides(before: str, after: str) -> tuple[str, str]:
+    """Both sides of a change, cut so that where they differ stays in sight."""
+    before, after = (" ".join(telemetry.mask(text).split()) for text in (before, after))
+    start = len(os.path.commonprefix([before, after]))
+    if start >= TEXT // 2:
+        before, after = ("…" + text[start - TEXT // 4:] for text in (before, after))
+    return _short(before), _short(after)
+
+
 def _places(items: list[Mutation]) -> str:
     files: dict[str, list[int]] = {}
     for item in items:
@@ -353,10 +364,13 @@ def describe(outcome: Outcome, seconds: float) -> list[str]:
         lines.append(f"Módulos de teste candidatos rodados por inteiro: {outcome.measured} de {outcome.modules}")
     if outcome.left[UNLINKED]:
         lines.append(f"Sem teste ligado: {_places(outcome.left[UNLINKED])}")
+    if outcome.left[BROKEN]:
+        lines.append(f"Sem resultado da execução: {_places(outcome.left[BROKEN])}")
     for plan in sorted(outcome.unnoticed, key=lambda plan: (plan.mutation.path, plan.mutation.line)):
         item = plan.mutation
         part = f" · rodaram {len(plan.tests)} de {plan.linked} testes ligados" if len(plan.tests) < plan.linked else ""
-        lines.append(f"Não notada: {item.path}:{item.line} · `{_short(item.before)}` → `{_short(item.after)}`{part}")
+        before, after = _sides(item.before, item.after)
+        lines.append(f"Não notada: {item.path}:{item.line} · `{before}` → `{after}`{part}")
     return lines
 
 
