@@ -1,0 +1,35 @@
+{
+  "version": "0.4.0",
+  "task": "T118",
+  "role": "developer",
+  "summary": "A revisão do próprio Flexus recebe as alterações que nenhum teste nota, sem reprovar a entrega. CLI runner.unnoticed. Medição em T107, T108 e T113: 20 avisos úteis em 22, entre 287 e 457 s.",
+  "evidence": ["docs/evidence/T118.md"],
+  "decisions": [
+    "O rastreio fica no site-packages de um ambiente virtual temporário, e não no PYTHONPATH, que python -I ignora.",
+    "O teste de __name__ não é alterado, para um import não executar o programa.",
+    "O limite de quantidade conta só as alterações com teste ligado.",
+    "Limites mantidos em 600 s e 60 alterações depois da medição."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/mutations.py", "symbols": ["changed_lines", "every_line", "mutations"]},
+    {"path": "runner/line_probe.py", "symbols": ["install", "Recorder", "main"]},
+    {"path": "runner/unnoticed.py", "symbols": ["Finder", "Copies", "candidates", "describe", "main"]},
+    {"path": "runner/options.py", "symbols": ["refuse"]},
+    {"path": "runner/delivery.py", "symbols": ["Delivery.__init__", "Flow._facts"]},
+    {"path": "runner/reading.py", "symbols": ["marked_conflicts"]},
+    {"path": "runner/runtime_files.py", "symbols": ["imported", "resolve"]},
+    {"path": "scripts/flexus-worktree.py", "symbols": ["run_cycle"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_unnoticed.py", "symbols": ["UnnoticedTests.test_the_limit_of_quantity_leaves_the_rest_out", "UnnoticedTests.test_the_limit_of_time_leaves_the_rest_out", "UnnoticedTests.test_a_change_that_never_ends_is_killed_with_what_it_started", "UnnoticedTests.test_sigterm_during_a_change_leaves_no_process_and_no_file", "MutationTests"]},
+    {"path": "tests/runner/test_facts.py", "symbols": ["FactsAndRequirementTests.test_only_the_review_receives_the_changes_that_no_test_notices"]},
+    {"path": "tests/worktrees/test_runtime_usage.py", "symbols": ["UsageTests.test_a_real_cycle_takes_the_changes_that_no_test_notices_to_the_review"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_unnoticed.py", "reason": "acrescenta os casos de quantidade, tempo, laço, SIGTERM durante uma alteração e tipos de alteração; os casos do tester não mudaram"},
+    {"path": "tests/runner/test_facts.py", "reason": "acrescenta o caso das linhas no prompt da revisão"},
+    {"path": "tests/runner/delivery_case.py", "reason": "passa a Delivery a função simulada quando o caso a define"},
+    {"path": "tests/worktrees/test_runtime_usage.py", "reason": "acrescenta o ciclo real com um arquivo Python alterado"}
+  ]
+}

@@ -19,3 +19,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** `runner-resume`, `runner-roles`, `runner-cycle`, `worktrees-usage` e `config` cobrem a mudança. O Runner roda todos os obrigatórios. O developer mede `code-limits` à mão, porque o runtime `54f5406` ainda não o roda.
 
 **Possíveis bloqueios.** Nenhum para a entrega. O passo só vale nos ciclos depois da promoção.
+
+**Developer.** Implementado, com as [evidências](evidence/T118.md): `runner/mutations.py`, `runner/line_probe.py`, `runner/unnoticed.py`, a ligação na revisão e a medição em T107, T108 e T113. Próximo passo: gates do Runner e revisão.

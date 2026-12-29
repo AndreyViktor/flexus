@@ -19,9 +19,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 from typing import Callable
+import venv
 
 from runner import gates, limits, telemetry
 from runner.mutations import Mutation, changed_lines, every_line, mutations
@@ -99,13 +101,26 @@ def _pool(jobs: list, start: Callable, done: Callable) -> None:
             gates.stop(process)
 
 
+def _interpreter(directory: Path) -> str:
+    """A Python of its own, whose site-packages hold the probe. Unlike PYTHONPATH, it also reaches the processes that a
+    test starts with -I. The packages of this interpreter stay available.
+    """
+    venv.EnvBuilder(symlinks=True, with_pip=False).create(directory)
+    packages = next(directory.glob("lib/python*/site-packages"))
+    (packages / "parent.pth").write_text(f"import site; site.addsitedir({sysconfig.get_path('purelib')!r})\n",
+                                         encoding="utf-8")
+    shutil.copyfile(PROBE, packages / "sitecustomize.py")
+    return str(directory / "bin" / "python")
+
+
 class Copies:
-    """One clone of the commit for each slot, inside a temporary directory."""
+    """One clone of the commit for each slot and the Python that runs them, inside a temporary directory."""
 
     def __init__(self, root: Path, commit: str, directory: Path):
         self.root, self.commit, self.directory = root, commit, directory
         self.clones: dict[int, Path] = {}
         (directory / "home").mkdir()
+        self.python = _interpreter(directory / "venv")
 
     def environment(self, slot: int, **extra: str) -> dict[str, str]:
         # A GIT_DIR inherited from a hook would send the commits of the copy to the project.
@@ -134,7 +149,7 @@ class Copies:
         self.git(slot, self.clones[slot], "clean", "-qfdx")
 
     def start(self, slot: int, arguments: list[str], **extra: str) -> subprocess.Popen:
-        return subprocess.Popen([sys.executable, "-B", str(PROBE), str(self.clones[slot]), *arguments],
+        return subprocess.Popen([self.python, "-B", str(PROBE), str(self.clones[slot]), *arguments],
                                 cwd=self.clones[slot], env=self.environment(slot, **extra), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
@@ -171,10 +186,6 @@ def _passed(output: Path, module: str) -> list[Test]:
 
 def _trace(copies: Copies, modules: list[str], files: list[str], deadline: float) -> tuple[list[Test], int]:
     """Run each candidate module once with the probe. Return the passing tests and how many modules ended."""
-    probe = copies.directory / "probe"
-    probe.mkdir()
-    shutil.copyfile(PROBE, probe / "sitecustomize.py")
-    path = os.pathsep.join(filter(None, (str(probe), os.environ.get("PYTHONPATH"))))
     tests: list[Test] = []
     ended = 0
 
@@ -184,7 +195,7 @@ def _trace(copies: Copies, modules: list[str], files: list[str], deadline: float
         number, module = job
         clone = copies.clone(slot)
         output = copies.directory / f"trace{number}.json"
-        extra = {"PYTHONPATH": path, "FLEXUS_PROBE_ROOT": str(clone), "FLEXUS_PROBE_FILES": json.dumps(files),
+        extra = {"FLEXUS_PROBE_ROOT": str(clone), "FLEXUS_PROBE_FILES": json.dumps(files),
                  "FLEXUS_PROBE_OUTPUT": str(output.with_suffix(".hits"))}
         return copies.start(slot, [str(output), module], **extra), deadline
 

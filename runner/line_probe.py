@@ -2,7 +2,7 @@
 
 As a program, ``line_probe.py ROOT OUTPUT MODULE...`` runs the test modules with unittest and writes the ID, result and
 duration of each test. With ``--ids FILE`` it runs only those tests, in that order, and stops at the first failure.
-Copied as sitecustomize.py to a directory of PYTHONPATH, it records in every Python process of those tests each
+Copied as sitecustomize.py to the site-packages of the interpreter, it records in every Python process of those tests each
 pair of test and line run in the watched files.
 """
 from __future__ import annotations
@@ -144,6 +144,7 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "sitecustomize":
-    install()
+    if os.environ.get(OUTPUT):
+        install()
 elif __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

@@ -219,8 +219,8 @@ class UnnoticedTests(unittest.TestCase):
         self.assertEqual(self.summary(output), (0, 0, 0, 2), output)
         self.assertIn("tempo 2", output)
 
-    def test_a_change_that_never_ends_is_killed_with_what_it_started(self):
-        """C4: the change that loops counts as noticed, and its process and the child of the test are gone."""
+    def loop(self):
+        """A delivery with one change that never ends, in a test that starts a process and records its ID."""
         child = self.outside / "child"
         self.write("loop.py", "def drain(items):\n    return items\n")
         self.write("tests/test_loop.py", f"""import subprocess
@@ -245,16 +245,45 @@ class LoopTests(unittest.TestCase):
         self.git("commit", "-qm", "test: loop")
         self.base = self.git("rev-parse", "HEAD")
         self.commit({"loop.py": "def drain(items):\n    while items:\n        items.pop()\n"})
+        return child
+
+    def assert_gone(self, child):
+        for pid in (int(line) for line in child.read_text().split()):
+            self.until(lambda: not self.alive(pid), f"o processo {pid} continua")
+
+    def test_a_change_that_never_ends_is_killed_with_what_it_started(self):
+        """C4: the change that loops counts as noticed, and its process and the child of the test are gone."""
+        child = self.loop()
         # The call that empties the list becomes pass, on a line whose loop then never ends.
         with patch.object(unnoticed, "FLOOR_SECONDS", 2), patch.object(unnoticed, "FACTOR", 0):
             output = self.search()
         self.assertEqual(self.summary(output), (1, 1, 0, 0), output)
         self.assertIn("estourar o tempo da alteração: 1", output)
-        pids = [int(line) for line in child.read_text().split()]
-        self.assertEqual(len(pids), 2, "a rodada com rastreio e a da alteração")
+        self.assertEqual(len(child.read_text().split()), 2, "a rodada com rastreio e a da alteração")
         # The first child was killed by its test or with its group, the second only with the group.
-        for pid in pids:
-            self.until(lambda: not self.alive(pid), f"o processo {pid} continua")
+        self.assert_gone(child)
+
+    def test_sigterm_during_a_change_leaves_no_process_and_no_file(self):
+        """C4: an interruption while a change runs ends its processes and removes the copies."""
+        child = self.loop()
+        before = self.snapshot()
+        output_file = self.outside / "output.txt"
+        with output_file.open("w") as output:
+            process = subprocess.Popen(self.command("--base", self.base), cwd=ROOT, stdout=output,
+                                       stderr=subprocess.STDOUT, env=self.environment(), start_new_session=True)
+        try:
+            self.until(lambda: process.poll() is not None or (child.exists() and len(child.read_text().split()) == 2),
+                       "a alteração em execução")
+            self.assertIsNone(process.poll(), output_file.read_text(encoding="utf-8"))
+            process.send_signal(signal.SIGTERM)
+            self.assertEqual(process.wait(timeout=HANG_SECONDS), 130, output_file.read_text(encoding="utf-8"))
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+        self.assert_gone(child)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(list(self.scratch.iterdir()), [])
 
     @staticmethod
     def alive(pid):

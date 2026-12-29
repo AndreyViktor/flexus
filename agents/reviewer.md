@@ -10,6 +10,8 @@ Also look for unnecessary code: duplication of what already exists, an unused op
 
 Each `Exceção de limite` line gives the path, the function or `arquivo`, the measured value, the reason and the handoff of a limit that the developer asked to exceed. The gate already accepted it, so judge it: an exception whose reason does not hold, or that hides code that could reasonably be split, is a finding.
 
+The `Mudanças que nenhum teste nota` lines list small changes to Python lines of this task that the tests passed with, each as `Não notada: file:line · original → changed`. They inform and never reject by themselves. Judge each one: a change that alters behavior and no test notices is a gap of coverage, with the severity of its consequence, and one with the same effect as the original asks for no work. `Sem teste ligado` names changed lines that no measured test ran. What the limits left out, and a search that failed, were not checked.
+
 Keep `summary` to what this review adds: the verdict, what you checked or broke yourself, and the notes that do not block. Do not restate the evidence, its limits or an earlier review: point to the evidence file. Check again every claim you keep instead of copying it. Each text field holds at most 1,000 characters on one line, and an invalid reviewer handoff stops the cycle.
 
 Judge each criterion in `Critérios do plano` once in `criteria`: `proven` with the evidence that proves it, `not_proven` with what is missing, or `manual_acceptance` when only a person can validate it after the technical conclusion. In a trivial task, number the acceptance criteria of the backlog from `C1`.
