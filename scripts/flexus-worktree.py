@@ -429,32 +429,6 @@ def accept_configuration(root: Path, document: dict, described: dict,
     return list(commits), changed
 
 
-def resumption_limit(args: argparse.Namespace, document: dict | None, settings: dict) -> int:
-    """A recorded cycle keeps what it has. A new one takes the option, 0 included, or else the project setting."""
-    if document:
-        return document["cycle"].get("auto_resume", {}).get("limit", 0)
-    return settings["auto_resume"] if args.auto_resume is None else args.auto_resume
-
-
-def recovery_limit(args: argparse.Namespace, document: dict | None, settings: dict, root: Path) -> tuple[int, str]:
-    """The recoveries of the cycle and where the number came from, with the precedence of resumption_limit."""
-    from flexus_config.configuration import project_declares
-
-    if document:
-        return document["cycle"]["authorizations"]["recoveries"], "ciclo registrado"
-    if args.recoveries is not None:
-        return args.recoveries, "--recoveries"
-    return settings["recoveries"], "flexus.yaml" if project_declares(root, "recoveries") else "padrão"
-
-
-def describe_recoveries(limit: int, origin: str, workflows: dict) -> str:
-    """The line of the start and of the preview. A profile with a lower cap is named, as it allows fewer."""
-    count = f"até {limit} por tarefa" if limit else "desligadas"
-    caps = "".join(f"; até {profile['recoveries']} no perfil {name}"
-                   for name, profile in workflows.items() if profile["recoveries"] < limit)
-    return f"Recuperações automáticas: {count} ({origin}){caps}."
-
-
 def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, schedule: Schedule | None = None, *,
               experiment: Target | None = None, observe: Callable[[str], None] | None = None) -> int:
     """With a schedule, continue the recorded execution only if its wait is over and the operator authorized it.
@@ -462,7 +436,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     An experiment target is a disposable repository: its agents come from the development configuration and its
     sessions are recorded in the telemetry of the development. Observe receives the name of the telemetry cycle.
     """
-    from runner import executions, options, runtimes
+    from runner import executions, runtimes
 
     if experiment:
         target = experiment
@@ -480,6 +454,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         raise RuntimeError("A execução requer o lock do controlador.")
     runtimes.acquire(args.lease, target.root)
     worktrees.require_active(revision)
+    from runner import options
+
     options.refuse(args, bool(schedule))
     from flexus_config.configuration import resolve_config
 
@@ -556,7 +532,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
     instructions = read_instructions(worktrees, revision, target)
     from providers import resolve_agents
-    from runner.delivery import MAX_RECOVERIES, Delivery
+    from runner.delivery import Delivery
 
     verified_head = target.base
     sources = ([f"Regras locais: {', '.join(LOCAL_INSTRUCTIONS)} do projeto em {target.base}",
@@ -698,30 +674,13 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
             worktrees.require_active(revision)
             verified_feature = head
 
-    if document:
-        # The record says what the operator chose. Sessions can write it, so it never authorizes cost or capture:
-        # --allow-overage and --logs count only when this command repeats them.
-        recorded = document["cycle"]
-        harness, selected, maximum = recorded["harness"], recorded["selection"], recorded["limit"]
-        authorizations = {"recoveries": recorded["authorizations"]["recoveries"], "logs": args.logs,
-                          "overage": args.allow_overage}
-    else:
-        harness, selected = args.harness, args.tasks
-        maximum = args.max_tasks if args.max_tasks is not None else (len(args.tasks or ()) or args.parallel or 1)
-        authorizations = {"recoveries": args.recoveries, "logs": args.logs, "overage": args.allow_overage}
-    if not 1 <= maximum <= 35:
-        raise RuntimeError("--max-tasks deve estar entre 1 e 35.")
-    recoveries, logs, allow_overage = (authorizations[name] for name in ("recoveries", "logs", "overage"))
-    # An absent option is resolved after the configuration is read. A given one is refused before that.
-    if recoveries is not None and not 0 <= recoveries <= MAX_RECOVERIES:
-        raise RuntimeError(f"--recoveries deve estar entre 0 e {MAX_RECOVERIES}.")
-    if not 0 <= (args.auto_resume or 0) <= cycle.MAX_AUTO_RESUMES:
-        raise RuntimeError(f"--auto-resume deve estar entre 0 e {cycle.MAX_AUTO_RESUMES}.")
+    choice = options.choose(args, document)
+    harness, selected, maximum = choice.harness, choice.selected, choice.maximum
     print(f"Runtime: {revision} · Desenvolvimento: {target.root}", flush=True)
     if document:
         # These limits do come from the record, so the person who resumes sees them.
         print(f"Ciclo registrado: {', '.join(selected) if selected else 'ordem do backlog'} · limite {maximum} · "
-              f"recuperações {recoveries}", flush=True)
+              f"recuperações {choice.recoveries}", flush=True)
     integration = None
     after_plan = None
     if isolated:
@@ -751,8 +710,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         if document and target.consumer:
             check_consumer(worktrees, revision, settings)
         workflows = settings["workflows"]
-        recoveries, origin = recovery_limit(args, document, settings, target.root)
-        authorizations["recoveries"] = recoveries
+        recoveries, origin = options.recovery_limit(args, document, settings, target.root)
+        authorizations = choice.authorizations(recoveries)
         # The record is compared with the agents of its own profile. A record from before T038 names none.
         recorded_profile = document["task"].get("workflow", {}).get("name") if document else None
         agents = resolve_agents(settings, harness, recorded_profile)
@@ -777,19 +736,19 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                 facts["context_builder"] = True
             if args.previous_attempts:
                 facts["previous_attempts"] = True
-            if automatic := resumption_limit(args, document, settings):
+            if automatic := options.resumption_limit(args, document, settings):
                 facts["auto_resume"] = {"limit": automatic, "used": 0}
         execution = state.Execution(target.home / state.DIRECTORY, facts, described,
                                     schedule.adopt if schedule else None, settled=records.request, claims=claims)
         if not args.dry_run:
-            if logs:
+            if choice.logs:
                 records.logging()
             if observe:
                 observe(records.name)
         # Only Flexus: a consumer does not say how to run one test, and running its own otherwise may have effects.
         search = {} if target.consumer or experiment else {"unnoticed": unnoticed.Finder(target.root, gate_turn)}
         delivery = Delivery(target.root, agents, pinned_prompt, check_with_gates, confirm_red,
-                            recoveries=recoveries, allow_overage=allow_overage, records=records, execution=execution, lease=args.lease,
+                            recoveries=recoveries, allow_overage=choice.overage, records=records, execution=execution, lease=args.lease,
                             workflows=workflows, check_feature=check_feature,
                             agents_of=cache(lambda name: resolve_agents(settings, harness, name)),
                             after_plan=after_plan, **search)
@@ -797,9 +756,9 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
         # The dry-run without harness also shows and checks the profiles of the configuration.
         settings = resolve_config(worktrees.development if experiment else target.root)
         workflows = settings["workflows"]
-        recoveries, origin = recovery_limit(args, document, settings, target.root)
-    print(describe_recoveries(recoveries, origin, workflows), flush=True)
-    automatic = resumption_limit(args, document, settings)
+        recoveries, origin = options.recovery_limit(args, document, settings, target.root)
+    print(options.describe_recoveries(recoveries, origin, workflows), flush=True)
+    automatic = options.resumption_limit(args, document, settings)
     print(f"Retomadas automáticas: {f'até {automatic} no ciclo' if automatic else 'desligadas'}.", flush=True)
     if automatic and not schedule:
         from runner import home, scheduler
