@@ -1,0 +1,66 @@
+{
+  "version": "0.4.0",
+  "task": "T118",
+  "role": "developer",
+  "summary": "Correção de R1 e R2: cada módulo de teste julga a alteração num processo próprio, só falha de teste, falha de importação ou estouro de tempo contam como notada, e o aviso mostra o trecho trocado.",
+  "evidence": [
+    "docs/evidence/T118.md"
+  ],
+  "decisions": [
+    "A execução das alterações tem códigos de saída próprios (10 aprovado, 11 falha). Qualquer outro, inclusive o de os._exit no código alterado, deixa a alteração de fora como execução sem resultado, com o arquivo e a linha.",
+    "Todo módulo roda separado, e não só os homônimos, para julgar com o mesmo isolamento da rodada com rastreio.",
+    "Os dois lados do aviso são as linhas inteiras do trecho trocado, cortadas em volta da primeira diferença."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/line_probe.py",
+      "symbols": [
+        "isolated",
+        "chosen",
+        "main"
+      ]
+    },
+    {
+      "path": "runner/unnoticed.py",
+      "symbols": [
+        "_run",
+        "_sides",
+        "describe"
+      ]
+    },
+    {
+      "path": "runner/mutations.py",
+      "symbols": [
+        "_excerpt",
+        "mutations"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "symbols": [
+        "UnnoticedTests.test_modules_of_the_same_name_run_apart",
+        "UnnoticedTests.test_a_run_that_ends_without_a_result_is_left_out",
+        "UnnoticedTests.test_the_change_is_shown_on_a_continuation_line_and_after_the_cut"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "reason": "só acrescenta os casos de R1, R2 e da execução sem resultado; os casos anteriores não mudaram"
+    }
+  ],
+  "resolutions": [
+    {
+      "finding": "R1",
+      "action": "Cada módulo ligado roda num processo próprio, e uma execução sem resultado não conta como notada. runner/opening.py passou a 2 não notadas e runner/executions.py, a 14."
+    },
+    {
+      "finding": "R2",
+      "action": "O texto sai das linhas do trecho trocado, antes e depois, e o corte mantém a diferença visível, com casos para linha de continuação e troca depois do corte."
+    }
+  ]
+}
