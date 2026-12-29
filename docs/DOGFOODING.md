@@ -153,6 +153,23 @@ Com `--parallel`, o código é o do conjunto: 130 por sinal, 1 se alguma tarefa 
 
 A sessão Claude Code é encerrada se o modo de permissão, o modelo ou o diretório efetivos diferirem do solicitado. Ao fim de cada sessão, o ciclo mostra ID, duração e os tokens, recusas e custo que o harness informar.
 
+## Conferência da entrega
+
+O prompt de cada papel traz a linha `Conferência da entrega`, com um comando pronto que o agente roda como último passo, depois do commit:
+
+```sh
+python -I -B <runtime>/scripts/flexus-worktree.py _check <raiz do projeto> <HEAD antes da sessão>
+```
+
+Ele reconstrói a sessão aberta pelo estado gravado, lê o commit com as mesmas funções que o Runner usa depois dela e não grava arquivo, Git nem estado.
+
+| Saída | Significado |
+| --- | --- |
+| 0 | O Runner aceitaria o que as regras de entrega conferem, ou a tarefa registra espera humana. |
+| 1 | Entrega recusada, ou conferência impossível. A linha seguinte traz o motivo, com o caminho, o campo ou o ID. |
+
+Ele para no primeiro motivo, então o agente corrige, faz novo commit e repete. Não roda gates nem RED, não confere o [perfil mínimo](WORKFLOW.md#entrega-por-papéis) nem as permissões recusadas na sessão, e o Runner confere tudo de novo sem ler o que o comando disse. É uma entrada privada, sem estabilidade fora do prompt. [Evidências](evidence/T113.md).
+
 ## Recuperação autorizada
 
 ```sh
