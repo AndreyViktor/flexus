@@ -149,9 +149,10 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T111 | DONE | T007 | N · correção automática por padrão | Evita que um ciclo pare quando o próprio agente pode corrigir a entrega. Um gate reprovado ou uma declaração incompleta volta ao mesmo papel, até 2 vezes por tarefa, e cada projeto pode mudar esse número. [Especificação](specs/fase-n-instalacao.md#t111). [Evidências](evidence/T111.md) |
 | T112 | TODO | T106,T107 | N · gates em lista e descrição da tarefa | Mostra os gates em uma lista ao lado do detalhe, com uma frase simples para cada um. Em Status, um ícone mostra a descrição da tarefa sem mudar de tela. Em Ciclos, saem os dois links entre ciclos retomados. [Especificação](specs/fase-n-instalacao.md#t112). |
 | T121 | TODO | T108 | N · tela Estatísticas | Deixa o menu do painel mais curto. As telas de gráficos ficam em uma só, com um menu interno, e a tela do experimento sai. [Especificação](specs/fase-n-instalacao.md#t121). |
-| T122 | TODO | T105 | N · dividir o gate mais lento | Encurta a rodada de gates, que só termina com o gate mais demorado. Ele vira dois, com os mesmos testes. [Especificação](specs/fase-n-instalacao.md#t122). |
+| T122 | TODO | T105 | N · dividir o gate mais lento | Encurta a rodada de gates, que só termina com o gate mais demorado. Ele vira dois, com os mesmos testes. [Especificação](specs/fase-n-instalacao.md#t122). [FLUXO:lightweight] Só reorganiza testes que já existem, sem mudar o produto |
 | T123 | TODO | T121 | N · comparar com e sem o Context Builder | Mostra nos gráficos se o pacote de contexto está baixando o custo das tarefas. Um filtro separa as tarefas feitas com ele e sem ele. [Especificação](specs/fase-n-instalacao.md#t123). |
 | T124 | TODO | T037 | N · Context Builder por padrão | Entrega a cada agente um contexto inicial já montado, sem depender de uma opção ao iniciar o ciclo. No experimento, isso reduziu o custo em 21,9 %. Cada projeto pode desligar. [Especificação](specs/fase-n-instalacao.md#t124). |
+| T125 | TODO | T081,T101 | N · não repetir gates durante a espera | Encurta o início de duas tarefas em paralelo. A que espera a vez aproveita os gates que a outra acabou de aprovar no mesmo commit, em vez de repetir cerca de 12 min. [Especificação](specs/fase-n-instalacao.md#t125). |
 
 ## Fase O
 

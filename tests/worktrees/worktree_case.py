@@ -229,6 +229,8 @@ class WorktreeCase(unittest.TestCase):
         self.git(self.dev, "config", "maintenance.auto", "false")
         for path in (ENTRY, LEGACY, *INSTRUCTIONS, *runtime_files(ROOT, "HEAD")):
             self.write(path, (ROOT / path).read_text(encoding="utf-8"))
+        # The cases name this version and the next one, so the number of the real project cannot reach them.
+        self.write("VERSION", "0.12.0\n")
         self.write(RULES, "METODOLOGIA ESTÁVEL\n")
         for path in ON_DEMAND_DOCS:
             self.write(path, f"Conteúdo sob demanda de {path}\n")

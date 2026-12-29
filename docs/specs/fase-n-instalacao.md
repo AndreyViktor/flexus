@@ -440,3 +440,18 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 
 - **Restrições.** O limite do pacote e as regras obrigatórias não mudam. O campo novo só entra em um projeto depois que ele usar a versão que o aceita. Acompanhar as causas de parada citadas no ADR 0027.
 - **Documentação.** Configuração, dogfooding e nota no ADR 0027.
+
+## T125
+
+**Não repetir gates aprovados durante a espera.** Só uma rodada de gates roda por vez na máquina. `gates.execute` decide o que reaproveitar antes de esperar a vez. No ciclo de T111 e T113, em 2026-12-28, as duas execuções partiram do mesmo commit, e a segunda esperou a primeira terminar sem poder usar os resultados dela. Pedido de uma pessoa em 2026-12-29.
+
+| Aceite | Verificação |
+| --- | --- |
+| Quando a vez chega, o reaproveitamento é decidido de novo. Um gate aprovado no mesmo commit durante a espera não roda. | Duas execuções no mesmo commit, com a contagem de comandos executados. |
+| Uma reprovação ocorrida durante a espera não é escondida por uma aprovação anterior. | Gate que passa e depois reprova no mesmo commit. |
+| As condições para aceitar um resultado continuam as mesmas. | Commit, definição do gate e ambiente diferentes rodam de novo. |
+| O painel e os eventos mostram quais gates foram reaproveitados e de qual commit. | Eventos da segunda execução e tela da rodada. |
+| Vale para qualquer número de execuções à espera. | Três execuções no mesmo commit. |
+
+- **Restrições.** O limite de uma rodada por vez não muda. A rodada do RED continua sem reaproveitamento.
+- **Documentação.** Dogfooding.
