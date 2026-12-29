@@ -58,7 +58,8 @@
 | Uma exceção exige motivo registrado na entrega, e a revisão recebe cada uma para avaliar. | Com e sem motivo. |
 | A comparação usa o commit inicial da tarefa, e a entrega não consegue mudar o limite que a julga. | Entrega que altera a configuração do limite. |
 
-- **Restrições.** Refazer a medição do ponto de partida com a ferramenta escolhida antes de fixar o limite, porque cada uma conta de um jeito. Se a ferramenta trouxer variável inexistente, import e variável local sem uso, essas regras entram aqui.
+- **Restrições.** Refazer a medição do ponto de partida com a ferramenta escolhida antes de fixar o limite, porque cada uma conta de um jeito. Variável inexistente, import e variável local sem uso entram aqui, porque a ferramenta traz as três.
+- **Ferramenta.** [Ruff](https://docs.astral.sh/ruff/) para o Python, aprovado por uma pessoa em 2026-12-29. A versão 0.17.8 está instalada no `.venv` do Flexus, e a tarefa declara a versão exata nas dependências. Com ele, 51 funções passam de complexidade 10 em `54f5406`. O tamanho dos arquivos e o JavaScript do painel ficam com um verificador próprio.
 - **Fora do escopo.** Reduzir o que já existe, que é das tarefas de refatoração. Cada projeto consumidor escolhe a ferramenta da própria linguagem.
 
 ## T115
