@@ -19,4 +19,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** Os testes usam harness simulado. O uso com Claude Code e Codex reais só aparece depois da promoção.
 
-**Próximo passo.** Test Engineer.
+**RED.** Confirmado no gate `runner-roles`: seis testes de `tests/runner/test_checking.py` falham com `AssertionError: 2 != 1`, porque o comando `_check` ainda não existe e o argparse sai com 2. O guarda de C5 já passa. O [handoff do tester](handoffs/T113/2-tester.json) lista os testes, as fixtures e os limites. `tests/run_group.py` inclui o módulo novo no grupo `roles`.
+
+**Próximo passo.** Developer: criar `runner/checking.py` e a entrada `_check`, até o gate `runner-roles` passar.
