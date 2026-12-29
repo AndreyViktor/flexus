@@ -8,7 +8,6 @@ from functools import cache
 import json
 import os
 from pathlib import Path
-import shlex
 import signal
 import sys
 import time
@@ -407,6 +406,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     from runner import attempts, cycle, gates, notices, state, telemetry, unnoticed
     from runner.checkouts import require_commit, tracked
     from runner.cycle_gates import CycleGates
+    from runner.pinned_prompt import Instructions, PinnedPrompt
 
     # Read once, before any session, from a place that no delivery writes.
     policy = notices.load((target.root, target.project, target.common, worktrees.development, worktrees.common, worktrees.runtime,
@@ -477,38 +477,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
                     raise RuntimeError("Retomada recusada: os agentes mudaram durante a preparação do checkout.")
     pinned = catalog(worktrees, revision, target if target.consumer else None)
     required = ", ".join(gate.id for gate in pinned.gates if gate.required and "task" in gate.stages)
-    instructions = read_instructions(worktrees, revision, target)
+    instructions = Instructions(read_instructions(worktrees, revision, target), INSTRUCTIONS, ROLE_INSTRUCTIONS,
+                                LOCAL_INSTRUCTIONS if target.consumer else ())
     from providers import resolve_agents
     from runner.delivery import Delivery
-
-    sources = ([f"Regras locais: {', '.join(LOCAL_INSTRUCTIONS)} do projeto em {target.base}",
-                f"Demais instruções: Flexus em {revision}"] if target.consumer else [])
-
-    def pinned_prompt(task, role: str, details: list[str]) -> str:
-        worktrees.require_active(revision)
-        check = shlex.join([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_check", str(target.root),
-                            git(target.root, "rev-parse", "HEAD")])
-        header = (f"Tarefa: {task.id}", f"Papel: {role}", f"Desenvolvimento: {target.root}",
-                  f"Runtime: {revision}", f"Gates obrigatórios do runtime: {required}",
-                  f"Conferência da entrega: {check}", *sources, *details)
-        selected = (INSTRUCTIONS[0], ROLE_INSTRUCTIONS[role], *INSTRUCTIONS[1:])
-        texts = [instructions[path] for path in selected if path in instructions]
-        recorded = execution.document if execution.document else document
-        if not ((recorded or {}).get("cycle") or {}).get("context_builder"):
-            return "\n\n".join(("\n".join(header), *texts))
-        from runner import context
-
-        local = {path for path in LOCAL_INSTRUCTIONS if target.consumer}
-        rules = [context.Rule(context.PROJECT if path in local else context.RUNTIME, path,
-                              target.base if path in local else revision, instructions[path])
-                 for path in selected if path in instructions]
-        stages = recorded.get("task") or {}
-        # Rebuilt from the current HEAD at every prompt, so a resume never offers the commit of the stop.
-        package = context.build(target.root, git(target.root, "rev-parse", "HEAD"), task.id, role,
-                                stages.get("base") or target.base, stages.get("roles") or [], rules,
-                                runtime=revision, attempt=stages.get("attempt") or 1,
-                                previous_attempts=bool(recorded["cycle"].get("previous_attempts")))
-        return "\n\n".join(("\n".join(header), *texts, package))
 
     choice = options.choose(args, document)
     harness, selected, maximum = choice.harness, choice.selected, choice.maximum
@@ -589,6 +561,8 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     checks = CycleGates(worktrees, revision, target, pinned, records, execution, document, claims.refs,
                         dry_run=args.dry_run, experiment=bool(experiment))
     if agents is not None:
+        pinned_prompt = PinnedPrompt(worktrees, revision, target, Path(__file__).resolve(), required, instructions,
+                                     execution, document)
         # Only Flexus: a consumer does not say how to run one test, and running its own otherwise may have effects.
         search = {} if target.consumer or experiment else {"unnoticed": unnoticed.Finder(target.root, checks.gate_turn)}
         delivery = Delivery(target.root, agents, pinned_prompt, checks.check_with_gates, checks.confirm_red,
