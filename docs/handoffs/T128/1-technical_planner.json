@@ -1,0 +1,238 @@
+{
+  "version": "0.4.0",
+  "task": "T128",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O gate code-limits reprova um ciclo novo de imports entre módulos do projeto e um módulo novo em um ciclo existente.",
+      "verification": "tests/runner/test_import_cycles.py, pela CLI do gate (CodeCase.fails): ciclo novo de dois módulos, ciclo novo de três módulos, e grupo de dois já existente na referência que ganha um terceiro módulo. O mesmo código sem o import que fecha o ciclo passa."
+    },
+    {
+      "id": "C2",
+      "criterion": "Um import dentro de função conta como os do topo.",
+      "verification": "tests/runner/test_import_cycles.py: um ciclo cujo único import de volta está dentro de uma função reprova, com a linha desse import."
+    },
+    {
+      "id": "C3",
+      "criterion": "Um ciclo fechado só por imports de anotação de tipos avisa a revisão e não reprova.",
+      "verification": "tests/runner/test_import_cycles.py: com o import de volta em if TYPE_CHECKING e em if typing.TYPE_CHECKING, o gate passa e code_limits.notices traz a linha do ciclo. O mesmo import no else, ou repetido fora do bloco, reprova. Um ciclo só de anotação que passa a ser de execução reprova."
+    },
+    {
+      "id": "C4",
+      "criterion": "A falha mostra o caminho completo, como a → b → a, com o arquivo e a linha do import que o fecha.",
+      "verification": "tests/runner/test_import_cycles.py: expressão regular na saída do gate com os módulos do caminho em ordem, o primeiro repetido no fim, e arquivo:linha do import novo. Com a → b já na referência e b → a novo, a linha citada é a de b, não a de a."
+    },
+    {
+      "id": "C5",
+      "criterion": "Uma classe Python com mais de 300 linhas não cresce, e uma nova tem até 300.",
+      "verification": "tests/runner/test_code_limits.py: classe nova com 300 passa e com 301 reprova com arquivo, linha, nome, valor e limite. Classe de 310 que diminui ou fica igual passa, e que cresce reprova com limite 310, também quando só ganha comentários ou linhas em branco. Classe de 250 que vai a 301 reprova. Classe grande só movida de arquivo ou só renomeada passa."
+    },
+    {
+      "id": "C6",
+      "criterion": "O tamanho da classe aceita exceção com motivo, avaliada pela revisão. Um ciclo não aceita exceção.",
+      "verification": "tests/runner/test_code_limits.py: classe de 301 reprova sem exceção e passa com limit_exceptions que traz function com o nome da classe, value 301 e reason; com 302 volta a reprovar; code_limits.claims traz a linha da classe para a revisão. tests/runner/test_import_cycles.py: uma exceção com o path do módulo, com e sem function, não aprova o ciclo. A exceção sem reason já é recusada em tests/runner/test_handoffs.py."
+    },
+    {
+      "id": "C7",
+      "criterion": "A revisão recebe avisos de arquivo alterado com mais de 400 linhas e de módulo que passou a importar mais módulos do projeto, com o número antes e depois, sem reprovação.",
+      "verification": "code_limits.notices, um caso por aviso: em tests/runner/test_code_limits.py, arquivo alterado com 400 linhas não avisa e com 401 avisa com antes e depois; em tests/runner/test_import_cycles.py, módulo que passa de 1 para 2 módulos do projeto avisa com 1 e 2, e um import da biblioteca padrão ou repetido não conta. Nos dois casos o gate passa."
+    },
+    {
+      "id": "C8",
+      "criterion": "O que já existia e não piorou não reprova. Renomear um módulo de um ciclo antigo não o torna novo.",
+      "verification": "tests/runner/test_import_cycles.py: com um ciclo na referência, passam a mudança em outro arquivo, a mudança num módulo do ciclo sem mexer nos imports, o ciclo que perde um módulo, e o módulo renomeado com os imports dos outros atualizados."
+    },
+    {
+      "id": "C9",
+      "criterion": "O próprio verificador não aumenta o ciclo de gates e não traz dependência nova.",
+      "verification": "tests/runner/test_import_cycles.py: a busca de grupos aplicada ao código deste checkout não põe runner.import_cycles nem runner.module_imports em nenhum grupo. Em docs/evidence/T128.md, code_limits.check com o commit inicial da tarefa sobre a entrega passa, e o grupo de gates antes e depois não ganha módulo. requirements-dev.txt e requirements-config.txt sem diferença."
+    }
+  ],
+  "steps": [
+    "RED pela CLI do gate, com CodeCase: um caso de ciclo novo e um de classe nova com 301 linhas bastam. O arquivo novo entra no grupo resume de tests/run_group.py.",
+    "Criar runner/module_imports.py, sem import de outro módulo do projeto, movendo sem alterar imported e resolve de runner/runtime_files.py e _parse de runner/code_rules.py (como parse). runtime_files, code_rules e unnoticed passam a importar dali; o import tardio de _crossings vira import de topo.",
+    "Criar runner/import_cycles.py: grafo dos módulos de current_sources e reference_sources, grupos de módulos que se alcançam, judge para ciclos de execução e notices para ciclos só de anotação e para a contagem de imports.",
+    "Em runner/code_limits.py, medir as classes e reaproveitar _altered, _pair, Violation e declared. Ligar import_cycles.judge em check, e import_cycles.notices e o aviso de arquivo com mais de 400 linhas em notices.",
+    "Rodar o verificador novo sobre a própria entrega com o comando de docs/ENGINEERING-STANDARDS.md e medir alarmes em tarefas concluídas, como em docs/evidence/T119.md. Registrar também a duração do gate antes e depois.",
+    "Atualizar o guia de gates, as instruções de developer, tester e reviewer, o ADR 0049 e o índice de decisões, e ligar a evidência no backlog."
+  ],
+  "files": [
+    {
+      "path": "runner/module_imports.py",
+      "symbols": [
+        "parse",
+        "imported",
+        "resolve"
+      ],
+      "reason": "leitura de imports sem dependência do Runner, para o verificador não entrar no ciclo de gates",
+      "new": true
+    },
+    {
+      "path": "runner/import_cycles.py",
+      "symbols": [
+        "judge",
+        "notices"
+      ],
+      "reason": "ciclos de imports e contagem de imports entre módulos do projeto",
+      "new": true
+    },
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "imported",
+        "resolve",
+        "undeclared_imports"
+      ],
+      "reason": "passa a importar imported e resolve do módulo novo"
+    },
+    {
+      "path": "runner/code_rules.py",
+      "symbols": [
+        "_parse",
+        "_crossings"
+      ],
+      "reason": "usa o módulo novo e perde o import tardio de runtime_files"
+    },
+    {
+      "path": "runner/unnoticed.py",
+      "symbols": [],
+      "reason": "só o caminho do import de imported e resolve"
+    },
+    {
+      "path": "runner/code_limits.py",
+      "symbols": [
+        "Function",
+        "_functions",
+        "_altered",
+        "check",
+        "notices"
+      ],
+      "reason": "tamanho de classe, aviso de arquivo grande e ligação das regras de ciclo"
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "symbols": [],
+      "reason": "casos de C1 a C4 e C6 a C9",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "symbols": [
+        "CodeLimitsTests"
+      ],
+      "reason": "casos de C5, C6 e do aviso de arquivo grande de C7"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "import_cycles entra no grupo resume; sem isso todos os gates runner-* reprovam"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "regras de classe e de ciclo, avisos novos, exceção de classe e limites"
+    },
+    {
+      "path": "agents/developer.md",
+      "symbols": [],
+      "reason": "limite de classe, ciclo sem exceção e como declarar a exceção de classe"
+    },
+    {
+      "path": "agents/tester.md",
+      "symbols": [],
+      "reason": "o limite de classe e o ciclo valem para testes"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "exceção de classe e os três avisos novos que a revisão passa a receber"
+    },
+    {
+      "path": "docs/adr/0049-ciclos-de-imports-e-tamanho-de-classe.md",
+      "symbols": [],
+      "reason": "decisão e alternativas",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0049"
+    },
+    {
+      "path": "docs/evidence/T128.md",
+      "symbols": [],
+      "reason": "critérios, medições e limites",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [],
+      "reason": "link da evidência na linha da T128"
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [],
+      "reason": "estado da T128"
+    }
+  ],
+  "patterns": [
+    "runner/code_rules.py: judge(root, reference, changes) devolve list[Violation], e _crossings chama imported(path, node) por nó para ter a linha do import. import_cycles segue as duas formas.",
+    "runner/changed_code.py: Violation com value None nunca aceita exceção em code_limits.check. É assim que o ciclo recusa exceção, sem código extra.",
+    "runner/code_limits.py: _altered devolve só o que foi criado ou alterado, com a medida anterior, e já trata mudança de arquivo e nome único. A classe usa o mesmo caminho.",
+    "runner/code_limits.py: notices devolve linhas curtas com prefixo fixo e transforma falha em linha. Os avisos novos entram na mesma lista e chegam à revisão por reviewed, sem mudar cycle_start nem prompt_facts.",
+    "tests/runner/code_case.py: start, passes e fails com Git real e a CLI; tests/runner/test_duplicates.py: DuplicatesTests.notices para conferir avisos; tests/runner/test_code_limits.py: declare para exceções."
+  ],
+  "constraints": [
+    "runner/import_cycles.py e runner/module_imports.py não importam, nem dentro de função, gates, code_limits, code_rules ou runtime_files. runner/changed_code.py pode ser importado: só depende de reading e backlog.",
+    "Sem dependência nova e sem schema novo: limit_exceptions do handoff 0.4.0 já tem function, que recebe o nome da classe como Externa.Interna.",
+    "Os limites (300 linhas de classe, 400 do aviso) são constantes do runtime, não configuração do projeto.",
+    "O runtime a202eb4 roda o verificador antigo: a regra nova só julga ciclos depois da promoção. Por isso a medição sobre a própria entrega é manual e vai para a evidência.",
+    "Funções novas até complexidade 10. tests/runner/test_code_limits.py tem 153 linhas e CodeLimitsTests precisa seguir abaixo de 300."
+  ],
+  "dependencies": [
+    "T119 (DONE): changed_code, code_rules e avisos à revisão"
+  ],
+  "decisions": [
+    "Ciclo é o grupo de módulos que se alcançam por imports. Reprova o grupo atual que, com os nomes trocados pelos da referência, não cabe em um só grupo da referência. Isso cobre ciclo novo, módulo que entra e dois grupos que se juntam, e deixa passar grupo intocado, reduzido, dividido e renomeado.",
+    "Um import novo entre dois módulos que já estavam no mesmo grupo não reprova: eles já dependiam um do outro em círculo, e sem exceção possível a regra travaria refatorações dentro do grupo, como as de T130 e T131. O guia registra esse limite.",
+    "O import que fecha o ciclo é um que não existia na referência e liga módulos que não estavam no mesmo grupo dela. O caminho é ele mais a volta mais curta, em ordem determinística. Uma falha por caminho, sem repetir o import já citado em outro.",
+    "Só o corpo de if TYPE_CHECKING, ou de atributo .TYPE_CHECKING, conta como anotação; o else conta como execução. Um import presente nos dois é de execução. A falha usa o grafo de execução nos dois lados, e o aviso usa o grafo com todos os imports.",
+    "O nome do módulo sai do caminho, com pasta/__init__.py igual a pasta. Cada import vale para a primeira opção de imported que resolve no projeto. O __init__ que o Python executa ao importar um submódulo não conta, senão todo pacote com __init__ que reexporta seria um ciclo. Import de si mesmo é ignorado.",
+    "O nome anterior de um módulo vem de Change.former, que é a detecção de renomeação do Git já usada pelas outras regras.",
+    "O tamanho da classe vai da linha class à última, sem decoradores e com comentários e linhas em branco. O limite é max(300, tamanho anterior). A comparação inclui o tamanho e ignora o nome da própria classe: crescer só com comentários reprova, e só renomear não.",
+    "O aviso de arquivo grande vale para .py de conteúdo alterado, inclusive novo, com 0 antes. O de imports conta módulos distintos do projeto e só vale para módulo que existia na referência, porque um novo não tem antes. JavaScript fica fora, como na especificação."
+  ],
+  "test_strategy": [
+    "Pela CLI runner.gates em repositório temporário para o que reprova ou passa, e por code_limits.notices e code_limits.claims para o que chega à revisão.",
+    "Um caso com o estado anterior já ruim para cada regra: ciclo antigo e classe já grande.",
+    "Os testes atuais de runtime_files, unnoticed e fronteiras cobrem a mudança de lugar de imported e resolve, sem mudar asserção.",
+    "Nas fixtures, use cada módulo importado, como import b seguido de print(b), e cada classe ou função: import e nome sem uso reprovam por outra regra e esconderiam a causa do RED."
+  ],
+  "edge_cases": [
+    "from pacote import modulo, import pacote.modulo e import relativo fecham o mesmo ciclo",
+    "dois ciclos novos independentes na mesma entrega aparecem os dois",
+    "ciclo antigo fora dos arquivos alterados não aparece, mesmo com outro arquivo Python na entrega",
+    "arquivo com erro de sintaxe não derruba a busca, e a regra de sintaxe já o reprova",
+    "arquivo novo que faz um import antigo passar a resolver no projeto",
+    "classe aninhada e duas classes com o mesmo nome no mesmo arquivo"
+  ],
+  "invariants": [
+    "mensagens, regras e avisos atuais do code-limits não mudam",
+    "runtime_files e undeclared_imports devolvem o mesmo resultado",
+    "um aviso nunca reprova, e uma falha na busca de avisos vira linha"
+  ],
+  "out_of_scope": [
+    "JavaScript e projetos consumidores",
+    "limite para a quantidade de imports",
+    "desfazer os ciclos atuais, que é de T130 e T131, inclusive mover git e GateUnavailable",
+    "achados abertos de T114 e T119 em docs/FINDINGS.md"
+  ],
+  "risks": [
+    "O checkout já tem 8 grupos em círculo, 6 deles sem contar anotações, e 14 classes com mais de 300 linhas. Todos precisam passar enquanto não piorarem; a medição sobre a própria entrega confirma.",
+    "Uma renomeação ainda não preparada no Git, ou com menos da metade do conteúdo igual, aparece como módulo novo e pode reprovar. O Runner julga o commit, então só a segunda situação chega a ele.",
+    "O gate passa a ler os imports de todos os .py nos dois lados. Se a duração crescer mais de 2 s sobre os cerca de 5 s atuais, reaproveitar a leitura dos arquivos sem diferença."
+  ]
+}
