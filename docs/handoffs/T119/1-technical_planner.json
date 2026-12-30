@@ -1,0 +1,305 @@
+{
+  "version": "0.4.0",
+  "task": "T119",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Função, import ou variável que ninguém usa reprova. Uma lista declarada, com motivo, cobre o que é chamado por nome ou por outro projeto.",
+      "verification": "tests/runner/test_code_rules.py, pela CLI runner.gates num repositório temporário com o verificador code-limits: função nova sem uso, variável de módulo nova sem uso e função que perdeu o último uso reprovam com arquivo, linha e nome; import sem uso segue reprovando. Com a entrada em quality-gates/code-rules.json, os casos passam. Entrada sem reason reprova."
+    },
+    {
+      "id": "C2",
+      "criterion": "Link quebrado ou caminho inexistente citado na documentação reprova.",
+      "verification": "tests/runner/test_doc_links.py: arquivo renomeado deixa quebrado o link de um documento que a tarefa não alterou e reprova; âncora inexistente reprova; caminho inexistente entre crases num documento alterado reprova. A falha traz documento, linha e destino. Link certo, âncora com acento e âncora repetida com sufixo -1 passam."
+    },
+    {
+      "id": "C3",
+      "criterion": "Um except que engole qualquer erro e um nome inexistente reprovam.",
+      "verification": "tests/runner/test_code_rules.py: except sem tipo, except Exception e except BaseException novos, sem raise e sem ler o erro capturado, reprovam com arquivo e linha; passam os que relançam, os que usam o erro e except OSError. Nome inexistente reprova com F821."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um import que atravessa uma fronteira declarada entre módulos reprova.",
+      "verification": "tests/runner/test_code_rules.py: com a fronteira declarada em quality-gates/code-rules.json, import, from-import, import relativo e import dentro de função do módulo proibido reprovam com arquivo, linha, módulo e fronteira; import permitido passa. Um caso confere que o arquivo do Flexus é válido e que o código atual não viola as fronteiras."
+    },
+    {
+      "id": "C5",
+      "criterion": "Um segredo gravado no código reprova sem aparecer na saída.",
+      "verification": "tests/runner/test_code_rules.py: um segredo fictício, montado por concatenação no teste, reprova com arquivo, linha e a palavra segredo; o valor e qualquer trecho dele de 6 caracteres não aparecem em stdout nem em stderr. O mesmo segredo num arquivo ainda não rastreado também reprova."
+    },
+    {
+      "id": "C6",
+      "criterion": "Duplicação aparece só como aviso para a revisão.",
+      "verification": "tests/runner/test_duplicates.py: um bloco copiado com nomes trocados passa no gate e gera uma linha com os dois lugares; bloco só movido e bloco curto não geram. tests/runner/test_facts.py: a linha está nos fatos do prompt da revisão, em nenhum outro prompt, e não reprova a entrega."
+    },
+    {
+      "id": "C7",
+      "criterion": "As regras valem só para o que a tarefa mexeu, e a entrega não consegue afrouxar a regra que a julga sem a revisão saber.",
+      "verification": "tests/runner/test_code_rules.py e tests/runner/test_doc_links.py: um caso de cada regra já existente no commit inicial passa, inclusive quando só mudou de arquivo. Uma entrega que retira uma fronteira continua julgada por ela. Uma entrada nova na lista de usados vira uma linha no prompt da revisão, com caminho, nome e motivo."
+    },
+    {
+      "id": "C8",
+      "criterion": "Sem rede, e uma regra com muitos alarmes falsos no código atual entra como aviso, com o motivo na evidência.",
+      "verification": "docs/evidence/T119.md traz, por regra, o comando, os alarmes no código atual e em ao menos três entregas concluídas, quantos eram falsos e se ela reprova ou avisa. A revisão repete ao menos uma medição. Nenhum módulo novo abre conexão, conferido na leitura do diff."
+    }
+  ],
+  "steps": [
+    "RED (tester): mover o repositório temporário e os métodos git, write, commit, start, judge, passes, fails e run_stage de CodeLimitsTests para tests/runner/code_case.py, sem mudar asserção, e declarar test_code_limits.py em test_changes. Criar tests/runner/test_code_rules.py com um caso por regra de C1, C3, C4 e C5, pela CLI e sem importar módulo novo no topo, para falhar com AssertionError. Incluir code_rules no grupo resume de tests/run_group.py. Gate do RED: runner-resume.",
+    "Separar em runner/changed_code.py o que as regras compartilham: Change, Violation, changed_code, _untracked, _blob e _current de runner/code_limits.py. Change passa a trazer qualquer arquivo regular alterado, e code_limits filtra .py e .js.",
+    "Criar runner/code_rules.py: lê quality-gates/code-rules.json do commit de referência e da árvore, valida com o schema novo e julga sem uso, except e fronteiras com ast.",
+    "Sem uso: definições de função, classe e método e variáveis de módulo de todos os .py do projeto cujo nome não aparece em nenhum Name lido, Attribute, import, keyword ou texto de __all__, sem contar o próprio corpo. Só reprova o nome que na referência não existia ou tinha uso; a referência só é lida quando houver candidato. O F401 de code_limits consulta a mesma lista.",
+    "Fronteiras: usar runtime_files.imported para extrair os módulos, importado dentro da função porque runtime_files importa runner.gates. Valem as fronteiras da referência somadas às atuais.",
+    "Criar runner/doc_links.py: links e âncoras de todos os .md atuais e caminhos citados entre crases nos .md alterados. Só para o que estiver quebrado, conferir a referência.",
+    "Criar runner/leaked_secrets.py: procurar nos arquivos alterados os formatos de telemetry.CREDENTIALS cuja substituição é só MASK, que são os formatos completos. Comparar os valores com os da referência só em memória e devolver arquivo, linha e a palavra segredo.",
+    "Criar runner/duplicates.py: impressão da ast com nomes trocados pela ordem de aparição, em janelas de comandos do mesmo bloco com ao menos 6 linhas e 60 nós. Avisar quando uma janela que cruza as linhas alteradas existe em outro lugar da árvore atual, juntando janelas vizinhas, até 10 avisos e o total restante.",
+    "Em code_limits.check, somar as violações das regras novas às atuais, com a mesma lista de até 20 no motivo e todas na saída. Em code_limits.claims, acrescentar uma linha por entrada nova na lista de usados.",
+    "Levar os avisos à revisão como unnoticed: parâmetro notices em Delivery, campo em Known e linhas em _reviewed. cycle_start o passa quando o catálogo fixado tem o verificador code-limits. Entram ali duplicação, atribuição suspeita e caminho citado em documento não alterado que a tarefa removeu. Uma falha na procura vira uma linha, nunca erro.",
+    "Criar quality-gates/code-rules.json do Flexus com as fronteiras medidas e a função chamada pelo pip. Atualizar instruções dos papéis, GATES, WORKFLOW, ENGINEERING-STANDARDS, ADR 0048, DECISIONS e a evidência, com as medições. Rodar o verificador sobre a própria tarefa com base em a4c7a52."
+  ],
+  "files": [
+    {
+      "path": "runner/changed_code.py",
+      "symbols": [
+        "Change",
+        "Violation",
+        "changed_code"
+      ],
+      "reason": "tipos e leitura da diferença usados por todas as regras",
+      "new": true
+    },
+    {
+      "path": "runner/code_limits.py",
+      "symbols": [
+        "check",
+        "claims",
+        "changed_code",
+        "_introduced"
+      ],
+      "reason": "junta as regras novas; o F401 consulta a lista declarada"
+    },
+    {
+      "path": "runner/code_rules.py",
+      "symbols": [],
+      "reason": "C1, C3, C4 e C7: sem uso, except, fronteiras e leitura do arquivo declarado",
+      "new": true
+    },
+    {
+      "path": "runner/doc_links.py",
+      "symbols": [],
+      "reason": "C2: links, âncoras e caminhos citados",
+      "new": true
+    },
+    {
+      "path": "runner/leaked_secrets.py",
+      "symbols": [],
+      "reason": "C5: segredos sem expor o valor",
+      "new": true
+    },
+    {
+      "path": "runner/duplicates.py",
+      "symbols": [],
+      "reason": "C6: blocos copiados com nomes trocados",
+      "new": true
+    },
+    {
+      "path": "runner/prompt_facts.py",
+      "symbols": [
+        "Known",
+        "Known._reviewed"
+      ],
+      "reason": "C6: avisos nos fatos da revisão"
+    },
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery.__init__"
+      ],
+      "reason": "C6: recebe a procura dos avisos, como unnoticed"
+    },
+    {
+      "path": "runner/flow.py",
+      "symbols": [
+        "Flow._known"
+      ],
+      "reason": "C6: repassa a procura; o arquivo tem 498 linhas e o limite é 500"
+    },
+    {
+      "path": "runner/cycle_start.py",
+      "symbols": [
+        "_delivery"
+      ],
+      "reason": "C6: liga os avisos quando o catálogo exige code-limits"
+    },
+    {
+      "path": "schemas/code-rules-0.1.0.schema.json",
+      "symbols": [],
+      "reason": "C1 e C4: formato de used e boundaries, com reason obrigatório",
+      "new": true
+    },
+    {
+      "path": "quality-gates/code-rules.json",
+      "symbols": [],
+      "reason": "C1 e C4: lista e fronteiras do Flexus",
+      "new": true
+    },
+    {
+      "path": "tests/runner/code_case.py",
+      "symbols": [],
+      "reason": "repositório temporário comum aos módulos de teste do verificador",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "symbols": [
+        "CodeLimitsTests"
+      ],
+      "reason": "passa a herdar de code_case.py, sem mudar asserção"
+    },
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "symbols": [],
+      "reason": "RED e casos de C1, C3, C4, C5 e C7",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_doc_links.py",
+      "symbols": [],
+      "reason": "casos de C2 e C7",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_duplicates.py",
+      "symbols": [],
+      "reason": "casos de C6",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "symbols": [],
+      "reason": "C6 e C7: avisos e entradas novas só no prompt da revisão"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "módulos novos no grupo resume"
+    },
+    {
+      "path": "agents/developer.md",
+      "symbols": [],
+      "reason": "regras novas e como declarar uma entrada"
+    },
+    {
+      "path": "agents/tester.md",
+      "symbols": [],
+      "reason": "as regras valem para testes; segredo fictício montado por concatenação"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "como julgar avisos e entradas novas"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "regras, arquivo declarado, avisos e limites"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "avisos e lista declarada na entrega por papéis"
+    },
+    {
+      "path": "docs/ENGINEERING-STANDARDS.md",
+      "symbols": [],
+      "reason": "onde declarar fronteira e uso por nome no Flexus"
+    },
+    {
+      "path": "docs/adr/0048-outras-regras-do-codigo.md",
+      "symbols": [],
+      "reason": "decisão sobre regras próprias, arquivo declarado e avisos",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0048"
+    },
+    {
+      "path": "docs/evidence/T119.md",
+      "symbols": [],
+      "reason": "medição por regra, critérios e limites",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/code_limits.py: _introduced desconta o que já existia com Counter; as regras novas fazem o mesmo, mas sobre a entrega inteira, para que mover não reprove.",
+    "runner/unnoticed.py: Finder guarda o resultado por par de commits e transforma uma falha em uma linha. Os avisos seguem esse formato.",
+    "tests/runner/test_facts.py: test_only_the_review_receives_the_changes_that_no_test_notices mostra como provar que só a revisão recebe as linhas.",
+    "tests/runner/test_recovery.py, linhas 316 a 325: segredos fictícios montados por concatenação.",
+    "flexus_config/configuration.py: validate com Draft202012Validator e unique_json_object dão o erro com o campo; runner/gates.py já os usa no catálogo.",
+    "runner/gates.py: a definição do catálogo da base continua valendo ao lado da atual. As fronteiras usam a mesma regra."
+  ],
+  "constraints": [
+    "O verificador continua sendo code-limits. Não há identificador novo no schema de gates nem entrada nova em quality-gates/dogfood.json, então a promoção não ganha outra etapa.",
+    "Limiares, formatos e regras são constantes do runtime. Do projeto vêm só fronteiras e nomes usados.",
+    "Nenhuma mensagem, evento, exceção ou prompt traz o valor do segredo, nem parte ou hash dele. Não usar as regras S105 a S107 do Ruff, cuja mensagem traz o valor.",
+    "Limites da própria entrega: complexidade até 10, arquivo até 500 linhas. runner/telemetry.py (610) e runner/gates.py (711) não podem crescer, e a entrega não precisa alterá-los.",
+    "O handoff do developer não pode usar limit_exceptions: o runtime ativo 54f5406 valida com o schema antigo.",
+    "Compatível com Python 3.9, sem dependência nova e sem rede."
+  ],
+  "dependencies": [
+    "T114, concluída: verificador code-limits e Ruff 0.17.8 no .venv.",
+    "T118, concluída: canal de avisos nos fatos da revisão."
+  ],
+  "decisions": [
+    "Medição em a4c7a52. Sem uso, com testes contando como uso: 2 nomes fora das classes de teste e dos atributos de classe, UTC em tests/runner/test_ledger.py, morto de fato, e get_requires_for_build_wheel em launcher/flexus_build.py, chamada pelo pip. A regra reprova, e a segunda é a primeira entrada da lista.",
+    "Não são julgados: nomes com __, funções test*, classes de arquivos test*.py, métodos de classe que herda de outra e atributos de classe, porque quem os chama está fora do projeto ou é o framework. Parâmetro sem uso fica fora: o Ruff aponta 57, quase todos de assinatura fixa.",
+    "Texto não conta como uso, salvo em __all__. É para isso que existe a lista declarada.",
+    "Links: 0 quebrados fora de docs/history/progress. Ali são 373, porque a seção é movida de docs/ sem alterar o texto. Essa pasta e docs/FINDINGS.md, que copia o texto dos handoffs, ficam fora da regra; sem isso, toda aprovação reprovaria no commit final.",
+    "Caminho citado: entre crases, sem espaço nem curinga, com extensão e começando por uma pasta da raiz do projeto. Reprova só em documento alterado e se o caminho não estava quebrado na referência. Em 30 entregas concluídas, deu 0 alarmes. Em documento não alterado, vira aviso: evidências e ADRs citam o que existia na época.",
+    "Except: regra própria com ast em vez de BLE001, que também aponta quem registra o erro. No produto, BLE001 aponta 3, e dois deles, em notices.py e unnoticed.py, usam o erro. Não há exceção declarável: o código nomeia os tipos, relança ou usa o erro.",
+    "Segredo: reprovam os formatos completos de telemetry.CREDENTIALS, em qualquer arquivo alterado. Um texto literal de 16 ou mais caracteres, com letra e número, atribuído a nome sensível entra como aviso sem o valor: nos arquivos de teste atuais, todos os casos são fictícios.",
+    "Duplicação: com 6 linhas e 60 nós, há 4 grupos no produto e 24 com os testes. Só o bloco que a tarefa mexeu vira aviso.",
+    "Fronteiras iniciais, todas já respeitadas: launcher, providers e flexus_config não importam os outros pacotes do projeto; runner e panel não importam scripts nem tests. runner importa panel em consult.py, então essa fronteira não é declarada.",
+    "Uma entrada nova em used vale na própria entrega, porque uma função chamada por nome nasce com ela. Em troca, exige motivo e aparece para a revisão. Entrada em boundaries retirada só deixa de valer na tarefa seguinte."
+  ],
+  "test_strategy": [
+    "Git e Ruff reais em repositório temporário, pela CLI, com o caso que reprova e o vizinho que passa.",
+    "Cada regra tem um caso já existente na referência, que passa.",
+    "O caso de segredo confere stdout e stderr inteiros.",
+    "Prompt da revisão em DeliveryCase, com harness simulado."
+  ],
+  "edge_cases": [
+    "Função recursiva: o uso no próprio corpo não conta.",
+    "Última chamada removida em um arquivo e função intocada em outro.",
+    "Arquivo Python com erro de sintaxe em qualquer lugar do projeto: não derruba a busca de uso, e só reprova se a tarefa o alterou.",
+    "Projeto sem quality-gates/code-rules.json: sem fronteiras e com lista vazia.",
+    "Link com fragmento, com %20, para pasta, com título e dentro de bloco ou trecho de código, que não é link.",
+    "Documento renomeado, cujos links relativos mudam de destino.",
+    "Arquivo alterado binário ou fora de UTF-8 na busca de segredo.",
+    "Handler com tupla que inclui Exception.",
+    "Entrega só de documentos: nem o Ruff nem a busca de uso rodam."
+  ],
+  "invariants": [
+    "Projetos cujo catálogo não declara code-limits não mudam de resultado nem de prompt.",
+    "As regras, mensagens e exceções de T114 continuam iguais.",
+    "O gate não grava no projeto nem no Git.",
+    "Um aviso nunca reprova."
+  ],
+  "out_of_scope": [
+    "Conferência de tipos e vulnerabilidades em dependências.",
+    "As regras novas em JavaScript, menos a de segredo.",
+    "Corrigir o que já existe, como UTC em test_ledger.py e o except de prompt_facts.py.",
+    "Os achados T114/4#R1 a R4, abertos em docs/FINDINGS.md.",
+    "Nome inexistente importado de outro módulo do projeto, que o F821 não vê."
+  ],
+  "risks": [
+    "A busca de uso compara só o nome: um homônimo usado em outro lugar esconde código morto. O erro é para o lado de não reprovar, e a evidência deve dizê-lo.",
+    "O gate passa a ler todos os .py e .md atuais. O protótipo levou cerca de 3 segundos na maior das buscas; o developer mede o total.",
+    "O ciclo atual não roda este gate: o runtime 54f5406 é anterior a T114. O developer e a revisão o rodam à mão, e o uso real só começa depois da promoção em duas etapas de T114.",
+    "A entrega é extensa para uma sessão. A ordem dos passos deixa cada regra em um módulo e um commit próprios."
+  ]
+}
