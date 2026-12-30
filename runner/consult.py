@@ -11,7 +11,6 @@ import os
 import signal
 import sys
 import time
-from typing import Callable
 
 from runner import (cycle, executions, home, installations, limits, projects, releases, runtimes, state, status,
                     telemetry)
@@ -20,6 +19,7 @@ from runner.checkouts import git
 from runner.command_line import NO_MAXIMUM
 from runner.delivery import BACKLOG
 from runner.runtimes import Busy, exclusive
+from runner.targets import Target, locate_target
 from runner.telemetry import mask
 
 # Seconds that an immediate request waits for the signaled cycle. Its harness alone may take 10 to end.
@@ -72,7 +72,7 @@ def show_versions(worktrees) -> None:
         print(f"Aviso: uso de versão não conferido: {problem}", file=sys.stderr, flush=True)
 
 
-def show_execution(worktrees, target, args: argparse.Namespace) -> int:
+def show_execution(worktrees, target: Target, args: argparse.Namespace) -> int:
     """Describe the recorded execution. It takes no lock and writes nothing, so a cycle may be running."""
     runtime = {"commit": worktrees.active() if worktrees.runtime.exists() else None}
 
@@ -100,11 +100,8 @@ def show_execution(worktrees, target, args: argparse.Namespace) -> int:
     return 0
 
 
-def panel_command(worktrees, args: argparse.Namespace, locate: Callable) -> int:
-    """Open, end or filter the panel of the machine. It takes no lock of a project and no slot.
-
-    Locate returns the target of a project from its root.
-    """
+def panel_command(worktrees, args: argparse.Namespace) -> int:
+    """Open, end or filter the panel of the machine. It takes no lock of a project and no slot."""
     if args.hide or args.show:
         root = (args.hide or args.show).resolve()
         (projects.hide if args.hide else projects.show)(worktrees.common, root)
@@ -117,7 +114,7 @@ def panel_command(worktrees, args: argparse.Namespace, locate: Callable) -> int:
         return 0
     data = home.data(worktrees.common)
     if args.project_dir:
-        projects.remember(worktrees.common, locate(args.project_dir).project)
+        projects.remember(worktrees.common, locate_target(worktrees, args.project_dir).project)
     # The internal repository of a package installation is not a project of the person.
     elif not (data and worktrees.development == data / releases.SOURCE):
         projects.remember(worktrees.common, worktrees.development)
@@ -147,7 +144,7 @@ def show_limits(worktrees, args: argparse.Namespace) -> int:
     return 0
 
 
-def show_decisions(target, document: dict) -> None:
+def show_decisions(target: Target, document: dict) -> None:
     """After a cancellation, list what the cycle left for a person to review."""
     task = document["task"]
     if not target.root.is_dir():
@@ -171,7 +168,7 @@ def show_decisions(target, document: dict) -> None:
 @dataclass(frozen=True)
 class Order:
     """A pause or a cancellation of the recorded execution of a target."""
-    target: object
+    target: Target
     execution: state.Execution
     action: str
     immediate: bool
@@ -236,7 +233,7 @@ class Order:
             time.sleep(0.1)
 
 
-def control(target, action: str, immediate: bool, reason: str | None = None) -> None:
+def control(target: Target, action: str, immediate: bool, reason: str | None = None) -> None:
     """Apply a pause or a cancellation, or request it from the cycle that holds the lock."""
     records = telemetry.Telemetry(target.common / telemetry.DIRECTORY)
     order = Order(target, state.Execution(target.home / state.DIRECTORY, settled=records.request), action, immediate,
@@ -256,7 +253,7 @@ def control(target, action: str, immediate: bool, reason: str | None = None) -> 
         print(f"{order.label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
 
 
-def close_executions(worktrees, target) -> None:
+def close_executions(worktrees, target: Target) -> None:
     """Remove what a cancellation left without work."""
     for root in executions.sweep(target.common):
         installations.forget(worktrees.common, root)

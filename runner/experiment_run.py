@@ -17,6 +17,7 @@ from runner.command_line import add_cycle_options
 from runner.gates import Catalog
 from runner.pinned_prompt import Instructions
 from runner.session import open_session
+from runner.targets import Target
 
 
 @dataclass(frozen=True)
@@ -24,11 +25,9 @@ class Runtime:
     """The active version and what the script of the commands provides, because runner does not import it."""
     worktrees: object
     revision: str
-    # Target of the disposable repository, from its root and the initial commit of the task.
-    target: Callable[[Path, str], object]
     # Read only when needed, so that an earlier refusal keeps its reason.
     catalog: Callable[[], Catalog]
-    instructions: Callable[[object], Instructions]
+    instructions: Callable[[Target], Instructions]
     run_cycle: Callable[..., int]
 
     def required_gates(self) -> list[str]:
@@ -62,7 +61,7 @@ def additional_review(runtime: Runtime, root: Path, task: str, base: str, agent,
     """One reviewer session over the final commit, without the package and without the condition."""
     final = git(root, "rev-parse", "HEAD")
     path = f"docs/handoffs/{task}/revisao-adicional.json"
-    instructions = runtime.instructions(runtime.target(root, base))
+    instructions = runtime.instructions(Target(root, root / ".git", base))
     required = ", ".join(runtime.required_gates())
     header = (f"Tarefa: {task}", "Papel: reviewer", f"Desenvolvimento: {root}", f"Runtime: {runtime.revision}",
               f"Gates obrigatórios do runtime: {required}", f"Handoff a gravar: {path}",
@@ -118,7 +117,7 @@ def run_experiment(runtime: Runtime, args: argparse.Namespace) -> int:
               "differences": found, "review": None}
     try:
         experiment.prepare(worktrees.development, base, root)
-        target = runtime.target(root, base)
+        target = Target(root, root / ".git", base)
         try:
             record["code"] = runtime.run_cycle(worktrees, revision, cycle_args, experiment=target,
                                                observe=names.append)
