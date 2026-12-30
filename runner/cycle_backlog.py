@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from providers.contract import INTERRUPTED
 from runner.backlog import (BASELINE, Task, check_records, parse_tasks, validate_acceptance, validate_profiles,
                             validate_separations, validate_trivial)
-from runner.delivery import BACKLOG
+from runner.delivery import BACKLOG, completed_ref, ref_at
 from runner.reading import git
+from runner.state import DONE, ENDED, HUMAN_WAIT, Execution, StateError
 
 check_pending_tasks = BASELINE["check_pending_tasks"]
 validate_split = BASELINE["validate_split"]
@@ -40,3 +42,36 @@ def check_backlog(known: list[Task], updated: list[Task], task_id: str, done: bo
     validate_separations(known, updated)
     if done:
         validate_split(known, updated, task_id)
+
+
+def interrupted_execution(execution: Execution) -> dict | None:
+    """Return the record of a task that has not ended. The cycle refuses an unreadable state before writing over it."""
+    try:
+        document = execution.load()
+    except StateError:
+        return None
+    if document and document["state"] not in ENDED and (document["state"] == "paused"
+                                                        or document["task"]["stage"] != HUMAN_WAIT):
+        return document
+    return None
+
+
+def opening_backlog(root: Path, execution: Execution) -> list[Task]:
+    """The first read of a new cycle also says when an interrupted execution explains what it finds."""
+    document = interrupted_execution(execution)
+    task_id = document["task"]["id"] if document else None
+    states = {task.id: task.state for task in parse_tasks((root / BACKLOG).read_text(encoding="utf-8"))}
+    try:
+        tasks = read_backlog(root)
+    except RuntimeError as exc:
+        if states.get(task_id) != "IN_PROGRESS" or document["task"]["stage"] == DONE:
+            raise
+        raise RuntimeError(f"{exc} Há execução retomável: {task_id}, etapa {document['task']['stage']}, causa "
+                           f"{document['cause'] or INTERRUPTED}. Continue com run --resume.") from exc
+    if states.get(task_id) == "DONE":
+        recorded = document["task"]
+        accepted = completed_ref(task_id, execution.refs)
+        if recorded["stage"] != DONE or not ref_at(root, accepted, recorded["approved_commit"]):
+            print(f"Aviso: {task_id} está DONE no backlog sem revisão aceita pelo Runner: o ciclo parou na etapa "
+                  f"{recorded['stage']}. run --resume abre outra revisão.", flush=True)
+    return tasks

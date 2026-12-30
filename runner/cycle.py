@@ -9,18 +9,19 @@ import shutil
 from typing import Callable, Protocol
 
 from providers import HarnessError
-from providers.contract import CONFIGURATION, INTERRUPTED, PERMISSION, QUOTA, cause_of
-from runner.backlog import BASELINE, Task, effective, parse_tasks
-from runner.cycle_backlog import backlog_at, read_backlog, unmet
+from providers.contract import CONFIGURATION, PERMISSION, QUOTA, cause_of
+from runner.backlog import BASELINE, Task, effective
+from runner.cycle_backlog import backlog_at, interrupted_execution, opening_backlog, read_backlog, unmet
 from runner.cycle_closing import Closing, Pending, pending_entries, recommendation
+from runner.cycle_preview import preview_cycle, preview_resumption
+from runner.cycle_profiles import CycleProfiles
 from runner.executions import PRINCIPAL
-from runner.delivery import BACKLOG, completed_ref, discard_confirmations, ref_at, task_base_ref
+from runner.delivery import BACKLOG, discard_confirmations, task_base_ref
 from runner.integration import Integration
-from runner import parallel as together
 from runner.refs import cycle_ref
 from flexus_config import workflows as profiles
 from runner import state
-from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution, StateError
+from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution
 from runner import telemetry
 from runner.reading import git
 from runner.telemetry import Events
@@ -143,18 +144,6 @@ class Schedule:
             self._record(event)
 
 
-def interrupted_execution(execution: Execution) -> dict | None:
-    """Return the record of a task that has not ended. The cycle refuses an unreadable state before writing over it."""
-    try:
-        document = execution.load()
-    except StateError:
-        return None
-    if document and document["state"] not in ENDED and (document["state"] == "paused"
-                                                        or document["task"]["stage"] != HUMAN_WAIT):
-        return document
-    return None
-
-
 def refuse_paused(execution: Execution) -> None:
     """Only a resumption continues a paused execution, even when its task is still TODO."""
     document = interrupted_execution(execution)
@@ -186,53 +175,11 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     Integration is that of an execution in a worktree, whose task enters the source branch before it is DONE.
     Parallel is the number of tasks of a preview of run --parallel, which shows groups instead of one sequence.
     """
-    workflows = workflows if workflows is not None else profiles.defaults()
-    for name, profile in workflows.items():
-        profiles.check_floor(name, profile)
+    cycle_profiles = CycleProfiles(workflows, delivery)
     execution = execution or Execution()
     records = records or telemetry.Telemetry()
-    task_file = root / BACKLOG
-    if not resume and not task_file.is_file():
+    if not resume and not (root / BACKLOG).is_file():
         raise RuntimeError(f"docs/TASKS.md não encontrado em {root}")
-
-    def opening_backlog() -> list[Task]:
-        """The first read of a new cycle also says when an interrupted execution explains what it finds."""
-        document = interrupted_execution(execution)
-        task_id = document["task"]["id"] if document else None
-        states = {task.id: task.state for task in parse_tasks(task_file.read_text(encoding="utf-8"))}
-        try:
-            tasks = read_backlog(root)
-        except RuntimeError as exc:
-            if states.get(task_id) != "IN_PROGRESS" or document["task"]["stage"] == DONE:
-                raise
-            raise RuntimeError(f"{exc} Há execução retomável: {task_id}, etapa {document['task']['stage']}, causa "
-                               f"{document['cause'] or INTERRUPTED}. Continue com run --resume.") from exc
-        if states.get(task_id) == "DONE":
-            recorded = document["task"]
-            if recorded["stage"] != DONE or not ref_at(root, completed_ref(task_id, execution.refs), recorded["approved_commit"]):
-                print(f"Aviso: {task_id} está DONE no backlog sem revisão aceita pelo Runner: o ciclo parou na etapa "
-                      f"{recorded['stage']}. run --resume abre outra revisão.", flush=True)
-        return tasks
-
-    # Only a delivery that resolves the agents of each profile has it.
-    agents_of = getattr(delivery, "agents_of", None)
-
-    def described(task: Task) -> list[str]:
-        name, _, _ = profiles.selected(task)
-        lines = profiles.describe(task.id, name, workflows[name])
-        if agents_of:
-            resolved = agents_of(name)
-            roles = workflows[name]["roles"]
-            if any(resolved[role] != delivery.agents[role] for role in roles):
-                # The cycle already shows agents resolved, so only a profile that differs repeats its roles.
-                lines += [f"{task.id}: agente resolvido de {role}: {resolved[role]}" for role in roles]
-        return lines
-
-    def check_profiles(tasks: list[Task]) -> None:
-        """Refuse, before the first session, a profile of a task that the cycle may run."""
-        if hasattr(delivery, "check_profiles"):
-            names = dict.fromkeys(profiles.selected(task)[0] for task in tasks)
-            delivery.check_profiles([profiles.record(name, workflows[name]) for name in names])
 
     def candidates(tasks: list[Task], queue: list[str] | None) -> list[Task]:
         return [task for task in tasks if (task.state == "TODO" if queue is None else task.id in queue)]
@@ -261,39 +208,10 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     if dry_run:
         if prepare_resume is not None:
             prepare_resume(role)
-        if resume and concluded:
-            queue = resume["cycle"]["queue"]
-            print(f"{resumed.id}: encerrada antes da interrupção. A retomada segue a fila "
-                  f"({'pela ordem do backlog' if queue is None else ', '.join(queue) or 'vazia'}), com "
-                  f"{resume['cycle']['started']} de {maximum} tarefa(s) do limite já abertas.")
-            return 0
-        if approved:
-            print(f"{resumed.id}: aprovada em {approved[:8]}, com a integração pendente. Nenhuma sessão nova.")
-            return 0
         if resume:
-            print("\n".join(preview))
-            return 0
-        known = opening_backlog()
-        tasks = effective(known)
-        if parallel:
-            if selected is not None:
-                validate_selection(tasks, selected)
-                execution.require_free(selected[:maximum])
-            print("\n".join(together.describe(known, selected, maximum, parallel, workflows)))
-            return 0
-        if selected is not None:
-            validate_selection(tasks, selected)
-            execution.require_free(selected[:maximum])
-            print(f"Sequência selecionada: {', '.join(selected[:maximum])}")
-            by_id = {task.id: task for task in tasks}
-            for task_id in selected[:maximum]:
-                print("\n".join(described(by_id[task_id])))
-            return 0
-        task = eligible_task(tasks)
-        execution.require_free([task.id] if task else [])
-        print(f"Próxima tarefa elegível: {task.id}" if task else "Nenhuma tarefa elegível.")
-        if task:
-            print("\n".join(described(task)))
+            preview_resumption(resumed, resume, maximum, concluded, approved, preview)
+        else:
+            preview_cycle(root, maximum, selected, parallel, execution, cycle_profiles)
         return 0
     if delivery is None:
         raise HarnessError("A execução exige agentes resolvidos.", CONFIGURATION)
@@ -302,12 +220,12 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     delivery.check()
     if resume and resume["cycle"]["started"] < maximum:
         # Before the checkout changes. Flow checks the resumed task itself.
-        check_profiles([task for task in candidates(backlog_at(root, "HEAD"), resume["cycle"]["queue"])
-                        if task.id != resumed.id])
+        cycle_profiles.check([task for task in candidates(backlog_at(root, "HEAD"), resume["cycle"]["queue"])
+                              if task.id != resumed.id])
     if prepare_resume is not None:
         prepare_resume(role)
 
-    tasks = read_backlog(root, record["id"]) if resume else opening_backlog()
+    tasks = read_backlog(root, record["id"]) if resume else opening_backlog(root, execution)
     existing_wait = [task.id for task in tasks if task.awaits_person]
     if existing_wait:
         print(f"Aguardando intervenção humana: {', '.join(existing_wait)}.", flush=True)
@@ -358,7 +276,7 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         validate_selection(effective(tasks), selected)
         execution.require_free(selected)
     if not resume:
-        check_profiles(candidates(tasks, selected))
+        cycle_profiles.check(candidates(tasks, selected))
         # A dirty tree is refused before the record of the cycle, which every refusal above also precedes.
         BASELINE["check_clean_git"](root)
         ready = effective(tasks)
@@ -403,12 +321,12 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
             git(root, "update-ref", task_base_ref(task.id, execution.refs), before)
             discard_confirmations(root, task.id, execution.refs)
         name, origin, reason = profiles.selected(task)
-        profile = workflows[name]
+        profile = cycle_profiles.workflows[name]
         workflow = profiles.record(name, profile, origin, reason)
         if hasattr(delivery, "check_profile"):
             delivery.check_profile(workflow)
-        agents = ({role: agent.described() for role, agent in agents_of(name).items()}
-                  if agents_of else None)
+        agents = ({role: agent.described() for role, agent in cycle_profiles.agents_of(name).items()}
+                  if cycle_profiles.agents_of else None)
         execution.begin(task.id, before, profile["roles"][0], selection=selected,
                         queue=None if selected is None else list(queue), limit=maximum, started=index,
                         corrections=profile["corrections"], workflow=workflow, agents=agents)
