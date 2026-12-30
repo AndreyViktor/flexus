@@ -1,0 +1,49 @@
+{
+  "version": "0.4.0",
+  "task": "T115",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Comparei pela AST cada função movida com a de f54c224: só mudam imports e anotações. Li run_cycle antigo contra os módulos novos, passo a passo, e não achei diferença em mensagem, ordem das conferências, evento ou estado. Repeti a medição de complexidade e a remoção dos sete módulos num clone. O commit do passo 5, que a evidência diz não ter sido testado sozinho, passou em test_runtime_usage e test_runtime_interruption. Numa cópia, desliguei de uma vez as conferências do lock, da versão ativa e do HEAD da retomada, e os nove módulos de tests/worktrees passaram. A lacuna já existia, e provei C2 por leitura e sondas (R1). Nenhum ciclo real rodou com esta versão.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "runner.code_limits.check contra f54c224 devolveu dentro dos limites, sem exceção. Pelo Ruff 0.17.8, a maior função dos módulos de runner/ da tarefa tem 7. No script, passam de 10 só control (13) e main (49), que a tarefa não tocou."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Leitura do diff e sondas da revisão. Com o lock errado e com a versão trocada, o script antigo e o novo recusam com a mesma mensagem, antes de ler avisos ou opções. Em CycleGates, a versão ativa é conferida antes e depois dos gates, e o commit só conta como validado no fim. Preparation recusa HEAD alterado antes de preservar o trabalho parcial. Os testes atuais não provam este critério: ver R1."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "git diff f54c224 HEAD -- tests vazio, e os 20 gates obrigatórios do runtime aprovados pelo Runner em 5583925. O code-limits, que o runtime ativo ainda não roda, foi conferido em C1."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Num clone, removi e commitei a falta de cada um dos sete módulos, um por vez: tests/runner/test_runtime_files.py passou com todos e reprovou nas sete remoções, por test_real_repository_imports_resolve_to_declared_files. Ele está no grupo do gate runner-cycle."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/worktrees/test_runtime_gates.py",
+      "problem": "Nenhum teste de tests/worktrees nota a falta das conferências do lock, da versão ativa e do HEAD da retomada. Numa cópia, desliguei require_lock, os require_active de run_cycle, CycleGates e PinnedPrompt e a comparação do HEAD em Preparation, e os nove módulos passaram. A lacuna é anterior à T115, mas a evidência cita os testes atuais como prova de C2, e T116, T117 e T120 vão mover código vizinho contando com eles.",
+      "correction": "Acrescentar casos curtos que falhem sem cada conferência: _cycle com um lease que não é o lock, versão ativa trocada antes do prompt e durante os gates, e HEAD trocado entre a conferência e a preparação da retomada. CycleGates, PinnedPrompt e Preparation já podem ser testados sem abrir um ciclo.",
+      "cause": {
+        "description": "As conferências ficavam em funções internas de run_cycle, difíceis de testar sem um ciclo inteiro, e nenhum caso as provoca.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "Refatoração sem comportamento novo: nenhum teste falharia pela ausência dela. Os testes atuais passaram sem mudança, e a equivalência foi conferida pela AST, por leitura e por sondas."
+  }
+}
