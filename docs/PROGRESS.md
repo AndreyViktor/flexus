@@ -20,3 +20,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** `runner-resume`, `runner-roles`, `runner-cycle`, `worktrees-gates` e `config` cobrem a mudança. O Runner roda todos os obrigatórios. O developer mede `code-limits` à mão, porque o runtime `54f5406` ainda não o roda.
 
 **Possíveis bloqueios.** Nenhum para a entrega. As regras só valem nos ciclos depois da promoção.
+
+**Entregue pelo developer.** As regras, os avisos, a documentação e o ADR 0048, com as [evidências](evidence/T119.md). Próximo passo: gates do Runner e revisão.

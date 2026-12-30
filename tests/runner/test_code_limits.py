@@ -29,6 +29,12 @@ def method(source):
 
 
 class CodeLimitsTests(CodeCase):
+    def setUp(self):
+        super().setUp()
+        # The cases define names to be measured: this file of the start uses them, so that none is unused.
+        self.commit("uses.py", "print(measured, other, quiet, f, broken, Box, VALUE)\n")
+        self.base = self.git("rev-parse", "HEAD")
+
     def test_new_function_passes_at_ten_and_fails_at_eleven(self):
         self.commit("src/limits.py", function(10))
         result = self.run_stage()

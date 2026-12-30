@@ -115,4 +115,27 @@ Função intocada ou só movida não é julgada: a comparação usa a árvore si
 
 A falha traz arquivo, função, valor e limite, até 20 itens no motivo e todos na saída. O developer pode pedir, em `limit_exceptions` do [handoff](../schemas/handoff-0.4.0.schema.json), uma exceção de complexidade ou de tamanho com motivo e valor. Ela vale só até o valor declarado, para o mesmo arquivo e função, e o último handoff do developer prevalece. O prompt das revisões traz cada exceção para avaliação. As regras de nomes e de sintaxe não aceitam exceção: um import mantido para reexportar usa `import x as x` ou `__all__`.
 
+#### Outras regras
+
+O mesmo verificador reprova, sempre no que a tarefa introduziu e sem exceção de limite. Veja o [ADR 0048](adr/0048-outras-regras-do-codigo.md).
+
+| Regra | Reprova |
+| --- | --- |
+| Sem uso | Função, classe, método ou variável de módulo Python cujo nome nada lê fora do próprio corpo, quando na referência não existia ou tinha uso. |
+| `except` | `except` sem tipo, de `Exception` ou de `BaseException`, novo ou alterado, que não relança nem lê o erro capturado. |
+| Fronteira | Import novo de um pacote por outro que uma fronteira declarada proíbe, inclusive relativo ou dentro de função. |
+| Segredo | Chave privada ou token em formato conhecido, em qualquer arquivo alterado. A saída traz arquivo e linha, nunca o valor. |
+| Documentos | Link ou âncora quebrados em qualquer `.md`, e caminho inexistente entre crases num `.md` alterado. |
+
+`quality-gates/code-rules.json` ([schema](../schemas/code-rules-0.1.0.schema.json)) declara `used`, com os nomes chamados por texto ou por outro projeto, e `boundaries`, com `from`, `to` e `reason`. Sem o arquivo, não há fronteiras nem nomes. Um arquivo inválido reprova. As fronteiras da referência continuam valendo na entrega que as retira. Uma entrada nova em `used` vale na própria entrega e vira a linha `Uso declarado` no prompt das revisões.
+
+Limites das regras:
+
+- A busca de uso compara só o nome, sem tipos: um homônimo em uso esconde código morto. Texto e anotação entre aspas não contam, salvo `__all__`.
+- Não são julgados nomes iniciados por `__`, funções `test*`, classes de arquivos `test*.py`, métodos de classe que herda de outra, atributos de classe e parâmetros.
+- Ficam fora dos documentos `docs/history/progress/` e `docs/FINDINGS.md`, que recebem texto movido de outros lugares. Um caminho é citado quando começa por uma pasta do projeto, tem extensão e não tem espaço nem curinga. Título setext não gera âncora.
+- O que já estava quebrado, sem uso ou gravado na referência passa.
+
+A revisão também recebe avisos que nunca reprovam: blocos Python copiados com nomes trocados (ao menos 6 linhas e 60 nós, até 10), texto literal de 16 ou mais caracteres atribuído a nome sensível e caminho removido que um documento não alterado ainda cita.
+
 O verificador `progress` não é de metodologia. Ele recusa, em `paths.progress` da configuração, uma seção `## ` cujo título cita uma tarefa `DONE` no backlog, com ou sem aceite, e lista as tarefas encontradas. Sem o arquivo, passa. O Flexus o declara no seu catálogo de dogfooding, obrigatório na etapa task. Esse catálogo usa o formato de objeto, com `version` e `gates`.

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "used", "boundaries"],
+  "properties": {
+    "version": {"const": "0.1.0"},
+    "used": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "name", "reason"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 300},
+          "name": {"type": "string", "minLength": 1, "maxLength": 200},
+          "reason": {"type": "string", "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "maxLength": 1000}
+        }
+      }
+    },
+    "boundaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "reason"],
+        "properties": {
+          "from": {"type": "string", "pattern": "^\\w+(\\.\\w+)*$"},
+          "to": {"type": "string", "pattern": "^\\w+(\\.\\w+)*$"},
+          "reason": {"type": "string", "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "maxLength": 1000}
+        }
+      }
+    }
+  }
+}

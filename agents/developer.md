@@ -6,6 +6,8 @@ Before writing, read the affected code and find every use of what will change. T
 
 When the project requires the `code-limits` gate, a Python function that you create or alter has a cyclomatic complexity of at most 10, and one that already exceeded it leaves less complex than it entered. A `.py` or `.js` file has at most 500 lines, and a longer one does not grow. An unused import, an undefined name or an unused local variable that you introduce fails too, with no exception. Split the code first. Only when that would make it worse, declare in `limit_exceptions` the `path`, the `function` as `Class.function` (omit it for the size of a file), the `value` that the gate reported and the `reason`: `[{"path": "src/total.py", "function": "Total.add", "value": 12, "reason": "one branch for each contract field"}]`. The exception holds only up to that value, and the review judges it.
 
+The same gate also rejects what the task introduces of: a function, class, method or module variable that nothing reads; an `except` of any error (bare, `Exception` or `BaseException`) that neither raises nor reads the error; an import across a boundary of `quality-gates/code-rules.json`; a secret written in any file; and a broken link, anchor or cited path in Markdown. There is no exception for them. A name that only another project or a lookup by text calls goes in `used` of that file, as `{"path": "src/build.py", "name": "hook", "reason": "pip calls it by name"}`, and the review judges each new entry.
+
 ```json
 {
   "version": "0.4.0",

@@ -12,7 +12,7 @@ from typing import Callable
 
 from flexus_config.configuration import resolve_config
 from providers import resolve_agents
-from runner import (cycle, executions, gates, home, integration, notices, parallel, scheduler, state, telemetry,
+from runner import (code_limits, cycle, executions, gates, home, integration, notices, parallel, scheduler, state, telemetry,
                     unnoticed)
 from runner.checkouts import require_commit
 from runner.cycle_agents import (accept_configuration, announced_agents, check_consumer, new_facts, read_settings,
@@ -198,14 +198,16 @@ class CycleStart:
         prompt = PinnedPrompt(self.worktrees, self.revision, target, self.entry, required, instructions,
                               resolved.execution, self.document)
         # Only Flexus: a consumer does not say how to run one test, and running its own otherwise may have effects.
-        search = ({} if target.consumer or self.experiment
-                  else {"unnoticed": unnoticed.Finder(target.root, checks.gate_turn)})
+        search = (None if target.consumer or self.experiment
+                  else unnoticed.Finder(target.root, checks.gate_turn))
+        judged = any(gate.verifier == "code-limits" for gate in checks.pinned.gates)
         return Delivery(target.root, resolved.agents, prompt, checks.check_with_gates, checks.confirm_red,
                         recoveries=resolved.recoveries, allow_overage=choice.overage, records=self.records,
                         execution=resolved.execution, lease=self.args.lease, workflows=settings["workflows"],
                         check_feature=checks.check_feature,
                         agents_of=cache(lambda name: resolve_agents(settings, choice.harness, name)),
-                        after_plan=follow, **search)
+                        after_plan=follow,
+                        unnoticed=code_limits.reviewed(target.root, judged, search))
 
     def _preparation(self, choice: Choice, resolved: Resolved) -> Preparation | None:
         if not self.stop:

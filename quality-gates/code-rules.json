@@ -1,0 +1,30 @@
+{
+  "version": "0.1.0",
+  "used": [
+    {"path": "launcher/flexus_build.py", "name": "get_requires_for_build_wheel", "reason": "o pip a chama pelo nome ao construir o pacote"}
+  ],
+  "boundaries": [
+    {"from": "launcher", "to": "providers", "reason": "launcher não depende dos outros pacotes do projeto"},
+    {"from": "launcher", "to": "flexus_config", "reason": "launcher não depende dos outros pacotes do projeto"},
+    {"from": "launcher", "to": "runner", "reason": "launcher não depende dos outros pacotes do projeto"},
+    {"from": "launcher", "to": "panel", "reason": "launcher não depende dos outros pacotes do projeto"},
+    {"from": "launcher", "to": "scripts", "reason": "launcher não depende dos outros pacotes do projeto"},
+    {"from": "launcher", "to": "tests", "reason": "launcher não depende dos outros pacotes do projeto"},
+    {"from": "providers", "to": "launcher", "reason": "providers não depende dos outros pacotes do projeto"},
+    {"from": "providers", "to": "flexus_config", "reason": "providers não depende dos outros pacotes do projeto"},
+    {"from": "providers", "to": "runner", "reason": "providers não depende dos outros pacotes do projeto"},
+    {"from": "providers", "to": "panel", "reason": "providers não depende dos outros pacotes do projeto"},
+    {"from": "providers", "to": "scripts", "reason": "providers não depende dos outros pacotes do projeto"},
+    {"from": "providers", "to": "tests", "reason": "providers não depende dos outros pacotes do projeto"},
+    {"from": "flexus_config", "to": "launcher", "reason": "flexus_config não depende dos outros pacotes do projeto"},
+    {"from": "flexus_config", "to": "providers", "reason": "flexus_config não depende dos outros pacotes do projeto"},
+    {"from": "flexus_config", "to": "runner", "reason": "flexus_config não depende dos outros pacotes do projeto"},
+    {"from": "flexus_config", "to": "panel", "reason": "flexus_config não depende dos outros pacotes do projeto"},
+    {"from": "flexus_config", "to": "scripts", "reason": "flexus_config não depende dos outros pacotes do projeto"},
+    {"from": "flexus_config", "to": "tests", "reason": "flexus_config não depende dos outros pacotes do projeto"},
+    {"from": "runner", "to": "scripts", "reason": "o produto não depende de scripts nem de testes"},
+    {"from": "runner", "to": "tests", "reason": "o produto não depende de scripts nem de testes"},
+    {"from": "panel", "to": "scripts", "reason": "o produto não depende de scripts nem de testes"},
+    {"from": "panel", "to": "tests", "reason": "o produto não depende de scripts nem de testes"}
+  ]
+}

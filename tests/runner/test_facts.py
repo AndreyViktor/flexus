@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from runner import delivery
+from runner import code_limits, delivery
 
 from delivery_case import ROOT, BACKLOG, PLANNER, TESTER, DEVELOPER, REVIEWER, FULL, DeliveryCase
 
@@ -46,6 +46,21 @@ class FactsAndRequirementTests(DeliveryCase):
         self.assertEqual(["Não notada" in session["prompt"] for session in self.sessions], [False, False, False, True])
         facts = self.sessions[-1]["prompt"].split("## Alegações")[0]
         self.assertIn("Não notada: product.py:5 · `a` → `b`", facts)
+
+    def test_only_the_review_receives_the_copied_block_which_rejects_nothing(self):
+        """T119: the duplication is a fact of the review, and the task still ends."""
+        block = "".join(f"    print(len(value), str(value), sorted(value), {n}, end=str({n}))\n" for n in range(8))
+
+        def copied():
+            self.implement()
+            self.write("copies.py", f"def one(value):\n{block}\n\ndef two(value):\n{block}")
+
+        self.unnoticed = code_limits.reviewed(self.root, True, None)
+        result, _ = self.run_task(developer=[copied])
+        self.assertEqual((result, self.roles()), (0, FULL))
+        self.assertEqual(["Duplicação: copies.py" in session["prompt"] for session in self.sessions],
+                         [False, False, False, True])
+        self.assertTrue(any(line.startswith("Duplicação: copies.py") for line in self.blocks(3)[0]))
 
     def test_claim_lines_name_the_handoff_they_come_from(self):
         planner = [lambda: self.plan(exception=EXCEPTION)]
