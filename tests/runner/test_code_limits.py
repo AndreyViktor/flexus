@@ -141,6 +141,13 @@ class CodeLimitsTests(CodeCase):
                 with self.assertRaisesRegex(gates.GateUnavailable, "requirements-dev.txt"):
                     code_limits.check(context)
 
+    def test_flexus_declares_the_gate_and_the_exact_ruff(self):
+        catalog = json.loads((ROOT / "quality-gates/dogfood.json").read_text(encoding="utf-8"))
+        self.assertIn({"id": "code-limits", "verifier": "code-limits", "stages": ["task"]}, catalog["gates"])
+        development = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"ruff=={code_limits.VERSION}", development)
+        self.assertNotIn("ruff", (ROOT / "requirements-config.txt").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
