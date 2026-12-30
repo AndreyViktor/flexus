@@ -1,0 +1,28 @@
+{
+  "version": "0.4.0",
+  "task": "T116",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, sem achados. Li a função run de 4b992a7 contra os módulos novos e comparei as duas versões em execução. Um rastreador das chamadas Git feitas pelo ciclo, dos métodos de estado e de eventos e das mensagens rodou em 15 módulos de tests/runner, cerca de 77 mil linhas por versão: só mudaram durações e nomes de diretórios temporários. Um caso de test_parallel falhou nas duas versões sob o rastreador e passou sem ele. O que esses módulos não executam, como a prévia de retomada, a espera humana já encerrada e a tarefa inelegível no HEAD, foi comparado por 84 sondas com dependências simuladas: resultado, mensagens e ordem das chamadas iguais. Repeti a medição por passo e a remoção dos seis módulos, e as duas confirmam a evidência.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "runner.code_limits.check contra 4b992a7, rodado nesta revisão, não reprovou nada nem usou exceção. Pelo Ruff 0.17.8, run tem 10 e scheduled_event, 9; nenhuma outra função dos módulos do ciclo passa de 8. runner/cycle.py tem 244 linhas."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Rastreamento das duas versões nos mesmos testes, entre eles test_resume, test_integration, test_waits e test_state: a mesma sequência de conferência, estado, update-ref e evento. As sondas cobriram os caminhos restantes de run. Os gates worktrees-resumption e worktrees-interruption passaram em 0e42c38."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "git diff 4b992a7 HEAD -- tests quality-gates vazio, e os 20 gates obrigatórios do runtime aprovados pelo Runner em 0e42c38. O code-limits, que não está entre eles, foi conferido em C1."
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "Refatoração sem comportamento novo: nenhum teste falharia pela ausência dela. Os testes atuais passaram sem mudança, e a equivalência foi conferida por leitura, rastreamento e sondas."
+  }
+}
