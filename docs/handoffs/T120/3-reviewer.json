@@ -1,0 +1,49 @@
+{
+  "version": "0.4.0",
+  "task": "T120",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Comparei pela AST cada função com a de 1c483d2: fora de main e control, só mudam imports, anotações e a passagem de dependências. Li main e control antigos contra dispatch e Order: mesma ordem de conferências, locks e sinais. Rodei as duas versões em clones com runtime instalado: ajuda, 21 erros de uso e 13 comandos sem runtime e 41 com ele, pelo runtime e pelo checkout. Só diferiram a hora e o estado da própria T120 no backlog. Quebrei quatro pontos: a espera do ciclo sinalizado e as instruções da revisão do experimento foram notadas. A recusa com ciclo morto não foi (R1). O filtro dos gates do experimento também passou nos 6 testes do experimento, linha que só mudou de lugar. Os dois módulos além da especificação são justificados pelo limite de 500 linhas e têm assunto próprio. Já antes da tarefa, sem jsonschema, schedule check termina em traceback em vez do aviso previsto. Nenhum ciclo real rodou com esta versão.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "runner.code_limits.check contra 1c483d2 não reprovou nada. O Ruff 0.17.8, com limite 10, passou no script e nos cinco módulos novos. O script tem 498 linhas."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Na comparação da revisão, a ajuda dos 15 comandos e das 4 entradas privadas, 21 erros de uso e os comandos executados em clones deram a mesma saída e o mesmo código, salvo hora e backlog. Pausa e cancelamento de um ciclo vivo vêm da leitura de Order e de test_runtime_control. R1 aponta um caso sem teste, provado por leitura."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "worktrees-tick e worktrees-consumer aprovados pelo Runner em 50e5846. O caminho do script e o comando que schedule grava não mudaram. Num clone, a falta de cada um dos cinco módulos reprovou tests/runner/test_runtime_files.py."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "git diff 1c483d2 HEAD -- tests vazio e os 20 gates obrigatórios do runtime aprovados em 50e5846. O code-limits foi conferido em C1."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/worktrees/test_runtime_control.py",
+      "problem": "Nenhum teste nota a falta da recusa de um pedido imediato quando o ciclo morreu e a sessão dele ainda segura o lock. Numa cópia, tirei require_idle de Order.request, em runner/consult.py, e os módulos control, signals, interruption, usage e resumption passaram. test_live_group_of_a_dead_launcher_blocks_resumption_and_cancellation só cobre a sessão que não herda o lock. Sem a recusa, cancel deixaria um pedido gravado e diria que o projeto está ocupado, em vez de apontar a sessão viva. A lacuna é anterior à T120, que reescreveu esse trecho sem mudar o comportamento.",
+      "correction": "Acrescentar o caso em que a sessão herda o lock e o ciclo morre: pause --now e cancel recusam com o PID da sessão e não deixam pedido gravado.",
+      "cause": {
+        "description": "O caso atual usa um lançador que não passa o lock à sessão, e então o comando obtém o lock e a recusa vem de conclude.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "Refatoração sem comportamento novo: nenhum teste falharia pela ausência dela. A equivalência foi conferida pela AST, por leitura e pela execução das duas versões."
+  }
+}
