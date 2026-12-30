@@ -19,3 +19,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os grupos `worktrees-*` executam `run_cycle` inteiro. `runner-*`, `config` e `panel` cobrem o restante. O runtime ativo ainda não roda `code-limits`, então o developer o mede à mão.
 
 **Possíveis bloqueios.** Nenhum.
+
+**Developer.** Os cinco passos estão prontos, com as [evidências](evidence/T115.md). Próximo passo: gates do Runner e revisão.

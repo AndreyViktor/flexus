@@ -1,0 +1,29 @@
+{
+  "version": "0.4.0",
+  "task": "T115",
+  "role": "developer",
+  "summary": "run_cycle foi dividida em cinco passos, um commit por passo, e caiu de 72 para 3 de complexidade. As partes ficam em módulos de runner/, sem mudança de comportamento e sem alterar nenhum teste.",
+  "evidence": ["docs/evidence/T115.md"],
+  "decisions": [
+    "Os gates, o prompt e a preparação da retomada são criados depois da execução definitiva, então nenhuma parte lê uma variável trocada no meio da função.",
+    "As constantes de instruções continuam no script, porque os testes e as versões as leem de lá. O prompt as recebe em Instructions.",
+    "Os módulos novos são importados pelo nome, porque o teste dos arquivos do runtime não vê a falta de um módulo importado como from runner import modulo.",
+    "recorded_events já tinha virado reuse.cycle_events em T114, então não há método com esse nome em CycleGates."
+  ],
+  "deviations": [
+    {"reason": "git, tracked e require_commit saíram do script, porque os gates, a retomada e a configuração dependem deles e runner/ não importa o script", "paths": ["runner/checkouts.py", "scripts/flexus-worktree.py"]},
+    {"reason": "o passo 5 precisou de um lugar para os passos que run_cycle ordena", "paths": ["runner/cycle_start.py"]},
+    {"reason": "a arquitetura passou a citar os módulos do início do ciclo", "paths": ["docs/ARCHITECTURE.md"]}
+  ],
+  "components": [
+    {"path": "scripts/flexus-worktree.py", "symbols": ["run_cycle", "cycle_target", "require_lock"]},
+    {"path": "runner/options.py", "symbols": ["Choice", "choose", "resumption_limit", "recovery_limit", "describe_recoveries"]},
+    {"path": "runner/checkouts.py", "symbols": ["git", "require_commit", "tracked"]},
+    {"path": "runner/cycle_gates.py", "symbols": ["CycleGates", "gate_context", "run_gates"]},
+    {"path": "runner/pinned_prompt.py", "symbols": ["Instructions", "PinnedPrompt"]},
+    {"path": "runner/cycle_resume.py", "symbols": ["Stop", "resumed_target", "configuration_revision", "recorded_stop", "Preparation"]},
+    {"path": "runner/cycle_agents.py", "symbols": ["check_consumer", "read_settings", "accept_configuration", "resumed_facts", "new_facts"]},
+    {"path": "runner/cycle_start.py", "symbols": ["CycleStart", "Resolved", "after_plan"]}
+  ],
+  "tests_added": []
+}
