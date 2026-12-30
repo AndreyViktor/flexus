@@ -1,0 +1,132 @@
+{
+  "version": "0.4.0",
+  "task": "T119",
+  "role": "developer",
+  "summary": "O code-limits também reprova código sem uso, except que engole, fronteira atravessada, segredo gravado e link ou caminho quebrado no que a tarefa introduziu; duplicação e suspeitas só avisam a revisão.",
+  "evidence": [
+    "docs/evidence/T119.md"
+  ],
+  "decisions": [
+    "Os avisos entram pelo canal unnoticed que já existia, compostos em code_limits.reviewed; delivery.py, flow.py e prompt_facts.py não mudaram.",
+    "Link e caminho passam quando o mesmo destino já estava quebrado na referência, mesmo citado por outro documento.",
+    "A extensão de um caminho citado aceita só letras minúsculas e dígitos, para não tratar pasta/modulo.Classe como arquivo.",
+    "Em code-rules.json, launcher, providers e flexus_config não importam outros pacotes do projeto; runner e panel não importam scripts nem tests."
+  ],
+  "deviations": [
+    {
+      "reason": "o agente simulado troca módulos do runtime por um stub, e a regra de código sem uso reprova com razão; o caso dos limites os restaura antes da entrega",
+      "paths": [
+        "tests/worktrees/agent_scripts.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/changed_code.py",
+      "symbols": [
+        "Change",
+        "Violation",
+        "changed_files"
+      ]
+    },
+    {
+      "path": "runner/code_rules.py",
+      "symbols": [
+        "judge",
+        "claims",
+        "load"
+      ]
+    },
+    {
+      "path": "runner/doc_links.py",
+      "symbols": [
+        "judge",
+        "removed_citations"
+      ]
+    },
+    {
+      "path": "runner/leaked_secrets.py",
+      "symbols": [
+        "judge",
+        "suspects"
+      ]
+    },
+    {
+      "path": "runner/duplicates.py",
+      "symbols": [
+        "notices"
+      ]
+    },
+    {
+      "path": "runner/code_limits.py",
+      "symbols": [
+        "check",
+        "claims",
+        "notices",
+        "reviewed"
+      ]
+    },
+    {
+      "path": "runner/cycle_start.py",
+      "symbols": [
+        "_delivery"
+      ]
+    },
+    {
+      "path": "schemas/code-rules-0.1.0.schema.json",
+      "symbols": []
+    },
+    {
+      "path": "quality-gates/code-rules.json",
+      "symbols": []
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_doc_links.py",
+      "symbols": [
+        "DocLinksTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_duplicates.py",
+      "symbols": [
+        "DuplicatesTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "symbols": [
+        "CodeRulesTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "symbols": [
+        "FactsAndRequirementTests.test_only_the_review_receives_the_copied_block_which_rejects_nothing"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "reason": "acrescenta os casos que passam e os demais critérios; os quatro do RED ficaram iguais"
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "reason": "setUp cria uses.py, que usa as funções definidas só para medir; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "reason": "acrescenta o caso do aviso de duplicação só no prompt da revisão"
+    },
+    {
+      "path": "tests/run_group.py",
+      "reason": "doc_links e duplicates entram no grupo resume"
+    },
+    {
+      "path": "tests/worktrees/agent_scripts.py",
+      "reason": "LIMITS restaura runner, providers e scripts, que o agente simulado troca por stubs; nenhuma asserção mudou"
+    }
+  ]
+}
