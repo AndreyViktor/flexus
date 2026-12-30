@@ -14,7 +14,15 @@ eligible_task = BASELINE["eligible_task"]
 validate_selection = BASELINE["validate_selection"]
 
 
-def preview_resumption(resumed: Resumed, maximum: int) -> None:
+def preview(root: Path, maximum: int, selected: list[str] | None, limit: int | None, resumed: Resumed | None,
+            execution: Execution, profiles: CycleProfiles) -> None:
+    if resumed:
+        _preview_resumption(resumed, maximum)
+    else:
+        _preview_cycle(root, maximum, selected, limit, execution, profiles)
+
+
+def _preview_resumption(resumed: Resumed, maximum: int) -> None:
     task, cycle, queue = resumed.task, resumed.cycle, resumed.cycle["queue"]
     if resumed.concluded:
         print(f"{task.id}: encerrada antes da interrupção. A retomada segue a fila "
@@ -26,8 +34,8 @@ def preview_resumption(resumed: Resumed, maximum: int) -> None:
         print("\n".join(resumed.lines))
 
 
-def preview_cycle(root: Path, maximum: int, selected: list[str] | None, limit: int | None, execution: Execution,
-                  profiles: CycleProfiles) -> None:
+def _preview_cycle(root: Path, maximum: int, selected: list[str] | None, limit: int | None, execution: Execution,
+                   profiles: CycleProfiles) -> None:
     """Limit is the number of tasks of run --parallel, which shows groups instead of one sequence."""
     known = opening_backlog(root, execution)
     tasks = effective(known)

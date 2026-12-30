@@ -37,3 +37,13 @@ class CycleProfiles:
         if hasattr(self.delivery, "check_profiles"):
             names = dict.fromkeys(profiles.selected(task)[0] for task in tasks)
             self.delivery.check_profiles([profiles.record(name, self.workflows[name]) for name in names])
+
+    def opened(self, task: Task) -> tuple[dict, dict | None]:
+        """The record of the profile that a task opens with and its agents, checked before the task is recorded."""
+        name, origin, reason = profiles.selected(task)
+        workflow = profiles.record(name, self.workflows[name], origin, reason)
+        if hasattr(self.delivery, "check_profile"):
+            self.delivery.check_profile(workflow)
+        agents = ({role: agent.described() for role, agent in self.agents_of(name).items()}
+                  if self.agents_of else None)
+        return workflow, agents
