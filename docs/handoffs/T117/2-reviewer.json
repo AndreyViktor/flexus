@@ -1,0 +1,65 @@
+{
+  "version": "0.4.0",
+  "task": "T117",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, com dois achados que não bloqueiam. Li Flow e Delivery de af079ac contra os oito módulos. Rodei 19 módulos de tests/runner nas duas versões com um rastreador das chamadas Git, dos métodos de estado e de eventos, dos prompts, das mensagens e das exceções: cerca de 65 mil linhas por versão, iguais fora quatro leituras git diff que a nova dispensa ao corrigir uma integração, cujo resultado já era descartado. Fiz 11 alterações nos trechos reescritos: nove foram notadas pelos grupos de tests/runner, uma é equivalente e a outra é o achado R2. runner/flow.py tem 498 linhas, então a próxima mudança nela precisa ir para outro módulo.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "runner.code_limits.check contra af079ac, rodado nesta revisão, não reprovou nada nem usou exceção. Pelo Ruff 0.17.8, só requirement, em runner/prompt_facts.py, chega a 10 nos oito módulos. runner/delivery.py tem 228 linhas, e runner/flow.py, 498."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Comparei pela AST cada raise e cada NoProgress ou Waiting devolvido: 58 antes e 58 depois, com o mesmo tipo e o mesmo texto. No rastreamento, as exceções que saem da entrega, com tipo, texto e causa, foram iguais nas duas versões, inclusive em test_recovery, test_refusals, test_waits e test_resume."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "git diff af079ac 637fbb7 -- tests quality-gates: só test_resume.py mudou, num import e em três patch.object, sem asserção. Os 20 gates obrigatórios do runtime foram aprovados pelo Runner em 637fbb7. O code-limits, que não está entre eles, foi conferido em C1."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "docs/evidence/T022.py",
+      "problem": "docs/evidence/T022.py, que reproduz a evidência da T022, importa PROVIDER_WAITS de runner.delivery. O nome foi para runner/suspension.py e não está entre os que runner/delivery.py mantém. Em af079ac o módulo importa; em 637fbb7 para com ImportError. Nenhum teste nem módulo do produto usa esse import.",
+      "correction": "O script volta a importar: ou lê PROVIDER_WAITS de runner.suspension, ou runner/delivery.py mantém o nome em __all__, como fez com os outros.",
+      "cause": {
+        "description": "PROVIDER_WAITS mudou de módulo, e a busca por quem o importava não incluiu docs/evidence.",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/runner/test_integration.py",
+      "problem": "Nenhum teste de tests/runner nota se o developer que corrige uma integração recusada receber também as linhas da retomada. Numa cópia, troquei por False a condição live de Flow._reopen, em runner/flow.py, e os quatro grupos passaram: o prompt ganharia Retomada do ciclo num ciclo que nunca parou. A lacuna é anterior à T117, que reescreveu esse trecho sem mudar o comportamento.",
+      "correction": "No caso de test_integration em que os gates reprovam depois da atualização, conferir que o prompt da correção não traz Retomada do ciclo nem Commits não aceitos.",
+      "cause": {
+        "description": "test_integration confere só a presença das linhas da correção, não a ausência das linhas da retomada.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "HANDOFF_VERSION passou a ser lida em runner.handoff_checks, e os três patch.object seguem o nome. Sem isso eles não teriam efeito. Nenhuma asserção mudou."
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "Refatoração sem comportamento novo: nenhum teste falharia pela ausência dela. A equivalência foi conferida por leitura, rastreamento e alterações no código."
+  }
+}
