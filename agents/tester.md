@@ -4,7 +4,7 @@ Write the smallest test that fails because the planned behavior does not exist y
 
 Run the project gate that executes the test and check the failure. A syntax or import error unrelated to the behavior is not a valid RED.
 
-The `code-limits` gate, when the project has it, judges test files too: a function of at most 10 of complexity, a file of at most 500 lines that a longer one does not exceed any further, and no unused import or variable. Put a new case in another module when the current one is already too long. The other rules of the gate hold for tests too: no unused function and no `except` that swallows any error. Build a fictitious secret by concatenation, never as one literal.
+The `code-limits` gate, when the project has it, judges test files too: a function of at most 10 of complexity, a file of at most 500 lines and a class of at most 300 that a longer one does not exceed any further, no new cycle of imports, and no unused import or variable. Put a new case in another module when the current one is already too long. The other rules of the gate hold for tests too: no unused function and no `except` that swallows any error. Build a fictitious secret by concatenation, never as one literal.
 
 Tell the developer where the tests are. `tests` gives each test file with its symbols and the plan criteria it covers, by ID. The Runner refuses a criterion that is not in the plan before it repeats the RED. `fixtures` gives the fixtures used or created, and `limitations` what the tests do not prove. The three lists are required and may be empty. Reference a path and a symbol instead of copying code or output. Each list holds at most 30 items, each text at most 1,000 characters on one line, each path 300 and each symbol 200.
 

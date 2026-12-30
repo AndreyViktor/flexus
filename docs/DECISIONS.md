@@ -50,3 +50,4 @@
 | [0046](adr/0046-limites-do-codigo.md) | Proposto | Um verificador com o Ruff fixado reprova complexidade, tamanho e nomes só no código que a tarefa mexeu, com exceção declarada e julgada na revisão. |
 | [0047](adr/0047-mudancas-que-nenhum-teste-nota.md) | Proposto | Antes da revisão, o Runner altera uma linha por vez numa cópia e lista as alterações que os testes não notam, sem reprovar a entrega. |
 | [0048](adr/0048-outras-regras-do-codigo.md) | Proposto | O verificador `code-limits` também reprova código sem uso, `except` que engole, fronteira atravessada, segredo e link quebrado no que a tarefa introduziu; duplicação só avisa. |
+| [0049](adr/0049-ciclos-de-imports-e-tamanho-de-classe.md) | Proposto | O verificador `code-limits` reprova, sem exceção, ciclo de imports novo ou ampliado, e classe com mais de 300 linhas que é nova ou cresceu. |

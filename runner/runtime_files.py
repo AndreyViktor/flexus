@@ -1,10 +1,11 @@
-"""Files of the runtime, derived from the declared packages and data, and first-party imports resolved by the AST."""
+"""Files of the runtime, derived from the declared packages and data, and first-party imports outside of them."""
 from __future__ import annotations
 
 import ast
 from pathlib import Path, PurePosixPath
 
 from runner.gates import git
+from runner.module_imports import imported, resolve
 
 # Packages with Python code. Each one needs __init__.py at its top.
 PACKAGES = ("runner", "providers", "flexus_config", "panel")
@@ -46,33 +47,6 @@ def _first_party(tracked: set[str]) -> set[str]:
             parts = PurePosixPath(path).parts
             names.add(parts[0][:-3] if len(parts) == 1 else parts[0])
     return names
-
-
-def resolve(module: str, tracked: set[str]) -> str | None:
-    base = module.replace(".", "/")
-    for candidate in (f"{base}.py", f"{base}/__init__.py"):
-        if candidate in tracked:
-            return candidate
-    return None
-
-
-def imported(path: str, tree: ast.AST) -> list[list[str]]:
-    """Return, for each import, the module names that may satisfy it, in order of preference."""
-    package = PurePosixPath(path).parent.parts
-    found = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            found.extend([alias.name] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                parts = list(package[:len(package) - node.level + 1]) if node.level <= len(package) else []
-                if not parts:
-                    continue
-                base = ".".join([*parts, *([node.module] if node.module else [])])
-            else:
-                base = node.module
-            found.extend([f"{base}.{alias.name}", base] for alias in node.names)
-    return found
 
 
 def undeclared_imports(root: Path, revision: str, entries: list[str]) -> list[tuple[str, str]]:

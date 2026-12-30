@@ -108,12 +108,26 @@ O verificador `code-limits` compara o código `.py` e `.js` alterado com o commi
 | --- | --- |
 | Complexidade de função Python | Função nova, ou que estava dentro do limite, acima de 10. Função alterada que já passava de 10 e não saiu menos complexa. |
 | Tamanho de arquivo `.py` ou `.js` | Arquivo com mais de 500 linhas que é novo, que cresceu ou que passou de 500. |
+| Tamanho de classe Python | Classe com mais de 300 linhas que é nova, que cresceu ou que passou de 300. |
+| Ciclo de imports | Módulos Python do projeto que passaram a depender uns dos outros em círculo, ou módulo que entrou num círculo. Sem exceção. |
 | `F401`, `F821` e `F841` | Import sem uso, nome inexistente ou variável local sem uso em quantidade maior que a da referência, por arquivo e mensagem. |
 | Sintaxe | Arquivo Python alterado que não é lido com o alvo Python 3.9. |
 
-Função intocada ou só movida não é julgada: a comparação usa a árvore sintática, sem comentários, formatação e recuo, inclusive o da docstring. Uma função renomeada conta como nova. A medição roda o Ruff 0.17.8 fora do projeto, com `--isolated` e `--ignore-noqa`, então configuração, `noqa` e módulos do projeto julgado não mudam o limite. Sem essa versão exata no Python do Runner, o gate é indisponível e o ciclo para.
+Função ou classe intocada ou só movida não é julgada: a comparação usa a árvore sintática, sem comentários, formatação e recuo, inclusive o da docstring. Uma função renomeada conta como nova. A classe vai da linha `class` à última, sem decoradores e com comentários e linhas em branco; renomeá-la não a altera. A medição roda o Ruff 0.17.8 fora do projeto, com `--isolated` e `--ignore-noqa`, então configuração, `noqa` e módulos do projeto julgado não mudam o limite. Sem essa versão exata no Python do Runner, o gate é indisponível e o ciclo para.
 
-A falha traz arquivo, função, valor e limite, até 20 itens no motivo e todos na saída. O developer pode pedir, em `limit_exceptions` do [handoff](../schemas/handoff-0.4.0.schema.json), uma exceção de complexidade ou de tamanho com motivo e valor. Ela vale só até o valor declarado, para o mesmo arquivo e função, e o último handoff do developer prevalece. O prompt das revisões traz cada exceção para avaliação. As regras de nomes e de sintaxe não aceitam exceção: um import mantido para reexportar usa `import x as x` ou `__all__`.
+A falha traz arquivo, função, valor e limite, até 20 itens no motivo e todos na saída. O developer pode pedir, em `limit_exceptions` do [handoff](../schemas/handoff-0.4.0.schema.json), uma exceção de complexidade ou de tamanho, de arquivo ou de classe (`function` recebe o nome da classe, como `Externa.Interna`), com motivo e valor. Ela vale só até o valor declarado, para o mesmo arquivo e função, e o último handoff do developer prevalece. O prompt das revisões traz cada exceção para avaliação. As regras de nomes e de sintaxe não aceitam exceção: um import mantido para reexportar usa `import x as x` ou `__all__`.
+
+#### Ciclos de imports
+
+O verificador compara os grupos de módulos que se alcançam por imports, na referência e na entrega. Reprova o grupo que não cabe num grupo da referência: ciclo novo, módulo que entra e dois grupos que se juntam. A falha traz o caminho, como `a → b → a`, com o arquivo e a linha do import que o fechou. Imports dentro de função contam. Um ciclo fechado só por imports no corpo de `if TYPE_CHECKING` vira o aviso `Ciclo só de anotação`. Renomear um módulo não torna o ciclo novo, quando o Git reconhece a renomeação. Veja o [ADR 0049](adr/0049-ciclos-de-imports-e-tamanho-de-classe.md).
+
+Limites da regra:
+
+- Um import novo entre dois módulos que já estavam no mesmo grupo passa: eles já dependiam um do outro em círculo.
+- O `__init__.py` que o Python executa ao importar um submódulo não conta.
+- O nome do módulo sai do caminho a partir da raiz do projeto. Imports que dependem de outra pasta em `sys.path`, e imports por texto, não são vistos.
+- Um módulo renomeado com menos da metade do conteúdo igual aparece como novo.
+- JavaScript não é julgado.
 
 #### Outras regras
 
@@ -136,6 +150,6 @@ Limites das regras:
 - Ficam fora dos documentos `docs/history/progress/` e `docs/FINDINGS.md`, que recebem texto movido de outros lugares. Um caminho é citado quando começa por uma pasta do projeto, tem extensão e não tem espaço nem curinga. Título setext não gera âncora.
 - O que já estava quebrado, sem uso ou gravado na referência passa.
 
-A revisão também recebe avisos que nunca reprovam: blocos Python copiados com nomes trocados (ao menos 6 linhas e 60 nós, até 10), texto literal de 16 ou mais caracteres atribuído a nome sensível e caminho removido que um documento não alterado ainda cita.
+A revisão também recebe avisos que nunca reprovam: blocos Python copiados com nomes trocados (ao menos 6 linhas e 60 nós, até 10), texto literal de 16 ou mais caracteres atribuído a nome sensível, caminho removido que um documento não alterado ainda cita, arquivo Python alterado com mais de 400 linhas (`Arquivo grande`), módulo que passou a importar mais módulos do projeto (`Mais imports`), ambos com o número antes e depois, e `Ciclo só de anotação`.
 
 O verificador `progress` não é de metodologia. Ele recusa, em `paths.progress` da configuração, uma seção `## ` cujo título cita uma tarefa `DONE` no backlog, com ou sem aceite, e lista as tarefas encontradas. Sem o arquivo, passa. O Flexus o declara no seu catálogo de dogfooding, obrigatório na etapa task. Esse catálogo usa o formato de objeto, com `version` e `gates`.

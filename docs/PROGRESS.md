@@ -18,3 +18,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** `runner-resume`, `runner-roles`, `runner-recovery`, `runner-cycle` e `worktrees-gates` cobrem a mudança. O Runner roda todos os obrigatórios. O runtime `a202eb4` ainda roda o verificador antigo, então o developer mede as regras novas à mão.
 
 **Possíveis bloqueios.** Nenhum para a entrega. As regras só valem nos ciclos depois da promoção.
+
+**Entrega.** Implementada, com medições e limites na [evidência](evidence/T128.md). Próximo passo: gates do Runner e revisão.

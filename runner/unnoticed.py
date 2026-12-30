@@ -30,7 +30,7 @@ from runner.line_probe import FAILED, PASSED
 from runner.mutations import Mutation, changed_lines, every_line, mutations
 from runner.reading import checkout, content, git
 from runner.roles import changes
-from runner.runtime_files import imported, resolve
+from runner.module_imports import imported, resolve
 
 PROBE = Path(__file__).with_name("line_probe.py")
 TITLE = "Mudanças que nenhum teste nota"

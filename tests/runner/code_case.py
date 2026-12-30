@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+from runner import code_limits
+
 CATALOG = "quality-gates/project.json"
 BACKLOG = "docs/TASKS.md"
 GATE = {"id": "code-limits", "verifier": "code-limits", "stages": ["task"]}
@@ -66,6 +68,17 @@ class CodeCase(unittest.TestCase):
         result = self.run_stage()
         self.git("reset", "-q", "--hard", self.base)
         return result.returncode, result.stdout + result.stderr
+
+    def notices(self, files, removed=()):
+        """What a delivery on top of the start would tell the review. The start is restored afterwards."""
+        for path in removed:
+            (self.root / path).unlink()
+        for path, text in files.items():
+            self.write(path, text)
+        found = code_limits.notices(self.root, self.base)
+        self.git("add", "-A")
+        self.git("reset", "-q", "--hard", self.base)
+        return found
 
     def passes(self, files, removed=()):
         code, output = self.judge(files, removed)

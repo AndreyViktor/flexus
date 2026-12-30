@@ -3,8 +3,6 @@ import unittest
 
 from code_case import CodeCase
 
-from runner import code_limits
-
 
 def block(name, value, count=8):
     return f"def {name}({value}):\n" + "".join(
@@ -12,16 +10,6 @@ def block(name, value, count=8):
 
 
 class DuplicatesTests(CodeCase):
-    def notices(self, files, removed=()):
-        for path in removed:
-            (self.root / path).unlink()
-        for path, text in files.items():
-            self.write(path, text)
-        found = code_limits.notices(self.root, self.base)
-        self.git("add", "-A")
-        self.git("reset", "-q", "--hard", self.base)
-        return found
-
     def test_copy_with_other_names_warns_with_both_places(self):
         self.start({"a.py": block("first", "value")})
         files = {"b.py": block("second", "other")}

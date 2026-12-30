@@ -1,0 +1,30 @@
+{
+  "version": "0.4.0",
+  "task": "T128",
+  "role": "developer",
+  "summary": "O code-limits reprova ciclo de imports novo ou ampliado e classe com mais de 300 linhas nova ou que cresceu, e avisa a revisão de arquivo grande, mais imports e ciclo só de anotação.",
+  "evidence": ["docs/evidence/T128.md"],
+  "decisions": [
+    "Funções e classes passam por _altered como Definition, com o limite de cada tipo em RULES",
+    "A leitura de imports de cada arquivo fica em cache por conteúdo, para ler uma vez o que não mudou nos dois lados",
+    "A falha diz ciclo novo ou ampliado de imports, para cobrir o módulo que entra num ciclo antigo"
+  ],
+  "deviations": [
+    {"reason": "o auxiliar notices dos testes de aviso é o mesmo em três módulos e passou para a fixture comum", "paths": ["tests/runner/code_case.py", "tests/runner/test_duplicates.py"]}
+  ],
+  "components": [
+    {"path": "runner/module_imports.py", "symbols": ["parse", "imported", "resolve"]},
+    {"path": "runner/import_cycles.py", "symbols": ["judge", "notices"]},
+    {"path": "runner/code_limits.py", "symbols": ["Definition", "RULES", "_measured", "_over", "_large"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_import_cycles.py", "symbols": ["ImportCycleTests"]},
+    {"path": "tests/runner/test_code_limits.py", "symbols": ["CodeLimitsTests.test_new_class_holds_up_to_three_hundred_lines", "CodeLimitsTests.test_large_class_does_not_grow", "CodeLimitsTests.test_class_exception_holds_up_to_the_declared_value", "CodeLimitsTests.test_changed_file_over_four_hundred_lines_warns"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_import_cycles.py", "reason": "acrescenta os casos de C1 a C4 e C6 a C9 ao módulo do tester, sem mudar o caso do RED"},
+    {"path": "tests/runner/test_code_limits.py", "reason": "acrescenta os casos de classe e de arquivo grande, sem mudar os anteriores"},
+    {"path": "tests/runner/code_case.py", "reason": "recebe o método notices, que estava em test_duplicates.py"},
+    {"path": "tests/runner/test_duplicates.py", "reason": "usa o método notices da fixture, com as mesmas asserções"}
+  ]
+}

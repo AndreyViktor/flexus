@@ -15,18 +15,11 @@ from jsonschema import Draft202012Validator
 from flexus_config.configuration import ConfigError, unique_json_object, validate
 from runner.changed_code import (Change, Violation, current, current_sources, only, reference_files,
                                  reference_sources)
+from runner.module_imports import imported, parse
 
 RULES = "quality-gates/code-rules.json"
 SCHEMA = Path(__file__).resolve().parents[1] / "schemas/code-rules-0.1.0.schema.json"
 BROAD = ("Exception", "BaseException")
-
-
-def _parse(source: bytes | None) -> ast.Module | None:
-    """A source with a syntax error is left to the rule of syntax."""
-    try:
-        return None if source is None else ast.parse(source)
-    except (SyntaxError, ValueError):
-        return None
 
 
 def _rules(data: bytes | None) -> dict:
@@ -148,7 +141,7 @@ def _unused(sources: dict[str, bytes]) -> list[tuple[str, str, str, int]]:
     """Path, qualified name, name and line of each definition that nothing reads outside its own body."""
     names = _Names()
     for path, source in sorted(sources.items()):
-        tree = _parse(source)
+        tree = parse(source)
         if tree:
             names.read(path, tree)
     return [(path, qualified, name, line) for path, qualified, name, line, number in names.definitions
@@ -194,9 +187,6 @@ def _handlers(path: str, tree: ast.Module):
 
 def _crossings(boundaries: list[dict]):
     """Finder of the imports of a source that cross a boundary."""
-    # Imported here, since runtime_files imports runner.gates, which imports this module.
-    from runner.runtime_files import imported
-
     def within(module: str, package: str) -> bool:
         return module == package or module.startswith(f"{package}.")
 
@@ -222,12 +212,12 @@ def _new(changes: list[Change], find) -> list[Violation]:
     """What find gives for the current sides and not, as often, for the earlier ones."""
     known: Counter = Counter()
     for change in changes:
-        tree = _parse(change.before)
+        tree = parse(change.before)
         if tree:
             known.update(key for key, _ in find(change.former, tree))
     found = []
     for change in changes:
-        tree = _parse(change.after)
+        tree = parse(change.after)
         for key, violation in find(change.path, tree) if tree else ():
             if known[key]:
                 known[key] -= 1

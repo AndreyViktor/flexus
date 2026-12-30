@@ -24,6 +24,11 @@ def python_lines(count):
     return "\n".join(f"# {number}" for number in range(count)) + "\n"
 
 
+def box(size, name="Box", filler="# filler"):
+    """A class of `size` lines: the class line, comments and one attribute."""
+    return f"class {name}:\n" + f"    {filler}\n" * (size - 2) + "    size = 1\n"
+
+
 def method(source):
     return "class Box:\n" + "".join(f"    {line}\n" if line.strip() else "\n" for line in source.splitlines())
 
@@ -124,6 +129,47 @@ class CodeLimitsTests(CodeCase):
         # The last handoff of the developer holds for the same target.
         self.fails({**code, **self.declare(3, *allowed), **self.declare(10, {**allowed[0], "value": 10})},
                    r"complexidade 11, limite 10")
+
+    def test_new_class_holds_up_to_three_hundred_lines(self):
+        self.start({"base.txt": ""})
+        self.passes({"a.py": box(300)})
+        self.fails({"a.py": box(301)}, r"a\.py:1 Box: 301 linhas, limite 300")
+        self.fails({"a.py": box(2, "Outer") + "\n" + "".join(f"    {line}\n" for line in box(301).splitlines())},
+                   r"Outer: 304 linhas", r"Outer\.Box: 301 linhas, limite 300")
+
+    def test_large_class_does_not_grow(self):
+        self.start({"a.py": box(310)})
+        self.passes({"a.py": box(309)})
+        self.passes({"a.py": box(310, filler="# other")})
+        self.passes({"b.py": box(310)}, removed=("a.py",))
+        self.passes({"a.py": "VALUE = 1\n\n\n" + box(310)})
+        self.passes({"a.py": box(310, "Crate") + "\n\nprint(Crate)\n"})
+        self.fails({"a.py": box(311)}, r"Box: 311 linhas, limite 310")
+        self.fails({"a.py": box(310).replace("    size", "\n    size")}, r"Box: 311 linhas, limite 310")
+        self.start({"a.py": box(250)})
+        self.fails({"a.py": box(301)}, r"Box: 301 linhas, limite 300")
+
+    def test_class_exception_holds_up_to_the_declared_value(self):
+        self.start({"base.txt": ""})
+        allowed = {"path": "a.py", "function": "Box", "value": 301, "reason": "contrato"}
+        delivery = {"a.py": box(301), **self.declare(3, allowed)}
+        self.passes(delivery)
+        self.fails({"a.py": box(301)}, r"Box: 301 linhas")
+        self.fails({**delivery, "a.py": box(302)}, r"Box: 302 linhas")
+        for path, text in delivery.items():
+            self.write(path, text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "chore: delivery")
+        self.assertIn("Exceção de limite: a.py · Box · valor 301 · contrato",
+                      code_limits.claims(self.root, self.base, "HEAD")[0])
+
+    def test_changed_file_over_four_hundred_lines_warns(self):
+        self.start({"a.py": python_lines(400), "b.py": python_lines(401)})
+        self.assertEqual(self.notices({"a.py": python_lines(400) + "\n"}),
+                         ["Arquivo grande: a.py · de 400 para 401 linhas"])
+        self.assertEqual(self.notices({"c.py": python_lines(400)}), [])
+        self.assertEqual(self.notices({"c.py": python_lines(401)}), ["Arquivo grande: c.py · de 0 para 401 linhas"])
+        self.passes({"c.py": python_lines(401)})
 
     def test_initial_commit_is_the_reference(self):
         self.start({"a.py": function(13)})

@@ -20,7 +20,7 @@ import tempfile
 from typing import IO, Callable
 
 from flexus_config.configuration import ConfigError
-from runner import code_rules, doc_links, duplicates, leaked_secrets, telemetry
+from runner import code_rules, doc_links, duplicates, import_cycles, leaked_secrets, telemetry
 from runner.changed_code import Change, Violation, changed_files, listed_paths, only, untracked
 from runner.handoffs import read_handoff
 from runner.roles import DEVELOPER, HANDOFFS
@@ -28,6 +28,9 @@ from runner.roles import DEVELOPER, HANDOFFS
 VERSION = "0.17.8"
 COMPLEXITY = 10
 LINES = 500
+CLASS_LINES = 300
+# A longer changed file only warns the review.
+LARGE = 400
 SUFFIXES = (".py", ".js")
 # Violations named in the reason of the gate. The output holds all of them.
 NAMED = 20
@@ -39,13 +42,19 @@ DEVELOPER_HANDOFF = re.compile(rf"{HANDOFFS}/(T\d{{3}})/(\d+)-{DEVELOPER}\.json"
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
+# Limit of each kind of definition, how much one above it has to shrink when it changes, and how the value is told.
+RULES = {"function": (COMPLEXITY, 1, "complexidade {}"), "class": (CLASS_LINES, 0, "{} linhas")}
+
+
 @dataclass(frozen=True, eq=False)
-class Function:
+class Definition:
+    """A function, measured by its complexity, or a class, by its lines."""
     path: str
     name: str
     dump: str
-    complexity: int
+    value: int
     line: int
+    kind: str
 
 
 def _ruff(sources: dict[str, bytes]) -> dict[str, list[dict]]:
@@ -84,13 +93,21 @@ def _definitions(node: ast.AST, prefix: str = ""):
         inner = prefix
         if isinstance(child, DEFINITIONS):
             inner = f"{prefix}{child.name}."
-            if not isinstance(child, ast.ClassDef):
-                yield f"{prefix}{child.name}", child
+            yield f"{prefix}{child.name}", child
         yield from _definitions(child, inner)
 
 
-def _functions(path: str, source: bytes, findings: list[dict]) -> list[Function]:
-    """The functions of a source with their complexity. A source that does not parse has none."""
+def _class(path: str, name: str, node: ast.ClassDef) -> Definition:
+    """From the class line to the last one. The size is part of what changes, and the own name is not."""
+    size = node.end_lineno - node.lineno + 1
+    own, node.name = node.name, ""
+    dump = f"{size} {ast.dump(node)}"
+    node.name = own
+    return Definition(path, name, dump, size, node.lineno, "class")
+
+
+def _measured(path: str, source: bytes, findings: list[dict]) -> list[Definition]:
+    """The functions and classes of a source. A source that does not parse has none."""
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
@@ -101,11 +118,13 @@ def _functions(path: str, source: bytes, findings: list[dict]) -> list[Function]
             node.body[0].value.value = inspect.cleandoc(node.body[0].value.value)
     measured = {item["location"]["row"]: int(MEASURED.search(item["message"])[1])
                 for item in findings if item["code"] == "C901"}
-    return [Function(path, name, ast.dump(node), measured[node.lineno], node.lineno)
-            for name, node in _definitions(tree) if node.lineno in measured]
+    definitions = list(_definitions(tree))
+    functions = [Definition(path, name, ast.dump(node), measured[node.lineno], node.lineno, "function")
+                 for name, node in definitions if node.lineno in measured]
+    return functions + [_class(path, name, node) for name, node in definitions if isinstance(node, ast.ClassDef)]
 
 
-def _pair(old: list[Function], pending: list[Function], key) -> list[tuple[Function, Function]]:
+def _pair(old: list[Definition], pending: list[Definition], key) -> list[tuple[Definition, Definition]]:
     """Consume one earlier function for each pending one with the same key."""
     found = []
     for item in list(pending):
@@ -117,32 +136,33 @@ def _pair(old: list[Function], pending: list[Function], key) -> list[tuple[Funct
     return found
 
 
-def _altered(old: list[Function], new: list[Function]) -> list[tuple[Function, int | None]]:
-    """Each function that the task created or altered, with its earlier complexity or None when it is new.
+def _altered(old: list[Definition], new: list[Definition]) -> list[tuple[Definition, int | None]]:
+    """Each definition that the task created or altered, with its earlier value or None when it is new.
 
     One that stayed or only moved is left out.
     """
     old, pending = list(old), list(new)
     _pair(old, pending, lambda item: (item.path, item.name, item.dump))
     _pair(old, pending, lambda item: item.dump)
-    found = [(item, earlier.complexity) for item, earlier in
+    found = [(item, earlier.value) for item, earlier in
              _pair(old, pending, lambda item: (item.path, item.name))]
     for item in pending:
         same = [earlier for earlier in old if earlier.name.split(".")[-1] == item.name.split(".")[-1]]
         if len(same) == 1:
             old.remove(same[0])
-        found.append((item, same[0].complexity if len(same) == 1 else None))
+        found.append((item, same[0].value if len(same) == 1 else None))
     return found
 
 
-def _complexity(old: list[Function], new: list[Function]) -> list[Violation]:
+def _over(old: list[Definition], new: list[Definition], kind: str) -> list[Violation]:
+    cap, shrink, told = RULES[kind]
     found = []
-    for function, before in _altered(old, new):
-        limit = COMPLEXITY if before is None else max(COMPLEXITY, before - 1)
-        if function.complexity > limit:
-            found.append(Violation(f"{function.path}:{function.line} {function.name}: complexidade "
-                                   f"{function.complexity}, limite {limit}", function.path, function.name,
-                                   function.complexity))
+    for item, before in _altered([item for item in old if item.kind == kind],
+                                 [item for item in new if item.kind == kind]):
+        limit = cap if before is None else max(cap, before - shrink)
+        if item.value > limit:
+            found.append(Violation(f"{item.path}:{item.line} {item.name}: {told.format(item.value)}, limite {limit}",
+                                   item.path, item.name, item.value))
     return found
 
 
@@ -190,17 +210,17 @@ def _python(changes: list[Change], used: set[tuple[str, str]]) -> list[Violation
     if not sides:
         return []
     findings = _ruff(sides)
-    old: list[Function] = []
-    new: list[Function] = []
+    old: list[Definition] = []
+    new: list[Definition] = []
     found = []
     for number, change in enumerate(changes):
         before, after = (f"{side}/{number}/{Path(change.path).name}" for side in ("old", "new"))
         if before in sides:
-            old += _functions(change.path, sides[before], findings[before])
+            old += _measured(change.path, sides[before], findings[before])
         if after in sides:
-            new += _functions(change.path, sides[after], findings[after])
+            new += _measured(change.path, sides[after], findings[after])
             found += _introduced(change.path, findings.get(before, []), findings[after], used)
-    return _complexity(old, new) + found
+    return [item for kind in RULES for item in _over(old, new, kind)] + found
 
 
 def declared(root: Path, *revisions: str) -> dict[tuple[str, str | None], dict]:
@@ -233,12 +253,19 @@ def claims(root: Path, base: str, head: str) -> list[str]:
     return [*(_line(item) for item in declared(root, base, head).values()), *code_rules.claims(root, base, head)]
 
 
+def _large(changes: list[Change]) -> list[str]:
+    return [f"Arquivo grande: {change.path} · de {_count(change.before)} para {_count(change.after)} linhas"
+            for change in only(changes, ".py")
+            if change.after != change.before and _count(change.after) > LARGE]
+
+
 def notices(root: Path, reference: str) -> list[str]:
     """What only warns the review. A failure becomes a line, never an error."""
     try:
         changes = changed_files(root, reference)
         return [*duplicates.notices(root, changes), *leaked_secrets.suspects(changes),
-                *doc_links.removed_citations(root, reference, changes)]
+                *doc_links.removed_citations(root, reference, changes), *_large(changes),
+                *import_cycles.notices(root, reference, changes)]
     except Exception as exc:
         return [f"Avisos do código: a procura falhou · {telemetry.mask(f'{type(exc).__name__}: {exc}')}"]
 
@@ -259,6 +286,7 @@ def check(context, output: IO[bytes] | None = None) -> str | None:
     violations = [item for change in code for item in _size(change)]
     violations += _python(code, code_rules.declared_used(context.root))
     violations += [*code_rules.judge(context.root, reference, changes),
+                   *import_cycles.judge(context.root, reference, changes),
                    *doc_links.judge(context.root, reference, changes), *leaked_secrets.judge(changes)]
     exceptions = declared(context.root, reference) if violations else {}
     failed, lines = [], []
