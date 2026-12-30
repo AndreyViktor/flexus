@@ -255,6 +255,202 @@ def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
     return 0
 
 
+def require_fixed(worktrees: Worktrees, source: Path) -> None:
+    if source != worktrees.runtime:
+        raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
+
+
+def keep_index() -> None:
+    """A query must not refresh the index of a checkout that a session may be using."""
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+
+
+def adopt_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    from runner import releases
+    from runner.activation import activate
+    from runner.runtimes import exclusive
+
+    if source != worktrees.development:
+        raise RuntimeError("A adoção de um pacote parte do repositório interno.")
+    with exclusive(worktrees.common, worktrees.development):
+        releases.adopt(worktrees, args.revision, activate)
+    return 0
+
+
+def migrate_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    from runner import home
+    from runner.runtimes import exclusive
+
+    if source != worktrees.development:
+        raise RuntimeError("Migre pelo checkout de desenvolvimento.")
+    if not args.apply:
+        keep_index()
+        home.migrate(worktrees, args.home, False)
+        return 0
+    with exclusive(worktrees.common, worktrees.development):
+        home.migrate(worktrees, args.home, True)
+    return 0
+
+
+def interrupt_once() -> None:
+    """Turn the first SIGINT or SIGTERM into an interruption. The following ones do not cut what it closes."""
+    interrupted = False
+
+    def interrupt(*_):
+        nonlocal interrupted
+        if not interrupted:
+            interrupted = True
+            raise KeyboardInterrupt
+
+    for kind in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(kind, interrupt)
+
+
+def worker_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    """The child process of the controller, for a cycle or an execution of the experiment."""
+    if source != worktrees.runtime:
+        raise RuntimeError("A execução interna deve partir do worktree estável.")
+    from providers.contract import Waiting
+    from runner.telemetry import MaskedStream
+
+    # Errors, warnings and reasons may carry text of a session. The handlers of main also write here.
+    sys.stdout, sys.stderr = MaskedStream(sys.stdout), MaskedStream(sys.stderr)
+    interrupt_once()
+    try:
+        if args.command == "_experiment":
+            return start_experiment(worktrees, args.revision, args)
+        return (run_scheduled if args.scheduled else run_cycle)(worktrees, args.revision, args)
+    except Waiting as exc:
+        print(f"ESPERA: {exc}", file=sys.stderr)
+        return WAITING_EXIT
+
+
+def panel_worker(worktrees: Worktrees, _source: Path, args: argparse.Namespace) -> int:
+    keep_index()
+    from panel import single
+    from runner import home
+
+    single.run(worktrees.common, home.stable(worktrees.development, worktrees.common), args.revision, args.port,
+               args.allow_actions, args.enable_chat)
+    return 0
+
+
+def query_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    """The commands that take no lock of a project and only read it."""
+    from runner import consult
+    from runner.targets import chosen_target
+
+    keep_index()
+    if args.command == "status":
+        return consult.show_execution(worktrees, chosen_target(worktrees, args), args)
+    require_fixed(worktrees, source)
+    return {"panel": consult.panel_command, "schedule": schedule, "limits": consult.show_limits}[args.command](
+        worktrees, args)
+
+
+def control_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    from runner.consult import close_executions, control
+    from runner.targets import chosen_target
+
+    keep_index()
+    require_fixed(worktrees, source)
+    target = chosen_target(worktrees, args)
+    control(target, args.command, args.command == "cancel" or args.now, getattr(args, "reason", None))
+    if args.command == "cancel":
+        close_executions(worktrees, target)
+    return 0
+
+
+def launch_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    from runner import controller
+    from runner.targets import locate_target, run_target
+
+    require_fixed(worktrees, source)
+    signals = controller.Signals()
+    for kind in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(kind, signals)
+    if args.command == "tick" and not args.project_dir and not args.execution:
+        return controller.tick_every_project(worktrees, args, signals, lambda root: locate_target(worktrees, root))
+    return controller.launch(worktrees, args, run_target(worktrees, args), signals)
+
+
+def experiment_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    if args.authorize_cost:
+        return launch_command(worktrees, source, args)
+    from runner.experiment_run import experiment_plan
+
+    # Only the plan: no lock, no session and nothing written.
+    keep_index()
+    return experiment_plan(worktrees)
+
+
+def release_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    from runner import releases
+
+    require_fixed(worktrees, source)
+    releases.release(worktrees, args.ref, args.output)
+    return 0
+
+
+def remove_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    from runner import installations
+
+    require_fixed(worktrees, source)
+    # Without the lock of Flexus: each project, Flexus included, is checked under its own.
+    revision = worktrees.resolve(args.ref)
+    path = installations.remove(worktrees, revision, confirm_unknown=args.confirm_unknown)
+    print(f"Versão removida: {revision} · {path}. O commit continua validado, e a versão é reinstalada "
+          "no próximo uso.")
+    return 0
+
+
+def version_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    """init, promote and rollback, which change the active version."""
+    from runner.activation import activate, validate_and_activate
+    from runner.runtimes import exclusive
+
+    with exclusive(worktrees.common, worktrees.development):
+        if args.command == "init":
+            if source != worktrees.development:
+                raise RuntimeError("Inicialize o runtime pelo checkout de desenvolvimento.")
+            validate_and_activate(worktrees, args.ref, catalog, initialize=True, folder=args.home)
+            return 0
+        require_fixed(worktrees, source)
+        worktrees.active()
+        if args.command == "promote":
+            validate_and_activate(worktrees, args.ref, catalog, initialize=False)
+            return 0
+        revision = worktrees.resolve(args.ref)
+        if not worktrees.approved(revision):
+            raise RuntimeError("Rollback exige um commit anteriormente validado.")
+        activate(worktrees, revision)
+    return 0
+
+
+COMMANDS = {
+    "status": query_command, "panel": query_command, "schedule": query_command, "limits": query_command,
+    "pause": control_command, "cancel": control_command,
+    "init": version_command, "promote": version_command, "rollback": version_command,
+    "migrate": migrate_command, "remove": remove_command, "release": release_command,
+    "run": launch_command, "tick": launch_command, "experiment": experiment_command,
+    "_cycle": worker_command, "_experiment": worker_command, "_adopt": adopt_command, "_panel": panel_worker,
+}
+
+
+def dispatch(source: Path, args: argparse.Namespace) -> int:
+    from runner import home
+    from runner.runtimes import is_version_worktree
+
+    worktrees = Worktrees.locate(source)
+    stable = home.stable(worktrees.development, worktrees.common)
+    if args.command not in ("_cycle", "_panel") and is_version_worktree(stable, source):
+        raise RuntimeError(f"Use a CLI fixada em {stable / ENTRY}.")
+    if args.command not in ("init", "migrate", "_adopt"):
+        # An interrupted installation or migration would create state on the wrong side.
+        home.data(worktrees.common)
+    return COMMANDS[args.command](worktrees, source, args)
+
+
 def main() -> int:
     try:
         # The runner depends on it. The launcher repeats this message, because it imports nothing of the runtime.
@@ -274,150 +470,15 @@ def main() -> int:
         from runner import checking
 
         return checking.main(sys.argv[2:])
-    from runner import controller
-    from runner.activation import activate, validate_and_activate
     from runner.command_line import parse
-    from runner.consult import close_executions, control, panel_command, show_execution, show_limits
-    from runner.runtimes import Busy, exclusive, is_version_worktree
-    from runner.targets import chosen_target, locate_target, run_target
+    from runner.runtimes import Busy
 
     args = parse(sys.argv[1:], __doc__, source)
     # SIGINT inherited as ignored, as in a launch in the background, would keep promote and the other commands
-    # from stopping. The branches below that forward or handle it replace this handler.
+    # from stopping. The commands that forward or handle it replace this handler.
     signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
-        worktrees = Worktrees.locate(source)
-        from runner import home
-
-        stable = home.stable(worktrees.development, worktrees.common)
-        if args.command not in ("_cycle", "_panel") and is_version_worktree(stable, source):
-            raise RuntimeError(f"Use a CLI fixada em {stable / ENTRY}.")
-        if args.command not in ("init", "migrate", "_adopt"):
-            # An interrupted installation or migration would create state on the wrong side.
-            home.data(worktrees.common)
-        if args.command == "_adopt":
-            from runner import releases
-
-            if source != worktrees.development:
-                raise RuntimeError("A adoção de um pacote parte do repositório interno.")
-            with exclusive(worktrees.common, worktrees.development):
-                releases.adopt(worktrees, args.revision, activate)
-            return 0
-        if args.command == "migrate":
-            if source != worktrees.development:
-                raise RuntimeError("Migre pelo checkout de desenvolvimento.")
-            if not args.apply:
-                os.environ["GIT_OPTIONAL_LOCKS"] = "0"
-                home.migrate(worktrees, args.home, False)
-                return 0
-            with exclusive(worktrees.common, worktrees.development):
-                home.migrate(worktrees, args.home, True)
-            return 0
-        if args.command in ("_cycle", "_experiment"):
-            if source != worktrees.runtime:
-                raise RuntimeError("A execução interna deve partir do worktree estável.")
-            from providers.contract import Waiting
-            from runner.telemetry import MaskedStream
-
-            # Errors, warnings and reasons may carry text of a session. The handler below also writes here.
-            sys.stdout, sys.stderr = MaskedStream(sys.stdout), MaskedStream(sys.stderr)
-            interrupted = False
-
-            def interrupt(*_):
-                nonlocal interrupted
-                if not interrupted:
-                    interrupted = True
-                    raise KeyboardInterrupt
-
-            for kind in (signal.SIGINT, signal.SIGTERM):
-                signal.signal(kind, interrupt)
-            try:
-                if args.command == "_experiment":
-                    return start_experiment(worktrees, args.revision, args)
-                return (run_scheduled if args.scheduled else run_cycle)(worktrees, args.revision, args)
-            except Waiting as exc:
-                print(f"ESPERA: {exc}", file=sys.stderr)
-                return WAITING_EXIT
-        if args.command in ("panel", "_panel"):
-            # The panel only reads the projects, whose index a session may be using.
-            os.environ["GIT_OPTIONAL_LOCKS"] = "0"
-            if args.command == "_panel":
-                from panel import single
-
-                single.run(worktrees.common, stable, args.revision, args.port, args.allow_actions, args.enable_chat)
-                return 0
-            if source != worktrees.runtime:
-                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            return panel_command(worktrees, args)
-        if args.command == "experiment" and not args.authorize_cost:
-            # Only the plan: no lock, no session and nothing written.
-            os.environ["GIT_OPTIONAL_LOCKS"] = "0"
-            from runner.experiment_run import experiment_plan
-
-            return experiment_plan(worktrees)
-        if args.command in ("status", "pause", "cancel", "schedule", "limits"):
-            # A query must not refresh the index of a checkout that a session may be using.
-            os.environ["GIT_OPTIONAL_LOCKS"] = "0"
-            if args.command == "status":
-                target = chosen_target(worktrees, args)
-                return show_execution(worktrees, target, args)
-            if source != worktrees.runtime:
-                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            if args.command == "schedule":
-                return schedule(worktrees, args)
-            if args.command == "limits":
-                return show_limits(worktrees, args)
-            target = chosen_target(worktrees, args)
-            control(target, args.command, args.command == "cancel" or args.now,
-                    getattr(args, "reason", None))
-            if args.command == "cancel":
-                close_executions(worktrees, target)
-            return 0
-        if args.command in ("run", "tick", "experiment"):
-            if source != worktrees.runtime:
-                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            signals = controller.Signals()
-            for kind in (signal.SIGINT, signal.SIGTERM):
-                signal.signal(kind, signals)
-            if args.command == "tick" and not args.project_dir and not args.execution:
-                return controller.tick_every_project(worktrees, args, signals,
-                                                     lambda root: locate_target(worktrees, root))
-            return controller.launch(worktrees, args, run_target(worktrees, args), signals)
-        if args.command == "release":
-            from runner import releases
-
-            if source != worktrees.runtime:
-                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            releases.release(worktrees, args.ref, args.output)
-            return 0
-        if args.command == "remove":
-            from runner import installations
-
-            if source != worktrees.runtime:
-                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            # Without the lock of Flexus: each project, Flexus included, is checked under its own.
-            revision = worktrees.resolve(args.ref)
-            path = installations.remove(worktrees, revision, confirm_unknown=args.confirm_unknown)
-            print(f"Versão removida: {revision} · {path}. O commit continua validado, e a versão é reinstalada "
-                  "no próximo uso.")
-            return 0
-        with exclusive(worktrees.common, worktrees.development):
-            if args.command == "init":
-                if source != worktrees.development:
-                    raise RuntimeError("Inicialize o runtime pelo checkout de desenvolvimento.")
-                validate_and_activate(worktrees, args.ref, catalog, initialize=True, folder=args.home)
-            elif source != worktrees.runtime:
-                raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            else:
-                worktrees.active()
-                if args.command == "promote":
-                    validate_and_activate(worktrees, args.ref, catalog, initialize=False)
-                else:
-                    revision = worktrees.resolve(args.ref)
-                    if not worktrees.approved(revision):
-                        raise RuntimeError("Rollback exige um commit anteriormente validado.")
-                    activate(worktrees, revision)
-        return 0
+        return dispatch(source, args)
     except KeyboardInterrupt:
         print("Execução interrompida.", file=sys.stderr)
         return 130
