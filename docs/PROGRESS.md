@@ -12,9 +12,11 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 1. Conferências que julgam um handoff em `runner/handoff_checks.py`. Elas recebem os fatos e não leem `Flow`.
 2. Fatos, alegações e requisito do prompt em `runner/prompt_facts.py`.
-3. `_stage`, `_session`, `_read_result`, `_reopen` e `run` divididos por passo, com os números de cada sessão em `runner/stage_session.py`.
+3. `_stage`, `_session`, `_read_result`, `_reopen` e `run` divididos por passo, com os números de cada sessão em `runner/stage_session.py`. O que não depende do estado de `Flow` fica em `runner/reopening.py`, `runner/corrections.py` e `runner/suspension.py`.
 4. `Flow` em `runner/flow.py`, porque `Delivery` e `Flow` juntas ainda passam de 500 linhas.
 
 **Gates.** Os grupos `runner-*` e `worktrees-*` cobrem a entrega, a recuperação e a retomada.
 
 **Possíveis bloqueios.** Nenhum.
+
+**Developer.** Os quatro passos estão prontos, com as [evidências](evidence/T117.md). Próximo passo: gates do Runner e revisão.

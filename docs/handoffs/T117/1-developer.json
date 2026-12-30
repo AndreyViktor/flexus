@@ -1,0 +1,112 @@
+{
+  "version": "0.4.0",
+  "task": "T117",
+  "role": "developer",
+  "summary": "A entrega foi dividida em quatro passos, um commit por passo: runner/delivery.py caiu de 1.010 para 228 linhas e nenhuma função passa de 10 de complexidade. Conferências, fatos do prompt, sessão, reabertura, correções, espera e fluxo ficam em módulos de runner/, sem mudar tipo nem texto de recusa.",
+  "evidence": [
+    "docs/evidence/T117.md"
+  ],
+  "decisions": [
+    "Flow foi para runner/flow.py, porque Delivery e Flow juntas ainda somavam 703 linhas depois dos três passos da especificação. _stage, _session e _read_result continuam em Flow.",
+    "As conferências e os fatos do prompt recebem valores e não leem Flow. Known reúne o que a entrega sabe da tarefa ao montar o prompt.",
+    "runner/delivery.py declara em __all__ os nomes que o ciclo e os testes importam dele, para não mudar esses imports.",
+    "requirement mantém a complexidade 10 que _requirement já tinha, que é o limite.",
+    "_marked, citado na especificação, não existe em af079ac: a leitura dos marcadores já é marked_conflicts, em runner/reading.py."
+  ],
+  "deviations": [
+    {
+      "reason": "a especificação não previa mover Flow, necessário para o limite de 500 linhas",
+      "paths": [
+        "runner/flow.py",
+        "runner/checking.py"
+      ]
+    },
+    {
+      "reason": "partes da sessão, da retomada e das correções que não dependem do estado de Flow, para ela caber em 500 linhas",
+      "paths": [
+        "runner/stage_session.py",
+        "runner/reopening.py",
+        "runner/corrections.py",
+        "runner/suspension.py"
+      ]
+    },
+    {
+      "reason": "a arquitetura passou a citar os módulos da entrega",
+      "paths": [
+        "docs/ARCHITECTURE.md"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/delivery.py",
+      "symbols": [
+        "Delivery"
+      ]
+    },
+    {
+      "path": "runner/flow.py",
+      "symbols": [
+        "Flow",
+        "raised"
+      ]
+    },
+    {
+      "path": "runner/handoff_checks.py",
+      "symbols": [
+        "check_plan",
+        "check_tests",
+        "check_development",
+        "check_review",
+        "check_findings",
+        "check_declaration",
+        "check_scope",
+        "committed_handoff",
+        "backlog_state",
+        "approval_state"
+      ]
+    },
+    {
+      "path": "runner/prompt_facts.py",
+      "symbols": [
+        "Known",
+        "requirement",
+        "unplanned"
+      ]
+    },
+    {
+      "path": "runner/stage_session.py",
+      "symbols": [
+        "StageSession"
+      ]
+    },
+    {
+      "path": "runner/reopening.py",
+      "symbols": [
+        "check_stage",
+        "check_backlog",
+        "pending_work"
+      ]
+    },
+    {
+      "path": "runner/corrections.py",
+      "symbols": [
+        "requested",
+        "integration_correction"
+      ]
+    },
+    {
+      "path": "runner/suspension.py",
+      "symbols": [
+        "stop_or_wait"
+      ]
+    }
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "só o caminho de um import e de três substituições de HANDOFF_VERSION: a leitura do handoff passou de runner.delivery para runner.handoff_checks. Nenhuma asserção mudou."
+    }
+  ]
+}
