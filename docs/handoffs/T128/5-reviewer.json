@@ -1,0 +1,125 @@
+{
+  "version": "0.4.0",
+  "task": "T128",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, com três achados que não bloqueiam. O RED falhou porque o gate aceitou o ciclo novo, que é a causa certa. Sondei 16 casos fora dos testes. O único alarme falso de ciclo foi o import de anotação no else de if not TYPE_CHECKING, forma rara que o guia já deixa de fora. Refiz as medidas dos grupos, das 14 classes e de T111, T114, T116, T119 e T120: os números batem com a evidência. Repeti numa cópia as seis mudanças não notadas, com o módulo de teste inteiro: duas falham, as das linhas 93 e 126; as das linhas 65 e 110 não mudam o que reprova; e as das linhas 115 e 147 estão em R1. A linha 143, sem teste ligado, só devolve lista vazia quando nenhum Python mudou, conferido em sonda. O tempo do gate não foi medido de novo.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_import_cycles.py: ciclo de dois e de três módulos e grupo que ganha um módulo reprovam, e o import de um só sentido passa. Na sonda, dois grupos antigos unidos por um import novo também reprovaram."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_import_cycles.py, test_import_inside_a_function_counts: ciclo fechado só pelo import dentro de função reprova com a linha dele."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_import_cycles.py: as duas formas de TYPE_CHECKING passam com aviso, e o else, o import repetido fora do bloco e a troca para execução reprovam. Na sonda, um ciclo só com imports de anotação nos dois lados passou com aviso."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_import_cycles.py: caminho inteiro com arquivo e linha do import novo, e não do anterior. Na sonda, a união de dois grupos deu b.py:2 com b → d → c → a → b."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: 300 e 301, e classe de 310 que diminui, fica igual, é movida, é renomeada ou cresce, também só com linha em branco. Na sonda, dividir uma de 700 em 310 e 350 aceitou a antiga e reprovou a nova."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py, test_class_exception_holds_up_to_the_declared_value, com o motivo na linha de claims; tests/runner/test_import_cycles.py, test_no_exception_accepts_a_cycle. Violation do ciclo tem value None, que check nunca aceita."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_limits.py: 400 não avisa e 401 avisa com antes e depois. tests/runner/test_import_cycles.py: de 1 para 2, sem contar biblioteca padrão nem repetido. Nos dois o gate passa."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "tests/runner/test_import_cycles.py, test_earlier_cycle_that_does_not_get_worse_passes: intocado, import novo dentro do grupo, reduzido e renomeado passam. Trocar a condição de former fez o teste falhar. Na sonda, módulo que vira pacote e renomeação para outra pasta passaram."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "Refiz a medida: o grupo de runner.gates foi de quatro módulos para gates e code_limits, e os módulos novos não estão em nenhum. O verificador novo passa na entrega. requirements-dev.txt e requirements-config.txt sem diferença."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/runner/test_import_cycles.py",
+      "problem": "Duas alterações em runner/import_cycles.py passam nos 13 testes do módulo. Sem cited.update em _new_cycles, um ciclo novo de dois módulos aparece duas vezes na falha, uma por import. Com in no lugar de not in no filtro de notices, um ciclo de execução também chega à revisão como Ciclo só de anotação, e um ciclo só com imports de anotação nos dois lados deixa de avisar. O código atual está certo nos três casos, conferido em sonda.",
+      "correction": "Conferir que o ciclo novo de dois módulos gera uma só falha, que notices não traz Ciclo só de anotação para um ciclo de execução e que o ciclo com anotação nos dois lados avisa.",
+      "cause": {
+        "description": "os casos conferem que a mensagem esperada aparece, mas não quantas vezes nem a ausência do aviso no ciclo de execução",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": null,
+      "file": "agents/reviewer.md",
+      "problem": "Na frase que manda julgar os avisos, falta a vírgula depois de (never repeat its value). A instrução junta o segredo e o arquivo que assumiu outra responsabilidade no mesmo item: a literal that is a real secret (never repeat its value) a file or a module that took on another responsibility.",
+      "correction": "Separar os itens com vírgula, para que cada aviso tenha o seu julgamento.",
+      "cause": {
+        "description": "os itens novos entraram no meio da lista sem o separador",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C5",
+      "file": "docs/GATES.md",
+      "problem": "O guia diz que renomear a classe não a altera, mas não diz o que ocorre quando ela é renomeada e alterada na mesma tarefa. Na sonda, uma classe de 320 linhas renomeada e reduzida para 310 reprovou com limite 300, porque conta como nova. Quem diminui e renomeia uma classe grande não encontra a causa no guia.",
+      "correction": "Dizer em docs/GATES.md que uma classe renomeada e alterada na mesma tarefa conta como nova, como a função.",
+      "cause": {
+        "description": "_altered só reconhece a classe renomeada quando o resto dela é igual, e o guia cita só esse caso",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só acrescenta import_cycles ao grupo resume."
+    },
+    {
+      "path": "tests/runner/code_case.py",
+      "approved": true,
+      "reason": "Recebe o auxiliar notices de test_duplicates.py, com o mesmo corpo."
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "approved": true,
+      "reason": "Só acrescenta casos de classe e de arquivo grande. Nenhum caso anterior mudou."
+    },
+    {
+      "path": "tests/runner/test_duplicates.py",
+      "approved": true,
+      "reason": "Só perde o auxiliar notices, que passou para a fixture. As asserções são as mesmas."
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "approved": true,
+      "reason": "O caso do RED não mudou. O developer só acrescentou casos e o import da fixture."
+    }
+  ]
+}
