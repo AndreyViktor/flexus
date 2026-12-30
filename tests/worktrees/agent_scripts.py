@@ -50,6 +50,8 @@ if role == "developer":
     complexity = 14 if opened == 1 else 12
     branches = "".join(f"    if value == {number}:\n        return {number}\n" for number in range(complexity - 1))
     Path("limits.py").write_text(f"def measured(value):\n{branches}    return {opened}\n")
+    # The stubs that stand for the candidate would leave the functions that they imported without a use.
+    subprocess.run(["git", "checkout", "-q", "--", "runner", "providers", "scripts"], check=True)
     if opened == 3:
         handoff["resolutions"] = [{"finding": "R1", "action": "simulated"}]
 if role == "reviewer" and opened == 1:
