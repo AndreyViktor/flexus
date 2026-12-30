@@ -1,0 +1,148 @@
+{
+  "version": "0.4.0",
+  "task": "T119",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, com cinco achados que não bloqueiam. Repeti a medição sobre a árvore inteira e sobre T114, T118 e T120, e os números batem com a evidência. Sondei 23 casos além dos testes: as regras pegam o que o aceite pede, e os erros achados são falsos alarmes sem exceção (R2, R3) e um import relativo que escapa em src/ (R4), nenhum com caso no Flexus. Fiz 17 alterações nas regras e na ligação dos avisos, cada uma numa cópia: as das regras que reprovam foram notadas, e as que passaram estão nos avisos. Quatro delas estão em R1; NODES = 1 e judged sempre verdadeiro em code_limits.reviewed também passaram naqueles três módulos, sem que eu tenha rodado os demais. O ciclo real entregou a linha Duplicação só ao reviewer. Um segredo gravado num commit da tarefa e retirado antes da entrega não é visto, porque o gate compara só a árvore final.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_rules.py cobre função, variável, método, último uso perdido e a lista used com motivo. Numa cópia, ignorar a lista ou o próprio corpo na busca de uso fez os testes falharem. Na sonda, import os sem uso reprovou com F401."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_doc_links.py: arquivo renomeado com o link num documento intocado, âncora inexistente e caminho citado reprovam com documento, linha e destino. Os falsos alarmes de R3 não afetam o aceite."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_rules.py: except sem tipo, Exception, BaseException e tupla reprovam, e os vizinhos passam. Na sonda, print(nada) reprovou com F821."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_rules.py: import, from, relativo e dentro de função reprovam, e o código atual respeita as 22 fronteiras de quality-gates/code-rules.json. O limite com src/ está em R4."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_code_rules.py: o segredo reprova com arquivo e linha, rastreado ou não, e nenhum trecho de seis caracteres do valor sai em stdout ou stderr. Li leaked_secrets.py: a mensagem não usa o valor."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_duplicates.py e test_facts.py. Numa cópia, fiz o agente de test_limits_compare_each_delivery gravar um bloco copiado: a linha Duplicação saiu nas duas revisões, em nenhum outro prompt, e a tarefa terminou DONE. Falta um teste permanente dessa ligação, em R1."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "Numa cópia, retirar o desconto do que já existia em except, link, caminho ou segredo, retirar as fronteiras da referência ou retirar a linha Uso declarado fez os testes falharem."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "Repeti a medição de docs/evidence/T119.md: 2 sem uso (UTC e a do pip, hoje em used), 4 except, 5 segredos, 17 duplicações e 13 atribuições no código atual; 0 reprovações em T114, T118 e T120, com 1, 1 e 0 avisos. Os módulos novos só importam a biblioteca padrão sem rede, jsonschema e módulos do projeto."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C6",
+      "file": "tests/runner/test_duplicates.py",
+      "problem": "Os avisos à revisão têm quatro partes sem teste. Em cópias, estas trocas passaram nos testes: judged = False em runner/cycle_start.py, que tira todos os avisos do ciclo real, com test_limits_compare_each_delivery_with_the_initial_commit_of_the_task; e, com test_code_rules, test_doc_links e test_duplicates, removed_citations devolvendo sempre lista vazia, suspects sem descontar o valor já existente e notices sem transformar a falha em linha. O caso de test_facts entrega a procura pronta ao Delivery e não passa por cycle_start.",
+      "correction": "Um caso em que o ciclo real, com e sem code-limits no catálogo, mostra ou não a linha Duplicação à revisão, e um caso direto para Caminho removido ainda citado, para a atribuição que já existia e para a falha da procura.",
+      "cause": {
+        "description": "Os testes conferem a procura de duplicação e a linha no prompt, mas não a ligação em cycle_start nem o conteúdo dos outros avisos.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C5",
+      "file": "runner/leaked_secrets.py",
+      "problem": "A regra de segredo reprova nomes comuns, sem exceção possível. Nas sondas, a variável de ambiente do npm para a pasta de cache (npm_ seguido de config_cache) num script e uma classe CSS do SpinKit (sk- seguido de chasing-dot) reprovaram como segredo gravado no código. Este próprio achado reprovou ao citar os dois nomes inteiros. Os formatos vêm de telemetry.CREDENTIALS, feitos para mascarar em excesso, e npm_ ou sk- seguidos de dez letras bastam. O Flexus não tem nenhum caso, mas um consumidor com JavaScript ou npm que declare code-limits teria de reescrever o nome.",
+      "correction": "Para reprovar, exigir o que um token tem e um nome não, como dígito ou o comprimento do formato em npm_ e sk-, e deixar o resto como aviso. Um caso para cada nome comum que passa.",
+      "cause": {
+        "description": "Um formato bom para mascarar texto foi reaproveitado como prova de segredo.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "runner/doc_links.py",
+      "problem": "Quatro links válidos novos reprovam, sem exceção possível. Nas sondas: link para um link simbólico versionado, como CLAUDE.md que aponta para AGENTS.md, porque project_files descarta links simbólicos; âncora de título com código, como #__init__ e #run-id de um título run <id> entre crases, porque os sublinhados e o texto entre sinais saem mesmo dentro de código; e link de exemplo num bloco de código recuado quatro espaços dentro de uma lista, porque FENCE só aceita três. O Flexus não tem nenhum caso hoje.",
+      "correction": "Contar link simbólico versionado como caminho existente, preservar o conteúdo entre crases ao montar a âncora e reconhecer o bloco de código dentro de lista. Um caso que passa para cada um.",
+      "cause": {
+        "description": "A leitura do Markdown e da lista de caminhos simplifica casos que o GitHub aceita.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "runner/code_rules.py",
+      "problem": "Num projeto com o pacote em src/, o import relativo escapa da fronteira em silêncio. Com a fronteira de src.app para app.db, from app.db import model em src/app/view.py reprovou, e from .db import model passou: o módulo de origem e o import relativo saem do caminho, como src.app.db, e o import absoluto sai do nome, como app.db. docs/GATES.md não diz como declarar esse caso. O Flexus não usa src/.",
+      "correction": "Tratar os dois nomes como o mesmo módulo, ou dizer em docs/GATES.md que um projeto com src/ declara a fronteira com os dois nomes. Um caso com src/.",
+      "cause": {
+        "description": "O nome do módulo é o caminho do arquivo desde a raiz do projeto, sem considerar uma raiz de código diferente.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "runner/code_rules.py",
+      "problem": "Um except Exception que registra o erro com logging.exception reprova como se o engolisse, porque a regra só procura raise ou o nome do erro capturado. O registro traz o erro e a pilha sem citar o nome. A saída é simples, escrever as exc e usá-lo, mas a mensagem não explica por que um erro registrado conta como engolido.",
+      "correction": "Aceitar logging.exception e exc_info=True, ou dizer em docs/GATES.md que o registro precisa usar o erro capturado.",
+      "cause": {
+        "description": "A regra define uso só como leitura do nome.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só acrescenta code_rules, doc_links e duplicates ao grupo resume, nas duas etapas."
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "approved": true,
+      "reason": "O tester moveu a fixture para code_case.py sem mudar o comportamento, e o developer criou uses.py no estado inicial, para que os nomes definidos só para medir tenham uso. Comparei as duas etapas: nenhuma asserção mudou nem saiu."
+    },
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "approved": true,
+      "reason": "Os quatro casos do RED ficaram iguais. O developer acrescentou os casos que passam e os demais critérios."
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso do aviso de duplicação, que confere a presença na revisão e a ausência nos outros três prompts."
+    },
+    {
+      "path": "tests/worktrees/agent_scripts.py",
+      "approved": true,
+      "reason": "O script LIMITS restaura os módulos que o agente simulado troca por stubs, que deixariam funções reais sem uso. O caso continua provando a complexidade 14 recusada e a 12 aceita contra o commit inicial."
+    }
+  ]
+}
