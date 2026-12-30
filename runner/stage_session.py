@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from providers import Agent, HarnessError
 from providers.contract import Metrics
@@ -10,9 +11,13 @@ from runner.handoff_checks import check_denials
 from runner.session import open_session
 from runner.state import SESSION_ID, now
 
+if TYPE_CHECKING:
+    from runner.delivery import Delivery
+
 
 class StageSession:
-    def __init__(self, delivery, agent: Agent, task_id: str, role: str, attempt: int, stage: int, number: int):
+    def __init__(self, delivery: Delivery, agent: Agent, task_id: str, role: str, attempt: int, stage: int,
+                 number: int):
         self.delivery = delivery
         self.agent = agent
         self.task_id = task_id
