@@ -6,15 +6,14 @@ belongs to the roles.
 from __future__ import annotations
 
 from dataclasses import replace
-import difflib
 import itertools
 from pathlib import Path
 from typing import Callable, Sequence
 
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
-from providers.contract import MODEL_ACCESS, PROVIDER, Harness, Metrics, Waiting, cause_of
-from runner import code_limits, refusals, telemetry
+from providers.contract import MODEL_ACCESS, PROVIDER, Metrics, Waiting, cause_of
+from runner import telemetry
 from runner.backlog import BASELINE, Task, parse_tasks, validate_profiles, validate_separations
 from runner.gates import GateFailure, fingerprint
 from runner.handoff_checks import (approval_state, check_declaration, check_denials, check_development, check_findings,
@@ -24,20 +23,25 @@ from runner.handoffs import (HANDOFF_VERSION, PLAN_WITH_FILES, blocking, plan_cr
                              review_counts)
 from runner.outcomes import (DeliveryError, HumanWait, ModelUnavailable, NoProgress, OverageNotAuthorized, PermissionDenied,
                              RecoverableError, ScopeViolation, _Reached, outcome, refused)
-from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line, quoted, section, linked_sections, task_row
+from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note, listed, one_line
+from runner.prompt_facts import Known, requirement, unplanned
 from runner.reading import clean_checkout, git
-# ROLES, TEST_FILE, CYCLE_REF, discard_confirmations and task_base_ref stay importable from here, as before the split.
-from runner.refs import (CYCLE_REF, accepted_ref, completed_ref, discard_confirmations, plan_update, ref_at,
+from runner.refs import (accepted_ref, completed_ref, discard_confirmations, plan_update, ref_at,
                          task_base_ref, update_commits)
 from flexus_config import workflows as profiles
 from flexus_config.workflows import MAX_RECOVERIES
 from runner.resumption import (CONFIG, GATE_EVIDENCE, MAX_CORRECTIONS, RED_EVIDENCE, Resumption, agents_changed,
                                check_record, concludes, open_commits, rejections, repeated_evidence, transition)
-from runner.roles import (BACKLOG, DEVELOPER, FINDINGS, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, ROLES, SECOND_REVIEWER, TESTER,
-                          TEST_FILE, TRACKING,
-                          altered_tests, changes, existing_tests, handoff_path, in_scope)
+from runner.roles import (BACKLOG, DEVELOPER, FINDINGS, PLANNER, REVIEWER, REVIEWERS, ROLES, SECOND_REVIEWER, TESTER, TEST_FILE,
+                          TRACKING, altered_tests, changes, existing_tests, handoff_path, in_scope)
 from runner.session import open_session
 from runner.state import DONE, HUMAN_WAIT, SESSION_ID, VERIFICATION, WAITING, Execution, later, now
+
+# The cycle and the tests import these from here, wherever each one is defined.
+__all__ = ("BACKLOG", "CLAIMS", "Delivery", "DeliveryError", "FACTS", "Flow", "HANDOFF_VERSION", "MAX_CORRECTIONS",
+           "MAX_RECOVERIES", "NoProgress", "PLANNER", "REQUIREMENT", "ROLES", "RecoverableError", "TEST_FILE", "TRACKING",
+           "altered_tests", "completed_ref", "discard_confirmations", "failed_note", "open_session", "read_handoff",
+           "ref_at", "task_base_ref")
 
 # Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)
@@ -354,7 +358,7 @@ class Flow:
             head = git(self.root, "rev-parse", "HEAD")
             facts = [f"Gates da etapa task aprovados em: {head}",
                      *([f"Gates da etapa feature aprovados em: {head}"] if "feature" in self.workflow["gates"] else []),
-                     f"Arquivos fora do plano sem desvio declarado: {self._unplanned(deviations)}"]
+                     f"Arquivos fora do plano sem desvio declarado: {unplanned(self.root, self.stages, self.planned, deviations)}"]
             reviews = []
             self.round_first = None
             for role in reviewers:
@@ -641,9 +645,10 @@ class Flow:
 
         # Read before the prompt, so a commit made while it is built counts in the scope of the session.
         before = git(self.root, "rev-parse", "HEAD")
+        known = self._known()
         prompt = self.delivery.make_prompt(self.task, role, [
-            f"Handoff a gravar: {own}", *details, *self._facts(role, before, facts), *self._claims(role, claims),
-            *(self._requirement() if role in REVIEWERS else [])])
+            f"Handoff a gravar: {own}", *details, *known.facts(role, before, facts), *known.claims(role, claims),
+            *(requirement(self.root, self.task.id, self.base) if role in REVIEWERS else [])])
         started_at = ended_at = None
         self.delivery.records.session(role, len(self.stages) + 1, self.sessions, attempt)
         if escalation:
@@ -780,96 +785,9 @@ class Flow:
         self.delivery.check_gates(self.root)
         self._check_feature()
 
-    def _visible(self, role: str) -> list[dict]:
-        """The accepted stages that a role is told about. Neither review learns about the other one."""
-        hidden = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}.get(role)
-        return [stage for stage in self.stages if stage["role"] != hidden]
-
-    def _facts(self, role: str, head: str, extra: Sequence[str]) -> list[str]:
-        """What the Runner checked in Git and in its own gates, before the session opens. No output or free text."""
-        lines = [f"## {FACTS}", f"Commit inicial da tarefa: {self.base}", f"Commit atual: {head}"]
-        for stage in self._visible(role):
-            changed = changes(self.root, stage["base"], stage["commit"])
-            lines.append(f"Etapa aceita: {stage['role']} · {stage['handoff']} · {stage['base']}..{stage['commit']} · "
-                         + (", ".join(f"{status} {path}" for path, status in sorted(changed.items())) or "nenhum"))
-        added = removed = files = 0
-        for row in git(self.root, "diff", "--numstat", "--no-renames", self.measured, head).splitlines():
-            plus, minus, _ = row.split("\t", 2)
-            files += 1
-            added += int(plus) if plus.isdigit() else 0
-            removed += int(minus) if minus.isdigit() else 0
-        since = f"da tarefa sobre a origem {self.measured}" if self.measured != self.base else "desde o commit inicial"
-        lines += [f"Diferença {since}: {files} arquivo(s) · +{added} · -{removed}", self.red]
-        lines += [f"Integração recusada: {item['review']} · origem {item['source']} · atualização {item['commit']} · "
-                  f"conflitos: {listed(item['conflicts'])}" for item in self.integrations]
-        ran = [event for event in self.delivery.records.events
-               if event["event"] == "gate" and event.get("task") == self.task.id]
-        lines += [f"Gate executado: {event['commit']} · {event['gate']} · {event['status']} · "
-                  f"{event['duration_seconds'] or 0:.1f}s" for event in ran] or [
-            "Gates da etapa task executados pelo Runner: nenhum nesta execução; a confirmação do RED fica na linha RED"]
-        history = altered_tests(self.root, self.stages)
-        lines.append(f"Testes existentes alterados: {listed(history)}")
-        lines += [f"Mudança em teste existente: {path} · {stage['role']} · "
-                  f"{'remoção' if stage['removed'] else 'alteração'} · {stage['base']}..{stage['commit']} · "
-                  f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages]
-        if role in REVIEWERS:
-            # As in _visible, neither review learns about the other one.
-            other = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}[role]
-            lines += [refusals.line(item) for item in self.refusals if item["role"] != other]
-            developed = [stage["commit"] for stage in self.stages if stage["role"] == DEVELOPER]
-            lines += [line for commit in developed[-1:] for line in self.delivery.unnoticed(self.measured, commit)]
-        return [*lines, *extra]
-
-    def _claims(self, role: str, extra: Sequence[str]) -> list[str]:
-        """Conclusions of earlier roles, each with the handoff it comes from."""
-        return [f"## {CLAIMS}",
-                f"Handoffs anteriores: {', '.join(stage['handoff'] for stage in self._visible(role)) or 'nenhum'}",
-                *([self.exception] if self.exception else []), *extra,
-                *(code_limits.claims(self.root, self.measured, git(self.root, "rev-parse", "HEAD"))
-                  if role in REVIEWERS else [])]
-
-    def _requirement(self) -> list[str]:
-        """The backlog row and its linked sections at the initial commit, and their difference up to HEAD."""
-        def show(revision: str, path: str) -> str | None:
-            try:
-                return git(self.root, "show", f"{revision}:{path}")
-            except Exception:
-                return None
-
-        def row(text: str | None) -> str | None:
-            return task_row(text, self.task.id)
-
-        def stateless(line: str | None) -> str | None:
-            return None if line is None else "|".join(cell for index, cell in enumerate(line.split("|")) if index != 2)
-
-        lines = [f"## {REQUIREMENT}", f"Commit do requisito: {self.base}"]
-        original, current = row(show(self.base, BACKLOG)), row(show("HEAD", BACKLOG))
-        if original is None:
-            return [*lines, f"Linha da tarefa em {BACKLOG} no commit inicial: inexistente"]
-        lines += [f"Linha da tarefa em {BACKLOG}:", *quoted([original])]
-        diffs = []
-        if stateless(original) != stateless(current):
-            diffs += difflib.unified_diff([original], [current] if current else [], BACKLOG, BACKLOG, lineterm="")
-        for path, anchor in linked_sections(original):
-            before = section(show(self.base, path), anchor)
-            if before is None:
-                lines.append(f"Seção {path}#{anchor} no commit inicial: inexistente")
-                continue
-            lines += [f"Seção {path}#{anchor}:", *quoted(before)]
-            after = section(show("HEAD", path), anchor)
-            if before != after:
-                diffs += difflib.unified_diff(before, after or [], path, path, lineterm="")
-        lines.append(f"Requisito alterado desde o commit inicial: {'sim' if diffs else 'não'}")
-        return [*lines, *diffs]
-
-    def _unplanned(self, deviations: set[str]) -> str:
-        """Files that the accepted developer stages changed outside the plan without a declared deviation."""
-        if self.planned is None:
-            return "não verificado"
-        changed = {path for stage in self.stages if stage["role"] == DEVELOPER
-                   for path in changes(self.root, stage["base"], stage["commit"])}
-        return listed(path for path in changed - self.planned - deviations
-                      if path not in TRACKING and not path.startswith(f"{HANDOFFS}/"))
+    def _known(self) -> Known:
+        return Known(self.root, self.task.id, self.base, self.measured, self.stages, self.red, self.exception,
+                     self.integrations, self.refusals, self.delivery.records.events, self.delivery.unnoticed)
 
     def _check_feature(self) -> None:
         """The feature stage runs after the task stage, before any review, when the profile requires it."""
