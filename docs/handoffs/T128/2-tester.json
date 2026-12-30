@@ -1,0 +1,29 @@
+{
+  "version": "0.4.0",
+  "task": "T128",
+  "role": "tester",
+  "red": {
+    "gate": "runner-resume",
+    "test": "test_new_cycle_of_two_modules_fails_and_one_way_import_passes",
+    "cause": "AssertionError: 0 != 1 : Gate code-limits · task"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "symbols": ["ImportCycleTests.test_new_cycle_of_two_modules_fails_and_one_way_import_passes"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/code_case.py", "symbols": ["CodeCase.start", "CodeCase.passes", "CodeCase.fails"]}
+  ],
+  "limitations": [
+    "Só o ciclo novo de dois módulos com import no topo é provado; ciclo de três módulos, import dentro de função, anotação de tipos, caminho completo na falha, classes e avisos (C2 a C9) não são cobertos.",
+    "O RED confirma só a reprovação: a mensagem é julgada pelo trecho 'ciclo' na linha FAIL do gate, que é a palavra escolhida pelo teste e não um formato fixado pelo plano.",
+    "O caso de passar usa um import de um só sentido entre dois módulos novos; não prova que a volta de um ciclo antigo não reprova (C8).",
+    "A duração do gate e a medição sobre a própria entrega ficam para o developer e para docs/evidence/T128.md."
+  ],
+  "test_changes": [
+    {"path": "tests/run_group.py", "reason": "lista tests/runner/test_import_cycles.py no grupo resume, sem a divisão do runner-resume reprovar"}
+  ]
+}
