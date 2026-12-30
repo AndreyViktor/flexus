@@ -8,6 +8,7 @@
 - Medição aproximada do mesmo dia, sem testes: 194 de 1.225 funções Python com complexidade acima de 10, e 95 acima de 15. `run_cycle` tem 112 e `run`, em `runner/cycle.py`, tem 109.
 - 8 de 116 arquivos passam de 500 linhas. O maior é `scripts/flexus-worktree.py`, com 1.616.
 - De cerca de 176 achados distintos em 120 revisões, 76 são falta de teste ou teste fraco. A revisão costuma prová-los alterando uma linha à mão.
+- Em 2026-12-30, depois das refatorações, 18 de 125 módulos Python estão em 6 grupos de imports circulares, contando os imports dentro de funções. Em `54f5406` eram 14 de 90, em 5 grupos. T114 e T119 criaram um grupo, e T120 fez `runner` importar `panel`. A orientação de separar por responsabilidade existe desde 2026-12-16 e não segurou o crescimento.
 
 ## Contratos da fase
 
@@ -15,13 +16,16 @@
 
 **Dividir por assunto.** O tamanho é um sinal. Cortar um arquivo ao meio para caber no limite não atende ao aceite.
 
-**Refatorar não muda comportamento.** T115, T116, T117 e T120 usam o workflow Leve, por escolha de uma pessoa, e rodam uma por vez. Nenhuma asserção muda. Um teste só pode mudar o caminho de um import ou de uma substituição, com declaração em `test_changes`. Mensagens, códigos de saída, eventos e estado gravado continuam iguais. Se a revisão de T115 apontar problema na divisão, T116, T117 e T120 passam ao Padrão.
+**Refatorar não muda comportamento.** T115, T116, T117 e T120 usam o workflow Leve, por escolha de uma pessoa, e rodam uma por vez. Nenhuma asserção muda. Um teste só pode mudar o caminho de um import ou de uma substituição, com declaração em `test_changes`. Mensagens, códigos de saída, eventos e estado gravado continuam iguais. Se a revisão de T115 apontar problema na divisão, T116, T117 e T120 passam ao Padrão. T130 segue as mesmas regras no Leve. T131 as segue no Padrão, porque faltam testes das proteções que ela move.
+
+**Impedir antes de corrigir.** T128 vem antes de T130 e T131, para que nenhum ciclo novo entre enquanto os atuais são desfeitos. As decisões de T128 a T131 foram aprovadas por uma pessoa em 2026-12-30.
 
 ## Conclusão da fase
 
 1. Uma entrega com declaração incompleta é corrigida na própria sessão.
 2. Nenhum dos três arquivos refatorados passa de 500 linhas.
 3. A revisão recebe a lista de mudanças que nenhum teste notou.
+4. Nenhuma entrega cria dependência circular, e restam no máximo três pares de módulos em ciclo.
 
 ## Decisões em aberto
 
@@ -155,3 +159,75 @@
 | Cada comando mantém opções, ajuda, saída e código de saída. | Ajuda de cada comando antes e depois, e testes atuais. |
 | O agendador e os projetos continuam funcionando pelo caminho atual. | Testes atuais de `tick` e de consumidor. |
 | Todos os gates passam sem mudança de asserção. | Catálogo completo e diff dos testes. |
+
+## T128
+
+**Impedir ciclos de imports e o crescimento de classes.** Amplia o gate de T114, sempre comparando com o commit inicial da tarefa.
+
+| Aceite | Verificação |
+| --- | --- |
+| Reprova um ciclo novo de imports entre módulos do projeto e um módulo novo em um ciclo existente. | Ciclo de dois e de três módulos, e grupo que ganha um módulo. |
+| Um import dentro de função conta como os do topo. | Ciclo fechado só por ele. |
+| Um ciclo fechado só por imports de anotação de tipos avisa a revisão e não reprova. | Import em `TYPE_CHECKING`. |
+| A falha mostra o caminho completo, como `a → b → a`, com o arquivo e a linha do import que o fecha. | Saída do gate. |
+| Uma classe com mais de 300 linhas não cresce, e uma nova tem até 300. | Classe com 300 e com 301, e classe grande que diminui, fica igual e cresce. |
+| O tamanho da classe aceita exceção com motivo, avaliada pela revisão. Um ciclo não aceita exceção. | Com e sem motivo, e exceção pedida para um ciclo. |
+| A revisão recebe avisos de arquivo alterado com mais de 400 linhas e de módulo que passou a importar mais módulos do projeto, com o número antes e depois. | Um caso por aviso, sem reprovação. |
+| O que já existia e não piorou não reprova. Renomear um módulo de um ciclo antigo não o torna novo. | Ciclo antigo intocado, reduzido e com módulo renomeado. |
+
+- **Restrições.** Usa a leitura de imports que o verificador já tem, sem dependência nova. O próprio verificador não pode aumentar o ciclo de `gates`.
+- **Fora do escopo.** JavaScript e projetos consumidores, que ficam para uma tarefa posterior. Limite para a quantidade de imports, que depende dos dados dos avisos.
+- **Documentação.** Guia de gates, instruções do developer e do tester, e ADR.
+
+## T129
+
+**Instruções que não competem.** O planner deve planejar a menor entrega e o developer deve escrever o mínimo de código, enquanto as práticas gerais pedem para separar por assunto. O texto não diz o que vence, e acrescentar ao arquivo existente é o caminho mais curto.
+
+| Aceite | Verificação |
+| --- | --- |
+| As práticas gerais dizem que a menor entrega é a que acrescenta menos comportamento, não a que mexe em menos arquivos. Separar um assunto em módulo próprio faz parte da entrega. Opção, configuração ou generalização que o aceite não pede continua fora. | Leitura das práticas e das instruções dos papéis, sem frase que as contrarie. |
+| O plano traz, para cada arquivo novo, a responsabilidade em uma frase e quem vai usá-lo. | Plano com e sem os dados. |
+| Quando a tarefa acrescenta outro assunto a um arquivo, ou mexe em um com mais de 400 linhas, o plano decide entre separar e manter, com o motivo. | Um caso por situação. |
+| O developer segue a divisão do plano ou declara o desvio com o motivo. Ele separa só o que a tarefa toca. Uma limpeza maior vira sugestão no plano, para uma pessoa decidir. | Instruções dos papéis. |
+| A revisão compara o código com a divisão do plano e tem a categoria `design`. Um módulo que só repassa chamadas, e cuja exclusão não espalharia complexidade, é um achado. | Handoff com a categoria, e versões anteriores ainda aceitas. |
+| Um achado de `design` só bloqueia em dois casos: o código contraria a divisão do plano sem explicar, ou põe um assunto novo em arquivo ou classe acima do limite. | Instruções da revisão. |
+| O Runner informa ao planner e à revisão o tamanho dos arquivos e das classes citados e quanto eles cresceram nas últimas tarefas. | Prompt dos dois papéis, com arquivo novo e com histórico curto. |
+| No Leve, a divisão vem da especificação. Sem ela, o developer decide e escreve o motivo na entrega. | Instruções do developer. |
+
+- **Restrições.** Substituir as frases que competem em vez de somar regras. Medir o tamanho das instruções antes e depois. Um handoff gravado em versão anterior continua válido.
+- **Depois da entrega.** Comparar as dez tarefas seguintes com as dez anteriores em crescimento de arquivos, imports por módulo, achados de `design`, correções e custo. É um indício, porque as tarefas são diferentes. Se o custo subir sem melhora no código, rever o texto.
+- **Referências.** Ideias de [codebase-design](https://github.com/mattpocock/skills/blob/main/skills/engineering/codebase-design/SKILL.md), [writing-plans](https://github.com/obra/superpowers/blob/main/skills/writing-plans/SKILL.md) e [clean-modules](https://github.com/epatel/agent-skills/blob/main/clean-modules/SKILL.md). Nenhuma é instalada.
+- **Documentação.** ADR.
+
+## T130
+
+**Desfazer os ciclos simples.** Um commit por passo, sem mudar comportamento.
+
+1. **Gates.** Mover a função `git` e o erro `GateUnavailable`, hoje em `runner/gates.py`, para um módulo sem dependência de outros do Runner. Há mais quatro funções `git` em `attempts`, `checkouts`, `executions` e `reading`: juntar só as que fazem o mesmo, com os mesmos erros, e registrar por que as outras ficam.
+2. **Painel.** Devolver ao script a parte de `panel_command`, em `runner/consult.py`, que usa `panel`, e proibir em `quality-gates/code-rules.json` que `runner` importe `panel`.
+3. **Data e hora.** Mover `MOMENT`, `now` e `parse_moment`, hoje em `runner/state.py`, para um módulo próprio, usado também por `runner/telemetry.py`.
+
+| Aceite | Verificação |
+| --- | --- |
+| `gates`, `code_limits`, `code_rules` e `runtime_files` não formam ciclo, nem `state` e `telemetry`. | Verificador de T128, antes e depois. |
+| `runner` não importa `panel`, e a fronteira reprova se voltar. | Gate com o import de volta. |
+| Mensagens, códigos de saída, eventos e estado gravado continuam iguais. | Testes atuais, sem mudança em asserções. |
+| `scripts/flexus-worktree.py` continua com até 500 linhas. | Gate `code-limits`. |
+
+- **Restrições.** O script tem 498 linhas. Se a volta do painel não couber, ela vai para um módulo fora de `runner` e de `panel`, não para um corte artificial. Um teste só muda o caminho de um import ou de uma substituição, com declaração em `test_changes`.
+- **Fora do escopo.** Os pares `configuration` e `workflows`, `report` e `calibration`, `linux` e `scheduler`. Eles ficam para quando uma tarefa já mexer neles.
+
+## T131
+
+**Desfazer o ciclo da instalação.** `executions`, `home`, `installations`, `limits`, `releases` e `runtimes` dependem uns dos outros, com sete imports dentro de funções. Os locks moram em `runtimes`, e a localização da pasta de dados mora em `home`, junto com a migração.
+
+| Aceite | Verificação |
+| --- | --- |
+| Antes de mover código, há testes que falham sem cada proteção que será movida: lock da versão, lock do projeto, versão ativa e pasta de dados trocada durante o comando. | Cada proteção desligada em uma cópia, com o teste que a nota. |
+| Os locks, a localização da pasta de dados e o empacotamento de versões ficam em módulos separados, e os seis módulos não formam ciclo. | Verificador de T128. |
+| Instalar, promover, voltar, migrar, adotar um pacote e remover uma versão continuam iguais, também com dois comandos ao mesmo tempo. | Testes atuais e os novos, sem mudança em asserções existentes. |
+| Uma instalação e um lock criados pela versão anterior continuam valendo. | Comando novo com dados e lock da versão anterior. |
+
+- **Restrições.** Não muda formato nem lugar de arquivo gravado. Nenhum teste toca a instalação real da máquina.
+- **Achado ligado.** `T115/2#R1` mostra que nenhum teste de `tests/worktrees` nota a falta das conferências do lock, da versão ativa e do HEAD da retomada. As duas primeiras são cobertas aqui, e a terceira precisa ser coberta ou respondida.
+- **Documentação.** Dogfooding, se os módulos citados mudarem.
