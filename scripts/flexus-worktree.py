@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import signal
@@ -82,6 +82,9 @@ class Worktrees:
         return git(self.development, "for-each-ref", "--format=%(objectname)",
                    f"{VALIDATED}/{revision}") == revision
 
+    def approve(self, revision: str) -> None:
+        git(self.development, "update-ref", f"{VALIDATED}/{revision}", revision)
+
     def validated(self) -> str:
         """The validated commits, one per line."""
         return git(self.development, "for-each-ref", "--format=%(objectname)", VALIDATED)
@@ -156,79 +159,6 @@ def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> In
         if text is not None:
             texts[path] = f"## {path}\n{text}"
     return Instructions(texts, INSTRUCTIONS, ROLE_INSTRUCTIONS, LOCAL_INSTRUCTIONS if target.consumer else ())
-
-
-def activate(worktrees: Worktrees, revision: str, *, data: Path | None = None) -> None:
-    """Data is the folder of a first installation. Without it, the installed runtime changes version."""
-    from runner import home
-
-    if (data or home.data(worktrees.common)) and not home.supported(worktrees.development, revision):
-        raise RuntimeError(f"A versão {revision[:12]} não conhece a pasta de dados e não pode ser ativada.")
-    git(worktrees.development, "update-ref", f"{VALIDATED}/{revision}", revision)
-    if data:
-        # Recorded first, so that an interrupted init can be repeated on the same folder.
-        home.save(worktrees.common, home.Record(data, False, False))
-        home.prepare(worktrees.common, data)
-        worktrees = replace(worktrees, runtime=data / home.STABLE)
-    if data and not worktrees.runtime.exists():
-        git(worktrees.development, "worktree", "add", "--detach", str(worktrees.runtime), revision)
-    else:
-        git(worktrees.runtime, "switch", "--detach", revision)
-    worktrees.require_active(revision)
-    if data:
-        home.save(worktrees.common, home.Record(data, True, False))
-    print(f"Runtime ativo: {revision} · {worktrees.runtime}")
-
-
-def validate_and_activate(worktrees: Worktrees, reference: str, *, initialize: bool,
-                          folder: Path | None = None) -> None:
-    from runner import home
-    from runner.checkouts import require_commit
-
-    revision = worktrees.resolve(reference)
-    require_commit(worktrees.development, revision)
-    data = None
-    if initialize:
-        recorded = home.record(worktrees.common)
-        old = home.previous(worktrees.development)
-        if recorded and recorded.migrated and not recorded.complete:
-            raise home.incomplete(recorded)
-        if old.exists() or old.is_symlink():
-            hint = "" if recorded else ". Para movê-lo para a pasta de dados, use migrate"
-            raise RuntimeError(f"O destino do runtime já existe: {old}{hint}")
-        data = home.destination(worktrees.development, worktrees.common, folder)
-        target = data / home.STABLE
-        if (target.exists() or target.is_symlink()) and not (recorded and not recorded.complete):
-            raise RuntimeError(f"O destino do runtime já existe: {target}")
-        active = None
-    else:
-        active = worktrees.active()
-        if revision == active:
-            raise RuntimeError("O candidato já é a versão ativa.")
-    candidate = catalog(worktrees, revision)
-    selected = catalog(worktrees, active).revised(candidate) if active else candidate
-    promote_gates(worktrees, revision, selected, active)
-    if active:
-        worktrees.require_active(active)
-    activate(worktrees, revision, data=data)
-
-
-def promote_gates(worktrees: Worktrees, revision: str, selected: gates.Catalog, active: str | None) -> None:
-    """Run the release stage and record its results, failed ones too, for the start of later cycles."""
-    from runner import gates, reuse, telemetry
-    from runner.cycle_gates import run_gates
-
-    environment = reuse.environment()
-    with telemetry.Telemetry(worktrees.common / reuse.PROMOTIONS) as records:
-        def report(result: gates.Result) -> None:
-            records.gate("release", revision, result, getattr(selected.waivers.get(result.gate.id), "expires", None),
-                         gates.definition(result.gate, revision, environment))
-
-        try:
-            run_gates(worktrees.development, revision, "release", selected, trusted=active, previous=active,
-                      report=report)
-        finally:
-            records.save()
 
 
 def run_scheduled(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
@@ -345,6 +275,7 @@ def main() -> int:
 
         return checking.main(sys.argv[2:])
     from runner import controller
+    from runner.activation import activate, validate_and_activate
     from runner.command_line import parse
     from runner.consult import close_executions, control, panel_command, show_execution, show_limits
     from runner.runtimes import Busy, exclusive, is_version_worktree
@@ -474,13 +405,13 @@ def main() -> int:
             if args.command == "init":
                 if source != worktrees.development:
                     raise RuntimeError("Inicialize o runtime pelo checkout de desenvolvimento.")
-                validate_and_activate(worktrees, args.ref, initialize=True, folder=args.home)
+                validate_and_activate(worktrees, args.ref, catalog, initialize=True, folder=args.home)
             elif source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
             else:
                 worktrees.active()
                 if args.command == "promote":
-                    validate_and_activate(worktrees, args.ref, initialize=False)
+                    validate_and_activate(worktrees, args.ref, catalog, initialize=False)
                 else:
                     revision = worktrees.resolve(args.ref)
                     if not worktrees.approved(revision):
