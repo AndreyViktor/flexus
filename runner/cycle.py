@@ -12,7 +12,8 @@ from providers import HarnessError
 from providers.contract import CONFIGURATION, PERMISSION, QUOTA, cause_of
 from runner.backlog import BASELINE, Task, effective
 from runner.cycle_backlog import backlog_at, interrupted_execution, opening_backlog, read_backlog, unmet
-from runner.cycle_closing import Closing, Pending, pending_entries, recommendation
+from runner.cycle_closing import Closing, Pending
+from runner.cycle_continuation import continue_task, read_resumed, restore_pending
 from runner.cycle_preview import preview_cycle, preview_resumption
 from runner.cycle_profiles import CycleProfiles
 from runner.executions import PRINCIPAL
@@ -21,13 +22,12 @@ from runner.integration import Integration
 from runner.refs import cycle_ref
 from flexus_config import workflows as profiles
 from runner import state
-from runner.state import DONE, ENDED, HUMAN_WAIT, WAITING, Execution
+from runner.state import ENDED, WAITING, Execution
 from runner import telemetry
 from runner.reading import git
 from runner.telemetry import Events
 
 eligible_task = BASELINE["eligible_task"]
-check_pending_tasks = BASELINE["check_pending_tasks"]
 validate_selection = BASELINE["validate_selection"]
 
 MAX_AUTO_RESUMES = 20
@@ -152,14 +152,6 @@ def refuse_paused(execution: Execution) -> None:
                            "Continue com run --resume ou encerre com cancel.")
 
 
-def earlier_entries(initial: list[Task], current: list[Task], resumed: str | None) -> list[str]:
-    """Rebuild what an interrupted cycle had to report, from the backlog of its initial commit."""
-    states = {task.id: task.state for task in initial}
-    return [entry for task in current
-            if task.id != resumed and task.state in ("DONE", "BLOCKED") and task.state != states.get(task.id)
-            for entry in pending_entries(task)]
-
-
 def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
         delivery: Executor | None, check_clean_git: Callable[[Path], None],
         execution: Execution | None = None, resume: dict | None = None,
@@ -184,32 +176,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     def candidates(tasks: list[Task], queue: list[str] | None) -> list[Task]:
         return [task for task in tasks if (task.state == "TODO" if queue is None else task.id in queue)]
 
-    record = resume["task"] if resume else None
-    role = None
-    preview = []
-    approved = None
-    if resume:
-        initial = backlog_at(root, record["base"])
-        resumed = next((task for task in initial if task.id == record["id"]), None)
-        if resumed is None:
-            raise RuntimeError(f"Retomada recusada: {record['id']} não existe no backlog do commit inicial da tarefa.")
-        concluded = record["stage"] in (DONE, HUMAN_WAIT) and delivery.confirm(resumed, resume)
-        if integration:
-            approved = delivery.integration_pending(resumed, resume)
-        if prepare_resume is not None:
-            committed = backlog_at(root, "HEAD")
-            check_pending_tasks([task for task in committed if task.id != resumed.id])
-            current = {task.id: task for task in effective(committed)}
-            if resumed.id not in current or unmet(current[resumed.id], current):
-                raise RuntimeError(f"Retomada recusada: {resumed.id} não está elegível no HEAD.")
-        if not concluded and not approved and (prepare_resume is not None or dry_run):
-            role, preview = delivery.preview(resumed, resume)
-
+    resumed = read_resumed(root, resume, delivery, integrated=bool(integration), prepared=prepare_resume is not None,
+                           dry_run=dry_run) if resume else None
+    role = resumed.role if resumed else None
     if dry_run:
         if prepare_resume is not None:
             prepare_resume(role)
-        if resume:
-            preview_resumption(resumed, resume, maximum, concluded, approved, preview)
+        if resumed:
+            preview_resumption(resumed, maximum)
         else:
             preview_cycle(root, maximum, selected, parallel, execution, cycle_profiles)
         return 0
@@ -218,14 +192,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     if not shutil.which("git"):
         raise RuntimeError("Git não encontrado no PATH.")
     delivery.check()
-    if resume and resume["cycle"]["started"] < maximum:
+    if resumed and resumed.cycle["started"] < maximum:
         # Before the checkout changes. Flow checks the resumed task itself.
-        cycle_profiles.check([task for task in candidates(backlog_at(root, "HEAD"), resume["cycle"]["queue"])
-                              if task.id != resumed.id])
+        cycle_profiles.check([task for task in candidates(backlog_at(root, "HEAD"), resumed.cycle["queue"])
+                              if task.id != resumed.task.id])
     if prepare_resume is not None:
         prepare_resume(role)
 
-    tasks = read_backlog(root, record["id"]) if resume else opening_backlog(root, execution)
+    tasks = read_backlog(root, resumed.task.id) if resumed else opening_backlog(root, execution)
     existing_wait = [task.id for task in tasks if task.awaits_person]
     if existing_wait:
         print(f"Aguardando intervenção humana: {', '.join(existing_wait)}.", flush=True)
@@ -235,47 +209,14 @@ def run(root: Path, maximum: int, dry_run: bool, selected: list[str] | None, *,
     index = 0
 
     concluded_head = None
-    if resume:
-        cycle = resume["cycle"]
-        index, queue = cycle["started"], list(cycle["queue"] or ())
-        cycle_backlog = backlog_at(root, cycle["base"])
-        # A worktree also reads what other executions brought to the source branch, which is not of this cycle.
-        own = [task for task in tasks if not integration or task.id == resumed.id]
-        if not approved:
-            pending.waiting.extend(earlier_entries(cycle_backlog, own, None if concluded else resumed.id))
-        # The recommendations of the tasks that the interrupted cycle ended, rebuilt from Git like the waits.
-        states = {task.id: task.state for task in cycle_backlog}
-        for task in own:
-            if (task.id != resumed.id or concluded) and task.state in ("DONE", "BLOCKED") \
-                    and task.state != states.get(task.id):
-                pending.recommended.extend(recommendation(root, task.id, cycle["base"], git(root, "rev-parse", "HEAD")))
-        by_id = {task.id: task for task in effective(tasks)}
-        # Selected tasks that left the queue without being done were skipped for their dependencies.
-        for task_id in (selected or [])[:len(selected or []) - len(queue)]:
-            item = by_id.get(task_id)
-            if task_id != resumed.id and item and item.state == "TODO":
-                pending.skipped.append(f"{task_id} (depende de {', '.join(unmet(item, by_id))})")
-        if concluded:
-            if record["stage"] == HUMAN_WAIT:
-                known = closing.received(resumed.id, initial, resume)
-                _, concluded_head = closing.verified_result(resumed.id, known, record["base"])
-            else:
-                concluded_head = git(root, "rev-parse", "HEAD")
-            print(f"{resumed.id}: encerrada antes da interrupção.", flush=True)
-        elif approved:
-            print(f"\n[{index}/{maximum}] {resumed.id} · integração pendente", flush=True)
-            execution.adopt(resume)
-            records.begin(resumed.id, execution.document, resume)
-            current = next(task for task in backlog_at(root, approved) if task.id == resumed.id)
-            closing.finish(resumed, initial, record["base"], resume, (current, approved))
-        else:
-            print(f"\n[{index}/{maximum}] {resumed.id} · retomada", flush=True)
-            delivery.resume(resumed, resume)
-            closing.finish(resumed, initial, record["base"], resume)
+    if resumed:
+        index, queue = resumed.cycle["started"], list(resumed.cycle["queue"] or ())
+        restore_pending(resumed, tasks, selected, closing)
+        concluded_head = continue_task(resumed, maximum, closing)
     elif selected is not None:
         validate_selection(effective(tasks), selected)
         execution.require_free(selected)
-    if not resume:
+    if not resumed:
         cycle_profiles.check(candidates(tasks, selected))
         # A dirty tree is refused before the record of the cycle, which every refusal above also precedes.
         BASELINE["check_clean_git"](root)

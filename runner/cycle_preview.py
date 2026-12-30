@@ -6,6 +6,7 @@ from pathlib import Path
 from runner import parallel
 from runner.backlog import BASELINE, Task, effective
 from runner.cycle_backlog import opening_backlog
+from runner.cycle_continuation import Resumed
 from runner.cycle_profiles import CycleProfiles
 from runner.state import Execution
 
@@ -13,18 +14,16 @@ eligible_task = BASELINE["eligible_task"]
 validate_selection = BASELINE["validate_selection"]
 
 
-def preview_resumption(task: Task, document: dict, maximum: int, concluded: bool, approved: str | None,
-                       lines: list[str]) -> None:
-    """Lines are those of the delivery, for a task that still needs a session."""
-    if concluded:
-        queue = document["cycle"]["queue"]
+def preview_resumption(resumed: Resumed, maximum: int) -> None:
+    task, cycle, queue = resumed.task, resumed.cycle, resumed.cycle["queue"]
+    if resumed.concluded:
         print(f"{task.id}: encerrada antes da interrupção. A retomada segue a fila "
               f"({'pela ordem do backlog' if queue is None else ', '.join(queue) or 'vazia'}), com "
-              f"{document['cycle']['started']} de {maximum} tarefa(s) do limite já abertas.")
-    elif approved:
-        print(f"{task.id}: aprovada em {approved[:8]}, com a integração pendente. Nenhuma sessão nova.")
+              f"{cycle['started']} de {maximum} tarefa(s) do limite já abertas.")
+    elif resumed.approved:
+        print(f"{task.id}: aprovada em {resumed.approved[:8]}, com a integração pendente. Nenhuma sessão nova.")
     else:
-        print("\n".join(lines))
+        print("\n".join(resumed.lines))
 
 
 def preview_cycle(root: Path, maximum: int, selected: list[str] | None, limit: int | None, execution: Execution,
