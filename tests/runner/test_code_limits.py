@@ -1,19 +1,12 @@
 """Complexity and size limits of the code a task changes: real Git and Ruff, through the gate CLI."""
 import json
-import subprocess
-import sys
-import tempfile
 import unittest
-from pathlib import Path
 from importlib import metadata
 from unittest.mock import patch
 
-from runner import code_limits, gates
+from code_case import CATALOG, ROOT, CodeCase
 
-ROOT = Path(__file__).resolve().parents[2]
-CATALOG = "quality-gates/project.json"
-BACKLOG = "docs/TASKS.md"
-GATE = {"id": "code-limits", "verifier": "code-limits", "stages": ["task"]}
+from runner import code_limits, gates
 
 
 def function(complexity, name="measured", last=0):
@@ -35,41 +28,7 @@ def method(source):
     return "class Box:\n" + "".join(f"    {line}\n" if line.strip() else "\n" for line in source.splitlines())
 
 
-class CodeLimitsTests(unittest.TestCase):
-    def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="flexus-limits-")
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name).resolve() / "project"
-        self.root.mkdir()
-        self.git("init", "-qb", "main")
-        for key, value in (("user.name", "Flexus Test"), ("user.email", "flexus@example.invalid"),
-                           ("commit.gpgsign", "false"), ("maintenance.auto", "false")):
-            self.git("config", key, value)
-        self.write(BACKLOG, "| T001 | TODO | — | first | evidence |\n")
-        self.write(CATALOG, json.dumps({"version": "0.1.0", "gates": [GATE]}))
-        self.git("add", ".")
-        self.git("commit", "-qm", "chore: fixture")
-        self.base = self.git("rev-parse", "HEAD")
-
-    def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
-
-    def write(self, path, text):
-        target = self.root / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-
-    def commit(self, path, text):
-        self.write(path, text)
-        self.git("add", ".")
-        self.git("commit", "-qm", "chore: fixture")
-
-    def run_stage(self):
-        return subprocess.run(
-            [sys.executable, "-B", "-m", "runner.gates", "--project-dir", str(self.root), "--stage", "task",
-             "--base", self.base, "--catalog", CATALOG],
-            cwd=ROOT, capture_output=True, text=True, timeout=120)
-
+class CodeLimitsTests(CodeCase):
     def test_new_function_passes_at_ten_and_fails_at_eleven(self):
         self.commit("src/limits.py", function(10))
         result = self.run_stage()
@@ -81,38 +40,6 @@ class CodeLimitsTests(unittest.TestCase):
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 1, output)
         self.assertRegex(output, r"(?m)^FAIL +code-limits · .*src/limits\.py.*measured.*11.*10")
-
-    def start(self, files):
-        """Commit the state that the task starts from and compare with it."""
-        for path, text in files.items():
-            self.write(path, text)
-        self.git("add", "-A")
-        self.git("commit", "-qm", "chore: start", "--allow-empty")
-        self.base = self.git("rev-parse", "HEAD")
-
-    def judge(self, files, removed=()):
-        """Code and output of the stage for a delivery on top of the start, which is restored afterwards."""
-        for path in removed:
-            (self.root / path).unlink()
-        for path, text in files.items():
-            self.write(path, text)
-        self.git("add", "-A")
-        self.git("commit", "-qm", "chore: delivery", "--allow-empty")
-        result = self.run_stage()
-        self.git("reset", "-q", "--hard", self.base)
-        return result.returncode, result.stdout + result.stderr
-
-    def passes(self, files, removed=()):
-        code, output = self.judge(files, removed)
-        self.assertEqual(code, 0, output)
-        return output
-
-    def fails(self, files, *expected, removed=()):
-        code, output = self.judge(files, removed)
-        self.assertEqual(code, 1, output)
-        for pattern in expected:
-            self.assertRegex(output, pattern)
-        return output
 
     def test_complex_function_that_changes_has_to_leave_better(self):
         self.start({"a.py": function(13)})

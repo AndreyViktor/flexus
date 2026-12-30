@@ -1,0 +1,32 @@
+{
+  "version": "0.4.0",
+  "task": "T119",
+  "role": "tester",
+  "red": {
+    "gate": "runner-resume",
+    "test": "test_unused_function_fails_with_file_line_and_name",
+    "cause": "AssertionError: 0 != 1"
+  },
+  "tests": [
+    {"path": "tests/runner/test_code_rules.py", "symbols": ["CodeRulesTests.test_unused_function_fails_with_file_line_and_name"], "criteria": ["C1"]},
+    {"path": "tests/runner/test_code_rules.py", "symbols": ["CodeRulesTests.test_broad_except_without_raise_or_use_fails_with_file_and_line"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_code_rules.py", "symbols": ["CodeRulesTests.test_import_across_declared_boundary_fails_with_module_and_boundary"], "criteria": ["C4"]},
+    {"path": "tests/runner/test_code_rules.py", "symbols": ["CodeRulesTests.test_secret_in_changed_code_fails_without_printing_its_value"], "criteria": ["C5"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/code_case.py", "symbols": ["CodeCase"]}
+  ],
+  "limitations": [
+    "RED mínimo: um caso que reprova por regra para C1, C3, C4 e C5. Nenhum caso que deve passar, como o except que relança ou a função usada, foi escrito nesta etapa.",
+    "C2 (links, âncoras e caminhos citados), C6 (duplicação como aviso), C7 (regras só para o que a tarefa mexeu) e C8 (medições em docs/evidence/T119.md) não têm teste nesta etapa.",
+    "A lista de usados de quality-gates/code-rules.json não é testada no RED: C1 só reprova porque nenhuma entrada existe.",
+    "Forma de quality-gates/code-rules.json usada pelo teste de fronteira: {version, used, boundaries: [{from, to, reason}]}. O schema do developer precisa aceitar essa forma.",
+    "Os testes conferem a presença de arquivo, linha e nome por expressão regular, sem fixar o texto completo da mensagem. A redação fica para o developer.",
+    "O caso de segredo confere a saída combinada de stdout e stderr, não cada uma separadamente.",
+    "O segredo em arquivo ainda não rastreado, previsto em C5, não tem caso nesta etapa. Os testes rodam o gate com Git e Ruff reais em repositório temporário."
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_code_limits.py", "reason": "herda de code_case.py; setUp, git, write, commit, run_stage, start, judge, passes e fails saíram da classe sem mudar asserção"},
+    {"path": "tests/run_group.py", "reason": "code_rules entra no grupo resume"}
+  ]
+}
