@@ -13,8 +13,10 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 1. Opções da linha de comando em `runner/command_line.py`.
 2. Consulta, pausa e cancelamento em `runner/consult.py`.
 3. Experimento em `runner/experiment_run.py`.
-4. `main` só encaminha cada comando à sua função.
+4. `main` só encaminha cada comando à sua função. Para o script caber no limite, a localização do projeto foi para `runner/targets.py` e a ativação de versões para `runner/activation.py`, cada uma com seu commit.
 
 **Gates.** Os grupos `worktrees-*` executam os comandos por inteiro. `runner-*`, `config` e `panel` cobrem o restante. A ajuda de cada comando é comparada antes e depois.
 
 **Possíveis bloqueios.** Nenhum.
+
+**Developer.** Os quatro passos estão prontos, com as [evidências](evidence/T120.md). Próximo passo: gates do Runner e revisão.

@@ -1,0 +1,27 @@
+{
+  "version": "0.4.0",
+  "task": "T120",
+  "role": "developer",
+  "summary": "O script dos comandos caiu de 1.138 para 498 linhas e nenhuma função passa de 10 de complexidade. As opções, a consulta, o experimento, a localização do projeto e a ativação de versões ficam em módulos de runner/, e main só encaminha. Nenhum teste mudou e a ajuda de cada comando é idêntica.",
+  "evidence": ["docs/evidence/T120.md"],
+  "decisions": [
+    "As constantes de instruções, Worktrees e run_cycle continuam no script, porque os testes leem as constantes de lá.",
+    "O experimento recebe do script a leitura dos gates, a das instruções e run_cycle, porque runner/ não importa o script.",
+    "Cada comando confere de onde partiu no mesmo ponto de antes: init, promote e rollback depois do lock, os demais antes.",
+    "Os módulos novos são importados pelo nome, porque o teste dos arquivos do runtime não vê a falta de um módulo importado como from runner import modulo."
+  ],
+  "deviations": [
+    {"reason": "a localização do projeto e da execução saiu do script para ele caber em 500 linhas e para a consulta e o experimento a usarem sem importar o script", "paths": ["runner/targets.py"]},
+    {"reason": "a ativação de versões saiu do script para ele caber em 500 linhas; é um assunto próprio, fora dos passos da especificação", "paths": ["runner/activation.py"]},
+    {"reason": "a arquitetura passou a citar os módulos dos comandos", "paths": ["docs/ARCHITECTURE.md"]}
+  ],
+  "components": [
+    {"path": "scripts/flexus-worktree.py", "symbols": ["main", "dispatch", "COMMANDS", "start_experiment", "read_instructions"]},
+    {"path": "runner/command_line.py", "symbols": ["parse", "command_parser", "add_cycle_options", "PRIVATE"]},
+    {"path": "runner/consult.py", "symbols": ["show_execution", "panel_command", "show_limits", "control", "Order"]},
+    {"path": "runner/experiment_run.py", "symbols": ["Runtime", "experiment_plan", "run_experiment", "additional_review"]},
+    {"path": "runner/targets.py", "symbols": ["Target", "locate_target", "chosen_target", "run_target", "require_lock"]},
+    {"path": "runner/activation.py", "symbols": ["activate", "validate_and_activate", "promote_gates"]}
+  ],
+  "tests_added": []
+}
