@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import signal
 import sys
-import time
 from typing import Callable
 
 ENTRY = Path("scripts/flexus-worktree.py")
@@ -32,8 +31,6 @@ ROLE_INSTRUCTIONS["second_reviewer"] = ROLE_INSTRUCTIONS["reviewer"]
 VALIDATED = "refs/flexus/validated"
 # The cycle ended in a wait for quota or provider. 2 already reports pending items.
 WAITING_EXIT = 3
-# Seconds that an immediate request waits for the signaled cycle. Its harness alone may take 10 to end.
-SIGNAL_WAIT = 30
 
 
 def git(root: Path, *args: str, strip: bool = True) -> str:
@@ -78,6 +75,10 @@ class Worktrees:
     def approved(self, revision: str) -> bool:
         return git(self.development, "for-each-ref", "--format=%(objectname)",
                    f"{VALIDATED}/{revision}") == revision
+
+    def validated(self) -> str:
+        """The validated commits, one per line."""
+        return git(self.development, "for-each-ref", "--format=%(objectname)", VALIDATED)
 
     def active(self) -> str:
         registered = git(self.development, "worktree", "list", "--porcelain", "-z").split("\0")
@@ -267,20 +268,6 @@ def run_scheduled(worktrees: Worktrees, revision: str, args: argparse.Namespace)
         raise
 
 
-def describe_schedule(event: dict | None) -> str:
-    from runner import cycle
-
-    if event is None:
-        return "Nenhuma execução com retomada automática autorizada."
-    used = f"{event['used']} de {event['limit']} retomadas automáticas"
-    return f"{event['task']} · {event['stage']} · " + {
-        cycle.WAIT: f"espera por {event['cause']} até {event['due']} · {used}.",
-        cycle.RESUME: f"espera por {event['cause']} vencida em {event['due']} · {used}.",
-        cycle.LIMIT: f"limite da retomada automática atingido · {used}. Continue com run --resume.",
-        cycle.REFUSED: f"execução {event['state']}, causa {event['cause'] or 'não registrada'}: exige uma pessoa.",
-    }[event["event"]]
-
-
 def cycle_target(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> Target:
     """Project of a cycle that already has the lock of the controller."""
     if not args.project_dir and not args.execution:
@@ -311,6 +298,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     # An experiment holds the lock of Flexus, not one of its disposable repository.
     require_lock(worktrees.common if experiment else target.home, args.lease, target.root)
     worktrees.require_active(revision)
+    from runner.consult import describe_schedule
     from runner.cycle import RESUME
     from runner.cycle_start import CycleStart
     from runner.options import choose, refuse
@@ -557,220 +545,6 @@ def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
     return 0
 
 
-def show_runtime(worktrees: Worktrees) -> None:
-    if not worktrees.runtime.exists() and not worktrees.runtime.is_symlink():
-        print(f"Runtime ainda não inicializado: {worktrees.runtime}")
-    else:
-        print(f"Runtime ativo: {worktrees.active()} · {worktrees.runtime}")
-    versions = git(worktrees.development, "for-each-ref", "--format=%(objectname)", VALIDATED)
-    if versions:
-        print(f"Commits validados:\n{versions}")
-
-
-def show_versions(worktrees: Worktrees) -> None:
-    """List the installed versions with their use, and the projects that are running. Nothing is locked or written."""
-    from runner import installations
-
-    if not worktrees.runtime.exists():
-        return
-    active = worktrees.active()
-    uses, problems = installations.usage(worktrees)
-    print("Versões instaladas:")
-    for revision, paths in installations.installed(worktrees).items():
-        notes = ["ativa"] if revision == active else []
-        notes += [f"em execução em {use.root}" if use.state is None else f"execução pendente ({use.state}) em {use.root}"
-                  for use in uses if use.revision == revision]
-        if not notes:
-            recorded = installations.records_use(worktrees.development, revision)
-            notes = ["sem uso" if recorded else "uso desconhecido"]
-        print(f"  {revision[:12]} · {', '.join(map(str, paths))} · {' · '.join(notes)}")
-    running = [use for use in uses if use.state is None]
-    if running:
-        print("Projetos em execução:")
-        for use in running:
-            print(f"  {use.root} · {use.revision[:12]}")
-    for problem in problems:
-        print(f"Aviso: uso de versão não conferido: {problem}", file=sys.stderr, flush=True)
-
-
-def show_execution(worktrees: Worktrees, target: Target, args: argparse.Namespace) -> int:
-    """Describe the recorded execution. It takes no lock and writes nothing, so a cycle may be running."""
-    import datetime
-    from runner import executions, status
-
-    runtime = {"commit": worktrees.active() if worktrees.runtime.exists() else None}
-
-    def read() -> dict:
-        inputs = status.collect(target.common, target.home, target.execution or executions.PRINCIPAL)
-        found = status.snapshot(inputs, datetime.datetime.now(datetime.timezone.utc))
-        return {**found, "runtime": runtime}
-
-    key = None
-    if args.json:
-        def render(found: dict) -> str:
-            return json.dumps(found, sort_keys=True, ensure_ascii=False, indent=None if args.follow else 2)
-
-        def key(found: dict) -> str:
-            # The time of the query alone does not make a new line of --follow.
-            return render({**found, "at": None})
-    else:
-        show_runtime(worktrees)
-        show_versions(worktrees)
-        render = status.text
-    if args.follow:
-        return status.follow(read, render, args.interval, key=key, write=lambda line: print(line, flush=True))
-    if rendered := render(read()):
-        print(rendered)
-    return 0
-
-
-def panel_command(worktrees: Worktrees, args: argparse.Namespace) -> int:
-    """Open, end or filter the panel of the machine. It takes no lock of a project and no slot."""
-    from runner import home, projects, releases, runtimes
-
-    if args.hide or args.show:
-        root = (args.hide or args.show).resolve()
-        (projects.hide if args.hide else projects.show)(worktrees.common, root)
-        print(f"Projeto {'oculto no' if args.hide else 'de volta ao'} painel: {root}")
-        return 0
-    from panel import single
-
-    if args.stop:
-        print("Painel encerrado." if single.stop(worktrees.common) else "Não há painel aberto.")
-        return 0
-    data = home.data(worktrees.common)
-    if args.project_dir:
-        projects.remember(worktrees.common, locate_target(worktrees, args.project_dir).project)
-    # The internal repository of a package installation is not a project of the person.
-    elif not (data and worktrees.development == data / releases.SOURCE):
-        projects.remember(worktrees.common, worktrees.development)
-    revision = worktrees.active()
-    found, reused = single.open_panel(worktrees.common, runtimes.install(worktrees, revision), revision, args.port,
-                                      args.allow_actions, args.enable_chat)
-    address = single.address(found)
-    print(f"Painel em {address} · {'já estava aberto' if reused else 'aberto agora'}")
-    print(f"Ações: {'ligadas' if found['actions'] else 'desligadas'} · "
-          f"Assistente: {'ligado' if found['chat'] else 'desligado'}. Encerre com panel --stop.")
-    # Scripts and tests read the address without opening a window.
-    if sys.stdout.isatty():
-        import webbrowser
-
-        webbrowser.open(address)
-    return 0
-
-
-def show_decisions(target: Target, document: dict) -> None:
-    """After a cancellation, list what the cycle left for a person to review."""
-    from runner.backlog import parse_tasks
-    from runner.delivery import BACKLOG
-    from runner.telemetry import mask
-
-    task = document["task"]
-    if not target.root.is_dir():
-        print(f"O worktree {target.root} já foi removido, sem trabalho a revisar.")
-        return
-    try:
-        found = {item.id: item.state for item in parse_tasks(git(target.root, "show", f"HEAD:{BACKLOG}"))}
-        backlog = found.get(task["id"], "ausente")
-    except (RuntimeError, ValueError):
-        backlog = "ilegível no HEAD"
-    print(f"Estado no backlog: {backlog}")
-    for title, lines in (
-            (f"Commits desde o início da tarefa, em {task['base'][:12]}",
-             git(target.root, "log", "--no-show-signature", "--format=%h %s", f"{task['base']}..HEAD")),
-            ("Alterações locais", git(target.root, "status", "--short", "--untracked-files=all", strip=False))):
-        print(f"{title}:\n{mask(lines.rstrip())}" if lines else f"{title}: nenhum registro")
-    print("Nada foi removido. Revise e mantenha os commits e as alterações, ou reverta-os, antes de deixar "
-          f"{task['id']} em TODO para um novo ciclo.")
-
-
-def control(worktrees: Worktrees, target: Target, action: str, immediate: bool, reason: str | None = None) -> None:
-    """Apply a pause or a cancellation, or request it from the cycle that holds the lock."""
-    from runner import state, telemetry
-
-    from runner.runtimes import Busy, exclusive
-
-    records = telemetry.Telemetry(target.common / telemetry.DIRECTORY)
-    execution = state.Execution(target.home / state.DIRECTORY, settled=records.request)
-    label = {state.PAUSE: "Pausa", state.CANCEL: "Cancelamento"}[action]
-    wanted = state.REQUESTED[action]
-
-    def conclude(requested: bool) -> None:
-        """Runs with the lock. The cycle may have attended the request already."""
-        document = execution.load()
-        if document and immediate and document["state"] not in state.ENDED:
-            state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
-        before = document["state"] if document else None
-        execution.apply_request()
-        changed = execution.apply(action, reason)
-        document = execution.load()
-        if document is None:
-            raise RuntimeError("Não há execução registrada neste projeto.")
-        # Without a request of this command, an execution that was already there is not a success.
-        if document["state"] != wanted or not (changed or requested or before != wanted):
-            raise RuntimeError(f"{label} sem efeito: a execução de {document['task']['id']} está {document['state']}.")
-        print(f"Execução {wanted}: {document['task']['id']} · etapa {document['task']['stage']}")
-        if action == state.CANCEL:
-            show_decisions(target, document)
-        else:
-            print("Continue com run --resume ou encerre com cancel.")
-
-    # Closes the file of the events that this command writes.
-    with records:
-        try:
-            with exclusive(target.home, target.root):
-                return conclude(False)
-        except Busy:
-            pass
-        document = execution.load()
-        runner = document.get("runner") if document else None
-        active = state.recorded_process_active(runner)
-        if document and immediate and not active and document["state"] not in state.ENDED:
-            # The cycle died and its session may be what keeps the lock.
-            state.require_idle(document, f"{label} recusado" if action == state.CANCEL else f"{label} recusada")
-        # Before the signal, so the cycle finds the request when it closes.
-        execution.request(action, reason)
-        signaled = immediate and active
-        if signaled:
-            os.kill(runner["pid"], signal.SIGTERM)
-        deadline = time.monotonic() + (SIGNAL_WAIT if signaled else 0)
-        while True:
-            try:
-                # The cycle may also have ended between the first attempt and the request.
-                with exclusive(target.home, target.root):
-                    return conclude(True)
-            except Busy:
-                if time.monotonic() >= deadline:
-                    break
-            time.sleep(0.1)
-        if immediate:
-            raise RuntimeError(f"{label}: pedido registrado e ainda não atendido, porque o projeto "
-                               f"{target.root} continua ocupado. Consulte status.")
-        print(f"{label}: pedido registrado. Vale antes da próxima sessão. Consulte status.")
-
-
-def show_limits(worktrees: Worktrees, args: argparse.Namespace) -> int:
-    from runner import limits
-    from runner.command_line import NO_MAXIMUM
-
-    changes = {name: value for name, value in (("executions", args.executions), ("gates", args.gates),
-                                               ("excess", args.excess)) if value is not None}
-    if changes.get("executions") == NO_MAXIMUM:
-        changes["executions"] = None
-    values = (limits.configure(worktrees.common, **changes) if changes else limits.settings(worktrees.common))
-    print(f"Execuções simultâneas: {values['executions'] or 'sem máximo'} · "
-          f"rodadas de gates simultâneas: {values['gates']} · excedente: {values['excess']}")
-    return 0
-
-
-def close_executions(worktrees: Worktrees, target: Target) -> None:
-    """Remove what a cancellation left without work."""
-    from runner import executions, installations
-
-    for root in executions.sweep(target.common):
-        installations.forget(worktrees.common, root)
-
-
 def main() -> int:
     try:
         # The runner depends on it. The launcher repeats this message, because it imports nothing of the runtime.
@@ -792,6 +566,7 @@ def main() -> int:
         return checking.main(sys.argv[2:])
     from runner import controller
     from runner.command_line import parse
+    from runner.consult import close_executions, control, panel_command, show_execution, show_limits
     from runner.runtimes import Busy, exclusive, is_version_worktree
 
     args = parse(sys.argv[1:], __doc__, source)
@@ -861,7 +636,7 @@ def main() -> int:
                 return 0
             if source != worktrees.runtime:
                 raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
-            return panel_command(worktrees, args)
+            return panel_command(worktrees, args, lambda root: locate_target(worktrees, root))
         if args.command == "experiment" and not args.authorize_cost:
             # Only the plan: no lock, no session and nothing written.
             os.environ["GIT_OPTIONAL_LOCKS"] = "0"
@@ -879,7 +654,7 @@ def main() -> int:
             if args.command == "limits":
                 return show_limits(worktrees, args)
             target = chosen_target(worktrees, args)
-            control(worktrees, target, args.command, args.command == "cancel" or args.now,
+            control(target, args.command, args.command == "cancel" or args.now,
                     getattr(args, "reason", None))
             if args.command == "cancel":
                 close_executions(worktrees, target)
