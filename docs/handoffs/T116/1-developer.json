@@ -1,0 +1,28 @@
+{
+  "version": "0.4.0",
+  "task": "T116",
+  "role": "developer",
+  "summary": "run foi dividida em quatro passos, um commit por passo: caiu de 75 para 10 de complexidade, e runner/cycle.py de 578 para 244 linhas. Fechamento, prévia, retomada e laço ficam em módulos de runner/, sem mudança de comportamento e sem alterar nenhum teste.",
+  "evidence": ["docs/evidence/T116.md"],
+  "decisions": [
+    "As pendências do ciclo ficam em Pending, que o fechamento, a retomada e o laço preenchem e que mostra o resultado final.",
+    "recorded_execution, scheduled_event, Schedule, refuse_paused e as constantes continuam em runner/cycle.py, porque o painel, a consulta e os testes os usam de lá.",
+    "Os módulos novos são importados pelo nome, porque o teste dos arquivos do runtime não vê a falta de um módulo importado como from runner import modulo.",
+    "As tarefas que o ciclo interrompido encerrou são calculadas uma vez, para as esperas e as recomendações de perfil, que repetiam a mesma condição."
+  ],
+  "deviations": [
+    {"reason": "a leitura e a conferência do backlog são usadas por todas as partes e não podiam ficar em cycle.py sem import circular", "paths": ["runner/cycle_backlog.py"]},
+    {"reason": "o perfil de cada tarefa é usado pela prévia, pelo início e pela abertura", "paths": ["runner/cycle_profiles.py"]},
+    {"reason": "a arquitetura passou a citar os módulos do ciclo", "paths": ["docs/ARCHITECTURE.md"]}
+  ],
+  "components": [
+    {"path": "runner/cycle.py", "symbols": ["run", "_require_ready", "_start", "_candidates"]},
+    {"path": "runner/cycle_backlog.py", "symbols": ["read_backlog", "opening_backlog", "backlog_at", "check_backlog", "interrupted_execution", "unmet"]},
+    {"path": "runner/cycle_closing.py", "symbols": ["Pending", "Closing", "verify_delivery", "recommendation"]},
+    {"path": "runner/cycle_preview.py", "symbols": ["preview"]},
+    {"path": "runner/cycle_profiles.py", "symbols": ["CycleProfiles"]},
+    {"path": "runner/cycle_continuation.py", "symbols": ["Resumed", "read_resumed", "restore_pending", "continue_task"]},
+    {"path": "runner/cycle_sequence.py", "symbols": ["Sequence"]}
+  ],
+  "tests_added": []
+}
