@@ -455,3 +455,39 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 
 - **Restrições.** O limite de uma rodada por vez não muda. A rodada do RED continua sem reaproveitamento.
 - **Documentação.** Dogfooding.
+
+## T126
+
+**Contar só a leitura realmente repetida.** `telemetry.repeated_reads` compara o caminho e a versão do arquivo, sem olhar as linhas. Quem lê um arquivo grande em partes aparece como se o relesse a cada parte. No developer de T115, em 2026-12-29, o painel mostrou 11 leituras e 9 repetidas de `scripts/flexus-worktree.py`. Pelas linhas, só 11 das 1.231 lidas antes da primeira edição eram repetidas. Pedido de uma pessoa em 2026-12-29.
+
+| Aceite | Verificação |
+| --- | --- |
+| Uma leitura conta como repetida só quando alguma linha dela já foi lida na mesma versão do arquivo. | Trechos separados, sobrepostos e iguais, e arquivo alterado entre duas leituras. |
+| O registro guarda as linhas de cada leitura, tanto da ferramenta de leitura quanto de comandos como `sed -n`, `head` e `cat`. | Um caso por forma de leitura. |
+| Uma leitura cujas linhas não podem ser determinadas não conta como repetida e aparece como não medida. | Comando com faixa que o Runner não sabe ler. |
+| Uma execução antiga, sem linhas no registro, aparece como não medida, nunca como zero. | Registro anterior à mudança no relatório e no painel. |
+| Painel, relatório e comparação do experimento usam a mesma contagem. | A mesma execução nos três. |
+| O caso de T115 deixa de mostrar 9 repetidas. | Sequência de leituras equivalente à daquela sessão. |
+
+- **Restrições.** O registro guarda números de linha, nunca o texto lido nem o comando. Registros antigos não são reescritos.
+- **Documentação.** Dogfooding.
+
+## T127
+
+**Continuar depois de uma recusa que o agente aceitou.** O agente recebe o motivo, abandona a ação recusada e segue sem ela. A recusa sozinha não encerra o ciclo. Completa T109. Em 2026-12-29, o ciclo parou em T120 com a entrega completa. A checagem recusou um script, o agente rodou só a parte sem risco e terminou a tarefa. O Runner parou porque a ação recusada saiu como `unknown` e porque marcou uma repetição que não houve. Refeita sobre aquela sessão, a conferência conta como repetição 28 dos 50 comandos seguintes, inclusive um commit. A retomada abriu outra sessão do developer para uma entrega que já estava pronta. Pedido de uma pessoa em 2026-12-29.
+
+| Aceite | Verificação |
+| --- | --- |
+| Com entrega completa e válida, uma recusa automática de ação `unknown` segue para os gates e a revisão. | Caso equivalente ao de T120. |
+| Quando a ação recusada não pode ser lida, um comando posterior só conta como repetição se refizer a ação recusada. Um commit ou uma leitura comum não conta. | Mesma entrada repetida, parte sem risco, commit e leitura depois da recusa. |
+| Quando o Runner não consegue saber se houve repetição, a revisão recebe essa dúvida por escrito, com o motivo da recusa, e confere. | Prompt da revisão. |
+| O ciclo continua parando quando o agente insiste na ação, quando uma pessoa, uma regra ou um hook recusou, quando falta o detalhe da recusa, e quando a ação envolve push, credencial, custo, rede ou escrita fora do projeto. | Um caso por condição, com os testes atuais de T109. |
+| Um comando que mistura uma parte ilegível com uma dessas ações para o ciclo. | Script ilegível com push e com escrita fora do projeto. |
+| Quando uma pessoa autoriza a retomada e o handoff do papel já está em commit e é válido, o ciclo vai direto aos gates, sem sessão nova. | Retomada com handoff válido, inválido e ausente, com a contagem de sessões. |
+| As instruções dos papéis dizem para abandonar a ação recusada, seguir com o resto e registrar no handoff o que deixou de ser feito. | Instruções dos papéis. |
+
+- **Decisão do plano.** Com a entrega incompleta, avaliar se vale continuar a mesma sessão, com o motivo da recusa, em vez de abrir outra. Se não valer, a parada atual fica.
+- **Restrições.** Nenhuma permissão nova, e a ação recusada nunca é executada pelo Runner. Comando e saída brutos não entram no registro.
+- **Achados ligados.** `T109/9#R3` trata da mesma repetição falsa. `T109/9#R7`, `R9` e `R10` afetam a leitura do que foi recusado e precisam ser resolvidos ou respondidos aqui, porque a ação ilegível deixa de parar o ciclo.
+- **Workflow sugerido.** `critical`, porque a tarefa afrouxa uma parada de segurança. Só uma pessoa marca esse perfil.
+- **Documentação.** ADR, porque muda a decisão de T109.

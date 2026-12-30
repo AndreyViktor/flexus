@@ -153,6 +153,8 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T123 | TODO | T121 | N · comparar com e sem o Context Builder | Mostra nos gráficos se o pacote de contexto está baixando o custo das tarefas. Um filtro separa as tarefas feitas com ele e sem ele. [Especificação](specs/fase-n-instalacao.md#t123). |
 | T124 | TODO | T037 | N · Context Builder por padrão | Entrega a cada agente um contexto inicial já montado, sem depender de uma opção ao iniciar o ciclo. No experimento, isso reduziu o custo em 21,9 %. Cada projeto pode desligar. [Especificação](specs/fase-n-instalacao.md#t124). |
 | T125 | TODO | T081,T101 | N · não repetir gates durante a espera | Encurta o início de duas tarefas em paralelo. A que espera a vez aproveita os gates que a outra acabou de aprovar no mesmo commit, em vez de repetir cerca de 12 min. [Especificação](specs/fase-n-instalacao.md#t125). |
+| T126 | TODO | T032,T062 | N · contar leituras repetidas pelas linhas | Corrige um número que hoje sai alto demais. Ler um arquivo grande em partes deixa de contar como leitura repetida. [Especificação](specs/fase-n-instalacao.md#t126). |
+| T127 | TODO | T109,T117 | N · continuar depois de uma recusa | Evita parar o ciclo quando o agente aceita uma recusa e entrega tudo sem a ação recusada. Insistir na ação, ou uma ação de risco como push e credencial, continua parando. [Especificação](specs/fase-n-instalacao.md#t127). |
 
 ## Fase O
 
