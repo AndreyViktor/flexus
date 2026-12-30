@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from providers import HARNESSES, Agent, HarnessError
-from runner import cycle, delivery, state
+from runner import cycle, handoff_checks, state
 from runner.delivery import Delivery
 from runner.state import StateError
 from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLAN_LISTS, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
@@ -193,7 +193,7 @@ class InterruptionTests(ResumeCase):
         criteria = [{"criterion": f"critério {number}", "verification": RED_TEST} for number in (1, 2)]
         judged = [{"criterion": f"C{number}", "status": "proven", "evidence": "e"} for number in (1, 2)]
         # The earlier runtime accepted a plan 0.1.0 and stopped before the review.
-        with patch.object(delivery, "HANDOFF_VERSION", "0.1.0"):
+        with patch.object(handoff_checks, "HANDOFF_VERSION", "0.1.0"):
             self.interrupted((4, "before"), **{
                 PLANNER: [lambda: self.plan(version="0.1.0", criteria=criteria, **EARLIER[PLANNER])],
                 TESTER: [lambda: self.red(version="0.1.0", **EARLIER[TESTER])],
@@ -205,7 +205,7 @@ class InterruptionTests(ResumeCase):
     def test_review_0_3_0_accepted_before_the_promotion_returns_every_finding(self):
         # C9: the recorded review keeps the rule of its version, so its medium finding blocks.
         earlier = {"version": "0.3.0"}
-        with patch.object(delivery, "HANDOFF_VERSION", "0.3.0"):
+        with patch.object(handoff_checks, "HANDOFF_VERSION", "0.3.0"):
             self.interrupted((5, "before"), **{
                 PLANNER: [lambda: self.plan(**earlier)], TESTER: [lambda: self.red(**earlier)],
                 DEVELOPER: [lambda: self.implement(**earlier)],
@@ -219,7 +219,7 @@ class InterruptionTests(ResumeCase):
         criteria = [{"id": f"C{number}", "criterion": f"critério {number}", "verification": RED_TEST} for number in (1, 2)]
         judged = [{"criterion": f"C{number}", "status": "proven", "evidence": "e"} for number in (1, 2)]
         # The runtime before T033 accepted handoffs 0.2.0 and stopped before the review.
-        with patch.object(delivery, "HANDOFF_VERSION", "0.2.0"):
+        with patch.object(handoff_checks, "HANDOFF_VERSION", "0.2.0"):
             self.interrupted((4, "before"), **{
                 PLANNER: [lambda: self.plan(version="0.2.0", criteria=criteria, **EARLIER[PLANNER])],
                 TESTER: [lambda: self.red(version="0.2.0", **EARLIER[TESTER])],

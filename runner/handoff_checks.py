@@ -10,15 +10,17 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 from flexus_config import workflows as profiles
+from flexus_config.configuration import ConfigError
 from providers.contract import Metrics
 from runner import findings as backlogged, refusals
+from runner.backlog import BASELINE, parse_tasks, validate_profiles, validate_separations
 from runner.gates import versionable
-from runner.handoffs import PLAN_WITH_FILES
-from runner.outcomes import DeliveryError, PermissionDenied, RecoverableError, ScopeViolation
+from runner.handoffs import HANDOFF_VERSION, PLAN_WITH_FILES, read_handoff
+from runner.outcomes import DeliveryError, HumanWait, PermissionDenied, RecoverableError, ScopeViolation
 from runner.prompt import listed
 from runner.reading import git, marked_conflicts
-from runner.resumption import CONFIG, concludes, project_config
-from runner.roles import FINDINGS, SECOND_REVIEWER, changes, handoff_number
+from runner.resumption import CONFIG, agents_changed, concludes, project_config
+from runner.roles import BACKLOG, FINDINGS, SECOND_REVIEWER, changes, existing_tests, handoff_number, in_scope
 
 SEVERITY_ORDER = ("note", "low", "medium", "high")
 
@@ -35,9 +37,55 @@ def approval_state(roles: Sequence[str], role: str, review: dict, first: dict | 
     return "DONE" if concludes(roles, role, review, first) else "IN_PROGRESS"
 
 
+def backlog_state(root: Path, task_id: str, measured: str, committed: bool) -> str | None:
+    """The state of the task in the backlog, of HEAD when committed. A wait for a person raises HumanWait."""
+    content = (git(root, "show", f"HEAD:{BACKLOG}") if committed
+               else (root / BACKLOG).read_text(encoding="utf-8"))
+    tasks = parse_tasks(content)
+    BASELINE["check_pending_tasks"]([task for task in tasks if task.id != task_id])
+    current = next((task for task in tasks if task.id == task_id), None)
+    if current and current.state == "BLOCKED" and current.human_wait:
+        # No review follows, so the next attempt must not inherit a weaker test.
+        altered = existing_tests(changes(root, measured, git(root, "rev-parse", "HEAD")))
+        if altered:
+            raise DeliveryError(f"{task_id}: espera humana com testes existentes alterados sem revisão: "
+                                f"{', '.join(sorted(altered))}. Parado.")
+        raise HumanWait
+    return current.state if current else None
+
+
 def check_state(task_id: str, role: str, state: str | None, expected: str) -> None:
     if state != expected:
         raise DeliveryError(f"{task_id}: {role} deixou o estado {state!r}; esperado {expected}. Parado.")
+
+
+def check_scope(root: Path, task_id: str, role: str, own: str, before: str, head: str,
+                changed: dict[str, str]) -> None:
+    """Refuse a change outside the role, of the agents or of the markers that only a person writes."""
+    outside = [path for path in changed if not in_scope(role, path, own, task_id)]
+    if outside:
+        raise ScopeViolation(f"{task_id}: {role} alterou arquivos fora do papel: {', '.join(outside)}. Parado.")
+    if CONFIG in changed and agents_changed(root, before, head):
+        # Only a person changes the agents, by a commit of its own accepted with run --resume --accept-config.
+        raise ScopeViolation(f"{task_id}: {role} alterou o campo agents de {CONFIG}. Parado.")
+    if BACKLOG in changed:
+        # Checked before the state, so that a human wait does not skip it.
+        known, updated = (parse_tasks(git(root, "show", f"{commit}:{BACKLOG}")) for commit in (before, head))
+        validate_profiles(known, updated)
+        validate_separations(known, updated)
+
+
+def committed_handoff(root: Path, task_id: str, role: str, own: str, head: str) -> dict:
+    """The valid handoff of the session, in the version that a new one writes."""
+    try:
+        handoff = read_handoff(git(root, "show", f"{head}:{own}"), role, task_id, own)
+    except ConfigError as exc:
+        raise RecoverableError(str(exc)) from exc
+    except UnicodeDecodeError:
+        raise RecoverableError(f"{own}: o handoff precisa estar em UTF-8.") from None
+    if handoff["version"] != HANDOFF_VERSION:
+        raise RecoverableError(f"{own}: uma sessão nova grava o handoff na versão {HANDOFF_VERSION}.")
+    return handoff
 
 
 def check_denials(task_id: str, role: str, metrics: Metrics, failure: str | None = None) -> None:
