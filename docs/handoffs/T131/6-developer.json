@@ -1,0 +1,90 @@
+{
+  "version": "0.4.0",
+  "task": "T131",
+  "role": "developer",
+  "summary": "Entrega dos commits 4f4b072 a 3d9fc57: locks, pasta de dados e empacotamento em módulos próprios, e os seis módulos fora do ciclo de imports, sem mudança de comportamento. A falha anterior de runner-recovery não se reproduziu; nenhum código ou teste mudou na retomada.",
+  "evidence": [
+    "docs/evidence/T131.md"
+  ],
+  "decisions": [
+    "Sem reexportar os nomes antigos, como o plano decidiu: quem usa importa do módulo novo.",
+    "home.migrate foi dividida com home._apply, o trecho sob o lock das versões, na mesma ordem e com as mesmas mensagens.",
+    "controller.start perdeu a conferência de --parallel para controller._require_parallel, porque a mudança de imports na função exigiu reduzir a complexidade dela.",
+    "A falha de test_signals_stop_every_running_gate não recebeu correção: não se reproduziu e o caminho dela não passa por módulo alterado."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/locks.py",
+      "symbols": [
+        "Busy",
+        "LOCK",
+        "VERSIONS_LOCK",
+        "lock_path",
+        "acquire",
+        "exclusive",
+        "single_cycle",
+        "versions_lock"
+      ]
+    },
+    {
+      "path": "runner/data_folder.py",
+      "symbols": [
+        "Record",
+        "record",
+        "save",
+        "incomplete",
+        "data",
+        "previous",
+        "stable",
+        "task_prefix",
+        "supported",
+        "destination"
+      ]
+    },
+    {
+      "path": "runner/packaging.py",
+      "symbols": [
+        "BUILDER",
+        "release"
+      ]
+    },
+    {
+      "path": "runner/home.py",
+      "symbols": [
+        "_apply",
+        "migrate"
+      ]
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "_require_parallel",
+        "start"
+      ]
+    }
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_home.py",
+      "reason": "os nomes movidos passam a vir de data_folder e locks; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "reason": "previous, save, Record e stable vêm de data_folder, e Busy vem de locks; nenhum valor esperado mudou"
+    },
+    {
+      "path": "tests/runner/test_executions.py",
+      "reason": "saiu o import de exclusive, que o arquivo não usava e que o code-limits passou a cobrar no caminho novo"
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "reason": "exclusive vem de locks"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "task_prefix vem de data_folder"
+    }
+  ]
+}
