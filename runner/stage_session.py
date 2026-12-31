@@ -9,7 +9,8 @@ from providers.contract import Metrics
 from runner import telemetry
 from runner.handoff_checks import check_denials
 from runner.session import open_session
-from runner.state import SESSION_ID, now
+from runner.moments import now
+from runner.state import SESSION_ID
 
 if TYPE_CHECKING:
     from runner.delivery import Delivery

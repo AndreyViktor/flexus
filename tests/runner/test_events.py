@@ -12,7 +12,7 @@ from providers import HarnessError
 from providers.contract import Waiting
 from runner import cycle, gates, telemetry
 from runner.telemetry import Telemetry
-from runner import state
+from runner import moments, state
 from runner.state import CANCEL, PAUSE
 from delivery_case import DEVELOPER, PLANNER, REVIEWER, DeliveryCase, finding
 from test_resume import ResumeCase
@@ -245,7 +245,7 @@ class LifecycleEventTests(ResumeCase):
         self.addCleanup(temporary.cleanup)
         self.events = Path(temporary.name)
         self.time = START
-        clock = patch.object(state, "now", lambda: self.time.strftime(state.MOMENT))
+        clock = patch.object(moments, "now", lambda: self.time.strftime(state.MOMENT))
         clock.start()
         self.addCleanup(clock.stop)
 

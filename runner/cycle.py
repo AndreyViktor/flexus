@@ -20,7 +20,7 @@ from runner.cycle_sequence import Sequence
 from runner.executions import PRINCIPAL
 from runner.delivery import BACKLOG
 from runner.integration import Integration
-from runner import state
+from runner import moments, state
 from runner.state import ENDED, WAITING, Execution
 from runner import telemetry
 from runner.telemetry import Events
@@ -65,7 +65,7 @@ def recorded_execution(execution: Execution, *, early: bool = False) -> dict:
     waiting = document["state"] in (*WAITING.values(), "paused") and document.get("wait")
     resumes_at = waiting["resumes_at"] if waiting else None
     if resumes_at:
-        left = int((state.parse_moment(resumes_at) - state.parse_moment(state.now())).total_seconds())
+        left = int((moments.parse_moment(resumes_at) - moments.parse_moment(moments.now())).total_seconds())
         if left > 0 and not early:
             raise RuntimeError(f"Retomada recusada: espera por {document['cause']} até {resumes_at}. Faltam "
                                f"{left // 3600}h{left // 60 % 60:02}min{left % 60:02}s. Use --now para tentar antes.")
@@ -93,7 +93,7 @@ def scheduled_event(document: dict | None, moment: str) -> dict | None:
         return event(LIMIT)
     else:
         due = state.later(SILENT_WAITS[wait["count"] - 1], document["updated_at"])
-    if state.parse_moment(moment) < state.parse_moment(due):
+    if moments.parse_moment(moment) < moments.parse_moment(due):
         return event(WAIT, due=due)
     if used >= limit:
         return event(LIMIT, due=due)
@@ -114,7 +114,7 @@ class Schedule:
                notify: Callable[[dict], None] | None = None) -> dict | None:
         """Notify receives each decision of this command that is new in the log."""
         self.events, self.notify = events, notify
-        event = scheduled_event(document, state.now())
+        event = scheduled_event(document, moments.now())
         if event and event["event"] == RESUME:
             self.pending = event
         elif event:
@@ -122,12 +122,12 @@ class Schedule:
         return event
 
     def _record(self, event: dict) -> None:
-        if self.events.append(event, state.now()) and self.notify:
+        if self.events.append(event, moments.now()) and self.notify:
             self.notify(event)
 
     def adopt(self) -> None:
         event, self.pending = self.pending, None
-        self.events.append(event, state.now())
+        self.events.append(event, moments.now())
 
     def spend(self) -> None:
         """The unit of the pending resumption was recorded without an adoption."""

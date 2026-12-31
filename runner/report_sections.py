@@ -10,7 +10,7 @@ import json
 
 from providers.contract import TOKEN_CATEGORIES
 from runner import prices, telemetry
-from runner.state import parse_moment
+from runner.moments import parse_moment
 
 # Origin of each value: measured by the Runner, reported by the harness or estimated from the price table.
 MEASURED, REPORTED, ESTIMATED, ABSENT = "measured", "harness", "estimated", "absent"

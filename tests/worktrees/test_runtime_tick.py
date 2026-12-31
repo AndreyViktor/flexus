@@ -36,8 +36,8 @@ class TickTests(WorktreeCase):
         """Install a runtime whose clock is a file. Production code has no option for that."""
         self.clock = self.root / "clock"
         self.clock.write_text(str(int(time.time())))
-        self.write("runner/state.py", (self.dev / "runner/state.py").read_text() + (
-            "\n\ndef now():\n"
+        self.write("runner/moments.py", (self.dev / "runner/moments.py").read_text() + (
+            "\n\nfrom pathlib import Path\n\n\ndef now():\n"
             f"    seconds = int(Path({str(self.clock)!r}).read_text())\n"
             "    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(MOMENT)\n"))
         self.change_agent("int(time.time()) + 3600", 'int((fixture / "clock").read_text()) + 3600')

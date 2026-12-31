@@ -8,7 +8,7 @@ import datetime
 from statistics import median
 from typing import Callable
 
-from runner import state
+from runner import moments, state
 
 RUNNING, LOST, UNKNOWN, PASSED, FINISHED, STOPPED = "running", "lost", "unknown", "passed", "finished", "stopped"
 # A cycle that only checks the project of an experiment is not of this project.
@@ -39,7 +39,7 @@ def open_round(events: list[dict]) -> dict | None:
 
 
 def _moment(stamp: str) -> datetime.datetime:
-    return datetime.datetime.strptime(stamp, state.MOMENT)
+    return datetime.datetime.strptime(stamp, moments.MOMENT)
 
 
 def _seconds(start: str, end: str) -> float:

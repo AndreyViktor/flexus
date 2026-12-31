@@ -15,7 +15,7 @@ from panel_case import BASE, at, repository, runner_cycle
 from panel.__main__ import Panel
 from panel.source import Source
 from providers.contract import Waiting
-from runner import executions, state, telemetry
+from runner import executions, moments, state, telemetry
 from runner.outcomes import DeliveryError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "worktrees"))
@@ -38,7 +38,7 @@ class ExecutionsTest(unittest.TestCase):
                 executions.reserve(self.common, self.project, "T002", planning=True):
             source = Source(self.project)
             source.refresh()
-            with mock.patch.object(state, "now", lambda: at(10)):
+            with mock.patch.object(moments, "now", lambda: at(10)):
                 status = source.status()
         self.assertEqual(len(status.get("executions") or []), 2)
 
@@ -86,12 +86,12 @@ class CardsTest(unittest.TestCase):
     def status(self, now=at(10), promoted=None):
         source = Source(self.project, promoted)
         source.refresh()
-        with mock.patch.object(state, "now", lambda: now):
+        with mock.patch.object(moments, "now", lambda: now):
             return source.status()
 
     def machine(self, *others):
         panel = Panel([self.project, *others])
-        with mock.patch.object(state, "now", lambda: at(10)):
+        with mock.patch.object(moments, "now", lambda: at(10)):
             return panel.get("/api/projects/projeto/status")
 
     def test_each_execution_has_its_cycle_and_commands_that_name_it(self):
@@ -116,7 +116,7 @@ class CardsTest(unittest.TestCase):
         record = self.reserve(task)
         records = telemetry.Telemetry(self.project / ".git" / telemetry.DIRECTORY)
         records.name = alive(second)
-        with mock.patch.object(state, "now", lambda: at(0)):
+        with mock.patch.object(moments, "now", lambda: at(0)):
             records.start("implementation", record.id, state.current_process(), None, task, 1)
             records.gates_open("task", BASE, False, ["runner"])
         self.addCleanup(records._events.close)

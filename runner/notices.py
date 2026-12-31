@@ -15,7 +15,7 @@ import sys
 from typing import Sequence
 
 from providers.contract import INTERRUPTED, QUOTA
-from runner import state
+from runner import moments, state
 from runner.cycle import LIMIT, REFUSED
 from runner.gates import stop
 from runner.scheduler import SYSTEM_PATH
@@ -145,7 +145,7 @@ class Notices:
     def _send(self, name: str, source: dict, **values) -> None:
         if name not in self.policy.events:
             return
-        notice = {"version": NOTICE_VERSION, "event": name, "reason": None, "at": state.now(), "project": self.project,
+        notice = {"version": NOTICE_VERSION, "event": name, "reason": None, "at": moments.now(), "project": self.project,
                   "cycle": source.get("cycle"), "task": source.get("task"), "role": source.get("role"),
                   "cause": None, "resumes_at": None, "code": None, **values}
         notice = {key: mask(value) if isinstance(value, str) else value for key, value in notice.items()}

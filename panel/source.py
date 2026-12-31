@@ -20,7 +20,7 @@ from panel import workflows
 from panel.comparison import comparison
 from panel.difference import difference
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total
-from runner import backlog, executions, experiment, experiment_report, ledger, prices, report, state, telemetry
+from runner import backlog, executions, experiment, experiment_report, ledger, moments, prices, report, state, telemetry
 from runner.roles import DEVELOPER, TESTER
 
 BACKLOG = "docs/TASKS.md"
@@ -86,7 +86,7 @@ class Reader:
 
 
 def _stamp(nanoseconds: int) -> str:
-    return datetime.datetime.fromtimestamp(nanoseconds / 1e9, datetime.timezone.utc).strftime(state.MOMENT)
+    return datetime.datetime.fromtimestamp(nanoseconds / 1e9, datetime.timezone.utc).strftime(moments.MOMENT)
 
 
 def _order(rows: list[dict]) -> list[str]:
@@ -96,6 +96,13 @@ def _order(rows: list[dict]) -> list[str]:
         found.pop(row["task"], None)
         found[row["task"]] = None
     return list(found)
+
+
+def _standing(common: Path, events: list[dict], at: str, known: dict | None) -> tuple[dict | None, list[dict]]:
+    """The recorded execution and the checks. During a check, the record still says how the previous cycle ended."""
+    recorded = live.recorded(common, at)
+    checks = live.checks(events, at, known=known)
+    return None if live.current_check(checks, recorded) else recorded, checks
 
 
 class Source:
@@ -168,7 +175,7 @@ class Source:
     def experimenting(self) -> bool:
         """Whether the cycle that runs now belongs to the experiment, whose protocol nobody may interrupt."""
         running = [cycle for cycle in self._cycles() if cycle["state"] == live.RUNNING]
-        return any(item["purpose"] == EXPERIMENT for item in [*running, *live.checks(self.events, state.now())])
+        return any(item["purpose"] == EXPERIMENT for item in [*running, *live.checks(self.events, moments.now())])
 
     def _commands(self, following: str | None, execution: str | None = None) -> dict:
         """What a person writes in the terminal, or nothing without the promoted runtime."""
@@ -257,18 +264,14 @@ class Source:
             flow = {**declared.defaults()[entry["workflow"]["name"]], "roles": entry["workflow"]["roles"]}
             return diagram.steps(flow, [], entry["sessions"], "finished")
 
-        records = history.Records(self.events, self.rows, self.trials, state.now(), draw,
+        records = history.Records(self.events, self.rows, self.trials, moments.now(), draw,
                                   {name: item["title"] for name, item in tasks.items()})
         return records.listed() if cycle is None else records.opened(cycle, task)
 
     def status(self) -> dict:
-        found, at = self._board(), state.now()
+        found, at = self._board(), moments.now()
         tasks = {task["id"]: task for task in found["tasks"]}
-        recorded = live.recorded(self.common, at)
-        checks = live.checks(self.events, at, known=self.usual)
-        if live.current_check(checks, recorded):
-            # The record still says how the previous cycle ended.
-            recorded = None
+        recorded, checks = _standing(self.common, self.events, at, self.usual)
         opened = live.opened_executions(self.common, recorded, at)
         cycles = self._cycles({(item["task"], item["attempt"]) for item in opened})
         live.link(cycles, opened)

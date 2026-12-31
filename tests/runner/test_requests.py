@@ -4,7 +4,7 @@ import io
 from unittest.mock import patch
 
 from providers.contract import Waiting
-from runner import cycle, state
+from runner import cycle, moments, state
 from runner.state import CANCEL, PAUSE, Execution, StateError
 
 REASONS = {PAUSE: None, CANCEL: "scope"}
@@ -88,7 +88,7 @@ class RequestTests(StateCase):
     def test_pause_without_a_cycle_keeps_the_time_of_the_stop(self):
         self.close(Waiting("cota", "quota", "codex", None, 1))
         before = self.load()
-        with patch.object(state, "now", lambda: "2030-01-01T00:00:00Z"):
+        with patch.object(moments, "now", lambda: "2030-01-01T00:00:00Z"):
             self.assertTrue(Execution(self.directory).apply(PAUSE))
             self.assertEqual(self.load(), {**before, "state": "paused"})
             self.assertFalse(Execution(self.directory).apply(PAUSE))

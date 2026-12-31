@@ -14,7 +14,7 @@ from panel_case import (CYCLE, DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND, TEST
 from flexus_config import workflows as declared
 from panel import diagram, source as panel_source
 from providers.contract import Waiting
-from runner import state, telemetry
+from runner import moments, state, telemetry
 from runner.outcomes import DeliveryError
 
 COMMIT = "0" * 40
@@ -194,7 +194,7 @@ class StatusDiagramTest(unittest.TestCase):
     def status(self, now=at(10)):
         source = panel_source.Source(self.project)
         source.refresh()
-        with mock.patch.object(state, "now", lambda: now):
+        with mock.patch.object(moments, "now", lambda: now):
             return source.status()
 
     def task(self, found, name="T001"):

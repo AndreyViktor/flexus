@@ -11,7 +11,7 @@ import sys
 import time
 from typing import Callable
 
-from runner import opening, state, telemetry
+from runner import moments, opening, state, telemetry
 from runner.executions import PRINCIPAL
 from runner.opening import open_round
 from runner.report import TOKENS
@@ -28,11 +28,11 @@ INTERRUPTED = 130
 
 
 def _moment(text: str) -> datetime.datetime:
-    return datetime.datetime.strptime(text, state.MOMENT).replace(tzinfo=datetime.timezone.utc)
+    return datetime.datetime.strptime(text, moments.MOMENT).replace(tzinfo=datetime.timezone.utc)
 
 
 def _stamp(moment: datetime.datetime) -> str:
-    return moment.astimezone(datetime.timezone.utc).strftime(state.MOMENT)
+    return moment.astimezone(datetime.timezone.utc).strftime(moments.MOMENT)
 
 
 def _readable(load: Callable[[Path], list], path: Path) -> list:

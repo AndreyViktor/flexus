@@ -12,7 +12,7 @@ import time
 from pathlib import PurePosixPath
 
 from providers.contract import Waiting
-from runner import executions, state, tracking
+from runner import executions, moments, state, tracking
 from runner.backlog import BASELINE, Task, effective
 from runner.limits import POLL
 from runner.outcomes import DeliveryError
@@ -160,6 +160,15 @@ class Files:
     def reserved(self) -> bool:
         return _read(self.record.directory)[0]
 
+    def _blocking(self, files: list[str]) -> list[tuple[executions.Record, list[str]]]:
+        """The executions that use one of the files, or whose files are unknown. It runs with the mutex."""
+        found = []
+        for other, known, used in others(self.common, self.record.id):
+            common_files = files if not known else overlap(files, used or [])
+            if not known or common_files:
+                found.append((other, common_files))
+        return found
+
     def wait(self, planned: set[str], attend, record_wait, waiting=None) -> None:
         """Reserve the planned files, after waiting for every execution that uses one of them.
 
@@ -173,11 +182,7 @@ class Files:
         since, seen, holders, paths = None, None, set(), set()
         while True:
             with executions._mutex(self.common):
-                blocking = []
-                for other, known, used in others(self.common, self.record.id):
-                    common_files = files if not known else overlap(files, used or [])
-                    if not known or common_files:
-                        blocking.append((other, common_files))
+                blocking = self._blocking(files)
                 if not blocking:
                     executions.keep_files(self.record.directory, files)
                     break
@@ -191,7 +196,7 @@ class Files:
                 print(f"{task}: aguardando {names} por arquivos em comum: "
                       f"{', '.join(sorted(paths)) or 'arquivos desconhecidos'}.", flush=True)
             if since is None:
-                since = state.now(), time.monotonic()
+                since = moments.now(), time.monotonic()
                 if waiting:
                     waiting(sorted(holders), sorted(paths))
             attend()

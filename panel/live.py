@@ -10,8 +10,8 @@ from typing import Callable
 
 from panel import rounds
 from panel.records import EXPERIMENT, total, usual
-from runner import cycle as cycling, executions, opening, state
-from runner.state import parse_moment
+from runner import cycle as cycling, executions, moments, opening, state
+from runner.moments import parse_moment
 from runner.status import IDLE_MINUTES
 from runner.telemetry import FAILED, FINISHED, ROUND
 
@@ -64,7 +64,7 @@ def _seconds(start: str, end: str) -> float:
 
 
 def _before(moment: str, seconds: float) -> str:
-    return (parse_moment(moment) - datetime.timedelta(seconds=seconds)).strftime(state.MOMENT)
+    return (parse_moment(moment) - datetime.timedelta(seconds=seconds)).strftime(moments.MOMENT)
 
 
 def finish(row: dict) -> str | None:
@@ -99,7 +99,7 @@ def recorded(directory: Path, at: str | None = None) -> dict | None:
         return None
     cycle, task, request = document["cycle"], document["task"], execution.requested()
     return {"task": task["id"], "attempt": task["attempt"], "state": document["state"], "cause": document["cause"],
-            "alone": not request and _continues(document, at or state.now()),
+            "alone": not request and _continues(document, at or moments.now()),
             "updated_at": document["updated_at"],
             "until": document.get("wait", {}).get("resumes_at"), "request": request["action"] if request else None,
             "queue": cycle["queue"] or [], "auto_resume": cycle.get("auto_resume"),

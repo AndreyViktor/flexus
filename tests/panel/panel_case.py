@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 from flexus_config import workflows as declared  # noqa: E402
 from panel.records import RAW, VALUES  # noqa: E402
-from runner import executions, report, state, telemetry  # noqa: E402
+from runner import executions, moments, report, state, telemetry  # noqa: E402
 
 CYCLE = "20261222T232930-14700"
 PLANNER, TESTER, DEVELOPER, REVIEWER = ROLES = ["technical_planner", "tester", "developer", "reviewer"]
@@ -100,7 +100,7 @@ def runner_cycle(project, error=None, request=None, name=CYCLE, minute=0, queue=
     execution = state.Execution((record.directory if record else common) / state.DIRECTORY, facts, agents,
                                 settled=records.request,
                                 claims=record and executions.Claims(common, record.id))
-    with mock.patch.object(state, "now", lambda: at(minute)):
+    with mock.patch.object(moments, "now", lambda: at(minute)):
         execution.begin(task, BASE, DEVELOPER, selection=[task, *queue], queue=list(queue), limit=1 + len(queue),
                         started=1, corrections=2, workflow=workflow)
         records.begin(task, execution.document)
@@ -127,5 +127,5 @@ def runner_request(project, action, name, minute=0):
     common = project / ".git"
     records = telemetry.Telemetry(common / telemetry.DIRECTORY)
     records.name = name
-    with mock.patch.object(state, "now", lambda: at(minute)), records:
+    with mock.patch.object(moments, "now", lambda: at(minute)), records:
         state.Execution(common / state.DIRECTORY, settled=records.request).apply(action, "scope")

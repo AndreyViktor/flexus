@@ -10,7 +10,7 @@ from panel_case import CYCLE, ROLES, SECOND, at, critical, repository, runner_cy
 
 from panel.source import Source
 from providers.contract import Waiting
-from runner import state
+from runner import moments, state
 from runner.outcomes import DeliveryError
 
 BACKLOG = "| T001 | {} | — | Primeira | Faz algo. |\n| T002 | TODO | T001 | Segunda | Faz outra. |\n"
@@ -33,7 +33,7 @@ class StopTest(unittest.TestCase):
     def status(self, now=at(10)):
         source = Source(self.project)
         source.refresh()
-        with mock.patch.object(state, "now", lambda: now):
+        with mock.patch.object(moments, "now", lambda: now):
             return source.status()
 
     def alerts(self, **values):

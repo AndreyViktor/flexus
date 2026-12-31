@@ -23,6 +23,8 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
 from providers.contract import HUMAN, INTERRUPTED, PROVIDER, QUOTA, Waiting, cause_of, group_active
+from runner import moments
+from runner.moments import MOMENT, StateError, parse_moment
 from runner.telemetry import mask
 
 DIRECTORY = "flexus-state"
@@ -39,30 +41,13 @@ WAITING = {QUOTA: "waiting_quota", PROVIDER: "waiting_provider"}
 # What a person may request while a cycle holds the lock, and the state that each request leads to.
 PAUSE, CANCEL = "pause", "cancel"
 REQUESTED = {PAUSE: "paused", CANCEL: "cancelled"}
-MOMENT = "%Y-%m-%dT%H:%M:%SZ"
 # Fields of `cycle` that each task moves forward. The others stay the same until the end.
 PROGRESS = ("selection", "queue", "limit", "started")
 SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
-class StateError(RuntimeError):
-    """The state cannot be trusted or written. No session follows."""
-
-
-def now() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime(MOMENT)
-
-
-def parse_moment(text: str) -> datetime.datetime:
-    """The schema checks the format, which still admits dates that do not exist."""
-    try:
-        return datetime.datetime.strptime(text, MOMENT)
-    except ValueError:
-        raise StateError(f"Estado da execução recusado: horário inválido {text}. O arquivo foi preservado.") from None
-
-
 def later(minutes: int, since: str | None = None) -> str:
-    return (parse_moment(since or now()) + datetime.timedelta(minutes=minutes)).strftime(MOMENT)
+    return (parse_moment(since or moments.now()) + datetime.timedelta(minutes=minutes)).strftime(MOMENT)
 
 
 def process_identity(pid: int) -> str | None:
@@ -193,7 +178,7 @@ class Execution:
         previous = self._previous(task_id, own)
         # Other executions of the repository may have taken numbers, and the pair of task and attempt never repeats.
         attempt = max(own, lowest)
-        moment = now()
+        moment = moments.now()
         document = {
             "version": VERSION, "state": "running", "cause": None, "updated_at": moment, "runner": self._runner(),
             "cycle": {**self.cycle, "selection": selection, "queue": queue, "limit": limit, "started": started},
@@ -239,7 +224,7 @@ class Execution:
         # The caller does not hold the lock, so another command may be writing too.
         temporary = self.directory / f"{REQUEST}.{os.getpid()}.tmp"
         try:
-            self._replace(path, temporary, {"version": VERSION, "action": action, "requested_at": now(),
+            self._replace(path, temporary, {"version": VERSION, "action": action, "requested_at": moments.now(),
                                                     **({"reason": reason} if reason else {})},
                           self.request_validator, keep=action == PAUSE)
         except FileExistsError:
@@ -539,7 +524,7 @@ class Execution:
     def _write(self, document: dict, *, touch: bool = True) -> None:
         """Replace the file at once, so a reader finds the previous state or the new one."""
         if touch:
-            document["updated_at"] = now()
+            document["updated_at"] = moments.now()
         path = self.directory / CURRENT
         try:
             # The lock of the cycle excludes another writer of this name.

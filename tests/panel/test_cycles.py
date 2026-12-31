@@ -10,7 +10,7 @@ from unittest import mock
 from panel_case import DEVELOPER, PLANNER, REVIEWER, ROOT, TESTER, at, event, gate, record, repository
 
 from panel.source import Source
-from runner import state, telemetry
+from runner import moments, state, telemetry
 
 BASE = "0" * 40
 FIRST, SECOND = "20261223T010000-1", "20261223T030000-2"
@@ -44,17 +44,17 @@ class CyclesTest(unittest.TestCase):
         leaves the task open, and stop ends the cycle with an error at that minute."""
         records = telemetry.Telemetry(self.common / telemetry.DIRECTORY)
         records.name = name
-        with mock.patch.object(state, "now", lambda: at(runs[0][1])):
+        with mock.patch.object(moments, "now", lambda: at(runs[0][1])):
             records.start("implementation", "principal", state.current_process(), queue, queue[0], len(queue))
         for task, begin, end, _, _ in runs:
-            with mock.patch.object(state, "now", lambda: at(begin)):
+            with mock.patch.object(moments, "now", lambda: at(begin)):
                 records.begin(task)
                 records.session(DEVELOPER, 3, 1, 1)
             if end is not None:
-                with mock.patch.object(state, "now", lambda: at(end)):
+                with mock.patch.object(moments, "now", lambda: at(end)):
                     records.task_end("done", BASE)
         when = stop if stop is not None else (runs[-1][2] or runs[-1][1])
-        with mock.patch.object(state, "now", lambda: at(when)):
+        with mock.patch.object(moments, "now", lambda: at(when)):
             with self.assertRaises(RuntimeError) if stop is not None else contextlib.nullcontext():
                 with records:
                     if stop is not None:

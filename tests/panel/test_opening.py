@@ -8,7 +8,7 @@ from unittest import mock
 from panel_case import BASE, DEVELOPER, repository
 
 from panel.source import Source
-from runner import state, telemetry
+from runner import moments, state, telemetry
 from runner.gates import FAIL, PASS, Gate, Result
 
 BACKLOG = "| T001 | TODO | — | um | evidência |\n| T002 | TODO | — | dois | evidência |\n"
@@ -35,13 +35,13 @@ class OpeningPanelTests(unittest.TestCase):
         """A cycle that checks the project for two minutes and then opens the tasks, or stops there."""
         records = telemetry.Telemetry(self.project / ".git" / telemetry.DIRECTORY)
         records.name = name
-        with mock.patch.object(state, "now", lambda: at(minute)):
+        with mock.patch.object(moments, "now", lambda: at(minute)):
             records.start("implementation", "principal", state.current_process(), None, "T001", 2)
             records.gates_open("task", BASE, False, ["stable"])
         if running:
             records._events.close()
             return
-        with mock.patch.object(state, "now", lambda: at(minute + 2)):
+        with mock.patch.object(moments, "now", lambda: at(minute + 2)):
             records.gate("task", BASE, Result(Gate("stable", "stable", None, None, True), status or PASS, "",
                                               duration=120.0, started=seconds(minute), finished=seconds(minute + 2)))
             for task in tasks:
@@ -61,7 +61,7 @@ class OpeningPanelTests(unittest.TestCase):
     def test_a_running_check_has_its_card_and_the_box_of_the_next_task(self):
         # The panel finds the process by the name of the cycle, which has its moment and number.
         self.record(f"{datetime.datetime.now():%Y%m%dT%H%M%S}-{os.getpid()}", 0, running=True)
-        with mock.patch.object(state, "now", lambda: at(1)):
+        with mock.patch.object(moments, "now", lambda: at(1)):
             found = self.status()
         check, = found["checks"]
         self.assertEqual((check["state"], check["task"], check["pending"], check["seconds"]),

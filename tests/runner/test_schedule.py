@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import CAUSES
-from runner import state
+from runner import moments, state
 from runner.cycle import LIMIT, REFUSED, RESUME, WAIT, Schedule, scheduled_event
 from runner.telemetry import Events
 
@@ -96,7 +96,7 @@ class EventTests(unittest.TestCase):
     def tick(self, document, error=None, **delta):
         """One command, up to the adoption of the state or to the error that refuses it."""
         schedule = Schedule()
-        with patch.object(state, "now", lambda: at(**delta)):
+        with patch.object(moments, "now", lambda: at(**delta)):
             event = schedule.decide(document, self.events)
             if event and event["event"] == RESUME:
                 if error:
@@ -122,11 +122,11 @@ class EventTests(unittest.TestCase):
     def test_only_a_new_decision_is_notified(self):
         received = []
         for document, minutes in ((waiting(limit=1, used=1), 20), (waiting(limit=1, used=1), 35)):
-            with patch.object(state, "now", lambda: at(minutes=minutes)):
+            with patch.object(moments, "now", lambda: at(minutes=minutes)):
                 Schedule().decide(document, self.events, notify=received.append)
         self.assertEqual([(item["event"], item["task"]) for item in received], [(LIMIT, "T001")])
         refused = Schedule()
-        with patch.object(state, "now", lambda: at(hours=1)):
+        with patch.object(moments, "now", lambda: at(hours=1)):
             refused.decide(waiting(), self.events, notify=received.append)
             refused.refuse(HarnessError("x", "configuration"))
         self.assertEqual([item["event"] for item in received], [LIMIT, REFUSED])

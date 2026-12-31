@@ -11,7 +11,7 @@ from typing import Callable
 from panel import costs, diagram, live, rounds, timeline
 from panel.records import EXPERIMENT, total
 from runner import opening
-from runner.state import parse_moment
+from runner.moments import parse_moment
 
 AHEAD = "ahead"
 TASK, RESUMED, STOP = "task", "resumed", "stop"

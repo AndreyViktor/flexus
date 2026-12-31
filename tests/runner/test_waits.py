@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Waiting
-from runner import cycle, state, telemetry
+from runner import cycle, moments, state, telemetry
 from runner.delivery import NoProgress
 from runner.outcomes import ModelUnavailable
 from runner.state import StateError
@@ -26,7 +26,7 @@ class WaitTests(ResumeCase):
         super().setUp()
         self.recoveries = 0
         self.time = START
-        clock = patch.object(state, "now", lambda: self.time.strftime(state.MOMENT))
+        clock = patch.object(moments, "now", lambda: self.time.strftime(state.MOMENT))
         clock.start()
         self.addCleanup(clock.stop)
 

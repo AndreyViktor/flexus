@@ -16,7 +16,7 @@ import sys
 from typing import IO, Callable, Sequence
 
 from providers.contract import PROVIDER, QUOTA, Metrics, Waiting, cause_of
-from runner import prices as price_table
+from runner import moments, prices as price_table
 from runner import versions
 from runner.versions import order
 
@@ -278,10 +278,9 @@ def describe(sessions: Sequence[Metrics]) -> str:
 
 def _moment(seconds: float | None) -> str | None:
     """UTC time of a gate run in the format of at, or None when it did not run."""
-    from runner.state import MOMENT
     if seconds is None:
         return None
-    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(MOMENT)
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(moments.MOMENT)
 
 
 class Telemetry:
@@ -378,9 +377,9 @@ class Telemetry:
             stopped = resumed["updated_at"]
             self._event("resume", previous_state=resumed["state"], cause=resumed["cause"], stopped_at=stopped)
             if wait := resumed.get("wait"):
-                from runner.state import now, parse_moment
                 self._event("wait_end", cause=wait["cause"], provider=wait["provider"], started_at=stopped,
-                            duration_seconds=int((parse_moment(now()) - parse_moment(stopped)).total_seconds()))
+                            duration_seconds=int((moments.parse_moment(moments.now())
+                                                  - moments.parse_moment(stopped)).total_seconds()))
         if self._configuration:
             self._event("configuration", **self._configuration)
             self._configuration = None
@@ -495,8 +494,7 @@ class Telemetry:
         self._code = code
 
     def _event(self, name: str, **values) -> None:
-        from runner.state import now
-        self.events.append({"version": EVENT_VERSION, "event": name, "at": now(), **self._context,
+        self.events.append({"version": EVENT_VERSION, "event": name, "at": moments.now(), **self._context,
                             "cycle": self.name, **values})
         if self._open_task or self._started:
             self._flush()

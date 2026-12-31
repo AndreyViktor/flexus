@@ -12,7 +12,7 @@ from panel_case import BASE, DEVELOPER, at, event, gate, repository, runner_cycl
 
 from panel import live, rounds
 from panel.source import Source
-from runner import state, telemetry
+from runner import moments, state, telemetry
 from runner.gates import BLOCKED, FAIL, PASS, Gate, Result
 
 COMMIT = "a" * 40
@@ -134,7 +134,7 @@ class PanelRoundsTest(unittest.TestCase):
     def checking(self, record):
         records = telemetry.Telemetry(self.project / ".git" / telemetry.DIRECTORY)
         records.name = self.name
-        with mock.patch.object(state, "now", lambda: at(0)):
+        with mock.patch.object(moments, "now", lambda: at(0)):
             records.start("implementation", "principal", state.current_process(), None, "T001", 1)
             record(records)
         records._events.close()

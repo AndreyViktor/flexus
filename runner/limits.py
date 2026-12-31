@@ -14,7 +14,7 @@ from pathlib import Path
 import time
 from typing import Callable
 
-from runner import state
+from runner import moments, state
 from runner.runtimes import Busy
 
 DIRECTORY = "flexus-limits"
@@ -156,7 +156,7 @@ def occupy(common: Path, kind: str, *, wait: bool = True, stopped: Callable[[], 
         if not wait or (kind == EXECUTIONS and values["excess"] == REFUSE):
             raise Full(full)
         if since is None:
-            since = state.now(), time.monotonic()
+            since = moments.now(), time.monotonic()
             print(f"{full} Aguardando vez.", flush=True)
             if waiting:
                 waiting()
