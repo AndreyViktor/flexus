@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import sys
 
-from runner.gates import git
+from runner.gate_base import git
 
 # The name of the lock of Flexus before the lock of each project, so that an earlier runtime still excludes its cycles.
 LOCK = "flexus-runtime.lock"

@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from runner import versions
-from runner.gates import git
+from runner.gate_base import git
 
 NUMBER = "VERSION"
 BUILDER = "launcher/flexus_build.py"

@@ -22,6 +22,7 @@ from typing import IO, Callable
 from flexus_config.configuration import ConfigError
 from runner import code_rules, doc_links, duplicates, import_cycles, leaked_secrets, telemetry
 from runner.changed_code import Change, Violation, changed_files, listed_paths, only, untracked
+from runner.gate_base import GateUnavailable
 from runner.handoffs import read_handoff
 from runner.roles import DEVELOPER, HANDOFFS
 
@@ -82,9 +83,6 @@ def _ruff(sources: dict[str, bytes]) -> dict[str, list[dict]]:
 
 
 def _unavailable(message: str) -> None:
-    # Imported here, since runner.gates imports this module.
-    from runner.gates import GateUnavailable
-
     raise GateUnavailable(f"O gate code-limits {message}.")
 
 

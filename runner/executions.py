@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 
-from runner import gates, state
+from runner import gate_base, state
 from runner.runtimes import Busy, exclusive, lock_path
 
 DIRECTORY = "flexus-executions"
@@ -32,7 +32,7 @@ TASK = re.compile(r"T[0-9]+")
 
 
 def git(root: Path, *args: str) -> str:
-    return gates.git(root, *args).strip()
+    return gate_base.git(root, *args).strip()
 
 
 @dataclass(frozen=True)

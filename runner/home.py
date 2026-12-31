@@ -18,7 +18,7 @@ from pathlib import Path
 import sys
 from typing import Callable
 
-from runner.gates import git
+from runner.gate_base import git
 from runner.runtimes import Busy, exclusive, is_version_worktree, versions_lock
 
 RECORD = "flexus-home.json"

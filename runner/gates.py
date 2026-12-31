@@ -21,10 +21,11 @@ from typing import IO, Callable, ContextManager, Iterable, Sequence
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, inside_project, resolve_config, unique_json_object, validate
-from providers.contract import CONFIGURATION, DELIVERY, SECURITY
+from providers.contract import DELIVERY, SECURITY
 from runner import code_limits
 from runner.backlog import TASK_ROW
 from runner.failures import MAX_TESTS, failed_tests, fingerprint
+from runner.gate_base import GateError, GateUnavailable, git
 from runner.prompt import failed_note
 from runner.reading import once, text
 
@@ -44,17 +45,6 @@ EVIDENCE = re.compile(r"\[Evidências?\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 Capture = Callable[[str, str], None]
 # Takes the turn of a round of gates and holds it while the context is open.
 Turn = Callable[[], ContextManager]
-class GateError(RuntimeError):
-    """The gates cannot support the conclusion of the stage."""
-
-    # A gate that impedes exceeded its time limit again after being repeated.
-    exceeded = False
-
-
-class GateUnavailable(GateError):
-    """A mandatory gate could not run or none applies. Another session does not correct this."""
-
-    cause = CONFIGURATION
 
 
 class GateTampering(GateError):
@@ -189,13 +179,6 @@ def read_catalog(text: str, label: str, scope: str) -> Catalog:
         except ValueError:
             raise ConfigError(f"{label}: data de expiração inválida para o gate {name}.") from None
     return Catalog(tuple(gates.values()), waivers, raw.get("parallel"))
-
-
-def git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=root, text=True, encoding="utf-8", capture_output=True)
-    if result.returncode:
-        raise GateError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
-    return result.stdout
 
 
 @once
