@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import time
@@ -136,8 +137,6 @@ def isolated(root: str, output: str, ids: str) -> int:
     """Run each module of the chosen tests in its own process, as the round with the probe did: two modules of the same
     name cannot be imported together.
     """
-    import subprocess
-
     grouped: dict[str, list[str]] = {}
     for module, name in json.loads(Path(ids).read_text(encoding="utf-8")):
         grouped.setdefault(module, []).append(name)

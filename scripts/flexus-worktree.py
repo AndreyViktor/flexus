@@ -10,8 +10,9 @@ import signal
 import sys
 from typing import TYPE_CHECKING, Callable
 
+# imports internos: main define o caminho dos módulos ao iniciar, e cada comando carrega só o que usa
 if TYPE_CHECKING:
-    # Names of the annotations. Each function imports what it uses, after main sets the path of the modules.
+    # Names of the annotations.
     from runner import gates
     from runner.cycle import Schedule
     from runner.pinned_prompt import Instructions

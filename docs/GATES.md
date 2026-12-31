@@ -138,13 +138,18 @@ O mesmo verificador reprova, sempre no que a tarefa introduziu e sem exceção d
 | Sem uso | Função, classe, método ou variável de módulo Python cujo nome nada lê fora do próprio corpo, quando na referência não existia ou tinha uso. |
 | `except` | `except` sem tipo, de `Exception` ou de `BaseException`, novo ou alterado, que não relança nem lê o erro capturado. |
 | Fronteira | Import novo de um pacote por outro que uma fronteira declarada proíbe, inclusive relativo ou dentro de função. |
+| Import interno | Import dentro de função ou de classe, sem motivo escrito, que a referência não tinha. A saída traz arquivo, linha e módulo. |
 | Segredo | Chave privada ou token em formato conhecido, em qualquer arquivo alterado. A saída traz arquivo e linha, nunca o valor. |
 | Documentos | Link ou âncora quebrados em qualquer `.md`, e caminho inexistente entre crases num `.md` alterado. |
 
 `quality-gates/code-rules.json` ([schema](../schemas/code-rules-0.1.0.schema.json)) declara `used`, com os nomes chamados por texto ou por outro projeto, e `boundaries`, com `from`, `to` e `reason`. Sem o arquivo, não há fronteiras nem nomes. Um arquivo inválido reprova. As fronteiras da referência continuam valendo na entrega que as retira. Uma entrada nova em `used` vale na própria entrega e vira a linha `Uso declarado` no prompt das revisões.
 
+O motivo de um import interno é um comentário, `# import interno: <motivo>` no fim de uma linha do import ou sozinho na linha de cima. Para o arquivo inteiro, `# imports internos: <motivo>` sozinho na coluna 0. Marca sem texto não vale. Cada motivo novo vira a linha `Motivo de import interno` ou `Motivo de imports internos` no prompt das revisões. Veja o [ADR 0051](adr/0051-imports-no-topo.md).
+
 Limites das regras:
 
+- Import sob `if` ou `try` no nível do módulo não é interno, e import por texto, como `importlib`, não é visto. A comparação é pelo nome do módulo: o import que só mudou de lugar passa.
+- Num arquivo com motivo para o arquivo inteiro, um import interno novo passa sem linha própria para a revisão.
 - A busca de uso compara só o nome, sem tipos: um homônimo em uso esconde código morto. Texto e anotação entre aspas não contam, salvo `__all__`.
 - Não são julgados nomes iniciados por `__`, funções `test*`, classes de arquivos `test*.py`, métodos de classe que herda de outra, atributos de classe e parâmetros.
 - Ficam fora dos documentos `docs/history/progress/` e `docs/FINDINGS.md`, que recebem texto movido de outros lugares. Um caminho é citado quando começa por uma pasta do projeto, tem extensão e não tem espaço nem curinga. Título setext não gera âncora.

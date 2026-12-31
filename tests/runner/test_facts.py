@@ -62,6 +62,18 @@ class FactsAndRequirementTests(DeliveryCase):
                          [False, False, False, True])
         self.assertTrue(any(line.startswith("Duplicação: copies.py") for line in self.blocks(3)[0]))
 
+    def test_only_the_review_receives_the_reason_of_an_inner_import(self):
+        """T132: the gate accepts the written reason, and the review judges it."""
+        def kept():
+            self.implement()
+            self.write("late.py", "def load(text):\n    import json  # import interno: caro\n"
+                                  "    return json.loads(text)\n\n\nprint(load)\n")
+
+        result, _ = self.run_task(developer=[kept])
+        self.assertEqual((result, self.roles()), (0, FULL))
+        line = "Motivo de import interno: late.py · json · caro"
+        self.assertEqual([line in session["prompt"] for session in self.sessions], [False, False, False, True])
+
     def test_claim_lines_name_the_handoff_they_come_from(self):
         planner = [lambda: self.plan(exception=EXCEPTION)]
         result, _ = self.run_task(**{PLANNER: planner, REVIEWER: [

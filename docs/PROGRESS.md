@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T132 · imports no topo do arquivo
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T132/2-technical_planner.json), com os critérios C1 a C4.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T132/2-technical_planner.json), com os critérios C1 a C4. Implementação entregue, com [evidências](evidence/T132.md), aguardando a revisão.
 
 **Objetivo.** Os imports escondidos em funções sobem para o topo, os que ficam trazem o motivo num comentário ao lado e o gate `code-limits` reprova um novo sem motivo.
 

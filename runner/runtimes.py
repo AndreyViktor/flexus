@@ -10,6 +10,9 @@ from pathlib import Path
 import re
 import sys
 
+import yaml
+
+from flexus_config.configuration import StrictLoader, resolve_config
 from runner import data_folder, releases, state
 from runner.gate_base import git
 from runner.locks import lock_path, versions_lock
@@ -44,9 +47,6 @@ def install(worktrees, revision: str) -> Path:
 
 def _declared(root: Path) -> tuple:
     """The runtime and flexus fields alone: the schema of the active version may refuse fields of another one."""
-    import yaml
-    from flexus_config.configuration import StrictLoader, resolve_config
-
     path = root / "flexus.yaml"
     if not path.exists():
         return None, None

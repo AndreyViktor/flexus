@@ -16,6 +16,10 @@ import shutil
 import stat
 import subprocess
 
+from flexus_config.configuration import ConfigError
+from runner.handoffs import read_handoff, review_counts
+from runner.roles import REVIEWER
+
 DIRECTORY = "flexus-experiment"
 EXECUTIONS = "executions.jsonl"
 PROTOCOL = Path("experiments/contexto.json")
@@ -250,10 +254,6 @@ def conceal(root: Path) -> None:
 
 def review_result(text: str | None, task: str) -> dict:
     """Approval and findings above note of the additional review, without any text of the agent."""
-    from flexus_config.configuration import ConfigError
-    from runner.handoffs import read_handoff, review_counts
-    from runner.roles import REVIEWER
-
     if text is None:
         return {"approved": False, "findings": None, "error": "handoff ausente"}
     try:

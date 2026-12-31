@@ -1,0 +1,25 @@
+{
+  "version": "0.4.0",
+  "task": "T132",
+  "role": "developer",
+  "summary": "O gate code-limits reprova import interno novo sem motivo, a revisão recebe cada motivo novo, 13 imports subiram ao topo e os que ficam têm o motivo escrito.",
+  "evidence": ["docs/evidence/T132.md"],
+  "decisions": [
+    "A comparação consome primeiro o import do mesmo arquivo e depois o de outro, para a reprovação apontar o que foi acrescentado.",
+    "As linhas da revisão leem os arquivos que diferem entre os dois commits e comparam por módulo e motivo, sem o caminho."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/inner_imports.py", "symbols": ["judge", "claims"]},
+    {"path": "runner/code_limits.py", "symbols": ["check", "claims"]},
+    {"path": "runner/controller.py", "symbols": ["run_parallel", "_parallel_code"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_inner_imports.py", "symbols": ["InnerImportTests"]},
+    {"path": "tests/runner/test_facts.py", "symbols": ["FactsAndRequirementTests.test_only_the_review_receives_the_reason_of_an_inner_import"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_inner_imports.py", "reason": "acrescenta os casos de C1 a C4 ao arquivo do tester, sem mudar o caso do RED"},
+    {"path": "tests/runner/test_facts.py", "reason": "acrescenta o caso de C3, sem mudar os existentes"}
+  ]
+}

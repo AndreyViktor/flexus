@@ -15,6 +15,7 @@ import statistics
 import subprocess
 import sys
 
+from providers.claude_code import first_prompt
 from runner import backlog, experiment, report, telemetry
 from runner.context import RULE
 
@@ -83,8 +84,6 @@ def manifest(prompt: str | None) -> list[dict] | None:
 
 def _transcripts(directory: Path, records: list[dict], cycles: set) -> dict:
     """Manifest of each session of the given cycles, by (cycle, session), or None when not found."""
-    from providers.claude_code import first_prompt
-
     found = {}
     wanted = {record["session_id"]: (record["cycle"], record["session"]) for record in records
               if record["cycle"] in cycles and record.get("session_id")}

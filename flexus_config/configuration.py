@@ -216,6 +216,7 @@ def resolve_config(project_dir: Path, *, profile_override: list[str] | None = No
         role: {**agent, **project_agents.get(role, {})}
         for role, agent in defaults["agents"].items()
     }
+    # import interno: workflows importa este módulo, e no topo os dois fariam um ciclo
     from flexus_config.workflows import effective
 
     return {

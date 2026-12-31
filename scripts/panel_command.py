@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import webbrowser
 
 from runner import data_folder, projects, releases, runtimes
 from runner.targets import locate_target
@@ -18,6 +19,7 @@ def panel_command(worktrees, args: argparse.Namespace) -> int:
         (projects.hide if args.hide else projects.show)(worktrees.common, root)
         print(f"Projeto {'oculto no' if args.hide else 'de volta ao'} painel: {root}")
         return 0
+    # import interno: status, limits e schedule carregam este módulo, e o painel dobraria o início deles
     from panel import single
 
     if args.stop:
@@ -38,7 +40,5 @@ def panel_command(worktrees, args: argparse.Namespace) -> int:
           f"Assistente: {'ligado' if found['chat'] else 'desligado'}. Encerre com panel --stop.")
     # Scripts and tests read the address without opening a window.
     if sys.stdout.isatty():
-        import webbrowser
-
         webbrowser.open(address)
     return 0

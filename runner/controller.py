@@ -11,7 +11,11 @@ import sys
 import time
 from typing import Callable
 
-from runner import data_folder, executions, installations, limits, projects
+from flexus_config import workflows as profiles
+from flexus_config.configuration import resolve_config
+from runner import data_folder, executions, installations, limits, parallel, projects
+from runner.backlog import effective, parse_tasks
+from runner.cycle import validate_selection
 from runner.locks import Busy, exclusive, single_cycle
 from runner.runtimes import select, worker_command
 
@@ -192,13 +196,6 @@ def run_parallel(worktrees, args: argparse.Namespace, target, signals: Signals) 
 
     After a task that failed or waits, no other one opens, and those already open go on.
     """
-    from flexus_config import workflows as profiles
-    from flexus_config.configuration import resolve_config
-
-    from runner import parallel
-    from runner.backlog import effective, parse_tasks
-    from runner.cycle import validate_selection
-
     running: dict[str, Worker] = {}
     tried: set[str] = set()
     codes: list[int] = []
@@ -263,6 +260,11 @@ def run_parallel(worktrees, args: argparse.Namespace, target, signals: Signals) 
                 del running[task_id]
                 codes.append(finish(worktrees, args, worker, signals))
                 print(f"Tarefa encerrada: {task_id} · código {codes[-1]}", flush=True)
+    return _parallel_code(args, signals, tried, codes)
+
+
+def _parallel_code(args: argparse.Namespace, signals: Signals, tried: set[str], codes: list[int]) -> int:
+    """Exit code of run --parallel, after telling the listed tasks that it did not open."""
     if signals.received:
         return 130
     left = [task_id for task_id in args.tasks or () if task_id not in tried]

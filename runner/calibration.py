@@ -63,6 +63,7 @@ def build(sessions: list[dict], events: list[dict], accepted: set, profiles: dic
 
     The quality, approval and rework calculations are those of runner.report, imported here because it imports this.
     """
+    # import interno: report importa este módulo, e no topo os dois fariam um ciclo
     from runner import report
 
     restarts = _restarts(events)
