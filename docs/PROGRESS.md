@@ -23,3 +23,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Medição do planner.** Sem o lock das versões, nenhum dos onze módulos de teste rodados reprovou. O lock do projeto já é notado pelos testes atuais.
 
 **Testes (papel tester).** O RED de C2 está em `tests/runner/test_import_cycles.py` e falha no `runner-resume` pela causa esperada. Os testes de C1, C3, C4 e C5 estão em `tests/runner/test_installation_guards.py` e `tests/runner/test_cycle_guards.py`, no grupo `cycle`, e passam antes da mudança. Com cada uma das onze proteções desligada numa cópia, ao menos um desses testes reprova; a lista está no handoff do tester.
+
+**Implementação (papel developer).** Os locks estão em `runner/locks.py`, a localização da pasta de dados em `runner/data_folder.py` e o empacotamento em `runner/packaging.py`, e os seis módulos saíram do ciclo de imports. Falta a revisão. [Evidências](evidence/T131.md).
