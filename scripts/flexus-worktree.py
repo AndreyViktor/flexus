@@ -57,14 +57,14 @@ class Worktrees:
         fields = git(source, "worktree", "list", "--porcelain", "-z").split("\0")
         development = Path(fields[0].removeprefix("worktree ")).resolve()
         common = Path(git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-        from runner import home
+        from runner import data_folder
 
-        runtime = home.stable(development, common)
+        runtime = data_folder.stable(development, common)
         if source not in (development, runtime):
             from runner.runtimes import is_version_worktree
 
             # A migration interrupted halfway leaves worktrees on both sides.
-            home.data(common)
+            data_folder.data(common)
             if not is_version_worktree(runtime, source):
                 raise RuntimeError("Use o checkout principal do Flexus ou seu worktree de execução.")
             # The worker of a version treats its own worktree as the runtime.
@@ -328,9 +328,9 @@ def worker_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
 def panel_worker(worktrees: Worktrees, _source: Path, args: argparse.Namespace) -> int:
     keep_index()
     from panel import single
-    from runner import home
+    from runner import data_folder
 
-    single.run(worktrees.common, home.stable(worktrees.development, worktrees.common), args.revision, args.port,
+    single.run(worktrees.common, data_folder.stable(worktrees.development, worktrees.common), args.revision, args.port,
                args.allow_actions, args.enable_chat)
     return 0
 
@@ -439,16 +439,16 @@ COMMANDS = {
 
 
 def dispatch(source: Path, args: argparse.Namespace) -> int:
-    from runner import home
+    from runner import data_folder
     from runner.runtimes import is_version_worktree
 
     worktrees = Worktrees.locate(source)
-    stable = home.stable(worktrees.development, worktrees.common)
+    stable = data_folder.stable(worktrees.development, worktrees.common)
     if args.command not in ("_cycle", "_panel") and is_version_worktree(stable, source):
         raise RuntimeError(f"Use a CLI fixada em {stable / ENTRY}.")
     if args.command not in ("init", "migrate", "_adopt"):
         # An interrupted installation or migration would create state on the wrong side.
-        home.data(worktrees.common)
+        data_folder.data(worktrees.common)
     return COMMANDS[args.command](worktrees, source, args)
 
 

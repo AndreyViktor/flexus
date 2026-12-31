@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from runner import home, projects, releases, runtimes
+from runner import data_folder, projects, releases, runtimes
 from runner.targets import locate_target
 
 
@@ -23,7 +23,7 @@ def panel_command(worktrees, args: argparse.Namespace) -> int:
     if args.stop:
         print("Painel encerrado." if single.stop(worktrees.common) else "Não há painel aberto.")
         return 0
-    data = home.data(worktrees.common)
+    data = data_folder.data(worktrees.common)
     if args.project_dir:
         projects.remember(worktrees.common, locate_target(worktrees, args.project_dir).project)
     # The internal repository of a package installation is not a project of the person.

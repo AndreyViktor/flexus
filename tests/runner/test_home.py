@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from runner import home, limits
+from runner import data_folder, home, limits
 from runner.locks import Busy
 
 
@@ -48,7 +48,7 @@ class HomeTests(unittest.TestCase):
         git(development, "add", ".")
         git(development, "commit", "-qm", "x")
         common = development / ".git"
-        old = home.previous(development)
+        old = data_folder.previous(development)
         revision = git(development, "rev-parse", "HEAD")
         for path in (old, old.with_name(f"{old.name}-{revision[:12]}")):
             git(development, "worktree", "add", "-q", "--detach", str(path), revision)
@@ -65,12 +65,12 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn("prunable", git(development, "worktree", "list", "--porcelain"))
         for path in listed:
             self.assertEqual(git(path, "rev-parse", "HEAD"), revision)
-        self.assertEqual(home.previous(development).resolve(), folder / "runtime")
+        self.assertEqual(data_folder.previous(development).resolve(), folder / "runtime")
         self.assertEqual(limits.settings(common)["executions"], 3)
         for name in ("flexus-limits", "flexus-projects", "flexus-uses", "flexus-panel"):
             self.assertEqual((common / name).resolve(), folder / name)
             self.assertEqual(stat.S_IMODE((folder / name).stat().st_mode), 0o700)
-        self.assertEqual(home.record(common), home.Record(folder, True, True))
+        self.assertEqual(data_folder.record(common), data_folder.Record(folder, True, True))
 
     def test_migration_interrupted_after_any_step_concludes_when_repeated(self):
         installed, folder = self.install("contagem")
@@ -86,7 +86,7 @@ class HomeTests(unittest.TestCase):
     def test_migration_concludes_after_a_rename_without_link_or_without_git(self):
         installed, folder = self.install("renomeado")
         common, old = installed.common, installed.runtime
-        home.save(common, home.Record(folder, False, True))
+        data_folder.save(common, data_folder.Record(folder, False, True))
         folder.mkdir()
         os.rename(common / "flexus-limits", folder / "flexus-limits")
         revision = git(installed.development, "rev-parse", "HEAD")
@@ -103,7 +103,7 @@ class HomeTests(unittest.TestCase):
                 home.migrate(installed, folder, True)
         finally:
             os.close(slot)
-        self.assertIsNone(home.record(installed.common))
+        self.assertIsNone(data_folder.record(installed.common))
         self.assertFalse(folder.exists())
 
     def test_destination_is_refused_without_writing(self):
@@ -117,20 +117,20 @@ class HomeTests(unittest.TestCase):
         for wanted, message in ((link, "link"), (foreign, "não está vazia"), (development / "dados", "dentro do"),
                                 (common / "dados", "dentro do"), (foreign / "nota", "diretório")):
             with self.subTest(wanted=wanted), self.assertRaisesRegex(RuntimeError, message):
-                home.destination(development, common, wanted)
+                data_folder.destination(development, common, wanted)
         self.assertEqual(sorted(path.name for path in foreign.iterdir()), ["nota"])
-        home.save(common, home.Record(folder, True, True))
+        data_folder.save(common, data_folder.Record(folder, True, True))
         with self.assertRaisesRegex(RuntimeError, "já usa a pasta"):
-            home.destination(development, common, self.root / "outra")
+            data_folder.destination(development, common, self.root / "outra")
 
     def test_an_unreadable_record_is_never_the_earlier_layout(self):
         installed, _ = self.install("ilegível")
-        (installed.common / home.RECORD).write_text("{")
+        (installed.common / data_folder.RECORD).write_text("{")
         with self.assertRaisesRegex(RuntimeError, "ilegível"):
-            home.stable(installed.development, installed.common)
+            data_folder.stable(installed.development, installed.common)
 
     def test_projects_with_the_same_name_have_their_own_worktrees(self):
-        self.assertNotEqual(home.task_prefix(self.root, Path("/a/app")), home.task_prefix(self.root, Path("/b/app")))
+        self.assertNotEqual(data_folder.task_prefix(self.root, Path("/a/app")), data_folder.task_prefix(self.root, Path("/b/app")))
 
 
 if __name__ == "__main__":

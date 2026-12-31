@@ -12,7 +12,7 @@ from typing import Callable
 
 from flexus_config.configuration import resolve_config
 from providers import resolve_agents
-from runner import (code_limits, cycle, executions, gates, home, integration, notices, parallel, scheduler, state, telemetry,
+from runner import (code_limits, cycle, data_folder, executions, gates, integration, notices, parallel, scheduler, state, telemetry,
                     unnoticed)
 from runner.checkouts import require_commit
 from runner.cycle_agents import (accept_configuration, announced_agents, check_consumer, new_facts, read_settings,
@@ -163,7 +163,7 @@ class CycleStart:
         if automatic and not self.schedule:
             worktrees = self.worktrees
             # The job belongs to the stable runtime. The worker of a consumer runs from the worktree of its version.
-            stable = home.stable(worktrees.development, worktrees.common)
+            stable = data_folder.stable(worktrees.development, worktrees.common)
             script = stable / self.entry.relative_to(self.entry.parents[1])
             for line in scheduler.advice(worktrees.development, script, harness):
                 print(line, flush=True)

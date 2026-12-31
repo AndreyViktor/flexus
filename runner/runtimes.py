@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 
+from runner import data_folder
 from runner.gate_base import git
 from runner.locks import lock_path, versions_lock
 
@@ -26,13 +27,11 @@ def is_version_worktree(stable: Path, path: Path) -> bool:
 
 def install(worktrees, revision: str) -> Path:
     """Return the worktree of a validated version, created on first use. An invalid one is refused, never repaired."""
-    from runner import home
-
     path = worktree_path(worktrees.runtime, revision)
     # Two projects may ask for the same version at the same time.
     with versions_lock(worktrees.common):
         # A migration holds this lock, so a command started before it would recreate the old place.
-        if worktrees.runtime != home.stable(worktrees.development, worktrees.common):
+        if worktrees.runtime != data_folder.stable(worktrees.development, worktrees.common):
             raise RuntimeError("A pasta de dados mudou durante o comando. Repita-o.")
         try:
             if not path.exists() and not path.is_symlink():
@@ -110,10 +109,8 @@ def worker_command(worktrees, target, revision: str, lease_command: list[str]) -
     path = stable if not pinned and revision == worktrees.active() else install(worktrees, revision)
     python = [sys.executable, "-I", "-B"]
     entry = path / "scripts/flexus-worktree.py"
-    from runner import home
-
     # An earlier version would refuse a worktree in the data folder, so the wrapper places it.
-    needed = "runner/home.py" if home.data(worktrees.common) else "runner/runtimes.py"
+    needed = "runner/home.py" if data_folder.data(worktrees.common) else "runner/runtimes.py"
     if path == stable or git(worktrees.development, "ls-tree", revision, "--", needed):
         return [*python, str(entry), *lease_command], path
     compat = Path(__file__).with_name("runtime_compat.py")

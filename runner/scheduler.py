@@ -16,7 +16,7 @@ from typing import Sequence
 
 from providers.contract import Harness, HarnessError, stop
 
-from . import home
+from . import data_folder
 from .telemetry import DIRECTORY, mask
 
 MINUTES = 15
@@ -112,7 +112,7 @@ def cron_job(development: Path, entry: Path) -> str:
         return ABSENT if result.returncode == 1 and "no crontab for" in result.stderr else UNKNOWN
     # A job of one consumer does not visit the others, so only the tick of every project counts.
     # A job installed before the data folder keeps calling the old path, now a link.
-    old = home.previous(development) / "scripts/flexus-worktree.py"
+    old = data_folder.previous(development) / "scripts/flexus-worktree.py"
     calls = [f"{shlex.quote(str(path))} tick" for path in (entry, old)]
     found = any(any(call in line for call in calls) and "--project-dir" not in line and not line.lstrip().startswith("#")
                 for line in result.stdout.replace("\\%", "%").splitlines())

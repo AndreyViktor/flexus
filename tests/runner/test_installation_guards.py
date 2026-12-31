@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from runner import home, installations, locks, runtimes
+from runner import data_folder, home, installations, locks, runtimes
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "flexus-worktree.py"
@@ -94,7 +94,7 @@ class InstallationGuardTests(unittest.TestCase):
         self.common = self.development / ".git"
         self.active = commit(self.development, "1\n")
         self.other = commit(self.development, "2\n")
-        self.runtime = home.previous(self.development)
+        self.runtime = data_folder.previous(self.development)
         git(self.development, "worktree", "add", "-q", "--detach", str(self.runtime), self.active)
         self.worktrees = Worktrees(self.development, self.runtime, self.common)
 
@@ -134,10 +134,10 @@ class InstallationGuardTests(unittest.TestCase):
         self.assertTrue(all(held for _, held in probe.seen), probe.seen)
 
     def test_install_refuses_when_the_data_folder_changed_during_the_command(self):
-        home.save(self.common, home.Record(self.root / "dados", True, True))
+        data_folder.save(self.common, data_folder.Record(self.root / "dados", True, True))
         with self.assertRaisesRegex(RuntimeError, "A pasta de dados mudou durante o comando"):
             runtimes.install(self.worktrees, self.other)
-        self.assertFalse(home.previous(self.development).with_name(
+        self.assertFalse(data_folder.previous(self.development).with_name(
             f"{self.runtime.name}-{self.other[:12]}").exists())
 
 
@@ -168,7 +168,7 @@ class EarlierInstallationTests(unittest.TestCase):
             path = runtimes.install(self.worktrees, self.other)
         self.assertEqual(path, self.folder / f"runtime-{self.other[:12]}")
         self.assertEqual(probe.seen, [])
-        self.assertEqual(home.stable(self.development, self.common), self.runtime)
+        self.assertEqual(data_folder.stable(self.development, self.common), self.runtime)
 
     def test_the_lock_of_the_project_written_by_the_earlier_version_still_refuses_the_command(self):
         script = load_script()

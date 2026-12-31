@@ -16,7 +16,7 @@ from typing import Callable
 from panel import chat, context, control, machine
 from panel.source import Source
 from panel.workflows import models
-from runner import home, prices
+from runner import data_folder, prices
 from runner.telemetry import REASONS, runs_directory
 
 ADDRESS = "127.0.0.1"
@@ -298,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
         runtime = options.runtime
         if not runtime:
             common = runs_directory(Path(__file__).parent).parent
-            runtime = home.stable(common.parent, common)
+            runtime = data_folder.stable(common.parent, common)
         assistant = chat.Chat() if options.enable_chat else None
         running = server(Panel(options.project_dir or [Path(".")], runtime, options.allow_actions, assistant),
                          options.port)

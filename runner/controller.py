@@ -11,7 +11,7 @@ import sys
 import time
 from typing import Callable
 
-from runner import executions, home, installations, limits, projects
+from runner import data_folder, executions, installations, limits, projects
 from runner.locks import Busy, exclusive, single_cycle
 from runner.runtimes import select, worker_command
 
@@ -109,9 +109,9 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
             sweep()
             # Before the reservation, so that a full machine leaves no worktree behind.
             slot = occupy()
-            data = home.data(worktrees.common)
+            data = data_folder.data(worktrees.common)
             record, lease = resources.enter_context(executions.reserve(
-                target.common, target.root, args.tasks[0], data and home.task_prefix(data, target.root),
+                target.common, target.root, args.tasks[0], data and data_folder.task_prefix(data, target.root),
                 planning=planning))
             target = replace(target, root=record.worktree, base=record.base, home=record.directory,
                              execution=record.id, origin=record.project)

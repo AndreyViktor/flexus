@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-from runner import versions
+from runner import data_folder, versions
 from runner.gate_base import git
 
 NUMBER = "VERSION"
@@ -66,14 +66,12 @@ def choose(worktrees, requirement: str) -> str | None:
 
 def refusal(worktrees, requirement: str, current: str) -> RuntimeError:
     """Tell what the project requires, what is installed and how to update."""
-    from runner import home
-
     _, wanted = parse(requirement)
     value = ".".join(map(str, wanted))
     message = (f"O projeto exige o Flexus {requirement}, e a versão instalada é "
                f"{number(worktrees.development, current) or 'sem número'} ({current}). Atualize com: "
                f"uv tool install --force 'git+{REPOSITORY}@v{value}'")
-    folder = home.data(worktrees.common)
+    folder = data_folder.data(worktrees.common)
     if not folder or worktrees.development != folder / SOURCE:
         message += ". Nesta instalação de desenvolvimento, atualize o checkout e use promote"
     return RuntimeError(f"{message}.")
@@ -89,15 +87,13 @@ def adopt(worktrees, revision: str, activate) -> None:
 
     A newer number becomes the active version. An older one is only validated, for a project that fixes it.
     """
-    from runner import home
-
     development = worktrees.development
-    if development != (Path.home() / home.DEFAULT / SOURCE).resolve():
+    if development != (Path.home() / data_folder.DEFAULT / SOURCE).resolve():
         raise RuntimeError("A adoção de um pacote vale só para o repositório interno da instalação.")
     value = number(development, revision)
     if value is None:
         raise RuntimeError(f"A versão {revision[:12]} não tem número em {NUMBER}.")
-    recorded = home.record(worktrees.common)
+    recorded = data_folder.record(worktrees.common)
     if not recorded or not recorded.complete:
         activate(worktrees, revision, data=development.parent)
     elif versions.order(value) > (versions.order(number(development, worktrees.active())) or ()):
