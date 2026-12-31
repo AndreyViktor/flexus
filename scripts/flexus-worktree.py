@@ -339,12 +339,13 @@ def query_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) 
     """The commands that take no lock of a project and only read it."""
     from runner import consult
     from runner.targets import chosen_target
+    from scripts.panel_command import panel_command
 
     keep_index()
     if args.command == "status":
         return consult.show_execution(worktrees, chosen_target(worktrees, args), args)
     require_fixed(worktrees, source)
-    return {"panel": consult.panel_command, "schedule": schedule, "limits": consult.show_limits}[args.command](
+    return {"panel": panel_command, "schedule": schedule, "limits": consult.show_limits}[args.command](
         worktrees, args)
 
 

@@ -8,7 +8,7 @@ from runner.gate_base import git
 from runner.module_imports import imported, resolve
 
 # Packages with Python code. Each one needs __init__.py at its top.
-PACKAGES = ("runner", "providers", "flexus_config", "panel")
+PACKAGES = ("runner", "providers", "flexus_config", "panel", "scripts")
 # Data read by the runtime: a directory needs at least one tracked file, a file must be tracked itself.
 DATA = ("schemas", "defaults", "prices", "quality-gates/methodology.json", "VERSION", "launcher", "pyproject.toml",
         "requirements-config.txt")

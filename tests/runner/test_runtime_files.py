@@ -47,7 +47,7 @@ class RepositoryCase(unittest.TestCase):
     def declared_layout(self):
         """Commit with one file in each declared package and data entry, so that the derivation accepts it."""
         for path in ("runner/__init__.py", "runner/a.py", "providers/__init__.py", "flexus_config/__init__.py",
-                     "panel/__init__.py",
+                     "panel/__init__.py", "scripts/__init__.py",
                      "schemas/a.schema.json", "defaults/a.json", "prices/api.json", "quality-gates/methodology.json", "VERSION",
                      "launcher/a.py", "pyproject.toml", "requirements-config.txt"):
             self.write(path)

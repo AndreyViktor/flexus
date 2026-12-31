@@ -1,5 +1,5 @@
-"""Commands that look at the recorded executions, the installed versions, the panel and the limits of the machine, and
-the pause and the cancellation of an execution. None of them opens a session.
+"""Commands that look at the recorded executions, the installed versions and the limits of the machine, and the pause
+and the cancellation of an execution. None of them opens a session.
 """
 from __future__ import annotations
 
@@ -12,14 +12,13 @@ import signal
 import sys
 import time
 
-from runner import (cycle, executions, home, installations, limits, projects, releases, runtimes, state, status,
-                    telemetry)
+from runner import cycle, executions, installations, limits, state, status, telemetry
 from runner.backlog import parse_tasks
 from runner.checkouts import git
 from runner.command_line import NO_MAXIMUM
 from runner.delivery import BACKLOG
 from runner.runtimes import Busy, exclusive
-from runner.targets import Target, locate_target
+from runner.targets import Target
 from runner.telemetry import mask
 
 # Seconds that an immediate request waits for the signaled cycle. Its harness alone may take 10 to end.
@@ -97,39 +96,6 @@ def show_execution(worktrees, target: Target, args: argparse.Namespace) -> int:
         return status.follow(read, render, args.interval, key=key, write=lambda line: print(line, flush=True))
     if rendered := render(read()):
         print(rendered)
-    return 0
-
-
-def panel_command(worktrees, args: argparse.Namespace) -> int:
-    """Open, end or filter the panel of the machine. It takes no lock of a project and no slot."""
-    if args.hide or args.show:
-        root = (args.hide or args.show).resolve()
-        (projects.hide if args.hide else projects.show)(worktrees.common, root)
-        print(f"Projeto {'oculto no' if args.hide else 'de volta ao'} painel: {root}")
-        return 0
-    from panel import single
-
-    if args.stop:
-        print("Painel encerrado." if single.stop(worktrees.common) else "Não há painel aberto.")
-        return 0
-    data = home.data(worktrees.common)
-    if args.project_dir:
-        projects.remember(worktrees.common, locate_target(worktrees, args.project_dir).project)
-    # The internal repository of a package installation is not a project of the person.
-    elif not (data and worktrees.development == data / releases.SOURCE):
-        projects.remember(worktrees.common, worktrees.development)
-    revision = worktrees.active()
-    found, reused = single.open_panel(worktrees.common, runtimes.install(worktrees, revision), revision, args.port,
-                                      args.allow_actions, args.enable_chat)
-    address = single.address(found)
-    print(f"Painel em {address} · {'já estava aberto' if reused else 'aberto agora'}")
-    print(f"Ações: {'ligadas' if found['actions'] else 'desligadas'} · "
-          f"Assistente: {'ligado' if found['chat'] else 'desligado'}. Encerre com panel --stop.")
-    # Scripts and tests read the address without opening a window.
-    if sys.stdout.isatty():
-        import webbrowser
-
-        webbrowser.open(address)
     return 0
 
 

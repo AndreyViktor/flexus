@@ -22,6 +22,7 @@
     {"from": "flexus_config", "to": "panel", "reason": "flexus_config não depende dos outros pacotes do projeto"},
     {"from": "flexus_config", "to": "scripts", "reason": "flexus_config não depende dos outros pacotes do projeto"},
     {"from": "flexus_config", "to": "tests", "reason": "flexus_config não depende dos outros pacotes do projeto"},
+    {"from": "runner", "to": "panel", "reason": "o painel lê o Runner, e o Runner não depende dele"},
     {"from": "runner", "to": "scripts", "reason": "o produto não depende de scripts nem de testes"},
     {"from": "runner", "to": "tests", "reason": "o produto não depende de scripts nem de testes"},
     {"from": "panel", "to": "scripts", "reason": "o produto não depende de scripts nem de testes"},
