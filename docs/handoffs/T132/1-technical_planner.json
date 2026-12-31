@@ -1,0 +1,227 @@
+{
+  "version": "0.4.0",
+  "task": "T132",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Os imports internos sem motivo de runner, panel, scripts, providers, flexus_config e launcher sobem para o topo. Os que ficam têm o motivo escrito ao lado, e scripts/flexus-worktree.py tem um motivo único para o arquivo.",
+      "verification": "Caso em tests/runner/test_inner_imports.py, gate runner-resume: a regra aplicada a todos os .py dos seis pacotes, como se fossem novos, não aponta nada. A evidência traz a lista do Ruff com PLC0415 antes (49 e 18) e depois (49 e 5), com o motivo de cada um dos 5."
+    },
+    {
+      "id": "C2",
+      "criterion": "O gate code-limits reprova um import interno novo sem motivo escrito e diz arquivo, linha e módulo. Com motivo, só movido ou já existente, passa.",
+      "verification": "RED: tests/runner/test_inner_imports.py, gate runner-resume, com Git real e a CLI do gate por CodeCase. Uma entrega com import dentro de função e sem motivo precisa reprovar com o texto a.py:2, o módulo e a palavra motivo. Hoje o gate a aprova. Os outros três casos ficam no mesmo arquivo."
+    },
+    {
+      "id": "C3",
+      "criterion": "A revisão recebe cada motivo novo, do import ou do arquivo, para avaliar, e os outros papéis não recebem.",
+      "verification": "Caso em tests/runner/test_facts.py, gate runner-roles: o developer entrega um import com motivo, e só o prompt da revisão traz a linha com arquivo, módulo e motivo. Caso em test_inner_imports.py com code_limits.claims: motivo que já existia na referência não aparece."
+    },
+    {
+      "id": "C4",
+      "criterion": "O que cada comando carrega ao iniciar continua funcionando sem as dependências opcionais.",
+      "verification": "Testes atuais em todos os gates, sem mudança de valor esperado, e caso novo em test_inner_imports.py: num processo com yaml e jsonschema bloqueados em sys.modules, os módulos que hoje iniciam sem eles continuam importando. Já passa hoje e reprova se um import de yaml subir num deles."
+    }
+  ],
+  "steps": [
+    "Tester: criar tests/runner/test_inner_imports.py e incluí-lo no grupo resume de tests/run_group.py. O RED é o caso sem motivo de C2. Não importar runner.inner_imports no topo: usar code_limits.inner_imports dentro do caso, para a falta do módulo não derrubar o arquivo inteiro.",
+    "Developer, passo 1: runner/inner_imports.py, no molde de runner/import_cycles.py, com judge e claims, ligado em code_limits.check e code_limits.claims. Reusar module_imports.parse e imported, e Change e Violation de changed_code.",
+    "Passo 2: subir ao topo 13 imports: cinco em controller.run_parallel, três em experiment.review_result, um em experiment_report._transcripts, um em line_probe.isolated, dois em runtimes._declared e webbrowser em panel_command.",
+    "Passo 3: extrair de controller.run_parallel o cálculo do código de saída, do teste de signals.received ao fim, para uma função própria.",
+    "Passo 4: escrever o motivo nos cinco que ficam e o motivo único em scripts/flexus-worktree.py.",
+    "Passo 5: guia de gates, workflow, instruções de developer e reviewer, ADR 0051 e evidência com o PLC0415 antes e depois."
+  ],
+  "files": [
+    {
+      "path": "runner/inner_imports.py",
+      "symbols": ["judge", "claims"],
+      "reason": "C2 e C3: acha os imports fora do topo, lê o motivo no comentário, reprova o novo sem motivo e lista os motivos novos. Usado só por code_limits. Importa apenas changed_code e module_imports",
+      "new": true
+    },
+    {
+      "path": "runner/code_limits.py",
+      "symbols": ["check", "claims"],
+      "reason": "C2 e C3: liga a regra ao verificador e às linhas da revisão"
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": ["run_parallel"],
+      "reason": "C1: cinco imports sobem e o código de saída vira função própria"
+    },
+    {
+      "path": "runner/experiment.py",
+      "symbols": ["review_result"],
+      "reason": "C1: três imports sobem"
+    },
+    {
+      "path": "runner/experiment_report.py",
+      "symbols": ["_transcripts"],
+      "reason": "C1: first_prompt sobe"
+    },
+    {
+      "path": "runner/line_probe.py",
+      "symbols": ["isolated"],
+      "reason": "C1: subprocess sobe"
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": ["_declared"],
+      "reason": "C1: yaml e flexus_config sobem"
+    },
+    {
+      "path": "scripts/panel_command.py",
+      "symbols": ["panel_command"],
+      "reason": "C1: webbrowser sobe e panel.single fica com motivo"
+    },
+    {
+      "path": "flexus_config/configuration.py",
+      "symbols": ["resolve_config"],
+      "reason": "C1: motivo do ciclo com workflows, só comentário"
+    },
+    {
+      "path": "runner/calibration.py",
+      "symbols": ["build"],
+      "reason": "C1: motivo do ciclo com report, só comentário"
+    },
+    {
+      "path": "runner/scheduler.py",
+      "symbols": ["advice", "check"],
+      "reason": "C1: motivo do ciclo com linux nos dois lugares, só comentário"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [],
+      "reason": "C1: uma linha com o motivo único do arquivo; o comentário de TYPE_CHECKING fica só com a parte das anotações"
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "symbols": [],
+      "reason": "RED de C2 e casos de C1, C3 e C4",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": ["GROUPS"],
+      "reason": "o arquivo novo entra no grupo resume; sem isso os gates runner-* reprovam"
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "symbols": [],
+      "reason": "C3: só a revisão recebe o motivo, ao lado do caso do bloco copiado"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "linha na tabela de Outras regras, as duas formas do motivo e os limites da regra"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "item Outras regras do código: a regra e o motivo que a revisão recebe"
+    },
+    {
+      "path": "agents/developer.md",
+      "symbols": [],
+      "reason": "o parágrafo que lista o que o gate reprova ganha a regra e a forma do motivo"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "como julgar a linha nova, ao lado de Uso declarado"
+    },
+    {
+      "path": "docs/adr/0051-imports-no-topo.md",
+      "symbols": [],
+      "reason": "onde fica o motivo e por que não em code-rules.json nem em noqa",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0051"
+    },
+    {
+      "path": "docs/evidence/T132.md",
+      "symbols": [],
+      "reason": "critérios, PLC0415 antes e depois, motivos e limites",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [],
+      "reason": "link da evidência na linha da T132"
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [],
+      "reason": "estado da T132"
+    }
+  ],
+  "patterns": [
+    "runner/import_cycles.py: regra em módulo próprio, com judge chamado por code_limits.check, sem importar os gates",
+    "runner/code_rules.py: _new compara por contagem o que há nos dois lados de todos os arquivos alterados, e por isso o que só mudou de arquivo passa; claims dá uma linha por declaração nova",
+    "tests/runner/test_code_rules.py: start, passes e fails de CodeCase, e claims conferido entre dois commits",
+    "tests/runner/test_facts.py: test_only_the_review_receives_the_copied_block_which_rejects_nothing olha o prompt de cada papel",
+    "docs/adr/0048-outras-regras-do-codigo.md: formato do ADR de uma regra do mesmo verificador"
+  ],
+  "constraints": [
+    "quality-gates/code-rules.json não pode ganhar campo: o verificador da versão ativa, 5ee5391, lê esse arquivo com additionalProperties false e reprovaria esta entrega.",
+    "controller.run_parallel tem complexidade 21. Tirar os imports já conta como alteração, e o gate exige no máximo 20: medido numa cópia, reprovou. A extração do passo 3 resolve.",
+    "scripts/flexus-worktree.py tem 499 linhas e o limite é 500: cabe uma linha a mais.",
+    "Nos quatro imports dos pares em ciclo, mudar só comentário. A docstring de calibration.build continua como está.",
+    "O motivo é lido de comentários com tokenize, nunca por busca no texto: a marca dentro de uma string não vale.",
+    "Uma função nova ou alterada fica com complexidade até 10, e runner/inner_imports.py não entra em ciclo de imports.",
+    "Os handoffs desta tarefa usam o schema 0.4.0, o do runtime ativo."
+  ],
+  "dependencies": [
+    "T131 concluída: locks e runtimes fora do ciclo permitem subir os imports.",
+    "T119 e T128: o verificador e a leitura de imports que a regra reusa."
+  ],
+  "decisions": [
+    "O motivo fica no código, num comentário em português como os motivos de code-rules.json: '# import interno: <motivo>', no fim da linha do import ou sozinho na linha de cima. Para o arquivo inteiro, '# imports internos: <motivo>' sozinho na coluna 0. Marca sem texto não vale.",
+    "Interno é o que o PLC0415 aponta: import em função ou em corpo de classe, inclusive sob if ou try. Import sob if ou try no nível do módulo não é interno. A regra usa a árvore sintática porque a mensagem do Ruff não diz o módulo.",
+    "A comparação usa o módulo importado, por nome completo e contagem, e conta na referência só os que não tinham motivo. Assim, retirar o motivo de um import existente reprova.",
+    "panel.single fica dentro de panel_command: status, limits e schedule também carregam esse módulo e não usam o painel. No topo, a carga medida passou de 0,12 s para 0,26 s.",
+    "yaml e flexus_config sobem em runtimes: o módulo já não importa sem yaml nem jsonschema. Isso substitui a escolha da T131 de mantê-los dentro de _declared.",
+    "subprocess sobe em line_probe: custa cerca de 3 ms em cada processo de teste medido, e o módulo já carrega unittest.",
+    "runner.experiment passa a exigir yaml e jsonschema ao ser importado. Aceito: não é entrada de comando, e quem o importa no produto (experiment_run, experiment_report e panel/source.py) já os exige.",
+    "A linha da revisão segue a forma de Uso declarado, com arquivo, módulo e motivo. Para o motivo do arquivo, arquivo e motivo.",
+    "Testes também são julgados, como nas outras regras do verificador. Os 41 que já existem passam por estarem na referência."
+  ],
+  "test_strategy": [
+    "RED: import json dentro de função numa entrega nova, fails com a.py:2, json e motivo. A causa hoje é o código 0 do gate no lugar de 1.",
+    "Passam: motivo na mesma linha, motivo na linha de cima, motivo do arquivo, import que só mudou de função ou de arquivo e import que já existia.",
+    "C1 aplica judge do módulo novo a Change com before None para cada .py dos seis pacotes, como test_flexus_rules_are_valid_and_the_code_respects_the_boundaries faz com as fronteiras.",
+    "C4 num processo só, com sys.modules['yaml'] e sys.modules['jsonschema'] em None: launcher.flexus_launcher, os módulos de providers e, de runner, failures, gate_base, line_probe, locks, module_imports, moments, refusals, runtime_compat, runtime_files, tracking e versions. Nenhum comando de scripts/flexus-worktree.py inicia sem eles hoje.",
+    "Medido numa cópia com 12 imports e webbrowser no topo, e panel.single dentro da função: test_parallel, test_experiment, test_experiment_decision, test_experiment_report, test_scheduler, test_linux, test_home, test_installations, test_installation_guards, test_runtime_files, test_launcher, test_unnoticed, test_calibration e test_executions passaram sem edição.",
+    "Faltam para o developer rodar: test_inner_imports, test_code_limits, test_code_rules, test_import_cycles, test_facts e tests/worktrees, que copia os arquivos pelo Git e exige commit antes."
+  ],
+  "edge_cases": [
+    "Um comando com vários módulos, como import a, b: um motivo cobre todos, e sem motivo cada módulo aparece.",
+    "Import em várias linhas com parênteses: o motivo vale na linha de cima ou em qualquer linha do comando.",
+    "Trocar o módulo de um import interno existente por outro: reprova, porque a dependência é nova.",
+    "O mesmo módulo importado em mais uma função: reprova só o acrescentado.",
+    "Marca do arquivo com recuo, dentro de função: não vale para o arquivo.",
+    "Import relativo acima da raiz do projeto: imported devolve lista vazia. A regra ainda precisa apontar o import, com o texto escrito no código.",
+    "Arquivo com erro de sintaxe: fica com a regra de sintaxe, sem erro novo.",
+    "Arquivo renomeado com motivo único: o motivo não é novo para a revisão."
+  ],
+  "invariants": [
+    "Mensagens, códigos de saída e ordem das operações de run --parallel não mudam.",
+    "O PLC0415 não entra em OPTIONS: duas regras para o mesmo caso repetiriam a falha.",
+    "Os três pares em ciclo continuam como estão.",
+    "code_limits.claims mantém a assinatura usada por runner/prompt_facts.py."
+  ],
+  "out_of_scope": [
+    "Os 41 imports internos dos testes que já existem.",
+    "Desfazer os ciclos configuration e workflows, calibration e report, linux e scheduler.",
+    "Mudar os 49 imports de scripts/flexus-worktree.py ou dividir o arquivo.",
+    "JavaScript e imports por texto, como importlib.",
+    "Pastas do Runner, que são de T133 e T134."
+  ],
+  "risks": [
+    "Um import novo num arquivo com motivo único passa sem linha própria para a revisão. É o que a especificação pede para o script, e o guia registra o limite.",
+    "A regra só julga entregas depois da promoção: o ciclo usa o verificador da versão ativa. Nesta entrega, ela é provada pelos testes."
+  ]
+}
