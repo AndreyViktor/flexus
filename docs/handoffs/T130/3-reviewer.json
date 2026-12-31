@@ -1,0 +1,159 @@
+{
+  "version": "0.4.0",
+  "task": "T130",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado. Refiz os grafos nos dois commits, comparei as funções movidas com as originais, repus o import do painel e um ciclo em clones e rodei 239 testes do Runner duas vezes. As classes de erro são os mesmos objetos nos módulos antigos e novos. Os três achados não bloqueiam. Das alterações não notadas, text=False não muda nada, porque encoding já ativa o modo texto; return None equivale a return 0 na saída; e, por leitura, o teste que oculta um projeto cobre a troca de or por and. Não conferi se algum teste nota exceeded = True, valor padrão que só foi movido. Mais imports vem de moments e gate_base e não indica outra responsabilidade.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "Grupos de runner/import_cycles.py em 5ee5391 e no HEAD, refeitos nesta revisão: code_limits com gates e state com telemetry somem, também nos imports de anotação, e nenhum grupo novo aparece. docs/evidence/T130.md, Ciclos."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Nenhum import de runner para panel no HEAD. Com o import de volta dentro de uma função de runner/consult.py, code-limits reprovou pela fronteira com base no HEAD, e test_code_rules também. Com base em 5ee5391 o gate não o acusa, porque o import já existia ali e só o novo reprova; nas próximas tarefas a base já não o tem."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "panel_command é idêntica à original, e git, os erros, now e parse_moment foram movidos sem alteração. Nenhuma linha de asserção mudou no diff de tests. Todos os gates aprovados em 3c5a786. _blocking e _standing mantêm a ordem das leituras."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "scripts/flexus-worktree.py tem 499 linhas, e code-limits aprovou 3c5a786 sem exceção. A parte do painel foi para scripts/panel_command.py, como a especificação prevê."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "scripts/panel_command.py",
+      "problem": "Nenhum teste confere a linha Ações: ligadas ou desligadas · Assistente: ligado ou desligado, nem a confirmação de --hide e --show. As alterações que tiram esses dois print passaram nos testes que rodaram, e nenhum teste do painel cita esses textos. Se a linha mostrar o contrário, a pessoa pensa que as ações do painel estão desligadas quando estão ligadas. A lacuna é anterior à T130, que só moveu a função.",
+      "correction": "Em tests/panel/test_single_panel.py, conferir a linha das ações e do assistente com e sem --allow-actions e --enable-chat, e a confirmação de --hide e de --show.",
+      "cause": {
+        "description": "os testes do comando só leem o endereço e o efeito no painel, não as outras mensagens",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/runner/test_parallel.py",
+      "problem": "test_common_files_wait_for_the_other_execution_and_bring_the_source_branch só solta a outra execução depois de ver files_waiting. Numa cópia, tirei a chamada waiting de Files.wait, em runner/parallel.py, e o teste não terminou em 90 s: a espera nunca acaba. Com o timer anterior, a outra execução era solta de qualquer forma e a asserção de began reprovava com a causa. Agora esse defeito só aparece como gate que estoura o tempo.",
+      "correction": "Soltar a outra execução na primeira chamada de attend em que a espera já começou, mesmo sem files_waiting, ou limitar as tentativas e falhar com mensagem, para que a asserção mostre a causa.",
+      "cause": {
+        "description": "a condição que solta a espera é o próprio comportamento que o teste prova, sem limite",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": null,
+      "file": "docs/DOGFOODING.md",
+      "problem": "O guia de promoção diz que panel está na declaração PACKAGES e que o candidato precisa ter o painel, mas não diz o mesmo de scripts, que entrou nela. Com esta versão ativa, promote de um commit anterior à T130 é recusado: na sonda, 5ee5391 deu não contém scripts/__init__.py. O rollback para uma versão validada não passa por essa conferência.",
+      "correction": "Dizer em docs/DOGFOODING.md que scripts também está na declaração e que um commit anterior a ela só volta por rollback, se já foi validado.",
+      "cause": {
+        "description": "a entrega incluiu scripts em PACKAGES sem atualizar o guia que descreve a declaração",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/panel_case.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_cycles.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_executions.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_stops.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_requests.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "approved": true,
+      "reason": "Só o alvo da substituição de now e o import mudaram, de state para moments. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_parallel.py",
+      "approved": true,
+      "reason": "A corrida do timer de 1 s é real, e as asserções são as mesmas. A outra execução só é solta com files_waiting gravado. 12 cópias simultâneas passaram. O modo de falha piorou, conforme R2."
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "approved": true,
+      "reason": "A fixture precisa de scripts/__init__.py porque scripts entrou em PACKAGES. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "held() == role tem o mesmo efeito da condição anterior, com uma só leitura do arquivo."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "O relógio simulado acompanha now até runner/moments.py, com o import de Path de que precisa. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "held() lê hold de uma vez e devolve None sem o arquivo. hold_in seleciona os mesmos projetos, e a corrida com release_held some."
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "Refatoração sem mudança de comportamento, no perfil lightweight: nenhum teste falharia pela ausência de um comportamento, e os testes atuais cobrem o que foi movido."
+  }
+}
