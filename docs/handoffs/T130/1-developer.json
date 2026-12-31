@@ -1,0 +1,137 @@
+{
+  "version": "0.4.0",
+  "task": "T130",
+  "role": "developer",
+  "summary": "Desfeitos os ciclos de gates com code_limits e de state com telemetry, e runner deixou de importar panel, com a fronteira declarada. Um commit por passo, sem mudança de comportamento nem de asserções.",
+  "evidence": [
+    "docs/evidence/T130.md"
+  ],
+  "decisions": [
+    "GateError foi com GateUnavailable, que herda dela, e StateError foi com parse_moment, que o levanta: sem isso o ciclo continuaria.",
+    "As outras quatro funções git ficam, porque nenhuma tem os mesmos erros e o mesmo retorno; a evidência traz o motivo de cada uma.",
+    "O comando do painel não coube no script, de 498 linhas, e foi para scripts/panel_command.py, fora de runner e de panel, como a especificação prevê.",
+    "scripts passou a ser pacote declarado do runtime, para a promoção conferir o módulo novo e nenhum outro pacote scripts tomar o lugar dele.",
+    "Quem usa now chama moments.now(), para uma substituição nos testes valer para o estado e a telemetria."
+  ],
+  "deviations": [
+    {
+      "reason": "a fixture dos arquivos do runtime ganhou scripts/__init__.py, o que vai além do caminho de import ou de substituição que a especificação admite nos testes",
+      "paths": [
+        "tests/runner/test_runtime_files.py"
+      ]
+    },
+    {
+      "reason": "o passo 3 tocou duas funções com complexidade 11, e o gate exige que saiam menos complexas",
+      "paths": [
+        "runner/parallel.py",
+        "panel/source.py"
+      ]
+    },
+    {
+      "reason": "a arquitetura passou a citar os módulos novos",
+      "paths": [
+        "docs/ARCHITECTURE.md"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/gate_base.py",
+      "symbols": [
+        "GateError",
+        "GateUnavailable",
+        "git"
+      ]
+    },
+    {
+      "path": "runner/moments.py",
+      "symbols": [
+        "MOMENT",
+        "StateError",
+        "now",
+        "parse_moment"
+      ]
+    },
+    {
+      "path": "scripts/panel_command.py",
+      "symbols": [
+        "panel_command"
+      ]
+    },
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "PACKAGES"
+      ]
+    },
+    {
+      "path": "runner/parallel.py",
+      "symbols": [
+        "Files._blocking",
+        "Files.wait"
+      ]
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "_standing",
+        "Source.status"
+      ]
+    }
+  ],
+  "tests_added": [],
+  "test_changes": [
+    {
+      "path": "tests/panel/panel_case.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_cycles.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_executions.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_stops.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_requests.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "reason": "o alvo da substituição de now passou de state para moments, com o import; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "reason": "a fixture ganhou scripts/__init__.py, porque scripts passou a ser pacote declarado do runtime; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "o relógio simulado, que substitui now, passou de runner/state.py para runner/moments.py; nenhuma asserção mudou"
+    }
+  ]
+}

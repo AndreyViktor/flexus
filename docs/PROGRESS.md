@@ -17,3 +17,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os grupos `runner-*` e `worktrees-*`, `panel` e `code-limits`.
 
 **Possíveis bloqueios.** Nenhum.
+
+**Developer.** Os três passos estão prontos, com as [evidências](evidence/T130.md). Próximo passo: gates do Runner e revisão.
