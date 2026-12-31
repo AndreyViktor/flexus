@@ -1,0 +1,333 @@
+{
+  "version": "0.4.0",
+  "task": "T131",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Antes de mover código, há testes que falham sem cada proteção que será movida: lock da versão, lock do projeto, versão ativa e pasta de dados trocada durante o comando.",
+      "verification": "tests/runner/test_installation_guards.py e tests/runner/test_cycle_guards.py, gate runner-cycle, no commit do tester, antes de qualquer mudança em runner/. A evidência traz uma tabela com cada proteção desligada numa cópia e o teste que a notou, repetida depois da mudança."
+    },
+    {
+      "id": "C2",
+      "criterion": "Os locks, a localização da pasta de dados e o empacotamento de versões ficam em módulos separados, e executions, home, installations, limits, releases e runtimes não formam ciclo.",
+      "verification": "RED: caso novo em tests/runner/test_import_cycles.py, gate runner-resume, com import_cycles._groups sobre o projeto real: nenhum dos seis nem dos três módulos novos está em grupo, e os três existem. Hoje falha, porque os seis formam um grupo."
+    },
+    {
+      "id": "C3",
+      "criterion": "Instalar, promover, voltar, migrar, adotar um pacote e remover uma versão continuam iguais, também com dois comandos ao mesmo tempo.",
+      "verification": "worktrees-promotion, worktrees-consumer, worktrees-signals e worktrees-tick sem mudança nos arquivos de teste desses gates. Os casos de test_installation_guards.py provam que install, remove e migrate seguram o lock das versões enquanto gravam. git diff dos testes mostra só caminho de import ou de nome, sem mudança em valor esperado."
+    },
+    {
+      "id": "C4",
+      "criterion": "Uma instalação e um lock criados pela versão anterior continuam valendo.",
+      "verification": "test_installation_guards.py: registro, pastas e nomes de lock escritos por extenso, sem usar as constantes do código. O comando novo encontra a instalação, reaproveita o worktree da versão e é recusado enquanto outro descritor segura flexus-runtime.lock."
+    },
+    {
+      "id": "C5",
+      "criterion": "O achado T115/2#R1 fica coberto, inclusive a conferência do HEAD da retomada.",
+      "verification": "test_cycle_guards.py: run_cycle recusa um lease que não é o lock e uma versão ativa trocada, no início e no fim; CycleGates e PinnedPrompt recusam a versão trocada; Preparation recusa HEAD alterado sem chamar attempts.preserve. Cada conferência desligada numa cópia reprova o seu caso."
+    }
+  ],
+  "steps": [
+    "Tester: caso RED de C2 em test_import_cycles.py e, no mesmo papel, os testes de C1, C4 e C5, que já passam hoje. O gate runner-resume precisa falhar só pelo caso RED.",
+    "Tester: desligar cada proteção numa cópia em $TMPDIR, conferir que o teste novo reprova e registrar o resultado em limitations.",
+    "Developer, passo 1: mover os locks de runner/runtimes.py para runner/locks.py e trocar os imports.",
+    "Passo 2: mover a localização da pasta de dados de runner/home.py para runner/data_folder.py. home.py fica com a migração e a preparação das pastas.",
+    "Passo 3: mover release e BUILDER de runner/releases.py para runner/packaging.py.",
+    "Passo 4: subir ao topo os imports internos dos seis módulos. Só yaml e flexus_config continuam dentro de runtimes._declared.",
+    "Um commit por passo, com os testes afetados aprovados. No fim, repetir a tabela das proteções desligadas e gravar a evidência."
+  ],
+  "files": [
+    {
+      "path": "runner/locks.py",
+      "symbols": [
+        "Busy",
+        "LOCK",
+        "VERSIONS_LOCK",
+        "lock_path",
+        "acquire",
+        "exclusive",
+        "single_cycle",
+        "versions_lock"
+      ],
+      "reason": "C2: exclusão entre processos. Usado por runtimes, installations, home, limits, executions, targets, controller, consult, integration e o script. Só importa a biblioteca padrão",
+      "new": true
+    },
+    {
+      "path": "runner/data_folder.py",
+      "symbols": [
+        "RECORD",
+        "VERSION",
+        "DEFAULT",
+        "STABLE",
+        "TASKS",
+        "Record",
+        "record",
+        "save",
+        "incomplete",
+        "data",
+        "previous",
+        "stable",
+        "task_prefix",
+        "supported",
+        "destination"
+      ],
+      "reason": "C2: onde fica a pasta de dados e o registro dela. Usado por home, runtimes, releases, activation, controller, cycle_start, scheduler, o script e o painel",
+      "new": true
+    },
+    {
+      "path": "runner/packaging.py",
+      "symbols": [
+        "BUILDER",
+        "release"
+      ],
+      "reason": "C2: empacota um commit promovido. Usado por release_command, no script. Importa releases e runtimes, e nenhum dos dois o importa",
+      "new": true
+    },
+    {
+      "path": "runner/home.py",
+      "symbols": [
+        "_shared",
+        "save",
+        "_require_idle",
+        "_staying",
+        "migrate"
+      ],
+      "reason": "perde a localização; migrate tem complexidade 12 e precisa sair com menos ao ser alterada"
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": [
+        "install",
+        "_recorded",
+        "select",
+        "worker_command"
+      ],
+      "reason": "perde os locks; install, select e worker_command usam data_folder e releases no topo"
+    },
+    {
+      "path": "runner/releases.py",
+      "symbols": [
+        "refusal",
+        "adopt",
+        "release"
+      ],
+      "reason": "perde release e BUILDER; refusal e adopt usam data_folder"
+    },
+    {
+      "path": "runner/installations.py",
+      "symbols": [],
+      "reason": "imports de locks"
+    },
+    {
+      "path": "runner/limits.py",
+      "symbols": [],
+      "reason": "Busy vem de locks"
+    },
+    {
+      "path": "runner/executions.py",
+      "symbols": [
+        "_done_and_not_integrated"
+      ],
+      "reason": "imports de locks, e parse_tasks no topo"
+    },
+    {
+      "path": "runner/targets.py",
+      "symbols": [
+        "require_lock"
+      ],
+      "reason": "require_lock usa locks"
+    },
+    {
+      "path": "runner/activation.py",
+      "symbols": [
+        "activate",
+        "validate_and_activate"
+      ],
+      "reason": "localização por data_folder; prepare continua em home"
+    },
+    {
+      "path": "runner/controller.py",
+      "symbols": [
+        "start"
+      ],
+      "reason": "imports de locks e data_folder"
+    },
+    {
+      "path": "runner/consult.py",
+      "symbols": [],
+      "reason": "imports de locks"
+    },
+    {
+      "path": "runner/integration.py",
+      "symbols": [],
+      "reason": "imports de locks"
+    },
+    {
+      "path": "runner/scheduler.py",
+      "symbols": [],
+      "reason": "previous vem de data_folder"
+    },
+    {
+      "path": "runner/cycle_start.py",
+      "symbols": [
+        "CycleStart._announce_automatic"
+      ],
+      "reason": "stable vem de data_folder"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "Worktrees.locate",
+        "Worktrees.lock_path",
+        "adopt_command",
+        "migrate_command",
+        "panel_worker",
+        "release_command",
+        "version_command",
+        "dispatch",
+        "main"
+      ],
+      "reason": "troca de caminhos de import, sem linha a mais: o arquivo tem 499 linhas e o limite é 500"
+    },
+    {
+      "path": "scripts/panel_command.py",
+      "symbols": [
+        "panel_command"
+      ],
+      "reason": "data vem de data_folder"
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "main"
+      ],
+      "reason": "stable vem de data_folder"
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "symbols": [],
+      "reason": "RED de C2, ao lado de test_the_verifier_is_in_no_cycle"
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "symbols": [],
+      "reason": "C1, C3 e C4: lock das versões, lock do projeto, pasta de dados e instalação anterior",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "symbols": [],
+      "reason": "C1 e C5: lock recebido, versão ativa e HEAD da retomada",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "os dois arquivos novos entram no grupo cycle; sem isso os gates runner-* reprovam"
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "symbols": [],
+      "reason": "caminho dos nomes movidos para data_folder e locks, sem mudar valor esperado"
+    },
+    {
+      "path": "tests/runner/test_executions.py",
+      "symbols": [],
+      "reason": "caminho de exclusive"
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "symbols": [],
+      "reason": "caminho de exclusive"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [],
+      "reason": "caminho de task_prefix"
+    },
+    {
+      "path": "docs/evidence/T131.md",
+      "symbols": [],
+      "reason": "critérios, proteções desligadas, grupos antes e depois e limites",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [],
+      "reason": "link da evidência na linha da T131"
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [],
+      "reason": "estado da T131"
+    }
+  ],
+  "patterns": [
+    "runner/gate_base.py e runner/moments.py: módulos de base que a T130 tirou de um ciclo. Quem usa importa do módulo novo, sem reexportar no antigo",
+    "tests/runner/test_import_cycles.py: test_the_verifier_is_in_no_cycle lê os grupos do projeto real",
+    "tests/runner/test_home.py: Installed e install montam uma instalação com Git real em pasta temporária",
+    "runner/runtime_compat.py: main carrega scripts/flexus-worktree.py por spec_from_file_location; serve aos testes de run_cycle, com sys.modules preenchido antes de executar",
+    "docs/evidence/T130.md: tabela de passos e de grupos antes e depois"
+  ],
+  "constraints": [
+    "runner/home.py, runner/runtimes.py, runner/installations.py, runner/executions.py e runner/parallel.py não podem mudar de nome: versões instaladas procuram esses caminhos no commit para saber o que ele suporta (home.supported, installations.records_use, executions.supported, worker_command).",
+    "Os textos 'runner/home.py' e 'runner/runtimes.py' em supported e worker_command continuam iguais: apontar para o módulo novo faria toda versão já instalada parecer antiga.",
+    "Nenhum formato, nome ou lugar de arquivo gravado muda, nem mensagem ou código de saída.",
+    "Os testes novos usam só nomes que não mudam de módulo (runtimes.install, installations.remove, home.migrate, targets.require_lock, o script) e os nomes dos locks por extenso. Assim passam antes e depois sem edição.",
+    "Nenhum teste toca a instalação real: pasta temporária, HOME trocado quando o código usa Path.home() e nenhum comando com o checkout da máquina.",
+    "PromotionTests e as demais classes de tests/worktrees passam de 300 linhas e não podem crescer. Um arquivo novo ali não teria gate no catálogo ativo, por isso os testes ficam em tests/runner.",
+    "code-limits não aceita exceção para ciclo nem import sem uso. migrate alterada sem ficar menos complexa reprova.",
+    "Esta entrega roda no runtime 5ee5391: os handoffs usam 0.4.0."
+  ],
+  "dependencies": [
+    "T129 e T130 concluídas.",
+    "T128: runner/import_cycles.py mede os grupos."
+  ],
+  "decisions": [
+    "Direção final: locks na base; data_folder sobre projects; releases sobre data_folder; runtimes sobre locks, data_folder e releases; packaging sobre releases e runtimes; installations sobre executions, locks e runtimes; home sobre todos menos packaging.",
+    "Empacotamento é só release. adopt continua em releases, porque instala um pacote pronto e não forma ciclo sem os imports de home e runtimes.",
+    "worktree_path e is_version_worktree continuam em runtimes: dizem respeito a versões instaladas, e runtimes deixa de importar quem os usa.",
+    "Sem reexportar os nomes antigos em home, runtimes ou releases: um nome só existe onde é definido. Os testes atuais mudam só o caminho, com test_changes.",
+    "migrate se divide em prévia e aplicação, numa função própria com o trecho que roda sob versions_lock, na mesma ordem e com as mesmas mensagens.",
+    "Os testes das proteções são do tester e passam antes da mudança. O RED é o ciclo, a única falta de comportamento.",
+    "Os imports de state, projects e releases podem subir ao topo: main importa runner.command_line, que já exige as dependências de configuração em todo comando, menos _check, que as importa por conta própria.",
+    "T115/2#R1: as três conferências são cobertas. A linha de docs/FINDINGS.md só uma pessoa altera."
+  ],
+  "test_strategy": [
+    "Lock das versões, sem espera por tempo: substituir git no módulo que chama (runtimes, installations, home) e, no instante de worktree add, worktree remove e worktree move, tentar flock não bloqueante em flexus-versions.lock por outro descritor. O teste exige BlockingIOError.",
+    "Medido pelo planner em a97e1a1, numa cópia por proteção. versions_lock sem flock: nada reprovou em test_home, test_installations, test_limits, test_executions, test_integration, test_parallel, promotion, consumer, signals, tick e control. É a lacuna principal.",
+    "Na mesma medição, exclusive sem acquire já reprova em test_executions, test_integration, test_parallel, signals e control, e single_cycle sem acquire reprova em consumer, no caso do run que espera vaga, por limite de tempo. Não repetir esses casos: a evidência os cita.",
+    "Lock do projeto: o caso novo é o do lock da versão anterior (C4). Segurar flexus-runtime.lock por outro descritor, exigir Busy de version_command, no script, soltar e conferir que o lock é obtido.",
+    "Pasta de dados trocada: Worktrees com o runtime antigo, registro gravado depois, install recusa com a mensagem atual e não cria worktree.",
+    "Versão ativa: dublê com require_active que falha na chamada N, para provar cada ponto de run_cycle, CycleGates e PinnedPrompt, e um caso com o Worktrees do script e HEAD movido no runtime.",
+    "Módulos afetados na sessão: os dois novos, test_import_cycles, test_home, test_installations, test_limits, test_executions, test_releases, test_integration, test_launcher, test_scheduler, test_runtime_files e tests/worktrees/test_runtime_promotion.py."
+  ],
+  "edge_cases": [
+    "Dois install da mesma versão: o segundo recebe o worktree do primeiro.",
+    "Lease de outro arquivo e lease do arquivo certo com o lock preso por outro processo: recusas diferentes.",
+    "Versão ativa trocada durante os gates: o commit não conta como validado (verified_head não muda).",
+    "migrate --apply com a versão ativa sem runner/home.py: recusa sem gravar nada. O trecho muda de função e hoje não tem teste (T087/4#R2).",
+    "Registro incompleto ou ilegível: data e stable continuam recusando em vez de usar o layout anterior.",
+    "installations.remove com o worktree da versão apagado do disco: a recusa atual continua."
+  ],
+  "invariants": [
+    "O descritor do lock passa do controlador ao worker e ao harness, e _cycle recebe os mesmos argumentos: um controlador da versão anterior abre um worker desta.",
+    "migrate: lock do Flexus, depois lock das versões, depois limits.frozen, nessa ordem.",
+    "O registro da pasta de dados é gravado antes de criar a pasta e concluído por último.",
+    "runner não importa scripts, panel nem tests."
+  ],
+  "out_of_scope": [
+    "Os outros três pares em ciclo: configuration e workflows, calibration e report, linux e scheduler.",
+    "Corrigir T087/4#R3, T088/4#R1 e demais achados de comportamento, e cobrir recusas de _check, que não muda.",
+    "Guia de dogfooding e ADR: o guia não cita os módulos movidos, e não há decisão nova de arquitetura. Se a busca na entrega achar citação, corrigir.",
+    "Subpastas em runner e proibição de imports em funções: são tarefas próprias."
+  ],
+  "risks": [
+    "A versão ativa no dia da promoção é anterior a esta e procura runner/home.py no candidato. Mover o arquivo inteiro impediria a promoção.",
+    "Os testes de tests/worktrees copiam os arquivos do runtime pelo Git: um módulo novo sem commit não aparece neles. Commitar antes de rodá-los."
+  ]
+}
