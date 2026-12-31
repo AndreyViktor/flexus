@@ -19,7 +19,8 @@ import sys
 from typing import Callable
 
 from runner.gate_base import git
-from runner.runtimes import Busy, exclusive, is_version_worktree, versions_lock
+from runner.locks import Busy, exclusive, versions_lock
+from runner.runtimes import is_version_worktree
 
 RECORD = "flexus-home.json"
 VERSION = "0.1.0"

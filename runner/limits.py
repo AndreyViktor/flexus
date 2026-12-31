@@ -15,7 +15,7 @@ import time
 from typing import Callable
 
 from runner import moments, state
-from runner.runtimes import Busy
+from runner.locks import Busy
 
 DIRECTORY = "flexus-limits"
 CONFIG = "config.json"

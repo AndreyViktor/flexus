@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from runner import home, installations, runtimes
+from runner import home, installations, locks, runtimes
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "flexus-worktree.py"
@@ -176,7 +176,7 @@ class EarlierInstallationTests(unittest.TestCase):
         self.addCleanup(handle.close)
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         arguments = SimpleNamespace(command="promote", ref="x")
-        with self.assertRaisesRegex(runtimes.Busy, "ocupado"):
+        with self.assertRaisesRegex(locks.Busy, "ocupado"):
             script.version_command(self.worktrees, self.development, arguments)
         handle.close()
         # Released, the same command takes the lock and goes on: it stops at the check of the source.

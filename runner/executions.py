@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 from runner import gate_base, state
-from runner.runtimes import Busy, exclusive, lock_path
+from runner.locks import Busy, exclusive, lock_path
 
 DIRECTORY = "flexus-executions"
 RECORD = "execution.json"

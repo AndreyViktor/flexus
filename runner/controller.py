@@ -12,7 +12,8 @@ import time
 from typing import Callable
 
 from runner import executions, home, installations, limits, projects
-from runner.runtimes import Busy, exclusive, select, single_cycle, worker_command
+from runner.locks import Busy, exclusive, single_cycle
+from runner.runtimes import select, worker_command
 
 # Seconds after which a tick with resumed cycles still open looks again for waits that are over. It stays below the
 # interval of the scheduler, which starts no other tick while this one runs.

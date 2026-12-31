@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from runner import home, limits
-from runner.runtimes import Busy
+from runner.locks import Busy
 
 
 class Installed:

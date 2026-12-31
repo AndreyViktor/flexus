@@ -74,7 +74,7 @@ class Worktrees:
     @property
     def lock_path(self) -> Path:
         """Lock of Flexus itself. A consumer has its own, in its Git directory."""
-        from runner.runtimes import lock_path
+        from runner.locks import lock_path
 
         return lock_path(self.common)
 
@@ -268,7 +268,7 @@ def keep_index() -> None:
 def adopt_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     from runner import releases
     from runner.activation import activate
-    from runner.runtimes import exclusive
+    from runner.locks import exclusive
 
     if source != worktrees.development:
         raise RuntimeError("A adoção de um pacote parte do repositório interno.")
@@ -279,7 +279,7 @@ def adopt_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) 
 
 def migrate_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     from runner import home
-    from runner.runtimes import exclusive
+    from runner.locks import exclusive
 
     if source != worktrees.development:
         raise RuntimeError("Migre pelo checkout de desenvolvimento.")
@@ -408,7 +408,7 @@ def remove_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
 def version_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     """init, promote and rollback, which change the active version."""
     from runner.activation import activate, validate_and_activate
-    from runner.runtimes import exclusive
+    from runner.locks import exclusive
 
     with exclusive(worktrees.common, worktrees.development):
         if args.command == "init":
@@ -472,7 +472,7 @@ def main() -> int:
 
         return checking.main(sys.argv[2:])
     from runner.command_line import parse
-    from runner.runtimes import Busy
+    from runner.locks import Busy
 
     args = parse(sys.argv[1:], __doc__, source)
     # SIGINT inherited as ignored, as in a launch in the background, would keep promote and the other commands

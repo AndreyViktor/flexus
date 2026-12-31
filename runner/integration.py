@@ -23,7 +23,7 @@ from runner.limits import POLL
 from runner.outcomes import DeliveryError
 from runner.prompt import failed_note
 from runner.refs import ancestor, integration_ref, ref_at, update_title
-from runner.runtimes import Busy, exclusive
+from runner.locks import Busy, exclusive
 
 # The first version with git merge-tree --write-tree.
 GIT_MINIMUM = (2, 38)

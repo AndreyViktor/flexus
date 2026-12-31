@@ -1,60 +1,19 @@
-"""Versions of the runtime that run cycles, and the lock of each project.
+"""Versions of the runtime that run cycles.
 
 flexus-runtime holds the active version and is moved by promote and rollback. Every consumer, and a resumption of
 Flexus on another version, runs from a sibling worktree of that version, whose HEAD no command moves.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
-import fcntl
 import json
-import os
 from pathlib import Path
 import re
 import sys
 
 from runner.gate_base import git
+from runner.locks import lock_path, versions_lock
 
-# The name of the lock of Flexus before the lock of each project, so that an earlier runtime still excludes its cycles.
-LOCK = "flexus-runtime.lock"
-VERSIONS_LOCK = "flexus-versions.lock"
 COMMIT = re.compile(r"[0-9a-f]{40}")
-
-
-class Busy(RuntimeError):
-    """Another process holds the lock."""
-
-
-def lock_path(common: Path) -> Path:
-    return common / LOCK
-
-
-def acquire(lease: int, project: Path) -> None:
-    try:
-        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        raise Busy(f"O runtime está ocupado por outra execução ou operação do projeto {project}.") from exc
-
-
-@contextmanager
-def exclusive(common: Path, project: Path):
-    with lock_path(common).open("a") as lock:
-        acquire(lock.fileno(), project)
-        yield lock.fileno()
-
-
-@contextmanager
-def single_cycle(common: Path, project: Path):
-    """One cycle of a checkout at a time, also while it waits without the lock of the project.
-
-    The lock is on the directory itself, so that no file is added.
-    """
-    descriptor = os.open(common, os.O_RDONLY)
-    try:
-        acquire(descriptor, project)
-        yield
-    finally:
-        os.close(descriptor)
 
 
 def worktree_path(stable: Path, revision: str) -> Path:
@@ -63,14 +22,6 @@ def worktree_path(stable: Path, revision: str) -> Path:
 
 def is_version_worktree(stable: Path, path: Path) -> bool:
     return path.parent == stable.parent and re.fullmatch(rf"{re.escape(stable.name)}-[0-9a-f]{{12}}", path.name) is not None
-
-
-@contextmanager
-def versions_lock(common: Path):
-    """Serialize the installation and the removal of version worktrees. It waits for the holder."""
-    with (common / VERSIONS_LOCK).open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
 
 
 def install(worktrees, revision: str) -> Path:

@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 
-from runner import executions, runtimes
+from runner import executions, locks
 from runner.checkouts import git
 
 
@@ -111,8 +111,8 @@ def cycle_target(worktrees, revision: str, args: argparse.Namespace) -> Target:
 
 def require_lock(common: Path, lease: int, project: Path) -> None:
     """The controller passes its open file description, retaining the same lock in this process."""
-    lock_stat = runtimes.lock_path(common).stat()
+    lock_stat = locks.lock_path(common).stat()
     inherited_stat = os.fstat(lease)
     if (lock_stat.st_dev, lock_stat.st_ino) != (inherited_stat.st_dev, inherited_stat.st_ino):
         raise RuntimeError("A execução requer o lock do controlador.")
-    runtimes.acquire(lease, project)
+    locks.acquire(lease, project)

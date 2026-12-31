@@ -12,7 +12,7 @@ from unittest.mock import patch
 from runner import code_limits, cycle, executions, gates, integration, state
 from runner.outcomes import DeliveryError, NoProgress
 from runner.refs import compared_base, integration_prefix
-from runner.runtimes import exclusive
+from runner.locks import exclusive
 from delivery_case import BACKLOG, DEVELOPER, FULL, REVIEWER, DeliveryCase, case
 from test_state import AGENTS, CYCLE
 
