@@ -288,3 +288,17 @@
 - **Restrições.** As versões já instaladas procuram pelo nome `runner/home.py`, `runner/runtimes.py`, `runner/executions.py`, `runner/installations.py` e `runner/parallel.py` no commit para saber o que ele oferece. Esses cinco arquivos ficam na raiz do `runner` enquanto uma versão com essa conferência puder promover. Um teste só muda o caminho de um import ou de uma substituição, com declaração em `test_changes`.
 - **Fora do escopo.** `panel` e as outras pastas do projeto.
 - **Documentação.** Arquitetura e dogfooding.
+
+## T135
+
+**Plano e revisão de acordo.** Corrige os achados `T129/4#R2` e `T129/4#R3`.
+
+| Aceite | Verificação |
+| --- | --- |
+| No painel, um arquivo novo do plano sem `reason` mostra a `responsibility`. Com `reason`, continua mostrando o `reason`. | Os dois casos em `tests/panel/test_session.py`. |
+| Quando o plano escolhe `keep` com motivo, um assunto novo em arquivo acima de 400 linhas ou classe acima de 300 gera achado `design` no máximo `medium`. | Leitura de `agents/reviewer.md`. |
+| Sem decisão do plano para o arquivo, o mesmo caso continua `high`. Ir contra a divisão do plano sem explicar também. | Leitura de `agents/reviewer.md`. |
+
+- **Decisão.** O plano vence quando justifica o `keep`: a revisão pode comentar, mas não bloquear por isso. Aprovada por uma pessoa em 2026-12-31.
+- **Onde.** `_item`, em `panel/session.py`, e o parágrafo sobre `design` em `agents/reviewer.md`.
+- **Fora do escopo.** Os outros achados de T129.
