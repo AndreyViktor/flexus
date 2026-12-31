@@ -105,6 +105,17 @@ class ImportCycleTests(CodeCase):
         grouped = set().union(*import_cycles._groups(graph.every))
         self.assertFalse(grouped & {"runner.import_cycles", "runner.module_imports"})
 
+    def test_locks_data_folder_and_packaging_exist_and_the_installation_modules_leave_the_cycle(self):
+        created = {"runner.locks", "runner.data_folder", "runner.packaging"}
+        left = {"runner.executions", "runner.home", "runner.installations", "runner.limits", "runner.releases",
+                "runner.runtimes"}
+        for name in sorted(created):
+            with self.subTest(name=name):
+                self.assertTrue((ROOT / (name.replace(".", "/") + ".py")).is_file())
+        graph = import_cycles._graph(changed_code.current_sources(ROOT, ".py"))
+        grouped = set().union(*import_cycles._groups(graph.every))
+        self.assertFalse(grouped & (created | left))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,101 @@
+{
+  "version": "0.4.0",
+  "task": "T131",
+  "role": "tester",
+  "red": {
+    "gate": "runner-resume",
+    "test": "ImportCycleTests.test_locks_data_folder_and_packaging_exist_and_the_installation_modules_leave_the_cycle",
+    "cause": "AssertionError: {'runner.executions', 'runner.home', 'runner.runtimes', 'runner.releases', 'runner.limits', 'runner.installations'} is not false"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "symbols": ["ImportCycleTests.test_locks_data_folder_and_packaging_exist_and_the_installation_modules_leave_the_cycle"],
+      "criteria": ["C2"]
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "symbols": [
+        "InstallationGuardTests.test_install_holds_the_versions_lock_while_it_adds_the_worktree",
+        "InstallationGuardTests.test_remove_holds_the_versions_lock_while_it_removes_the_worktree",
+        "InstallationGuardTests.test_migrate_holds_the_versions_lock_while_it_moves_the_worktrees"
+      ],
+      "criteria": ["C1", "C3"]
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "symbols": ["InstallationGuardTests.test_install_refuses_when_the_data_folder_changed_during_the_command"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "symbols": ["EarlierInstallationTests.test_the_command_finds_the_installation_and_reuses_the_worktree"],
+      "criteria": ["C4"]
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "symbols": ["EarlierInstallationTests.test_the_lock_of_the_project_written_by_the_earlier_version_still_refuses_the_command"],
+      "criteria": ["C1", "C4"]
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "symbols": ["CycleGuardTests.test_a_lease_that_is_not_the_lock_is_refused_before_any_version_check"],
+      "criteria": ["C1", "C5"]
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "symbols": [
+        "CycleGuardTests.test_a_version_changed_at_the_start_is_refused_before_the_cycle_begins",
+        "CycleGuardTests.test_a_version_changed_at_the_end_refuses_the_cycle_after_it_ran",
+        "CycleGuardTests.test_the_same_cycle_without_a_change_returns_its_result"
+      ],
+      "criteria": ["C5"]
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "symbols": [
+        "GateAndPromptGuardTests.test_a_version_changed_during_the_gates_does_not_validate_the_commit",
+        "GateAndPromptGuardTests.test_a_version_changed_before_the_prompt_stops_the_session",
+        "GateAndPromptGuardTests.test_a_resumed_cycle_whose_head_moved_preserves_nothing"
+      ],
+      "criteria": ["C5"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "symbols": ["repository", "commit", "load_script", "Worktrees", "VersionsProbe"]
+    }
+  ],
+  "limitations": [
+    "RED: o caso de C2 falha pela causa esperada; os outros 104 testes de tests/run_group.py resume passam antes da mudança de runner/.",
+    "C1 e C3 medem o lock das versões pela tentativa de flock de outro descritor no instante de cada comando git (worktree add, remove, move): é a sequência observável, não prova que nenhum outro caminho grava sem lock.",
+    "Proteção M1 desligada (runner/runtimes.py, install): reprova test_install_holds_the_versions_lock_while_it_adds_the_worktree.",
+    "Proteção M2 desligada (runner/installations.py, remove): reprova test_remove_holds_the_versions_lock_while_it_removes_the_worktree.",
+    "Proteção M3 desligada (runner/home.py, migrate): reprova test_migrate_holds_the_versions_lock_while_it_moves_the_worktrees.",
+    "Proteção M4 desligada (runner/runtimes.py, conferência da pasta de dados): reprova test_install_refuses_when_the_data_folder_changed_during_the_command.",
+    "Proteção M5 desligada (scripts/flexus-worktree.py, lock do projeto em version_command): reprova test_the_lock_of_the_project_written_by_the_earlier_version_still_refuses_the_command.",
+    "Proteção M6 desligada (runner/targets.py, require_lock): reprova test_a_lease_that_is_not_the_lock_is_refused_before_any_version_check.",
+    "Proteção M7 desligada (scripts/flexus-worktree.py, versão ativa no início de run_cycle): reprovam test_a_version_changed_at_the_start_is_refused_before_the_cycle_begins, test_a_version_changed_at_the_end_refuses_the_cycle_after_it_ran e test_the_same_cycle_without_a_change_returns_its_result.",
+    "Proteção M8 desligada (scripts/flexus-worktree.py, versão ativa no fim de run_cycle): reprovam test_a_version_changed_at_the_end_refuses_the_cycle_after_it_ran e test_the_same_cycle_without_a_change_returns_its_result.",
+    "Proteção M9 desligada (runner/cycle_gates.py, conferência depois da rodada de gates): reprova test_a_version_changed_during_the_gates_does_not_validate_the_commit.",
+    "Proteção M10 desligada (runner/pinned_prompt.py, conferência antes do prompt): reprova test_a_version_changed_before_the_prompt_stops_the_session.",
+    "Proteção M11 desligada (runner/cycle_resume.py, HEAD da retomada antes de preservar): reprova test_a_resumed_cycle_whose_head_moved_preserves_nothing.",
+    "A medição das proteções M1 a M11 foi feita em cópias sem .git nem .venv, em $TMPDIR, sobre a árvore do commit 943d389 com os testes novos; a repetição depois da mudança de runner/ é do developer e do reviewer, na evidência docs/evidence/T131.md.",
+    "run_cycle é medido com CycleStart e as funções de catálogo e instruções substituídas por dublês, e com um Worktrees que falha na chamada N: o ciclo real, com agentes e gates, não roda nesses testes.",
+    "CycleGates.check_with_gates é medido com _round, _reuse_pass e _reference substituídos: as rodadas de gates reais não rodam nesses casos, só a conferência da versão ativa e o verified_head.",
+    "Não cobre o lock do projeto em consult, integration, executions e single_cycle: a medição do planner diz que os testes atuais já os notam.",
+    "O teste de migrate com lock usa uma instalação de Git real, mas não exercita a migração interrompida, que tests/runner/test_home.py já cobre.",
+    "Os casos de C4 escrevem o registro e as pastas por extenso, com migrated verdadeiro; não cobrem a instalação anterior com migração interrompida."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "reason": "acrescenta o caso RED de C2, que confere que os três módulos novos existem e que os seis da instalação saem do grupo de ciclo"
+    },
+    {
+      "path": "tests/run_group.py",
+      "reason": "acrescenta test_installation_guards e test_cycle_guards ao grupo cycle, sem o que o gate runner-cycle reprova a divisão"
+    }
+  ]
+}
