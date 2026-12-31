@@ -99,6 +99,12 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(self.items(SECOND, {"summary": "Concorda.", "findings": [], "criteria": []}),
                          {"summary": [(None, None, "Concorda.")]})
 
+    def test_new_file_of_the_plan_shows_its_reason_or_its_responsibility(self):
+        new = {"symbols": ["a"], "new": True, "responsibility": "Soma a lista.", "used_by": "o total"}
+        self.assertEqual(self.items(PLANNER, {"files": [{"path": "a.py", **new},
+                                                        {"path": "b.py", "reason": "Separa a soma.", **new}]}),
+                         {"files": [("a.py", None, "Soma a lista."), ("b.py", None, "Separa a soma.")]})
+
     def test_without_a_readable_handoff_there_is_no_delivery(self):
         self.assertIsNone(self.delivery(DEVELOPER, "{"))
         self.assertIsNone(self.delivery(DEVELOPER, "[]"))

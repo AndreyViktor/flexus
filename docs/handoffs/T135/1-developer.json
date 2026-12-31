@@ -1,0 +1,24 @@
+{
+  "version": "0.4.0",
+  "task": "T135",
+  "role": "developer",
+  "summary": "O painel mostra a responsibility de um arquivo novo do plano sem reason, e a instrução da revisão limita a medium um assunto novo em arquivo grande que o plano decidiu manter com motivo.",
+  "evidence": ["docs/evidence/T135.md"],
+  "decisions": [
+    "Com reason e responsibility, o painel mostra o reason, como pede o aceite.",
+    "A responsibility vem antes dos símbolos, que continuam como texto quando não há nenhum dos dois."
+  ],
+  "deviations": [
+    {"reason": "o ADR 0050 descrevia a regra antiga da revisão e ficaria em conflito com a instrução", "paths": ["docs/adr/0050-divisao-do-codigo-no-plano.md"]}
+  ],
+  "components": [
+    {"path": "panel/session.py", "symbols": ["_item"]},
+    {"path": "agents/reviewer.md", "symbols": []}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_session.py", "symbols": ["test_new_file_of_the_plan_shows_its_reason_or_its_responsibility"]}
+  ],
+  "test_changes": [
+    {"path": "tests/panel/test_session.py", "reason": "ganhou o caso do arquivo novo do plano, com e sem reason; nenhum teste existente mudou"}
+  ]
+}

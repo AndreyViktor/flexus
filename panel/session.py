@@ -20,7 +20,9 @@ def _item(item: object) -> dict | None:
         return {"label": None, "mark": None, "text": item}
     if not isinstance(item, dict):
         return None
-    label, text = item.get("path"), item.get("problem") or item.get("reason") or ", ".join(item.get("symbols") or ())
+    # The planner may give a new file only its responsibility, with no reason.
+    reason = item.get("reason") or item.get("responsibility")
+    label, text = item.get("path"), item.get("problem") or reason or ", ".join(item.get("symbols") or ())
     if "id" in item or "status" in item:
         # The planner defines the criterion. The reviewer names it and gives the evidence.
         label, text = item.get("id") or item.get("criterion"), item.get("evidence") or item.get("criterion")
