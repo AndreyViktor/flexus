@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 from runner import gate_base, state
+from runner.backlog import parse_tasks
 from runner.locks import Busy, exclusive, lock_path
 
 DIRECTORY = "flexus-executions"
@@ -158,8 +159,6 @@ def _pending_commits(record: Record, tip: str) -> list[str]:
 
 
 def _done_and_not_integrated(record: Record) -> bool:
-    from runner.backlog import parse_tasks
-
     tip = _branch_tip(record)
     if not _pending_commits(record, tip):
         return False

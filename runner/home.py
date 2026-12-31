@@ -11,15 +11,13 @@ from pathlib import Path
 import sys
 from typing import Callable
 
-from runner import data_folder
+from runner import data_folder, executions, installations, limits, projects
 from runner.gate_base import git
 from runner.locks import Busy, exclusive, versions_lock
 from runner.runtimes import is_version_worktree
 
 def _shared() -> tuple[str, ...]:
     """Directories of the Git directory of Flexus that every version and project use."""
-    from runner import installations, limits, projects
-
     return limits.DIRECTORY, projects.DIRECTORY, installations.DIRECTORY, projects.PANEL
 
 
@@ -104,7 +102,8 @@ def steps(development: Path, common: Path, home: Path) -> list[tuple[str, Callab
     found += [(f"mover {origin} para {target}", partial(_move, development, origin, target))
               for origin, target in versions]
     found.append((f"mover {old} para {new}, com link no caminho antigo", partial(_move_stable, development, old, new)))
-    found.append(("concluir o registro da pasta de dados", partial(data_folder.save, common, data_folder.Record(home, True, True))))
+    done = data_folder.Record(home, True, True)
+    found.append(("concluir o registro da pasta de dados", partial(data_folder.save, common, done)))
     return found
 
 
@@ -135,8 +134,6 @@ def _check(development: Path, common: Path, home: Path) -> None:
 
 def _require_idle(worktrees) -> None:
     """Name the consumer that is running. The caller holds the lock of Flexus."""
-    from runner import installations
-
     for project in installations.known(worktrees):
         if project.root == worktrees.development:
             continue
@@ -155,8 +152,6 @@ def _require_idle(worktrees) -> None:
 
 def _staying(worktrees) -> list[Path]:
     """Worktrees of open executions, which keep the path that their state and harness session recorded."""
-    from runner import executions, installations
-
     commons = {worktrees.common}
     for project in installations.known(worktrees):
         if project.root and project.root.is_dir():
@@ -167,10 +162,27 @@ def _staying(worktrees) -> list[Path]:
     return sorted(record.worktree for common in commons for record in executions.records(common) if record.present)
 
 
+def _apply(worktrees, home: Path, recorded: bool) -> None:
+    """The part of migrate under the lock of the versions. A recorded migration has already checked the active one."""
+    development, common = worktrees.development, worktrees.common
+    with versions_lock(common):
+        # A step interrupted between the rename and the link would otherwise create the directory again.
+        for name in _shared():
+            if not os.path.lexists(common / name) and (home / name).is_dir():
+                (common / name).symlink_to(home / name)
+        if not recorded:
+            revision = type(worktrees)(development, data_folder.previous(development), common).active()
+            if not data_folder.supported(development, revision):
+                raise RuntimeError(f"A versão ativa {revision[:12]} não conhece a pasta de dados. Promova antes.")
+        _check(development, common, home)
+        _require_idle(worktrees)
+        with limits.frozen(common):
+            for _, run in steps(development, common, home):
+                run()
+
+
 def migrate(worktrees, wanted: Path | None, apply: bool) -> None:
     """Show what moves to the data folder and, with apply, move it. The caller of apply holds the lock of Flexus."""
-    from runner import limits
-
     development, common = worktrees.development, worktrees.common
     recorded = data_folder.record(common)
     if recorded and recorded.complete:
@@ -191,18 +203,5 @@ def migrate(worktrees, wanted: Path | None, apply: bool) -> None:
     if not apply:
         print("Nada foi gravado. Repita com --apply para mover.")
         return
-    with versions_lock(common):
-        # A step interrupted between the rename and the link would otherwise create the directory again.
-        for name in _shared():
-            if not os.path.lexists(common / name) and (home / name).is_dir():
-                (common / name).symlink_to(home / name)
-        if not recorded:
-            revision = type(worktrees)(development, old, common).active()
-            if not data_folder.supported(development, revision):
-                raise RuntimeError(f"A versão ativa {revision[:12]} não conhece a pasta de dados. Promova antes.")
-        _check(development, common, home)
-        _require_idle(worktrees)
-        with limits.frozen(common):
-            for _, run in steps(development, common, home):
-                run()
+    _apply(worktrees, home, recorded is not None)
     print(f"Migração concluída. Runtime: {home / data_folder.STABLE}. O caminho antigo {old} continua como link.")

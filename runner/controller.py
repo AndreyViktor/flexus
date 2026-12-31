@@ -79,6 +79,12 @@ def _admit(resources: contextlib.ExitStack, target, occupy: Callable[..., int],
             time.sleep(limits.POLL)
 
 
+def _require_parallel(worktrees, args: argparse.Namespace, revision: str) -> None:
+    if getattr(args, "parallel", None) and not executions.git(
+            worktrees.development, "ls-tree", revision, "--", "runner/parallel.py"):
+        raise RuntimeError(f"A versão {revision[:12]} não executa --parallel. Use uma versão mais nova.")
+
+
 def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait: bool,
           announce: Callable[[], None] = lambda: None, planning: bool = False,
           extra: tuple[str, ...] = ()) -> Worker:
@@ -131,9 +137,7 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
                     raise RuntimeError(f"A execução {target.execution} não tem mais o worktree {target.root}.")
             revision = (worktrees.active() if args.command == "experiment"
                         else select(worktrees, target, args.command == "tick" or args.resume))
-        if getattr(args, "parallel", None) and not executions.git(
-                worktrees.development, "ls-tree", revision, "--", "runner/parallel.py"):
-            raise RuntimeError(f"A versão {revision[:12]} não executa --parallel. Use uma versão mais nova.")
+        _require_parallel(worktrees, args, revision)
         # Recorded before the installation, so that a removal sees the use or the worktree is created again.
         resources.enter_context(installations.using(worktrees.common, target.root, target.home, revision))
         if args.command == "run" and not dry_run:

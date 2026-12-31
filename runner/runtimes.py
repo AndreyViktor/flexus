@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-from runner import data_folder
+from runner import data_folder, releases, state
 from runner.gate_base import git
 from runner.locks import lock_path, versions_lock
 
@@ -63,8 +63,6 @@ def _declared(root: Path) -> tuple:
 
 def _recorded(common: Path):
     """The version of the registered execution. The worker reads and checks the whole record."""
-    from runner import state
-
     try:
         return json.loads((common / state.DIRECTORY / "current.json").read_text(encoding="utf-8"))["cycle"]["runtime"]
     except (OSError, ValueError, KeyError, TypeError):
@@ -83,8 +81,6 @@ def select(worktrees, target, resume: bool) -> str:
         return recorded if validated(recorded) else worktrees.active()
     if not target.consumer:
         return worktrees.active()
-    from runner import releases
-
     declared, required = _declared(target.root)
     releases.check_fields(declared, required)
     if required is not None:

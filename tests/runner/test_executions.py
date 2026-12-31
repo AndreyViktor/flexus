@@ -7,7 +7,6 @@ import tempfile
 import unittest
 
 from runner import executions, state
-from runner.locks import exclusive
 from test_state import AGENTS, CYCLE
 
 ROOT = Path(__file__).resolve().parents[2]
