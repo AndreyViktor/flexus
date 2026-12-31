@@ -1,0 +1,30 @@
+{
+  "version": "0.4.0",
+  "task": "T132",
+  "role": "tester",
+  "red": {
+    "gate": "runner-resume",
+    "test": "test_import_inside_a_function_without_reason_fails",
+    "cause": "AssertionError: 0 != 1"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "symbols": ["InnerImportTests.test_import_inside_a_function_without_reason_fails"],
+      "criteria": ["C2"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "Só o caso RED de C2 está escrito: um import dentro de função, sem motivo, numa entrega nova, reprovado com a.py:2, json e motivo. O gate hoje devolve 0 e o caso falha por isso.",
+    "Os casos de C1, C3 e C4 do plano ainda não existem. Eles dependem de runner.inner_imports, que o developer cria, e não entram no RED.",
+    "O RED não prova o motivo na mesma linha, na linha de cima ou no arquivo, nem a linha de motivo da revisão. Esses casos são do developer.",
+    "A causa veio do grupo resume inteiro (106 testes, 203 s), e só este caso falhou."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "acrescenta inner_imports ao grupo resume. Sem isso, o gate runner-resume reprova a divisão de tests/runner."
+    }
+  ]
+}

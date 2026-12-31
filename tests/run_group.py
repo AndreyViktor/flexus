@@ -13,7 +13,7 @@ SUITE = ROOT / "tests/runner"
 # Os nomes ficam aqui, e não no catálogo: o ciclo usa o catálogo da versão ativa, e um arquivo novo
 # precisa rodar antes da promoção. Cada nome é test_<nome>.py.
 GROUPS = {
-    "resume": "code_limits code_rules doc_links duplicates import_cycles resume unnoticed",
+    "resume": "code_limits code_rules doc_links duplicates import_cycles inner_imports resume unnoticed",
     "roles": "checking division escalation escalation_records escalation_resume facts file_sizes handoffs reading role_flow role_scope second_review "
              "test_declaration workflow_flow",
     "recovery": "causes gates recovery refusals requests reuse state status validity waits",
