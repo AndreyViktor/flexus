@@ -203,11 +203,11 @@ class InterruptionTests(ResumeCase):
         self.assertEqual(self.fields("Critérios do plano"), ["C1, C2"])
 
     def test_review_0_3_0_accepted_before_the_promotion_returns_every_finding(self):
-        # C9: the recorded review keeps the rule of its version, so its medium finding blocks.
-        earlier = {"version": "0.3.0"}
+        earlier = {"version": "0.3.0"}  # C9: the recorded review keeps the rule of its version: a medium finding blocks.
         with patch.object(handoff_checks, "HANDOFF_VERSION", "0.3.0"):
             self.interrupted((5, "before"), **{
-                PLANNER: [lambda: self.plan(**earlier)], TESTER: [lambda: self.red(**earlier)],
+                PLANNER: [lambda: self.plan(**earlier, files=[{"path": "product.py", "symbols": [], "reason": "soma"}])],
+                TESTER: [lambda: self.red(**earlier)],
                 DEVELOPER: [lambda: self.implement(**earlier)],
                 REVIEWER: [lambda: self.review(**earlier, verdict="changes_requested",
                                                findings=[finding("R1", "medium")])]})

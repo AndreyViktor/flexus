@@ -4,13 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import difflib
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Any, Sequence
 
-from runner import code_limits, refusals
+from runner import code_limits, file_sizes, refusals
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, linked_sections, listed, quoted, section, task_row
 from runner.reading import git
-from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, REVIEWER, REVIEWERS, SECOND_REVIEWER, TRACKING, altered_tests,
-                          changes)
+from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, SECOND_REVIEWER, TRACKING,
+                          altered_tests, changes)
 
 # Neither review learns about the other one.
 OTHER_REVIEW = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}
@@ -29,8 +29,10 @@ class Known:
     exception: str | None
     integrations: Sequence[dict]
     refused: Sequence[dict]
-    events: Sequence[dict]
-    unnoticed: Callable[[str, str], list[str]]
+    # The Delivery, for the events of the run and the changes that no test notices.
+    delivery: Any
+    # Files of the accepted plan, or None without one.
+    planned: set[str] | None
 
     def _visible(self, role: str) -> list[dict]:
         """The accepted stages that a role is told about."""
@@ -42,7 +44,18 @@ class Known:
                 *self._accepted(role), self._difference(head), self.red,
                 *(f"Integração recusada: {item['review']} · origem {item['source']} · atualização {item['commit']} · "
                   f"conflitos: {listed(item['conflicts'])}" for item in self.integrations),
-                *self._gates(), *self._tests(), *(self._reviewed(role) if role in REVIEWERS else []), *extra]
+                *self._gates(), *self._tests(), *(self._reviewed(role) if role in REVIEWERS else []),
+                *self._sizes(role, head), *extra]
+
+    def _sizes(self, role: str, head: str) -> list[str]:
+        """The planner is told about the files that the requirement cites, and a review about those of the task."""
+        if role == PLANNER:
+            return file_sizes.lines(self.root, lambda: file_sizes.cited(
+                self.root, "\n".join(requirement(self.root, self.task_id, self.base))))
+        if role not in REVIEWERS:
+            return []
+        return file_sizes.lines(self.root, lambda: {*(self.planned or ()),
+                                                    *changes(self.root, self.measured, head)})
 
     def _accepted(self, role: str) -> list[str]:
         lines = []
@@ -63,7 +76,7 @@ class Known:
         return f"Diferença {since}: {files} arquivo(s) · +{added} · -{removed}"
 
     def _gates(self) -> list[str]:
-        ran = [event for event in self.events if event["event"] == "gate" and event.get("task") == self.task_id]
+        ran = [event for event in self.delivery.records.events if event["event"] == "gate" and event.get("task") == self.task_id]
         return [f"Gate executado: {event['commit']} · {event['gate']} · {event['status']} · "
                 f"{event['duration_seconds'] or 0:.1f}s" for event in ran] or [
             "Gates da etapa task executados pelo Runner: nenhum nesta execução; a confirmação do RED fica na linha RED"]
@@ -79,7 +92,7 @@ class Known:
         """What only a review is told: the resolved refusals and the changes that no test notices."""
         developed = [stage["commit"] for stage in self.stages if stage["role"] == DEVELOPER]
         return [*(refusals.line(item) for item in self.refused if item["role"] != OTHER_REVIEW[role]),
-                *(line for commit in developed[-1:] for line in self.unnoticed(self.measured, commit))]
+                *(line for commit in developed[-1:] for line in self.delivery.unnoticed(self.measured, commit))]
 
     def claims(self, role: str, extra: Sequence[str]) -> list[str]:
         """Conclusions of earlier roles, each with the handoff it comes from."""

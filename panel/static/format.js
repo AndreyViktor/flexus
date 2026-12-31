@@ -77,7 +77,7 @@ export const CATEGORIES = {
   defective_test: "Teste defeituoso", implementation_defect: "Defeito de implementação",
   incorrect_documentation: "Documentação incorreta", missing_coverage: "Cobertura ausente", regression: "Regressão",
   scope: "Escopo", security: "Segurança", unnecessary_code: "Código desnecessário",
-  unproven_acceptance: "Aceite não comprovado",
+  unproven_acceptance: "Aceite não comprovado", design: "Desenho do código",
 };
 export const ORIGINS = {
   configuration: "Configuração", context: "Contexto", documentation: "Documentação", implementation: "Implementação",

@@ -14,8 +14,9 @@ from flexus_config.configuration import ConfigError
 from providers.contract import Metrics
 from runner import findings as backlogged, refusals
 from runner.backlog import BASELINE, parse_tasks, validate_profiles, validate_separations
+from runner.file_sizes import LARGE, SUFFIXES, count
 from runner.gates import versionable
-from runner.handoffs import HANDOFF_VERSION, PLAN_WITH_FILES, read_handoff
+from runner.handoffs import HANDOFF_VERSION, PLAN_WITH_DIVISION, PLAN_WITH_FILES, read_handoff
 from runner.outcomes import DeliveryError, HumanWait, PermissionDenied, RecoverableError, ScopeViolation
 from runner.prompt import listed
 from runner.reading import git, marked_conflicts
@@ -128,6 +129,19 @@ def check_plan(root: Path, plan: dict, own: str, profile: str) -> None:
     if missing:
         raise RecoverableError(f"{own}: arquivo do plano não encontrado, marque new se for novo: "
                                f"{', '.join(missing)}.")
+    check_division(root, plan, own)
+
+
+def check_division(root: Path, plan: dict, own: str) -> None:
+    """A plan that changes a large code file says whether it splits it, and why."""
+    if plan["version"] not in PLAN_WITH_DIVISION:
+        return
+    sizes = {item["path"]: count((root / item["path"]).read_bytes()) for item in plan["files"]
+             if "division" not in item and item["path"].endswith(SUFFIXES) and versionable(root, item["path"])}
+    large = [f"{path} ({lines} linhas)" for path, lines in sizes.items() if lines > LARGE]
+    if large:
+        raise RecoverableError(f"{own}: falta division em arquivo do plano com mais de {LARGE} linhas: "
+                               f"{', '.join(large)}.")
 
 
 def check_tests(tested: dict, own: str, criteria: Iterable[str]) -> None:

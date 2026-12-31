@@ -22,6 +22,7 @@ from typing import IO, Callable
 from flexus_config.configuration import ConfigError
 from runner import code_rules, doc_links, duplicates, import_cycles, leaked_secrets, telemetry
 from runner.changed_code import Change, Violation, changed_files, listed_paths, only, untracked
+from runner.file_sizes import DEFINITIONS, LARGE, SUFFIXES, count, definitions, span
 from runner.gate_base import GateUnavailable
 from runner.handoffs import read_handoff
 from runner.roles import DEVELOPER, HANDOFFS
@@ -30,9 +31,6 @@ VERSION = "0.17.8"
 COMPLEXITY = 10
 LINES = 500
 CLASS_LINES = 300
-# A longer changed file only warns the review.
-LARGE = 400
-SUFFIXES = (".py", ".js")
 # Violations named in the reason of the gate. The output holds all of them.
 NAMED = 20
 # A limit of 0 makes Ruff report the value of every function.
@@ -40,7 +38,6 @@ OPTIONS = ("check", "--isolated", "--no-cache", "--ignore-noqa", "--target-versi
            "C901,F401,F821,F841", "--config", "lint.mccabe.max-complexity=0", "--output-format", "json")
 MEASURED = re.compile(r"\((\d+) > 0\)$")
 DEVELOPER_HANDOFF = re.compile(rf"{HANDOFFS}/(T\d{{3}})/(\d+)-{DEVELOPER}\.json")
-DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
 # Limit of each kind of definition, how much one above it has to shrink when it changes, and how the value is told.
@@ -86,18 +83,9 @@ def _unavailable(message: str) -> None:
     raise GateUnavailable(f"O gate code-limits {message}.")
 
 
-def _definitions(node: ast.AST, prefix: str = ""):
-    for child in ast.iter_child_nodes(node):
-        inner = prefix
-        if isinstance(child, DEFINITIONS):
-            inner = f"{prefix}{child.name}."
-            yield f"{prefix}{child.name}", child
-        yield from _definitions(child, inner)
-
-
 def _class(path: str, name: str, node: ast.ClassDef) -> Definition:
-    """From the class line to the last one. The size is part of what changes, and the own name is not."""
-    size = node.end_lineno - node.lineno + 1
+    """The size is part of what changes, and the own name is not."""
+    size = span(node)
     own, node.name = node.name, ""
     dump = f"{size} {ast.dump(node)}"
     node.name = own
@@ -116,10 +104,10 @@ def _measured(path: str, source: bytes, findings: list[dict]) -> list[Definition
             node.body[0].value.value = inspect.cleandoc(node.body[0].value.value)
     measured = {item["location"]["row"]: int(MEASURED.search(item["message"])[1])
                 for item in findings if item["code"] == "C901"}
-    definitions = list(_definitions(tree))
+    named = list(definitions(tree))
     functions = [Definition(path, name, ast.dump(node), measured[node.lineno], node.lineno, "function")
-                 for name, node in definitions if node.lineno in measured]
-    return functions + [_class(path, name, node) for name, node in definitions if isinstance(node, ast.ClassDef)]
+                 for name, node in named if node.lineno in measured]
+    return functions + [_class(path, name, node) for name, node in named if isinstance(node, ast.ClassDef)]
 
 
 def _pair(old: list[Definition], pending: list[Definition], key) -> list[tuple[Definition, Definition]]:
@@ -164,12 +152,8 @@ def _over(old: list[Definition], new: list[Definition], kind: str) -> list[Viola
     return found
 
 
-def _count(source: bytes | None) -> int:
-    return 0 if not source else source.count(b"\n") + (not source.endswith(b"\n"))
-
-
 def _size(change: Change) -> list[Violation]:
-    lines, limit = _count(change.after), max(LINES, _count(change.before))
+    lines, limit = count(change.after), max(LINES, count(change.before))
     if lines <= limit:
         return []
     return [Violation(f"{change.path}: {lines} linhas, limite {limit}", change.path, value=lines)]
@@ -252,9 +236,9 @@ def claims(root: Path, base: str, head: str) -> list[str]:
 
 
 def _large(changes: list[Change]) -> list[str]:
-    return [f"Arquivo grande: {change.path} · de {_count(change.before)} para {_count(change.after)} linhas"
+    return [f"Arquivo grande: {change.path} · de {count(change.before)} para {count(change.after)} linhas"
             for change in only(changes, ".py")
-            if change.after != change.before and _count(change.after) > LARGE]
+            if change.after != change.before and count(change.after) > LARGE]
 
 
 def notices(root: Path, reference: str) -> list[str]:

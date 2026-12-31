@@ -19,3 +19,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** `runner-roles`, `runner-resume`, `runner-recovery`, `runner-cycle`, `panel` e os grupos `worktrees-*` cobrem a mudança. O Runner roda todos os obrigatórios.
 
 **Possíveis bloqueios.** Nenhum para a entrega. O handoff 0.5.0 só vale nos ciclos depois da promoção.
+
+**Estado atual.** Implementação entregue, com [evidências e limites](evidence/T129.md). Próximo passo: gates do Runner e revisão.

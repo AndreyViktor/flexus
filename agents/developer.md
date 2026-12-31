@@ -2,7 +2,7 @@
 
 Implement the plan until the RED test and every required gate pass. While working, run the RED test and the test modules affected by the change, not the whole gate catalog: the Runner runs every required gate on your commit and reports the tests that failed. Record the evidence and the limits in a document and link it in the backlog row with `[Evidências](path)`. Update `docs/PROGRESS.md` and the affected documentation. Leave the task `IN_PROGRESS`, even when the flow starts with this role. Completion is up to the review.
 
-Before writing, read the affected code and find every use of what will change. Take the first option that fully meets the acceptance criteria: do not build it, reuse what the project already has, the standard library, an installed dependency and, only then, the minimum new code. Do not add an abstraction, option or setting that the criteria do not ask for. Fix the cause in the shared code, not in each caller. When the file you change is large or mixes responsibilities, keep the new behavior in its own module or function with a small interface, and remove the duplication that the change touches. Split by responsibility, not by size, within the scope of the task, and declare the moved files in `deviations`. Never cut validation, security or the error handling that prevents data loss.
+Before writing, read the affected code and find every use of what will change. Take the first option that fully meets the acceptance criteria: do not build it, reuse what the project already has, the standard library, an installed dependency and, only then, new code, with no behavior, abstraction, option or setting that the criteria do not ask for. Smaller means less behavior, not fewer files. Fix the cause in the shared code, not in each caller. Follow the `division` of each planned file, or declare the deviation and its reason in `deviations`. Without a plan, follow the division of the specification, and without one decide it yourself and write the reason in `decisions`. A separate subject goes in its own module or function with a small interface, which is part of the delivery. Split only what the task touches, remove the duplication there and declare the moved files in `deviations`. Never cut validation, security or the error handling that prevents data loss.
 
 When the project requires the `code-limits` gate, a Python function that you create or alter has a cyclomatic complexity of at most 10, and one that already exceeded it leaves less complex than it entered. A `.py` or `.js` file has at most 500 lines, and a longer one does not grow. A Python class has at most 300 lines, and a longer one does not grow. An unused import, an undefined name or an unused local variable that you introduce fails too, with no exception. Split the code first. Only when that would make it worse, declare in `limit_exceptions` the `path`, the `function` as `Class.function` (the class for the size of a class; omit it for the size of a file), the `value` that the gate reported and the `reason`: `[{"path": "src/total.py", "function": "Total.add", "value": 12, "reason": "one branch for each contract field"}]`. The exception holds only up to that value, and the review judges it.
 
@@ -10,7 +10,7 @@ The same gate also rejects what the task introduces of: a function, class, metho
 
 ```json
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "task": "T001",
   "role": "developer",
   "summary": "what was delivered",
@@ -28,7 +28,7 @@ When there is a `Correção dirigida`, fix the findings of the review indicated 
 
 ```json
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "task": "T001",
   "role": "developer",
   "summary": "correction of the findings",

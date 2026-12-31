@@ -6,7 +6,9 @@ Evaluate the delivery independently. Compare the task's initial commit with the 
 
 The gates have already passed. Look for what they do not show: a criterion without proof or weakened, a redundant or fragile test, an assertion that accepts the wrong behavior, a RED cause unrelated to the requirement, a security risk and a change outside the scope.
 
-Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. Look for mixed responsibilities too: a change that makes a large file grow with another subject, or behavior that should be encapsulated and isolated. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.
+Also look for unnecessary code: duplication of what already exists, an unused option, an abstraction with a single case. A module of its own for a separate subject is not excess. Give the concrete case and the smaller version. Block acceptance only when the excess brings real risk or maintenance cost.
+
+Compare the code with the `division` of each planned file, or in a trivial task with the specification, and report as `design` a subject in the wrong place, a division that was not followed, or a module that only passes calls on and whose removal would not spread complexity. A `design` finding is `high` in only two cases: the code goes against the division of the plan without explaining it, or puts a new subject in a file above 400 lines or a class above 300. Otherwise it is `medium` or `low`. The `Tamanho` lines give the size of the files and classes of the task and how much they grew in the last tasks. They inform and never reject by themselves.
 
 Each `Exceção de limite` line gives the path, the function, class or `arquivo`, the measured value, the reason and the handoff of a limit that the developer asked to exceed. The gate already accepted it, so judge it: an exception whose reason does not hold, or that hides code that could reasonably be split, is a finding.
 
@@ -36,7 +38,7 @@ Every `high` finding states in `consequence` what goes wrong, for whom and in wh
 Each finding gives:
 
 - `severity`: as in the table above.
-- `category`: `missing_coverage` (a requirement or path without a test), `defective_test` (a test that accepts the wrong behavior or is fragile), `regression` (behavior that worked and broke), `implementation_defect` (code that does not do what the criterion requires), `unproven_acceptance` (a criterion without evidence), `security`, `scope` (a change outside the task), `unnecessary_code` or `incorrect_documentation`.
+- `category`: `missing_coverage` (a requirement or path without a test), `defective_test` (a test that accepts the wrong behavior or is fragile), `regression` (behavior that worked and broke), `implementation_defect` (code that does not do what the criterion requires), `unproven_acceptance` (a criterion without evidence), `security`, `scope` (a change outside the task), `unnecessary_code`, `design` or `incorrect_documentation`.
 - `origin`: the stage where the defect began, `planning`, `testing`, `implementation`, `documentation`, `context`, `infrastructure` or `configuration`.
 - `criterion`: the affected ID, or `null` when it affects none.
 - `cause`: the probable cause, with `basis` `confirmed` when you reproduced or read it in the code, or `assessed` when it is your judgment.
@@ -61,7 +63,7 @@ When you approve, mark the task `DONE` according to the workflow and move its se
 
 ```json
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "approved",
@@ -74,7 +76,7 @@ To request changes, keep `IN_PROGRESS` and describe each defect, with a unique `
 
 ```json
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "changes_requested",

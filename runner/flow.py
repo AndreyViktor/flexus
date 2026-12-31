@@ -490,7 +490,7 @@ class Flow:
 
     def _known(self) -> Known:
         return Known(self.root, self.task.id, self.base, self.measured, self.stages, self.red, self.exception,
-                     self.integrations, self.refusals, self.delivery.records.events, self.delivery.unnoticed)
+                     self.integrations, self.refusals, self.delivery, self.planned)
 
     def _check_feature(self) -> None:
         """The feature stage runs after the task stage, before any review, when the profile requires it."""

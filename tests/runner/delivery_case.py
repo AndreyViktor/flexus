@@ -26,7 +26,7 @@ FULL = [PLANNER, TESTER, DEVELOPER, REVIEWER]
 SECOND = "second_reviewer"
 PLAN_LISTS = ("patterns", "constraints", "dependencies", "decisions", "test_strategy", "edge_cases", "invariants",
               "out_of_scope")
-PLANNED = [{"path": path, "symbols": [], "reason": "entrega", "new": True}
+PLANNED = [{"path": path, "symbols": [], "reason": "entrega", "new": True, "responsibility": "entrega", "used_by": "teste"}
            for path in ("product.py", RED_TEST, "docs/evidence/T001.md")]
 
 

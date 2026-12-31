@@ -8,7 +8,7 @@ from flexus_config.configuration import ConfigError
 from runner import gates
 from runner.delivery import HANDOFF_VERSION, read_handoff
 
-from delivery_case import (ROOT, RED_TEST, PLANNER, TESTER, DEVELOPER, REVIEWER, FULL, PLAN_LISTS, ROLES, finding,
+from delivery_case import (ROOT, RED_TEST, PLANNER, TESTER, DEVELOPER, REVIEWER, FULL, PLAN_LISTS, PLANNED, ROLES, finding,
                            DeliveryCase)
 
 
@@ -88,16 +88,14 @@ class HandoffTests(DeliveryCase):
         self.assertIn("1-technical_planner.json.invariants", output)
 
     def test_plan_files_must_exist_unless_marked_new(self):
-        existing = [{"path": "product.py", "symbols": ["total"], "reason": "soma"},
-                    {"path": "docs/evidence/T001.md", "symbols": [], "reason": "evidência", "new": True},
-                    {"path": RED_TEST, "symbols": [], "reason": "RED", "new": True}]
+        existing = [{"path": "product.py", "symbols": ["total"], "reason": "soma"}, *PLANNED[1:]]
         missing = [{"path": "ausente.py", "symbols": [], "reason": "novo"}]
         self.assertStops("1-technical_planner.json: arquivo do plano não encontrado.*ausente.py", [PLANNER],
                          **{PLANNER: [lambda: self.plan(files=missing)]})
         self.recoveries = 1
         self.sessions.clear()
         result, output = self.run_task(**{PLANNER: [lambda: self.plan(files=missing),
-                                                    lambda: self.plan(files=[{**missing[0], "new": True}, *existing])]})
+                                                    lambda: self.plan(files=[{**PLANNED[0], "path": "ausente.py"}, *existing])]})
         self.assertEqual((result, self.roles()), (0, [PLANNER, *FULL]))
         self.assertIn("recuperação 1 de 1 · technical_planner", output)
         self.assertIn("ausente.py", self.fields("Recuperação do papel", 1)[0])
@@ -264,15 +262,15 @@ class HandoffTests(DeliveryCase):
         earlier = dict.fromkeys(PLAN_LISTS)
         for version, criterion in (("0.1.0", {}), ("0.2.0", {"id": "C1"})):
             with self.subTest(version=version):
-                self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.4.0", [PLANNER],
+                self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.5.0", [PLANNER],
                                  **{PLANNER: [lambda: self.plan(version=version, files=["product.py"], **earlier, criteria=[
                                      {**criterion, "criterion": "total soma a lista", "verification": RED_TEST}])]})
-        self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.4.0", [PLANNER],
-                         **{PLANNER: [lambda: self.plan(version="0.3.0")]})
+        self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.5.0", [PLANNER],
+                         **{PLANNER: [lambda: self.plan(version="0.3.0", files=[{"path": "product.py", "symbols": [], "reason": "soma"}])]})
         self.assertStops("4-reviewer.json: uma sessão nova", FULL, reviewer=[lambda: self.review(
             version="0.1.0", criteria=None)])
-        with self.assertRaisesRegex(ConfigError, r"parecer.version: versão de handoff desconhecida; use 0.4.0"):
-            self.reviewed(version="0.5.0")
+        with self.assertRaisesRegex(ConfigError, r"parecer.version: versão de handoff desconhecida; use 0.5.0"):
+            self.reviewed(version="0.6.0")
 
     def test_trivial_review_numbers_the_acceptance_from_c1(self):
         self.backlog("T001 | TODO | — | corrigir texto | [TRIVIAL] só texto. total soma a lista")
@@ -366,7 +364,7 @@ class HandoffTests(DeliveryCase):
                 handoff = read_handoff(example, role, "T001", role)
                 self.assertEqual((handoff["role"], handoff["version"]), (role, HANDOFF_VERSION))
                 fields.setdefault(role, set()).update(handoff)
-        self.assertEqual(HANDOFF_VERSION, "0.4.0")
+        self.assertEqual(HANDOFF_VERSION, "0.5.0")
         self.assertLessEqual({"findings", "criteria", "previous_findings"}, fields[REVIEWER])
         self.assertLessEqual({"files", *PLAN_LISTS}, fields[PLANNER])
         self.assertLessEqual({"tests", "fixtures", "limitations"}, fields[TESTER])

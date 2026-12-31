@@ -148,7 +148,7 @@ def overwrite(path, text):
 if role == "technical_planner":
     content = content.replace(f"| {task} | TODO |", f"| {task} | IN_PROGRESS |")
     handoff.update(criteria=[{"id": "C1", "criterion": "simulated", "verification": "stable"}], steps=["x"],
-                   files=[{"path": "x", "symbols": [], "reason": "simulated", "new": True}],
+                   files=[{"path": "x", "symbols": [], "new": True, "responsibility": "simulated", "used_by": "test"}],
                    **dict.fromkeys(("patterns", "constraints", "dependencies", "decisions", "test_strategy",
                                     "edge_cases", "invariants", "out_of_scope"), []))
 elif role == "tester":

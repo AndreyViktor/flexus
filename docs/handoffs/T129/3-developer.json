@@ -1,0 +1,95 @@
+{
+  "version": "0.4.0",
+  "task": "T129",
+  "role": "developer",
+  "summary": "Handoff 0.5.0 com responsibility, used_by, division e categoria design; recusa do plano sem division em arquivo com mais de 400 linhas; linhas Tamanho ao planner e às revisões; frases que competiam reescritas; ADR 0050.",
+  "evidence": [
+    "docs/evidence/T129.md"
+  ],
+  "decisions": [
+    "code-limits passa a importar de file_sizes também a lista de definições e o tamanho de uma classe, além de linhas, LARGE e SUFFIXES, para não haver duas contagens.",
+    "Known recebe a Delivery no lugar de events e unnoticed, para passar planned sem aumentar a classe Flow.",
+    "A existência do arquivo no commit anterior é perguntada por ls-tree, que é guardado; um show que falha seria repetido pela segunda revisão."
+  ],
+  "deviations": [
+    {
+      "reason": "o plano 0.3.0 simulado usava os arquivos padrão, que agora têm campos que o schema antigo recusa",
+      "paths": [
+        "tests/runner/test_resume.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/file_sizes.py",
+      "symbols": [
+        "lines",
+        "cited",
+        "count",
+        "definitions",
+        "span"
+      ]
+    },
+    {
+      "path": "schemas/handoff-0.5.0.schema.json",
+      "symbols": []
+    },
+    {
+      "path": "runner/handoff_checks.py",
+      "symbols": [
+        "check_division"
+      ]
+    },
+    {
+      "path": "runner/prompt_facts.py",
+      "symbols": [
+        "Known._sizes"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_file_sizes.py",
+      "symbols": [
+        "FileSizeTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_division.py",
+      "symbols": [
+        "DivisionTests",
+        "LargeFileTests"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_division.py",
+      "reason": "o auxiliar do tester numerava o critério como C2, que o Runner recusa, e acrescenta os casos de C2, C3, C5 e C9"
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "reason": "a versão atual passa a 0.5.0 e a desconhecida a 0.6.0; o plano 0.3.0 e os arquivos novos seguem os campos de cada versão"
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "o plano 0.3.0 não aceita responsibility e used_by dos arquivos padrão"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "o evento review passa a trazer handoff_version 0.5.0"
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "reason": "os arquivos novos do plano padrão precisam de responsibility e used_by"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "o arquivo novo do plano simulado precisa de responsibility e used_by"
+    },
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui test_file_sizes no grupo roles; sem isso o gate runner-roles reprova a divisão de tests/runner"
+    }
+  ]
+}
