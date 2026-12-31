@@ -1,0 +1,30 @@
+{
+  "version": "0.4.0",
+  "task": "T129",
+  "role": "tester",
+  "red": {
+    "gate": "runner-roles",
+    "test": "test_plan_050_new_file_needs_used_by",
+    "cause": "AssertionError: 'used_by' not found in"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_division.py",
+      "symbols": ["DivisionTests.test_plan_050_new_file_needs_used_by"],
+      "criteria": ["C2"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "O RED falha porque a versão 0.5.0 ainda é desconhecida, e não porque a regra de used_by foi testada; a asserção só confere que o campo aparece na mensagem.",
+    "Não cobre responsibility ausente, nem plano 0.5.0 aceito com os dois campos, que é o caso positivo de C2.",
+    "Não cobre C3 a C9: divisão por tamanho, linhas Tamanho, categoria design, instruções e schema 0.5.0.",
+    "Não mede o tamanho das instruções nem a evidência docs/evidence/T129.md."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui test_division no grupo roles; sem isso o gate runner-roles reprova a divisão de tests/runner"
+    }
+  ]
+}
