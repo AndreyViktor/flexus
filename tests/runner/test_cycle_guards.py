@@ -134,6 +134,30 @@ class GateAndPromptGuardTests(unittest.TestCase):
                         gates.check_with_gates(self.repository)
                         self.assertEqual(gates.verified_head, self.head)
 
+    def test_a_version_changed_around_the_red_is_refused_before_and_after_its_confirmation(self):
+        for fail_at in (1, 2):
+            with self.subTest(fail_at=fail_at):
+                gate_set = self.gates(Counted(fail_at=fail_at))
+                gate_set.records = SimpleNamespace(log=None)
+                with mock.patch.object(cycle_gates, "gate_context"), mock.patch("runner.gates.confirm_failure") as confirm:
+                    with self.assertRaisesRegex(RuntimeError, "mudou"):
+                        gate_set.confirm_red({"gate": "unit", "test": "t", "cause": "c"})
+                self.assertEqual(confirm.call_count, fail_at - 1)
+
+    def test_a_version_changed_during_the_feature_stage_does_not_validate_it(self):
+        for fail_at in (None, 2):
+            with self.subTest(fail_at=fail_at):
+                gate_set = self.gates(Counted(fail_at=fail_at))
+                with mock.patch.object(CycleGates, "_round", return_value=None), \
+                        mock.patch.object(CycleGates, "_reuse_pass", return_value=None):
+                    if fail_at:
+                        with self.assertRaisesRegex(RuntimeError, "mudou"):
+                            gate_set.check_feature(self.repository)
+                        self.assertIsNone(gate_set.verified_feature)
+                    else:
+                        gate_set.check_feature(self.repository)
+                        self.assertEqual(gate_set.verified_feature, self.head)
+
     def test_a_version_changed_before_the_prompt_stops_the_session(self):
         prompt = PinnedPrompt(worktrees=Counted(fail_at=1), revision=REVISION, target=self.target,
                               entry=self.root / "flexus-worktree.py", required="task", instructions=None,

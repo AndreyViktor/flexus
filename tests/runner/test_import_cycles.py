@@ -109,12 +109,12 @@ class ImportCycleTests(CodeCase):
         created = {"runner.locks", "runner.data_folder", "runner.packaging"}
         left = {"runner.executions", "runner.home", "runner.installations", "runner.limits", "runner.releases",
                 "runner.runtimes"}
-        for name in sorted(created):
-            with self.subTest(name=name):
-                self.assertTrue((ROOT / (name.replace(".", "/") + ".py")).is_file())
         graph = import_cycles._graph(changed_code.current_sources(ROOT, ".py"))
         grouped = set().union(*import_cycles._groups(graph.every))
-        self.assertFalse(grouped & (created | left))
+        # A lista ordenada dá a mesma causa em toda execução; um conjunto muda de ordem a cada processo.
+        self.assertFalse(sorted(grouped & (created | left)))
+        for name in sorted(created):
+            self.assertTrue((ROOT / (name.replace(".", "/") + ".py")).is_file(), name)
 
 
 if __name__ == "__main__":
