@@ -85,7 +85,7 @@
     },
     {
       "path": "tests/worktrees/worktree_case.py",
-      "reason": "o arquivo novo do plano simulado precisa de responsibility e used_by"
+      "reason": "o plano simulado envia responsibility e used_by só quando as instruções do runtime que roda a sessão os pedem; a versão anterior retomada recusa campo desconhecido"
     },
     {
       "path": "tests/run_group.py",
