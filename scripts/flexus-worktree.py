@@ -386,10 +386,10 @@ def experiment_command(worktrees: Worktrees, source: Path, args: argparse.Namesp
 
 
 def release_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
-    from runner import releases
+    from runner import packaging
 
     require_fixed(worktrees, source)
-    releases.release(worktrees, args.ref, args.output)
+    packaging.release(worktrees, args.ref, args.output)
     return 0
 
 

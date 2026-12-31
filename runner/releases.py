@@ -1,4 +1,4 @@
-"""Numbered versions of Flexus: what a project may require of them, how one is chosen, installed and packaged.
+"""Numbered versions of Flexus: what a project may require of them, how one is chosen and installed.
 
 The number is the VERSION file of a commit. A released version is the tag v<number> on a validated commit.
 """
@@ -6,14 +6,11 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-import subprocess
-import sys
 
 from runner import data_folder, versions
 from runner.gate_base import git
 
 NUMBER = "VERSION"
-BUILDER = "launcher/flexus_build.py"
 # Internal repository of an installation made from the package, inside the data folder.
 SOURCE = "source"
 REPOSITORY = "https://github.com/AndreyViktor/flexus.git"
@@ -102,31 +99,3 @@ def adopt(worktrees, revision: str, activate) -> None:
         git(development, "update-ref", f"refs/flexus/validated/{revision}", revision)
     # Written last: it marks the installation as concluded.
     git(development, "update-ref", f"refs/tags/v{value}", revision)
-
-
-def release(worktrees, reference: str, output: Path) -> None:
-    """Package a promoted commit and tag it locally. Publishing the tag is a step of a person."""
-    from runner import runtimes
-
-    development = worktrees.development
-    revision = worktrees.resolve(reference)
-    if not worktrees.approved(revision):
-        raise RuntimeError(f"Só um commit promovido vira versão. {revision[:12]} não passou nos gates da promoção.")
-    value = number(development, revision)
-    if value is None or not git(development, "ls-tree", revision, "--", BUILDER):
-        raise RuntimeError(f"{revision[:12]} não pode ser empacotado: faltam {NUMBER} ou {BUILDER}.")
-    existing = tagged(development, value)
-    if existing not in (None, revision):
-        raise RuntimeError(f"A tag v{value} já está no commit {existing}. Aumente o número em {NUMBER}.")
-    path = runtimes.install(worktrees, revision)
-    output = output.resolve()
-    output.mkdir(parents=True, exist_ok=True)
-    built = subprocess.run([sys.executable, "-I", "-B", str(path / BUILDER), str(output)], cwd=path,
-                           capture_output=True, text=True)
-    if built.returncode:
-        raise RuntimeError(f"O pacote não foi construído: {built.stderr.strip()}")
-    if not existing:
-        # The empty old value refuses a tag created meanwhile.
-        git(development, "update-ref", f"refs/tags/v{value}", revision, "")
-    print(f"Pacote: {output / built.stdout.strip()}")
-    print(f"Tag local v{value} em {revision}. Publicar é um passo de uma pessoa: git push origin v{value}")
