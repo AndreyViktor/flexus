@@ -1,0 +1,297 @@
+{
+  "version": "0.4.0",
+  "task": "T129",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "As práticas gerais dizem que a menor entrega é a que acrescenta menos comportamento, não a que mexe em menos arquivos, que separar um assunto em módulo próprio faz parte da entrega e que opção, configuração ou generalização fora do aceite continua fora. Nenhuma instrução de papel contraria isso.",
+      "verification": "Leitura de methodology/ENGINEERING-STANDARDS.md e de agents/*.md, com a lista das frases substituídas na evidência. Reprova se restar frase que mande escolher o menor número de arquivos ou acrescentar ao arquivo existente."
+    },
+    {
+      "id": "C2",
+      "criterion": "O plano traz, para cada arquivo novo, a responsabilidade em uma frase e quem vai usá-lo.",
+      "verification": "tests/runner/test_division.py, gate runner-roles: plano 0.5.0 com new e os dois campos é aceito; sem responsibility ou sem used_by é falha corrigível que nomeia o campo."
+    },
+    {
+      "id": "C3",
+      "criterion": "Quando a tarefa acrescenta outro assunto a um arquivo, ou mexe em um com mais de 400 linhas, o plano decide entre separar e manter, com o motivo.",
+      "verification": "tests/runner/test_division.py: arquivo .py de 401 linhas sem division é recusado com caminho e linhas, e com split ou keep é aceito; arquivo pequeno que recebe outro assunto aceita division e recusa a que não tem reason; 400 linhas não exige."
+    },
+    {
+      "id": "C4",
+      "criterion": "O developer segue a divisão do plano ou declara o desvio com o motivo. Separa só o que a tarefa toca, e uma limpeza maior vira sugestão no plano, para uma pessoa decidir.",
+      "verification": "Leitura de agents/developer.md (deviations) e de agents/technical_planner.md (sugestão em out_of_scope)."
+    },
+    {
+      "id": "C5",
+      "criterion": "A revisão compara o código com a divisão do plano e tem a categoria design. Um módulo que só repassa chamadas, e cuja exclusão não espalharia complexidade, é um achado.",
+      "verification": "tests/runner/test_division.py: parecer 0.5.0 com achado design aceito e contado em review_counts; a mesma categoria em 0.4.0 é recusada; handoffs 0.1.0 a 0.4.0 continuam lidos. Leitura de agents/reviewer.md."
+    },
+    {
+      "id": "C6",
+      "criterion": "Um achado de design só bloqueia quando o código contraria a divisão do plano sem explicar ou põe um assunto novo em arquivo ou classe acima do limite.",
+      "verification": "Leitura de agents/reviewer.md: os dois casos aparecem como os únicos high de design, sem outra frase que os amplie."
+    },
+    {
+      "id": "C7",
+      "criterion": "O Runner informa ao planner e à revisão o tamanho dos arquivos e das classes citados e quanto eles cresceram nas últimas tarefas.",
+      "verification": "tests/runner/test_file_sizes.py, gate runner-roles: linhas Tamanho nos fatos do planner e das revisões, ausentes nos do tester e do developer, com arquivo novo, histórico curto e classe que cresceu."
+    },
+    {
+      "id": "C8",
+      "criterion": "No Leve, a divisão vem da especificação. Sem ela, o developer decide e escreve o motivo na entrega.",
+      "verification": "Leitura de agents/developer.md: a regra cita a especificação e decisions."
+    },
+    {
+      "id": "C9",
+      "criterion": "As frases que competem são substituídas em vez de somadas, o tamanho das instruções é medido antes e depois, um handoff de versão anterior continua válido e um ADR registra a decisão.",
+      "verification": "Tabela em docs/evidence/T129.md com os bytes de cada instrução em 9e40e79 e na entrega; test_handoffs_of_earlier_tasks_remain_valid e os casos de 0.4.0 em test_division.py; ADR 0050."
+    }
+  ],
+  "steps": [
+    "RED de C2 em tests/runner/test_division.py, incluído no grupo roles de tests/run_group.py: um plano 0.5.0 sem used_by precisa ser recusado nomeando o campo, e hoje a versão é desconhecida.",
+    "Criar o schema 0.5.0 a partir do 0.4.0 com responsibility, used_by e division nos arquivos do plano e design nas categorias; em runner/handoffs.py, acrescentar a versão a SCHEMAS e PLAN_WITH_FILES e trocar HANDOFF_VERSION.",
+    "Criar runner/file_sizes.py, movendo de runner/code_limits.py a contagem de linhas, LARGE e SUFFIXES, e fazer code_limits importar dele.",
+    "Exigir division em check_plan, por uma função própria, só em plano 0.5.0.",
+    "Pôr as linhas Tamanho nos fatos: do planner, com o texto que requirement já monta; das revisões, com Known.planned e os arquivos alterados pela tarefa.",
+    "Atualizar as fixtures e as asserções de versão existentes, com test_changes.",
+    "Reescrever as frases que competem nas práticas e nos papéis, medindo os bytes antes e depois.",
+    "Rótulo no painel, guias, ADR 0050 e evidência."
+  ],
+  "files": [
+    {
+      "path": "methodology/ENGINEERING-STANDARDS.md",
+      "symbols": [],
+      "reason": "C1: a frase Implemente a menor fatia que satisfaz o aceite passa a dizer o que é menor e o que vence"
+    },
+    {
+      "path": "agents/technical_planner.md",
+      "symbols": [],
+      "reason": "C1, C2, C3 e C4: troca Plan the smallest delivery; exemplo 0.5.0 com arquivo novo e division; sugestão de limpeza em out_of_scope"
+    },
+    {
+      "path": "agents/developer.md",
+      "symbols": [],
+      "reason": "C1, C4 e C8: substitui o trecho sobre arquivo grande e código mínimo; exemplos 0.5.0"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [],
+      "reason": "C5, C6 e C7: substitui o trecho Look for mixed responsibilities too; categoria design, os dois casos high, linhas Tamanho e exemplos 0.5.0"
+    },
+    {
+      "path": "agents/tester.md",
+      "symbols": [],
+      "reason": "versão do exemplo; o teste de instruções exige a versão atual"
+    },
+    {
+      "path": "schemas/handoff-0.5.0.schema.json",
+      "symbols": [],
+      "reason": "C2, C3 e C5: contrato novo, ao lado do 0.4.0, que não muda",
+      "new": true
+    },
+    {
+      "path": "runner/handoffs.py",
+      "symbols": [
+        "SCHEMAS",
+        "HANDOFF_VERSION",
+        "PLAN_WITH_FILES"
+      ],
+      "reason": "C2, C5 e C9: versão nova; EVERY_FINDING_BLOCKS fica igual"
+    },
+    {
+      "path": "runner/file_sizes.py",
+      "symbols": [],
+      "reason": "C3 e C7: mede arquivos e classes e o crescimento nas últimas tarefas; usado por prompt_facts, handoff_checks e code_limits",
+      "new": true
+    },
+    {
+      "path": "runner/handoff_checks.py",
+      "symbols": [
+        "check_plan"
+      ],
+      "reason": "C3: recusa arquivo com mais de 400 linhas sem division"
+    },
+    {
+      "path": "runner/prompt_facts.py",
+      "symbols": [
+        "Known",
+        "requirement"
+      ],
+      "reason": "C7: linhas Tamanho para o planner e as revisões"
+    },
+    {
+      "path": "runner/flow.py",
+      "symbols": [
+        "Flow._known"
+      ],
+      "reason": "C7: repassa self.planned; sem linha a mais, porque a classe Flow passa de 300 e não pode crescer"
+    },
+    {
+      "path": "runner/code_limits.py",
+      "symbols": [
+        "LARGE",
+        "SUFFIXES",
+        "_count",
+        "_large"
+      ],
+      "reason": "passa a importar a contagem de file_sizes, sem mudar regra nem mensagem"
+    },
+    {
+      "path": "panel/static/format.js",
+      "symbols": [
+        "CATEGORIES"
+      ],
+      "reason": "C5: rótulo em português de design"
+    },
+    {
+      "path": "tests/runner/test_division.py",
+      "symbols": [],
+      "reason": "RED de C2 e casos de C3, C5 e C9",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_file_sizes.py",
+      "symbols": [],
+      "reason": "casos de C7",
+      "new": true
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "division e file_sizes entram no grupo roles; sem isso os gates runner-* reprovam"
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "symbols": [
+        "test_new_session_must_write_the_current_version",
+        "test_role_instructions_show_valid_handoffs"
+      ],
+      "reason": "asserções que fixam 0.4.0 como atual e 0.5.0 como desconhecida; a classe tem 354 linhas e não pode crescer"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [],
+      "reason": "a asserção da linha 111 espera handoff_version 0.4.0"
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "symbols": [
+        "PLANNED"
+      ],
+      "reason": "arquivos novos do plano padrão ganham responsibility e used_by"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [],
+      "reason": "o plano simulado marca x como novo e precisa dos dois campos; o arquivo tem 481 linhas"
+    },
+    {
+      "path": "docs/WORKFLOW.md",
+      "symbols": [],
+      "reason": "Handoffs, Severidade e Fatos em Entrega por papéis: versão 0.5.0, divisão, design e linhas Tamanho"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "link do handoff atual em limit_exceptions"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "linha do evento review: as categorias passam a incluir design"
+    },
+    {
+      "path": "docs/adr/0050-divisao-do-codigo-no-plano.md",
+      "symbols": [],
+      "reason": "decisão, alternativas e consequências da versão 0.5.0 e da regra que vence",
+      "new": true
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0050"
+    },
+    {
+      "path": "docs/evidence/T129.md",
+      "symbols": [],
+      "reason": "critérios, tamanho das instruções, tempo da medição e limites",
+      "new": true
+    },
+    {
+      "path": "docs/TASKS.md",
+      "symbols": [],
+      "reason": "link da evidência na linha da T129"
+    },
+    {
+      "path": "docs/PROGRESS.md",
+      "symbols": [],
+      "reason": "estado da T129"
+    }
+  ],
+  "patterns": [
+    "docs/adr/0034-achados-em-backlog.md e schemas/handoff-0.4.0.schema.json: versão nova ao lado das anteriores, escolhida por version em read_handoff",
+    "runner/code_limits.py: notices transforma uma falha da busca em linha, nunca em erro; as linhas Tamanho fazem o mesmo",
+    "runner/prompt_facts.py: Known._reviewed junta o que só a revisão recebe",
+    "runner/handoff_checks.py: cada regra recebe os fatos e levanta RecoverableError com o caminho do handoff na frente",
+    "runner/module_imports.py: módulo de base que não importa quem o usa, para não fechar ciclo; parse já devolve None em erro de sintaxe",
+    "tests/runner/test_facts.py: blocks separa fatos e alegações do prompt"
+  ],
+  "constraints": [
+    "file_sizes não importa code_limits, handoff_checks, prompt_facts nem gates: um ciclo novo de imports reprova sem exceção.",
+    "Flow (456 linhas) e HandoffTests (354) passam de 300 e não podem crescer; runner/flow.py tem 498 linhas de 500.",
+    "Substituir as frases que competem. Se a soma das instruções crescer, a evidência diz quanto e por quê.",
+    "Instruções dos papéis em inglês; mensagens do Runner, guias e evidência em português.",
+    "Esta entrega roda no runtime 5ee5391, então os handoffs da T129 usam 0.4.0. O 0.5.0 vale depois da promoção.",
+    "Nenhum gate lê docs/TASKS.md, docs/PROGRESS.md nem docs/specs do checkout: os testes usam cópia na fixture."
+  ],
+  "dependencies": [
+    "T128 concluída: avisos Arquivo grande e Mais imports e o limite de classe já existem."
+  ],
+  "decisions": [
+    "Handoff 0.5.0 em vez de mudar o 0.4.0: o schema recusa campo e categoria desconhecidos, e os handoffs gravados precisam da regra deles.",
+    "No arquivo com new true, responsibility e used_by são textos obrigatórios e reason fica opcional, para não pedir a mesma frase duas vezes. Nos demais, reason continua obrigatório.",
+    "division fica no item do arquivo: {\"choice\": \"split\" ou \"keep\", \"reason\": texto}. O Runner só exige pelo tamanho, que ele mede. Outro assunto é julgamento: a instrução pede, o campo é aceito em qualquer arquivo e a revisão cobra a falta como design.",
+    "O limite de 400 linhas é o LARGE do aviso Arquivo grande e vale para .py e .js, os mesmos sufixos de code-limits, contado no commit da sessão. Documento não entra.",
+    "Citados: para o planner, os caminhos, nomes de arquivo e nomes de módulo entre crases na linha da tarefa e nas seções ligadas, quando apontam para um só arquivo de código; para as revisões, os arquivos do plano e os alterados pela tarefa. As classes são as desses arquivos.",
+    "Crescimento: diferença entre o tamanho atual e o de antes da primeira das 5 últimas tarefas que mudaram o arquivo, pelo ID no título dos commits. A linha nomeia as tarefas; arquivo e classe usam a mesma referência. Com menos de 5, usa as que houver; sem existir antes, diz que é novo.",
+    "Teto de 30 arquivos e 5 classes por arquivo, os maiores primeiro, com a contagem do que ficou fora.",
+    "A sugestão de limpeza maior vai em out_of_scope, sem campo novo, e a decisão do developer no Leve vai em decisions, que já existe.",
+    "Os dois casos em que design bloqueia ficam só na instrução, como pede o aceite. O Runner não os confere.",
+    "EVENT_VERSION não muda: o evento review mantém as chaves, e só a contagem de categorias ganha design. SEVERITY_RULE continua 0.4.0, e 0.5.0 segue a mesma regra de severidade.",
+    "Divisão desta entrega: a medição ganha módulo próprio, a regra do plano fica com as outras em handoff_checks e flow.py, com 498 linhas, é mantido porque só repassa um valor."
+  ],
+  "test_strategy": [
+    "Contrato por read_handoff, sem ciclo, para campos e categoria; ciclo simulado de DeliveryCase para a recusa por tamanho e para os prompts.",
+    "Crescimento com commits de fixture feat(T9xx) sobre um arquivo pequeno, comparando a linha inteira.",
+    "Módulos afetados: test_handoffs, test_facts, test_resume, test_events, test_code_limits, test_checking e um módulo de tests/worktrees que rode o plano simulado."
+  ],
+  "edge_cases": [
+    "Arquivo de exatamente 400 e de 401 linhas, e última linha sem quebra.",
+    "Arquivo citado que não existe, arquivo criado pela própria tarefa e arquivo criado no primeiro commit do repositório, sem pai.",
+    "Arquivo com commits sem ID de tarefa no título, e classe criada depois da referência.",
+    "Nome entre crases que aponta para dois arquivos: fica fora, sem adivinhar.",
+    "Python com erro de sintaxe: tamanho do arquivo sem classes.",
+    "Perfil sem planner: a revisão recebe só os arquivos alterados.",
+    "Plano 0.4.0 aceito antes da promoção e retomado depois: division não é exigida."
+  ],
+  "invariants": [
+    "Handoffs 0.1.0 a 0.4.0 continuam lidos com a regra da versão deles.",
+    "As linhas Tamanho informam e não reprovam; uma falha da medição não para o ciclo.",
+    "code-limits mantém regras, mensagens e avisos.",
+    "O prompt de uma revisão não traz nada da outra."
+  ],
+  "out_of_scope": [
+    "Comparar as dez tarefas seguintes com as dez anteriores: é feito depois da entrega, por uma pessoa.",
+    "Conferência automática da divisão ou da severidade de design pelo Runner.",
+    "Seguir arquivo renomeado no histórico de crescimento: ele começa na renomeação, e a evidência registra o limite.",
+    "Sugestão para uma pessoa decidir: dividir HandoffTests, em tests/runner/test_handoffs.py, por versão do handoff."
+  ],
+  "risks": [
+    "Um runtime anterior não lê handoff 0.5.0: um rollback depois da promoção recusa retomar tarefa com esses handoffs, como ocorreu com o 0.4.0. O ADR registra.",
+    "A medição abre alguns processos Git por arquivo a cada prompt do planner e das revisões. Medir o tempo com 30 arquivos na evidência."
+  ]
+}
