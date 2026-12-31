@@ -1,0 +1,191 @@
+{
+  "version": "0.4.0",
+  "task": "T129",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado, com sete achados que não bloqueiam. Numa cópia, desliguei a recusa do plano, os arquivos do plano e os alterados na medição, e sondei schema, painel, perfil Leve, arquivo novo que cresce e classe citada. Refiz test_division, test_file_sizes, test_handoffs, test_facts e test_second_review. O RED falhou pela versão ainda desconhecida, mas a asserção exige o campo. Das alterações não notadas, a de prompt_facts está em R1 e as de file_sizes em R5. Arquivo grande: flow.py só repassa um valor, e os dois testes quase não mudam. Mais imports vem só de file_sizes. Notas: Known recebe a Delivery inteira, com tipo Any, no lugar de dois campos estreitos, para a classe Flow não crescer; em docs/WORKFLOW.md falta a vírgula entre 0.2.0 e 0.3.0.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "methodology/ENGINEERING-STANDARDS.md diz o que é menor, que separar faz parte e o que fica fora. Busquei nas práticas e em agents frases sobre menor entrega, mínimo e menos arquivos, e nenhuma contraria isso."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_division.py, DivisionTests, refeito nesta revisão. Na sonda, new true sem os dois campos é recusado, e new false ou ausente continua exigindo reason."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "LargeFileTests: 401 linhas sem division é recusado com caminho e linhas, split e keep são aceitos e 400 não exige. Com check_division desligada numa cópia, o teste da recusa reprovou. A instrução do planner pede division para outro assunto."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "agents/developer.md: seguir division ou declarar em deviations, e separar só o que a tarefa toca. agents/technical_planner.md: limpeza maior em out_of_scope, como sugestão para uma pessoa."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_design_is_a_category_only_since_0_5_0; test_handoffs refeito, com versões anteriores. agents/reviewer.md compara com division e cita o módulo que só repassa chamadas."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "agents/reviewer.md: in only two cases, e medium ou low fora deles, sem outra frase que os amplie. A combinação com keep está em R3."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/runner/test_file_sizes.py refeito. Nas sondas, a revisão recebeu também o arquivo do plano não alterado e, no Leve, os alterados. Rodei cited sobre a especificação da T131, que devolveu os 6 módulos citados, e a medição sobre esta entrega."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "agents/developer.md: sem plano, a divisão da especificação; sem ela, decide e escreve o motivo em decisions."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "docs/evidence/T129.md: frases substituídas e bytes por arquivo, conferidos nos dois commits, com a soma errada em R4. test_handoffs refeito; docs/adr/0050-divisao-do-codigo-no-plano.md."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C7",
+      "file": "tests/runner/test_file_sizes.py",
+      "problem": "Nenhum teste nota se a revisão deixa de receber as linhas Tamanho dos arquivos do plano ou dos alterados. Numa cópia, tirei de Known._sizes primeiro self.planned e depois changes, e test_file_sizes passou nos dois casos, porque no ciclo simulado as duas listas têm os mesmos arquivos. Uma quebra numa delas só apareceria como linha faltando no prompt da revisão.",
+      "correction": "No teste do ciclo, incluir no plano um arquivo que a tarefa não muda e mudar um que o plano não cita, e conferir as linhas dos dois.",
+      "cause": {
+        "description": "O teste usa o plano padrão, que cita exatamente os arquivos de código alterados.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "panel/session.py",
+      "problem": "O painel mostra o motivo de cada arquivo do plano, lido de reason. No handoff 0.5.0 um arquivo novo não precisa de reason e traz responsibility e used_by, que _item não lê. Na sonda, o arquivo novo sem reason saiu com texto vazio, e com reason saiu com o texto. Nas próximas tarefas, a pessoa vê só o caminho dos arquivos novos na etapa do planner.",
+      "correction": "Em _item, usar responsibility quando não houver reason, com um caso em tests/panel/test_session.py.",
+      "cause": {
+        "description": "O plano e a entrega só levaram ao painel o rótulo da categoria design, sem procurar quem lê reason dos arquivos do plano.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "incorrect_documentation",
+      "origin": "planning",
+      "criterion": "C6",
+      "file": "agents/reviewer.md",
+      "problem": "O planner pode escolher keep, com motivo, para um arquivo grande que recebe outro assunto. A revisão, porém, classifica como high todo assunto novo em arquivo acima de 400 linhas, sem dizer o que vale quando o plano decidiu keep. O developer que seguiu o plano pode receber uma correção que o contraria. As duas frases vêm da especificação, então a entrega cumpre o aceite, mas as instruções ainda competem nesse caso.",
+      "correction": "Uma pessoa decide qual regra vence. Sugestão: com keep justificado no plano, o achado design é medium ou low, e só é high quando o plano não decidiu.",
+      "cause": {
+        "description": "A especificação traz os dois casos sem tratar a combinação, e o plano não a apontou.",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C9",
+      "file": "docs/evidence/T129.md",
+      "problem": "A evidência diz que a soma das instruções cresceu 1.638 bytes. Os valores da própria tabela, que conferem com os arquivos nos dois commits, somam 1.589: 208, 623, 184, 574 e 0.",
+      "correction": "Trocar 1.638 por 1.589.",
+      "cause": {
+        "description": "Provável soma feita antes do último ajuste de texto.",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C7",
+      "file": "tests/runner/test_file_sizes.py",
+      "problem": "Nenhum teste cobre exatamente 5 classes nem exatamente 30 arquivos. Trocar > por >= nas duas comparações de runner/file_sizes.py passa nos testes e acrescentaria ao prompt a linha mais 0 classe(s) ou mais 0 arquivo(s) menores sem linha. O código atual está certo.",
+      "correction": "No teste dos tetos, conferir também que 5 classes e 30 arquivos não geram a linha de resto.",
+      "cause": {
+        "description": "O teste usa só 7 classes e 32 arquivos.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C7",
+      "file": "runner/file_sizes.py",
+      "problem": "Um arquivo criado por uma das 5 últimas tarefas aparece só como novo, sem dizer quanto cresceu depois. Na sonda, um arquivo de 100 linhas que três tarefas levaram a 300 saiu como 300 linhas, novo em T900, T901, T902. No repositório, code_limits.py e flow.py saem assim, embora sejam arquivos que recebem mudanças a cada tarefa. O leitor não distingue o que nasceu grande do que cresce.",
+      "correction": "Quando o arquivo nasceu dentro das 5 tarefas, dizer também quanto cresceu desde o fim da tarefa que o criou.",
+      "cause": {
+        "description": "O plano decidiu dizer só que é novo quando o arquivo não existia antes da primeira das 5 tarefas.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R7",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C7",
+      "file": "runner/file_sizes.py",
+      "problem": "O aceite fala dos arquivos e das classes citados, mas cited só reconhece arquivo e módulo. Na sonda, uma classe citada pelo nome entre crases, definida em um só arquivo, não gerou linha. A classe só aparece quando o arquivo dela também é citado e ela está entre as 5 maiores. O plano fez essa escolha, mas os limites da evidência não a registram.",
+      "correction": "Reconhecer o nome de classe definido em um só arquivo, ou registrar o limite na evidência e no guia.",
+      "cause": {
+        "description": "O plano definiu classes citadas como as dos arquivos citados.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "As duas mudanças só incluem os módulos novos no grupo roles."
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "approved": true,
+      "reason": "Só acrescenta os campos obrigatórios aos arquivos novos do plano padrão."
+    },
+    {
+      "path": "tests/runner/test_division.py",
+      "approved": true,
+      "reason": "Mantém o caso do RED e a asserção de used_by; o ID do critério passou a C1, como a numeração exige, e os casos novos ampliam a cobertura."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Só a versão esperada do handoff muda, de 0.4.0 para 0.5.0."
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "approved": true,
+      "reason": "As asserções seguem a versão nova, e a desconhecida passa a 0.6.0. Os planos simulados usam os campos de cada versão, sem perder caso."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "O plano 0.3.0 simulado passa a listar um arquivo com os campos daquela versão; nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "O plano simulado envia os campos novos só quando as instruções do runtime os pedem, o que mantém os casos com runtime anterior."
+    }
+  ]
+}
