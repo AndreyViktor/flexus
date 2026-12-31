@@ -1,0 +1,51 @@
+{
+  "version": "0.4.0",
+  "task": "T135",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, com um achado medium. Numa cópia, o teste novo reprovou com o _item de 3e40318, que mostrava os símbolos, e também com a precedência entre reason e responsibility invertida. Li o parágrafo sobre design contra os três casos do aceite e contra as outras cópias da regra: o ADR 0050 concorda, e docs/WORKFLOW.md ficou com o texto antigo (R1). A mudança no ADR, declarada como desvio, pertence ao escopo.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_new_file_of_the_plan_shows_its_reason_or_its_responsibility, em tests/panel/test_session.py, cobre os dois casos e reprovou nas duas alterações feitas nesta revisão. Os 9 testes do módulo passam em 820e216."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "agents/reviewer.md, parágrafo sobre design: com keep e motivo, o plano prevalece e o assunto novo é no máximo medium. O limite vale para o arquivo acima de 400 linhas e para a classe acima de 300."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "O mesmo parágrafo mantém high para o assunto novo acima do limite sem decisão do plano para o arquivo e para o código que contraria a divisão do plano sem explicar."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "incorrect_documentation",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "docs/WORKFLOW.md",
+      "problem": "O item Severidade e backlog de achados ainda traz a regra antiga: um achado design é high quando põe um assunto novo em arquivo ou classe acima do limite, sem citar a decisão do plano. A revisão recebe esse documento como regra obrigatória junto com agents/reviewer.md, que agora limita o caso a medium quando o plano escolheu keep com motivo. Com as duas frases no mesmo prompt, uma revisão ainda pode bloquear um arquivo que o plano decidiu manter, que é o conflito que a T135 veio desfazer. O aceite pede só a leitura de agents/reviewer.md, que está certo e é mais específico.",
+      "correction": "Em docs/WORKFLOW.md, dizer que o assunto novo acima do limite só é high sem decisão do plano para o arquivo, e que com keep justificado é no máximo medium, como em agents/reviewer.md e no ADR 0050.",
+      "cause": {
+        "description": "a entrega atualizou a instrução da revisão e o ADR 0050, mas não a cópia da mesma regra no workflow",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_session.py",
+      "approved": true,
+      "reason": "Só acrescenta um caso, com o valor exato dos dois textos. Nenhum teste existente mudou."
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "O perfil lightweight não tem tester. O developer criou o teste do comportamento, e nesta revisão ele falhou com o código anterior pela causa esperada. A outra parte é texto de instrução, verificada por leitura."
+  }
+}
