@@ -1,0 +1,101 @@
+{
+  "version": "0.4.0",
+  "task": "T131",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado. Comparei o código movido com o original, refiz os grupos de imports e desliguei proteções em cópias. Com o código real de a97e1a1, instalei, promovi para esta versão, retomei um projeto parado, voltei e removi a versão antiga; também migrei o layout anterior e abri três projetos ao mesmo tempo. Das não notadas: _require_idle reprova em test_runtime_promotion e single_cycle sem acquire em test_runtime_consumer, o que a evidência não tinha medido. R1 e R2 são lacunas reais. As demais só mudaram de caminho, e não as medi; as de init e de _check já estão em T087/4#R2. Os imports a mais vêm da divisão. Detalhe sem achado: faltam as linhas em branco antes de Busy, em locks.py, e de _shared, em home.py. A falha de test_signals_stop_every_running_gate segue sem causa: runner.gates não importa nenhum módulo mudado aqui.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "Os testes são de 6ad6e92 e 6dc4941, antes de 4f4b072. Nesta revisão, sobre o código novo, reprovaram: o lock das versões em install, remove e migrate, o do projeto em exclusive, a versão ativa nos dois pontos de run_cycle e a pasta de dados trocada. Falta só a segunda metade de require_lock, em R1."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Grupos de runner/import_cycles.py refeitos em a97e1a1 e no HEAD, contando imports de anotação: o dos seis módulos some, nenhum novo aparece e locks, data_folder e packaging não estão em grupo. Dentro de função só restam yaml e flexus_config, em runtimes._declared."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "Funções movidas iguais às originais, e _apply mantém a ordem e as mensagens de migrate. Nenhuma asserção existente mudou no diff de tests. Gates worktrees-* aprovados em 6b65097. Três projetos abertos ao mesmo tempo numa sonda concluíram na mesma versão."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Sonda com o código de a97e1a1: a instalação feita por ele foi promovida, um projeto parado nele foi retomado, e promote e rollback foram recusados com flexus-runtime.lock preso. Trocar o nome dos locks ou do registro reprova test_installation_guards."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Desliguei uma a uma as duas conferências de run_cycle, as cinco de CycleGates, a de PinnedPrompt, a do HEAD em Preparation e a do arquivo do lease: cada uma reprovou ao menos um caso de test_cycle_guards.py."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "runner/targets.py",
+      "problem": "Nenhum teste nota se require_lock deixa de tentar o lock com locks.acquire. Numa cópia, tirei a chamada, e os dois módulos de guardas e os nove de tests/worktrees passaram. O caso novo só cobre o descritor de outro arquivo, embora o plano peça também o do arquivo certo com o lock preso por outro processo. A tabela da evidência chama a linha de Lease em targets.require_lock, sem dizer que mede só essa metade. O código está certo: numa sonda, esse segundo caso foi recusado com Busy. O controlador já entrega o lock obtido, então a falta só apareceria num worker aberto de outra forma.",
+      "correction": "Em tests/runner/test_cycle_guards.py, um caso com o descritor de flexus-runtime.lock enquanto outro descritor segura o lock, exigindo Busy e nenhuma conferência de versão.",
+      "cause": {
+        "description": "o caso de borda do plano com duas recusas virou um teste só, o do arquivo diferente",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "runner/controller.py",
+      "problem": "Nenhum teste cobre a recusa de run --parallel numa versão sem runner/parallel.py, que esta tarefa moveu para _require_parallel. Numa cópia sem a chamada, passaram test_parallel, test_opening e oito dos nove módulos de tests/worktrees, inclusive os dois que usam --parallel; test_runtime_tick não foi rodado. Sem a recusa, um projeto fixado em versão antiga receberia o erro de opção desconhecida do worker no lugar da mensagem que pede uma versão mais nova. A lacuna é anterior à T131.",
+      "correction": "Um caso curto em tests/runner que chame a conferência com um commit sem runner/parallel.py e exija a mensagem, e outro com o arquivo, que passa.",
+      "cause": {
+        "description": "os testes de --parallel só usam a versão atual, que tem o arquivo",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só acrescenta cycle_guards e installation_guards ao grupo cycle. Nenhum módulo saiu."
+    },
+    {
+      "path": "tests/runner/test_executions.py",
+      "approved": true,
+      "reason": "Só saiu o import de exclusive, que o arquivo não usava. Nenhum caso mudou."
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "approved": true,
+      "reason": "Só o caminho dos nomes movidos para data_folder e locks. Valores esperados iguais."
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "approved": true,
+      "reason": "Acrescenta o caso do RED, com a causa ligada a C2. Os casos anteriores não mudaram."
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "approved": true,
+      "reason": "No intervalo do developer, só o caminho de previous, save, Record, stable e Busy. As asserções do tester ficaram."
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "approved": true,
+      "reason": "Só o caminho do import de exclusive."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "Só o caminho do import de task_prefix."
+    }
+  ]
+}
