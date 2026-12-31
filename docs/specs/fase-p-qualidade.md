@@ -20,6 +20,8 @@
 
 **Impedir antes de corrigir.** T128 vem antes de T130 e T131, para que nenhum ciclo novo entre enquanto os atuais são desfeitos. As decisões de T128 a T131 foram aprovadas por uma pessoa em 2026-12-30.
 
+**Pasta por assunto.** T132 a T134 vêm depois de T131, porque uma pasta não desfaz um ciclo: ele só passaria a atravessar pastas. Pedidos de uma pessoa em 2026-12-31.
+
 ## Conclusão da fase
 
 1. Uma entrega com declaração incompleta é corrigida na própria sessão.
@@ -231,3 +233,58 @@
 - **Restrições.** Não muda formato nem lugar de arquivo gravado. Nenhum teste toca a instalação real da máquina.
 - **Achado ligado.** `T115/2#R1` mostra que nenhum teste de `tests/worktrees` nota a falta das conferências do lock, da versão ativa e do HEAD da retomada. As duas primeiras são cobertas aqui, e a terceira precisa ser coberta ou respondida.
 - **Documentação.** Dogfooding, se os módulos citados mudarem.
+
+## T132
+
+**Imports no topo do arquivo.** Um import dentro de função esconde uma dependência e, às vezes, um ciclo. Em `feb294c`, a regra `PLC0415` do Ruff aponta 49 em `scripts/flexus-worktree.py` e 18 no resto do produto.
+
+| Aceite | Verificação |
+| --- | --- |
+| Os imports internos sem motivo sobem para o topo. Os que ficam têm o motivo escrito ao lado. | `PLC0415` sobre `runner`, `panel`, `scripts`, `providers`, `flexus_config` e `launcher`. |
+| O gate reprova um import interno novo sem motivo escrito e diz arquivo, linha e módulo. | Com motivo, sem motivo, só movido e já existente. |
+| A revisão recebe cada motivo novo para avaliar. | Prompt da revisão. |
+| O que cada comando carrega ao iniciar continua funcionando sem as dependências opcionais. | Testes atuais, e início sem `yaml` onde ele hoje não é exigido. |
+
+- **Restrições.** Os 49 de `scripts/flexus-worktree.py` são propositais: o caminho dos módulos só é definido depois que o script começa. Ficam como estão, com um motivo único para o arquivo. O verificador roda o Ruff com `--ignore-noqa`, então o motivo precisa de outro lugar, e o plano o escolhe.
+- **Fora do escopo.** Os 41 imports internos dos testes que já existem, e desfazer os três pares em ciclo.
+- **Documentação.** Gates.
+
+## T133
+
+**Mapa de pastas do `runner` e a pasta dos gates.** Os 91 arquivos do `runner` estão soltos em uma pasta só, e nenhuma instrução diz onde um arquivo novo deve ficar.
+
+| Grupo | Assunto | Exemplos |
+| --- | --- | --- |
+| Ciclo | Escolhe e encadeia as tarefas | `cycle`, `cycle_start`, `cycle_closing` |
+| Entrega | Conduz os papéis em uma tarefa | `delivery`, `flow`, `handoffs` |
+| Gates | Verifica o código | `gates`, `code_limits`, `import_cycles` |
+| Contexto | Monta o que o agente recebe | `context`, `prompt`, `validity` |
+| Execuções | Projetos, paralelismo e limites da máquina | `executions`, `parallel`, `limits` |
+| Instalação | Instala e troca versões | `home`, `runtimes`, `releases` |
+| Relatórios | Registra e mede | `telemetry`, `report`, `prices` |
+
+| Aceite | Verificação |
+| --- | --- |
+| O plano dá uma pasta a cada arquivo do `runner`, ou o motivo para ele ficar na raiz, e o mapa entra na arquitetura. | Lista completa de arquivos comparada com o mapa. |
+| Os módulos dos gates ficam na pasta deles, sem mudar comportamento. | Testes atuais, sem mudança em asserções. |
+| `python -m runner.gates` e os comandos citados nos documentos em vigor continuam valendo. | Execução de cada comando citado. |
+| A instalação, a promoção e o pacote incluem as subpastas. | Promoção e pacote de um commit com a pasta, e recusa quando falta um arquivo dela. |
+| As práticas gerais dizem que um arquivo novo vai para a pasta do assunto, e o plano justifica quando nenhuma serve. Valem para qualquer projeto, sem citar as pastas do Flexus. | Leitura das práticas e das instruções dos papéis. |
+
+- **Restrições.** Handoffs, evidências e históricos antigos continuam com os caminhos da época. O verificador de documentos não pode reprovar por isso.
+- **Documentação.** Arquitetura, gates e ADR.
+
+## T134
+
+**Os outros grupos nas pastas deles.** Segue o mapa de T133, um commit por grupo, sem mudar comportamento.
+
+| Aceite | Verificação |
+| --- | --- |
+| Cada arquivo do `runner` está na pasta do mapa. | Lista completa de arquivos comparada com o mapa. |
+| `quality-gates/code-rules.json` proíbe os imports entre pastas que hoje não existem e que o mapa não prevê. | Gate com um import proibido por fronteira. |
+| Mensagens, códigos de saída, eventos e estado gravado continuam iguais. | Testes atuais, sem mudança em asserções. |
+| A versão instalada antes da mudança consegue promover a nova, e o rollback volta à anterior. | Promoção e rollback simulados entre as duas. |
+
+- **Restrições.** As versões já instaladas procuram pelo nome `runner/home.py`, `runner/runtimes.py`, `runner/executions.py`, `runner/installations.py` e `runner/parallel.py` no commit para saber o que ele oferece. Esses cinco arquivos ficam na raiz do `runner` enquanto uma versão com essa conferência puder promover. Um teste só muda o caminho de um import ou de uma substituição, com declaração em `test_changes`.
+- **Fora do escopo.** `panel` e as outras pastas do projeto.
+- **Documentação.** Arquitetura e dogfooding.
