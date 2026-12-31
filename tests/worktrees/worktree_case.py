@@ -115,6 +115,16 @@ if (fixture / "overage").exists() and (fixture / "overage").read_text() == f"{ta
     print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": True}}), flush=True)
 if (fixture / "crash").exists() and (fixture / "crash").read_text() == f"{task} {role}":
     raise SystemExit(1)
+
+
+def held():
+    # The text of the hold file, or None without it. Read at once: a test may remove it right after a check.
+    try:
+        return (fixture / "hold").read_text()
+    except FileNotFoundError:
+        return None
+
+
 if (fixture / "hold").exists():
     # The session goes on with the resume file. Without it, the removal of the hold file ends the session untouched.
     deadline = time.monotonic() + ORPHAN_SECONDS
@@ -410,8 +420,7 @@ class WorktreeCase(unittest.TestCase):
 
     def hold_in(self, *roots):
         """Hold the sessions of these projects only, until release_held."""
-        self.change_agent('if (fixture / "hold").exists():', 'if (fixture / "hold").exists() and str(Path.cwd()) '
-                          'in (fixture / "hold").read_text().splitlines():')
+        self.change_agent('if (fixture / "hold").exists():', 'if str(Path.cwd()) in (held() or "").splitlines():')
         (self.root / "hold").write_text("\n".join(map(str, roots)))
 
     @contextmanager

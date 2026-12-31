@@ -53,8 +53,7 @@ class ControlTests(WorktreeCase):
 
     def hold_at(self, role, partial=False):
         """Hold only the session of one role, which may leave a partial file first."""
-        self.change_agent('if (fixture / "hold").exists():',
-                          'if (fixture / "hold").exists() and (fixture / "hold").read_text() == role:'
+        self.change_agent('if (fixture / "hold").exists():', 'if held() == role:'
                           + ('\n    Path("partial.txt").write_text("trabalho parcial\\n")' if partial else ""))
         (self.root / "hold").write_text(role)
 

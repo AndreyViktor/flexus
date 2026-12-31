@@ -2,7 +2,6 @@
 import contextlib
 import io
 import shutil
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -134,15 +133,14 @@ class ParallelDeliveryTests(DeliveryCase):
         executions.keep_files(self.other.directory, ["product.py"])
         made, began = [], []
 
-        def release():
-            # Recorded when the wait begins, while it still goes on.
-            began.extend(self.events("files_waiting"))
-            made.append(self.of_project("note.txt", "nota\n"))
-            shutil.rmtree(self.other.directory)
+        def attend():
+            # The wait attends to requests after it records its beginning, while it still goes on.
+            if not began and self.events("files_waiting"):
+                began.extend(self.events("files_waiting"))
+                made.append(self.of_project("note.txt", "nota\n"))
+                shutil.rmtree(self.other.directory)
 
-        timer = threading.Timer(1, release)
-        timer.start()
-        self.addCleanup(timer.cancel)
+        self.execution.attend = attend
         result, output = self.run_task()
         self.assertEqual((result, self.roles()), (0, FULL))
         self.assertIn("aguardando T002", output)

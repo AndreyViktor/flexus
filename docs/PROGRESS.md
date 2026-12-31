@@ -18,4 +18,4 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Possíveis bloqueios.** Nenhum.
 
-**Developer.** Os três passos estão prontos, com as [evidências](evidence/T130.md). Próximo passo: gates do Runner e revisão.
+**Developer.** Os três passos estão prontos, com as [evidências](evidence/T130.md). A primeira entrega reprovou em `runner-cycle` e `worktrees-signals` por duas corridas nos testes, que já existiam e foram [corrigidas](evidence/T130.md#dois-testes-instáveis). Próximo passo: gates do Runner e revisão.
