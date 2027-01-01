@@ -1,0 +1,37 @@
+{
+  "version": "0.6.0",
+  "task": "T121",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_the_project_menu_has_eight_sections_in_the_same_order_with_or_without_experiment",
+    "cause": "AssertionError: Lists differ: [('Status', '#status'), ('Ciclos', '#ciclos'), ('Tarefas', '#tarefas'), ('Assistente', '#assistente'), ('Comparar', '#comparar')"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_statistics.py",
+      "symbols": [
+        "ProjectMenuTest.test_the_project_menu_has_eight_sections_in_the_same_order_with_or_without_experiment"
+      ],
+      "criteria": [
+        "C1"
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/panel/app_case.py",
+      "symbols": [
+        "run",
+        "overview",
+        "status"
+      ]
+    }
+  ],
+  "limitations": [
+    "Só o RED do menu do projeto (C1) está escrito. C2 a C7 ainda não têm teste: abas, última aba, endereços antigos, retirada do experimento, rolagem em tela estreita e experimento em andamento.",
+    "O menu é lido dos links que app.js desenha no Node, com um documento simulado. Clique, teclado, toque e larguras de 390 e 1280 px não são provados por este teste.",
+    "O status simulado não tem alertas nem ciclos em execução. O teste não prova o item de alerta ao lado de Status.",
+    "Os testes de test_server e test_single_panel falham dentro da sandbox com Operation not permitted ao abrir porta local. Fora dela passam (12 e 5). Essa falha é do ambiente e não faz parte do RED."
+  ]
+}
