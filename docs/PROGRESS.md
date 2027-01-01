@@ -14,6 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Os da etapa task. Os mais afetados são `providers`, `runner-cycle`, `runner-recovery`, `worktrees-promotion`, `panel` e `code-limits`.
 
-**Estado atual.** Implementação entregue, aguardando gates e revisão. [Evidências](evidence/T126.md). Um teste do tester foi corrigido, porque não escrevia a edição do arquivo.
+**Estado atual.** A [primeira revisão](handoffs/T126/4-reviewer.json) pediu correção: comando cancelado ou recusado conta como lido (R1), e o teste das telas não confere o texto não medida (R2). [Evidências](evidence/T126.md).
 
 **Possíveis bloqueios.** Nenhum conhecido. Os registros só trazem as linhas depois da promoção, que depende de uma pessoa.

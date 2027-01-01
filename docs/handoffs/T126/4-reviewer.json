@@ -1,0 +1,175 @@
+{
+  "version": "0.6.0",
+  "task": "T126",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "A contagem por linhas está certa nos casos previstos, e a divisão segue o plano. Dois pontos bloqueiam: um comando cancelado ou recusado conta como lido, e o teste da página Desempenho não confere o texto que a evidência diz provar. Conferi a sequência de T115 por conjuntos de linhas (5 leituras, 11 linhas), cerca de 60 formas de comando, as duas telas desenhadas com registro antigo e misto, e mutações em cópia. Os testes notam tirar o grupo por ciclo do experimento e o null do agregado. Das mudanças não notadas, shell.py:160 e 198 são notadas por tests/providers inteiro, tools.py:113 não muda o efeito porque o blob é sempre um SHA-1, e shell.py:193 virou R5. Sem teste ligado, claude_code.py:103 só trata resultado sem texto, e line_ranges.py:57 (sed -n '$p') está certo na leitura. Na sandbox, 18 casos de tests/panel falham com e sem mutação, e o gate panel passou no Runner.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "not_proven",
+      "evidence": "Trechos separados, sobrepostos, iguais e em outra versão estão certos em test_rereads.py. Falta a leitura que não aconteceu: um sed cancelado ou recusado grava as linhas pedidas, e a primeira leitura real delas conta como repetida (R1)."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/providers/test_line_ranges.py: tabela de sed -n, head, tail, cat e nl, e a numeração do resultado do Read. Conferi à parte cerca de 60 formas em tools.classify, com grupos, redirecionamentos, bash -lc e várias linhas. O registro só traz inteiros, caminhos e blobs."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/providers/test_line_ranges.py: expressão regular, variável, head -c, pipe, arquivo, substituição e sed em dois arquivos dão null. test_rereads.py soma a null só em unmeasured_reads. Desenhei o detalhe com registro misto: 1 (2 não medida)."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_rereads.py e test_report.py: registro antigo dá null com origem absent. Nas telas, a prova é minha: desenhei o detalhe e Desempenho com read_lines null, e as duas células dizem não medida. Os testes da página não provam isso (R2)."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_rereads.py: test_report_experiment_and_panel_give_the_same_count dá 1, 1 e 0 no relatório e no painel e 2 na execução do experimento. Tirar o grupo por ciclo ou o null de _condition reprova o caso."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_rereads.py: test_t115_reads_count_the_five_that_share_a_line. Refiz a conta com conjuntos de linhas: 5 leituras repetidas e 11 linhas, como no plano."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "providers/claude_code.py",
+      "problem": "Um comando que não rodou conta como leitura das linhas pedidas. _seen só olha is_error no Read, e CodexTranscript._command ignora o status declined. Reproduzi nos dois: sed -n 1,5p a.md cancelado (is_error, <tool_use_error>Cancelled: parallel tool call errored) ou declined, e depois o mesmo comando com sucesso. read_lines fica [[[1,5]],[[1,5]]] e repeated_reads dá 1, mas as linhas só foram lidas uma vez.",
+      "correction": "Um resultado de Bash com is_error, e um command_execution declined no Codex, deixam as leituras do comando com null em read_lines, sem mudar reads. Um caso por harness com a chamada sem sucesso seguida da leitura real: repetidas 0 e uma não medida.",
+      "consequence": "Quem lê o relatório, o painel ou a comparação do experimento vê releitura onde houve só uma leitura, sempre que uma chamada paralela é cancelada ou uma permissão é recusada e o agente repete o comando. O registro guarda linhas que ninguém leu e não é reescrito depois.",
+      "cause": {
+        "description": "_seen trata a falha só no ramo numbered, e _command não recebe o status do item",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "high",
+      "category": "defective_test",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "tests/panel/test_session.py",
+      "problem": "test_role_without_lines_says_not_measured desenha Desempenho, guarda o resultado em drawn e não confere nada nele. Em cópia, a célula passou a mostrar 0 no lugar de não medida, e depois a média passou a dividir por todas as sessões: os 11 testes passaram nas duas. No detalhe, trocar a célula por 0 também passa, porque a nota acima da tabela contém não medida. Mesmo assim, docs/evidence/T126.md dá esse arquivo como prova do texto nas duas telas.",
+      "correction": "Conferir a célula de cada tela, não só o texto da página: não medida em Desempenho e no detalhe com registro antigo. Em Desempenho, acrescentar um papel com uma sessão medida e outra não, com a média só da medida. As três mutações devem reprovar.",
+      "consequence": "A evidência afirma uma prova que não existe. Se a tela voltar a mostrar 0 para execução antiga, justamente o que C4 proíbe, nenhum teste reprova, e quem confia na evidência não fica sabendo.",
+      "cause": {
+        "description": "falta a asserção depois de draw em Desempenho, e a do detalhe aceita o texto da nota",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "tests/runner/test_rereads.py",
+      "problem": "Nenhum teste prova que, fora do experimento, a comparação vale entre ciclos da mesma tarefa, como numa retomada. O caso de várias sessões usa só purpose experiment. Em cópia, o grupo passou a separar por ciclo sempre, e test_rereads, test_report, test_experiment_report e test_telemetry passaram, sem falha nova em tests/panel. Hoje o valor está certo.",
+      "correction": "Um caso com a sessão 1 num ciclo e a 2 em outro, da mesma tarefa e sem experimento, com linhas em comum: a segunda conta 1.",
+      "cause": {
+        "description": "o caso antigo entre sessões saiu de test_telemetry.py, e o novo só cobre o experimento",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "planning",
+      "criterion": "C3",
+      "file": "panel/performance.py",
+      "problem": "_roles envia unmeasured_reads, e nenhuma tela usa o campo. Um papel com uma leitura medida e nove não medidas mostra em Desempenho só a média, sem dizer que é parcial. No detalhe, o texto fica sem plural: 1 (2 não medida).",
+      "correction": "Mostrar as não medidas ao lado da média em Desempenho, ou tirar o campo de _roles. No detalhe, usar não medidas a partir de duas.",
+      "cause": {
+        "description": "performance.js só lê repeated_reads e measured_sessions, e detail.js escreve o texto fixo",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "providers/shell.py",
+      "problem": "Nenhum teste cobre >& com nome de arquivo, como cat a.md >& x. Em cópia, trocar token == \"-\" por token != \"-\" em _target passou em todo tests/providers. Com a troca, a leitura contaria como vista e a escrita em x sumiria das ações de refusals.py. Hoje o resultado é null, o certo.",
+      "correction": "Acrescentar cat a.md >& x à tabela de test_line_ranges.py, com null.",
+      "cause": {
+        "description": "a tabela só tem 2>&1, >arquivo e 2>/dev/null",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_session.py",
+      "approved": false,
+      "reason": "o caso de Desempenho não confere o texto desenhado, e o do detalhe passa com 0 na célula (R2)"
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "acrescenta read_lines às duas asserções, sem afrouxar as de reads; os valores estão em test_line_ranges.py"
+    },
+    {
+      "path": "tests/providers/test_line_ranges.py",
+      "approved": true,
+      "reason": "só acrescenta formas à tabela e o caso do Claude Code; as linhas do tester não mudaram"
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "só inclui rereads no grupo cycle"
+    },
+    {
+      "path": "tests/runner/test_experiment_report.py",
+      "approved": true,
+      "reason": "a fixture ganha read_lines com uma linha em comum, e a asserção de 1 repetida continua"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "só a chave read_lines e a versão 0.8.0"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "o registro 0.5.0 sem linhas passa de 1 para null, como C4 exige"
+    },
+    {
+      "path": "tests/runner/test_rereads.py",
+      "approved": true,
+      "reason": "o auxiliar tratava a edição como comando; a correção é necessária, e as asserções do tester não mudaram"
+    },
+    {
+      "path": "tests/runner/test_telemetry.py",
+      "approved": true,
+      "reason": "o caso saiu com a função repeated_reads; a regra nova está em test_rereads.py, com a lacuna de R3"
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "approved": true,
+      "reason": "só a versão 0.8.0 nas duas asserções"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "0.8.0 passa a ser conhecida, e os casos de versão futura usam 0.9.0 com a mesma exigência"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "só a versão 0.8.0 em uma asserção"
+    }
+  ]
+}
