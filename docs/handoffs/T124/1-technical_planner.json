@@ -1,0 +1,244 @@
+{
+  "version": "0.6.0",
+  "task": "T124",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Sem opção, um ciclo novo usa o pacote, no Flexus e nos outros projetos.",
+      "verification": "RED no gate worktrees-usage, em test_runtime_usage.py: run sem opção no Flexus e num consumidor. O prompt de cada papel traz '## Contexto inicial do Runner' e o estado grava cycle.context_builder true. Hoje nenhum prompt traz o bloco. Em test_configuration.py, o valor resolvido sem o campo é true."
+    },
+    {
+      "id": "C2",
+      "criterion": "flexus.yaml desliga o pacote no projeto, e uma opção do comando vale mais que o arquivo, para ligar e para desligar.",
+      "verification": "test_runtime_usage.py, um caso por origem, em consumidores: sem nada, arquivo false, arquivo true, arquivo false com --context-builder, arquivo true com --no-context-builder e sem arquivo com --no-context-builder. Cada um confere o estado e a presença do bloco nos prompts. test_configuration.py aceita true e false e recusa texto, número e nulo, com erro que nomeia context_builder."
+    },
+    {
+      "id": "C3",
+      "criterion": "O início do ciclo e a prévia mostram se o pacote está ligado e de onde veio a escolha.",
+      "verification": "Nos casos de C2, a saída de run e a de run --dry-run têm uma única linha 'Pacote de contexto:', com ligado ou desligado e a origem entre parênteses: padrão, flexus.yaml, --context-builder ou --no-context-builder. Na retomada, a origem é ciclo registrado."
+    },
+    {
+      "id": "C4",
+      "criterion": "Um ciclo registrado antes da mudança continua na condição que gravou.",
+      "verification": "test_runtime_usage.py: ciclo parado sem o pacote, cujo estado não tem a chave context_builder, como os anteriores, e flexus.yaml local ignorado com context_builder true: o prompt retomado não traz o bloco. O inverso, parado com o pacote e com o arquivo em false, traz. --resume com --context-builder ou com --no-context-builder é recusado, citando a opção dada."
+    },
+    {
+      "id": "C5",
+      "criterion": "O experimento continua comparando sem e com o pacote.",
+      "verification": "test_runtime_consumer.py: em test_second_execution_respects_interval_and_sees_nothing_of_the_first, os 4 prompts do ciclo A não têm HEADER e os dos ciclos B têm. Em test_experiment_ignores_the_automatic_resumption_of_the_project, A continua sem o pacote com context_builder true no flexus.yaml do desenvolvimento."
+    },
+    {
+      "id": "C6",
+      "criterion": "--previous-attempts continua exigindo autorização explícita.",
+      "verification": "test_runtime_usage.py: com a ref refs/flexus/attempts/T001-1 presente, um ciclo sem a opção não grava previous_attempts, nenhum prompt traz 'consulta autorizada' e o task_start fica comparable true. Com a opção, o caso de hoje não muda. --previous-attempts sem --context-builder, ou com --no-context-builder, é recusado."
+    }
+  ],
+  "steps": [
+    "Tester: mover os dois testes do pacote de test_runtime_gates.py para uma classe nova em test_runtime_usage.py e adaptá-los a C1, C4 e C6. O teste que dizia que o pacote começa desligado contradiz C1 e vira o RED.",
+    "Tester: escrever na mesma classe os casos de C2, C3 e C4, e em test_configuration.py o do campo, ao lado do de recoveries. Os casos que usam o campo ou --no-context-builder só passam no GREEN.",
+    "Tester: adaptar os quatro testes que o padrão novo reprova, listados em test_strategy, sem aumentar os arquivos acima de 500 linhas.",
+    "Developer: declarar context_builder, booleano, em properties do schema, e true nos defaults, ao lado de recoveries.",
+    "Developer: em command_line.py, trocar action de --context-builder por argparse.BooleanOptionalAction, que dá --no-context-builder e None quando ausente. Ajustar a ajuda ao padrão novo.",
+    "Developer: em options.py, criar a função que resolve ligado e origem com a precedência de recovery_limit, reusando project_declares, e a que monta a linha, como describe_recoveries. Em refuse, a lista fixed cita a opção que veio no comando.",
+    "Developer: em cycle_start.py, resolver o valor em CycleStart.resolve, passá-lo por _execution a new_facts e imprimir a linha junto da de recuperações, nos dois ramos. new_facts deixa de ler args.context_builder.",
+    "Developer: em run_experiment, a condição A passa --no-context-builder e a B continua com --context-builder.",
+    "Developer: atualizar os guias, a linha do ADR 0027 em DECISIONS.md e a nota no ADR 0027, e escrever a evidência."
+  ],
+  "files": [
+    {
+      "path": "schemas/flexus-0.1.0.schema.json",
+      "symbols": [
+        "properties.context_builder"
+      ],
+      "reason": "campo novo, booleano"
+    },
+    {
+      "path": "defaults/flexus-0.1.0.json",
+      "symbols": [
+        "context_builder"
+      ],
+      "reason": "padrão true"
+    },
+    {
+      "path": "runner/command_line.py",
+      "symbols": [
+        "add_cycle_options"
+      ],
+      "reason": "opção para ligar e para desligar, com a ajuda do padrão novo"
+    },
+    {
+      "path": "runner/cycle/options.py",
+      "symbols": [
+        "refuse",
+        "recovery_limit",
+        "describe_recoveries"
+      ],
+      "reason": "resolução e linha do pacote ao lado das de recuperações, e recusa das duas formas com --resume"
+    },
+    {
+      "path": "runner/cycle/cycle_agents.py",
+      "symbols": [
+        "new_facts"
+      ],
+      "reason": "grava o valor resolvido, e não o da opção"
+    },
+    {
+      "path": "runner/cycle/cycle_start.py",
+      "symbols": [
+        "CycleStart.resolve",
+        "CycleStart._execution"
+      ],
+      "reason": "resolve, mostra e repassa a escolha"
+    },
+    {
+      "path": "runner/records/experiment_run.py",
+      "symbols": [
+        "run_experiment"
+      ],
+      "reason": "a condição A desliga o pacote de forma explícita"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "symbols": [],
+      "reason": "classe nova com o RED e os casos de C1 a C4 e C6",
+      "division": {
+        "choice": "keep",
+        "reason": "um arquivo novo em tests/worktrees exigiria um gate novo, que o catálogo fixado deste ciclo não executa. Este tem 180 linhas e um gate próprio. A classe separada mantém os assuntos distintos"
+      }
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "symbols": [
+        "CycleGateTests.test_context_builder_is_off_by_default_and_recorded_when_chosen",
+        "CycleGateTests.test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable"
+      ],
+      "reason": "os dois testes do pacote saem daqui",
+      "division": {
+        "choice": "split",
+        "reason": "tem 769 linhas e não pode crescer: os testes do pacote vão para a classe nova de test_runtime_usage.py"
+      }
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "ConsumerTests.test_resumed_consumer_keeps_the_rules_and_gates_of_the_initial_commit",
+        "ConsumerTests.test_consumer_prompt_uses_its_own_local_rules_and_not_the_flexus_ones",
+        "ConsumerTests.test_second_execution_respects_interval_and_sees_nothing_of_the_first",
+        "ConsumerTests.test_experiment_ignores_the_automatic_resumption_of_the_project"
+      ],
+      "reason": "regras lidas só antes do pacote, e as condições A e B",
+      "division": {
+        "choice": "keep",
+        "reason": "só linhas trocadas em testes existentes, sem crescer. Os do experimento dependem dos auxiliares desta classe"
+      }
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "PromotionTests.test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin"
+      ],
+      "reason": "as instruções fixadas são conferidas só antes do pacote",
+      "division": {
+        "choice": "keep",
+        "reason": "troca de uma linha num teste existente, sem crescer"
+      }
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [
+        "InterruptionTests.test_state_describes_the_cycle_and_archives_each_attempt"
+      ],
+      "reason": "o cycle esperado ganha context_builder true"
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "symbols": [
+        "ConfigurationTests.test_recoveries_is_two_by_default_and_accepts_zero_to_three"
+      ],
+      "reason": "caso novo ao lado deste: padrão, valores aceitos e recusados"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [],
+      "reason": "campo context_builder na lista de campos e seção Context Builder com o padrão, a precedência e a versão que aceita o campo"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "Tentativas anteriores no pacote, tabela da retomada, condições do experimento e a linha mostrada no início"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "as linhas dos ADRs 0022 e 0027 dizem que o pacote depende da opção e que o padrão fica para depois"
+    },
+    {
+      "path": "docs/adr/0027-decisao-do-experimento-de-contexto.md",
+      "symbols": [],
+      "reason": "nota: o padrão mudou na T124, e como acompanhar as causas de parada"
+    },
+    {
+      "path": "docs/evidence/T124.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a verificação por critério, a saída das linhas, as paradas do ADR 0027 e os limites",
+      "used_by": "a revisão e a linha da tarefa no backlog"
+    }
+  ],
+  "patterns": [
+    "runner/cycle/options.py: recovery_limit e describe_recoveries já resolvem valor e origem na ordem ciclo registrado, opção, flexus.yaml e padrão.",
+    "flexus_config/configuration.py: project_declares diz se flexus.yaml declara o campo.",
+    "tests/worktrees/test_runtime_gates.py: test_recoveries_source_count_and_profile_cap_are_shown_and_recorded percorre origens com consumer e run_consumer, na prévia e no início.",
+    "tests/worktrees/test_runtime_resumption.py: test_resume_keeps_the_recorded_recoveries_and_ignores_the_project_setting usa flexus.yaml ignorado para mudar o arquivo sem commit.",
+    "runner/records/experiment_run.py: --auto-resume 0 e --recoveries 0 já isolam o experimento dos padrões do projeto."
+  ],
+  "constraints": [
+    "code-limits: test_runtime_gates.py (769 linhas), test_runtime_consumer.py (759) e test_runtime_promotion.py (752), e as classes deles, não podem crescer nem uma linha.",
+    "O catálogo fixado executa tests/worktrees por nome de arquivo. Um arquivo novo ali não rodaria neste ciclo, e test_worktree_gates.py exigiria um gate para ele.",
+    "O limite de 40.000 bytes, as regras obrigatórias e o conteúdo do pacote não mudam.",
+    "Não declarar context_builder no flexus.yaml do Flexus: o runtime ativo recusa campo desconhecido até a promoção."
+  ],
+  "dependencies": [
+    "T037 está DONE e aprovou o pacote no ADR 0027. Nenhum pacote Python novo: BooleanOptionalAction existe desde o Python 3.9."
+  ],
+  "decisions": [
+    "O campo é context_builder, booleano, no primeiro nível de flexus.yaml, com o mesmo nome da chave do estado.",
+    "O estado grava context_builder true quando ligado e omite a chave quando desligado, como hoje. Assim o ciclo sem pacote tem a mesma forma dos registrados antes da mudança, e PinnedPrompt, context_package.facts e o painel não mudam.",
+    "Na retomada vale só o estado. As duas formas da opção são recusadas com --resume.",
+    "A linha é 'Pacote de contexto: ligado (padrão).' ou 'desligado', com a origem. Ela sai em CycleStart.resolve, que serve ao início, à prévia e à retomada.",
+    "--previous-attempts continua exigindo --context-builder escrito no comando, mesmo com o pacote ligado por padrão. É a regra de hoje, sem código novo, e mantém as duas autorizações explícitas.",
+    "O experimento passa a opção nas duas condições. Assim nem o padrão nem o flexus.yaml do desenvolvimento mudam A ou B."
+  ],
+  "test_strategy": [
+    "RED no gate worktrees-usage: ciclo sem opção no Flexus. Afirme primeiro a presença do bloco no prompt, para falhar por AssertionError. --no-context-builder ainda não existe e sai com código 2, então não pode vir antes dessa asserção.",
+    "O planner ligou o padrão numa cópia descartável e rodou tests/worktrees e o grupo cycle. Só cinco testes reprovaram: o do padrão desligado, em test_runtime_gates.py, e os quatro dos itens seguintes.",
+    "test_resumed_consumer_keeps_the_rules..., test_consumer_prompt_uses_its_own_local_rules... e test_cycle_keeps_runner_instructions...: o pacote do reviewer traz o diff da tarefa, com o texto que a sessão simulada alterou. Compare só a parte do prompt antes de HEADER. Passam antes e depois da mudança.",
+    "test_state_describes_the_cycle_and_archives_each_attempt: o dicionário esperado de cycle ganha context_builder true, e o teste só passa no GREEN.",
+    "Cada arquivo de teste existente alterado entra em test_changes de quem o alterou."
+  ],
+  "edge_cases": [
+    "Prévia sem --harness, que segue o outro ramo de CycleStart.resolve: a linha também aparece.",
+    "flexus.yaml que declara true: a origem é flexus.yaml, e não padrão.",
+    "Retomada por tick de um ciclo sem a chave: continua sem o pacote.",
+    "run --parallel e --worktree: cada processo recebe as opções do comando por _forwarded e resolve a própria escolha.",
+    "Consumidor fixado numa versão anterior: mantém o padrão desligado dela e recusa o campo e --no-context-builder.",
+    "Perfil lightweight: o developer abre a tarefa e também recebe o pacote."
+  ],
+  "invariants": [
+    "Com o pacote desligado, o prompt é idêntico ao de hoje sem a opção.",
+    "Com o pacote ligado, as regras vêm antes do bloco, inteiras.",
+    "A revisão adicional do experimento nunca recebe o pacote.",
+    "comparable só é false com previous_attempts."
+  ],
+  "out_of_scope": [
+    "Mudar o conteúdo ou o limite do pacote, inclusive o achado T080/8#R3, sobre o diff do reviewer depois de uma integração.",
+    "Declarar o campo no flexus.yaml do Flexus ou de outro projeto, e promover o runtime.",
+    "Mostrar o pacote em status e no painel além do que a T123 já fez.",
+    "Sugestão para uma pessoa: dividir test_runtime_gates.py, test_runtime_consumer.py e test_runtime_promotion.py, acima de 700 linhas."
+  ],
+  "risks": [
+    "As causas de parada do ADR 0027 (RED não confirmado, summary do reviewer fora do contrato e gate com módulo fora das listas, este corrigido pela T057) passam a valer para todo ciclo. A evidência deve contar, por python -m runner.report, as paradas dos ciclos com o pacote desde a T037, e a nota do ADR diz onde acompanhar.",
+    "Os módulos de tests/worktrees levam de 3 a 12 minutos cada quando rodam juntos. Rode em segundo plano só os afetados."
+  ]
+}
