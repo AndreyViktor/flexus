@@ -1,0 +1,255 @@
+{
+  "version": "0.6.0",
+  "task": "T136",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "A retomada que reabre um papel grava seu início antes dos gates ou do RED que repete, e cada gate aparece nos eventos quando começa e termina.",
+      "verification": "tests/runner/test_resume_start.py: no primeiro evento gate (e, em outro caso, red) do ciclo retomado, o estado em disco está running com o runner deste processo, e task_start e resume já foram gravados. tests/worktrees/test_runtime_interruption.py: com um gate preso, o arquivo de eventos já traz task_start, resume, gates_open e gate_start com a tarefa."
+    },
+    {
+      "id": "C2",
+      "criterion": "Status e painel mostram a retomada em andamento, com os gates, e não a parada anterior.",
+      "verification": "tests/worktrees/test_runtime_interruption.py: status --json durante a rodada traz execution.state running e o gate em execution.round.pending. tests/panel/test_resumed_round.py: depois de um ciclo parado por cota, o ciclo retomado com a rodada aberta é o que roda, com o gate running na etapa de gates, e não há aviso de espera nem de parada."
+    },
+    {
+      "id": "C3",
+      "criterion": "Se os gates reprovam ou o processo cai durante a rodada, a tarefa volta a aparecer parada, com o motivo novo, e pode ser retomada.",
+      "verification": "test_resume_start.py: gate e RED reprovados deixam stopped com a causa do erro, sem sessão nova nem recuperação gasta, e outra retomada conclui a tarefa. test_runtime_interruption.py: SIGKILL durante a rodada, status com runner_active false e run --resume até DONE. test_resumed_round.py: avisos stopped e lost no lugar da espera anterior. test_runtime_tick.py: dois excessos gastam a unidade e deixam a execução parada, sem novo comando no tick seguinte."
+    },
+    {
+      "id": "C4",
+      "criterion": "Na retomada, um gate aproveita um PASS de outra tarefa ou ciclo quando a definição e o ambiente são os mesmos e só mudaram documentos de planejamento e os registros da própria tarefa.",
+      "verification": "tests/runner/test_resume_reuse.py, com CycleGates e Git reais: PASS de outro ciclo e tarefa, depois um commit com documentos de planejamento e registros da tarefa; a retomada na primeira etapa não roda o comando e grava reused_from com o commit do PASS. Os registros de outra tarefa, outro ambiente, um consumidor e um experimento rodam o gate."
+    },
+    {
+      "id": "C5",
+      "criterion": "Qualquer outra mudança desde aquele PASS faz o gate rodar, e o último resultado precisa ser PASS.",
+      "verification": "test_resume_reuse.py, um caso por mudança: código, teste e catálogo de gates alterados, definição diferente, FAIL e BLOCKED posteriores ao PASS, inclusive num commit de outra branch. Cada um roda o comando. Depois de uma sessão aberta neste processo, o PASS de outra tarefa não vale: a entrega do papel passa pelos gates dela."
+    }
+  ],
+  "steps": [
+    "Em runner/delivery/flow.py, _reopen: manter check_stage, check_backlog e authorize antes de tudo, calcular live e, sem live, chamar execution.adopt e records.begin antes de _repeat_evidence. Atualizar a docstring. Nada mais muda em Flow.",
+    "Em runner/cycle/cycle_gates.py, _before_session deixa de olhar execution.document, que agora existe antes da rodada, e passa a dizer que nenhum evento session foi gravado em self.records.events por este processo. Assim a repetição por excesso de tempo e before_session continuam valendo na retomada.",
+    "Em _wider_passes, com tarefa e recorded, fora de consumidor: devolver os resultados de todos os registros e a união de reuse.tracking_files com PLANNING_FILES e PLANNING_DIRECTORIES. Consumidor, e qualquer rodada depois de uma sessão, seguem com reuse.task_passes e tracking_files, como hoje.",
+    "Em runner/gates/reuse.py, acrescentar a função que tira da lista os PASS de commits fora da história do HEAD (um só git rev-list) e mantém todo FAIL e BLOCKED. before_session e last_pass continuam sendo a única decisão.",
+    "Em panel/diagram.py, _Walk: uma rodada ou um RED aprovado só avança a posição (passed) quando a última sessão é do mesmo ciclo. A evidência repetida antes da primeira sessão da retomada não conclui a sessão interrompida do ciclo anterior.",
+    "Ajustar os testes que fixavam a retomada sem gravação quando o gate reprova e incluir os módulos novos em GROUPS de tests/run_group.py: resume_start em resume e resume_reuse em recovery.",
+    "Escrever o ADR 0054 e a linha em DECISIONS.md, apontar para ele nos ADRs 0014 e 0018, atualizar DOGFOODING.md e GATES.md nos trechos citados em files e gravar docs/evidence/T136.md."
+  ],
+  "files": [
+    {
+      "path": "runner/delivery/flow.py",
+      "symbols": [
+        "Flow._reopen",
+        "Flow._repeat_evidence"
+      ],
+      "reason": "adota o estado e abre os eventos antes de repetir a evidência",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 498 linhas e só troca a ordem de chamadas que já existem, sem assunto novo nem crescimento"
+      }
+    },
+    {
+      "path": "runner/cycle/cycle_gates.py",
+      "symbols": [
+        "CycleGates._before_session",
+        "CycleGates._wider_passes",
+        "CycleGates._reuse_pass"
+      ],
+      "reason": "reconhece a rodada anterior à sessão depois da adoção e amplia a lista da retomada"
+    },
+    {
+      "path": "runner/gates/reuse.py",
+      "symbols": [
+        "before_session",
+        "recorded_gates",
+        "tracking_files"
+      ],
+      "reason": "filtro da história do HEAD e docstring com a regra nova da retomada"
+    },
+    {
+      "path": "runner/cycle/cycle_start.py",
+      "symbols": [
+        "CycleStart._keep_exceeded"
+      ],
+      "reason": "só o comentário: a regra passa a valer apenas na retomada que ainda não adotou, a da espera humana"
+    },
+    {
+      "path": "runner/records/status.py",
+      "symbols": [
+        "snapshot"
+      ],
+      "reason": "só o comentário sobre os gates gravados sem tarefa, que passam a ser os de registros antigos e os da espera humana"
+    },
+    {
+      "path": "panel/diagram.py",
+      "symbols": [
+        "_Walk.close",
+        "_Walk.event",
+        "_Walk.position"
+      ],
+      "reason": "a evidência repetida na retomada não avança a etapa pendente"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "inclui os dois módulos novos de tests/runner"
+    },
+    {
+      "path": "tests/runner/test_resume_start.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova que a retomada se registra antes da evidência e para com o motivo novo quando ela reprova",
+      "used_by": "o gate runner-resume"
+    },
+    {
+      "path": "tests/runner/test_resume_reuse.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova quais PASS a retomada aproveita e o que faz o gate rodar",
+      "used_by": "o gate runner-recovery"
+    },
+    {
+      "path": "tests/panel/test_resumed_round.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova a tela Status durante e depois da rodada de uma retomada",
+      "used_by": "o gate panel"
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "symbols": [
+        "InterruptionTests"
+      ],
+      "reason": "gate e RED reprovados passam a gravar a parada nova em dois casos que exigiam o estado intacto",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 886 linhas e não pode crescer: só as asserções dos dois casos mudam, e os casos novos vão para test_resume_start.py"
+      }
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "symbols": [
+        "TickTests"
+      ],
+      "reason": "dois excessos antes da sessão deixam a execução parada, com a unidade gasta",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 795 linhas e não pode crescer: muda o resultado esperado de um caso"
+      }
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": [],
+      "reason": "processo encerrado durante os gates da retomada, com eventos e status lidos durante a rodada"
+    },
+    {
+      "path": "docs/adr/0054-retomada-adotada-antes-dos-gates.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a adoção antes dos gates e a regra de reaproveitamento na retomada",
+      "used_by": "DECISIONS.md e os guias"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0054"
+    },
+    {
+      "path": "docs/adr/0014-retomada-por-etapa.md",
+      "symbols": [],
+      "reason": "nota curta: o ADR 0054 muda o momento da adoção"
+    },
+    {
+      "path": "docs/adr/0018-retomada-agendada.md",
+      "symbols": [],
+      "reason": "nota curta: a unidade é gasta antes dos gates"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "Retomada agendada (consumo e recusa que se repete), Eventos do ciclo, linhas Gates e Rodada de gates do status e a ordem em Retomada"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "Execução em paralelo, Mesmo commit antes da sessão, Excesso de tempo e Conferência inicial, que hoje excluem a retomada"
+    },
+    {
+      "path": "docs/evidence/T136.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a verificação de cada critério e os limites",
+      "used_by": "a revisão"
+    }
+  ],
+  "patterns": [
+    "runner/cycle/cycle_continuation.py: continue_task já adota e chama records.begin antes dos gates quando só falta a integração.",
+    "runner/machine/state.py: Execution.__exit__ já grava stopped com cause_of(error), interrupted ou a pausa pedida; nenhum estado novo é preciso.",
+    "tests/runner/test_turn_reuse.py: TurnReuseTests.cycle e record montam CycleGates com registros reais e contam as execuções do comando.",
+    "tests/runner/test_resume.py: ResumeCase interrompe e retoma. telemetry.Telemetry aceita observer, que permite ler o estado no instante de cada evento.",
+    "tests/worktrees/test_runtime_interruption.py: test_cycle_killed_during_the_gates_of_the_integration_resumes_without_a_new_session prende um gate, mata o ciclo e retoma.",
+    "tests/panel/panel_case.py e tests/panel/test_gates_round.py: ciclos gravados pelas classes do próprio Runner."
+  ],
+  "constraints": [
+    "Uma retomada recusada continua sem mudar o estado nem gravar evento: registro, HEAD, agentes, árvore, backlog, horário da espera e uso excedente são conferidos antes da adoção.",
+    "code-limits: flow.py tem 498 linhas de 500. test_resume.py, test_runtime_tick.py, test_runtime_resumption.py e test_runtime_gates.py já passam do limite e não podem crescer.",
+    "Um arquivo novo em tests/worktrees não roda em nenhum gate do catálogo ativo. Use test_runtime_interruption.py, que tem 286 linhas.",
+    "Em tests/worktrees, espere o evento com until, gone ou cli, nunca um tempo fixo.",
+    "Nenhum campo novo em evento, estado ou status: as versões dos formatos não mudam."
+  ],
+  "dependencies": [
+    "T101 está DONE. T103 e T125, que definem as regras atuais de reaproveitamento antes da sessão e na espera da vez, também."
+  ],
+  "decisions": [
+    "A adoção vem inteira para antes da evidência, estado e eventos juntos. Gravar só os eventos deixaria o estado em espera enquanto o ciclo roda, e status, painel, pause e cancel precisariam deduzir o contrário.",
+    "Recusa é o que as conferências negam antes da adoção. Um gate ou RED reprovado depois dela é uma parada, com causa própria, como depois de uma sessão.",
+    "No tick, a unidade é gasta na adoção, e uma reprovação antes da sessão deixa a execução parada para uma pessoa. Hoje a falha comum repete os gates a cada tick, sem limite, e dois excessos repetem até o limite.",
+    "A regra ampla vale só no Flexus. Num consumidor, os gates podem ler docs/specs ou docs/design, e a T101 já o deixou fora por isso. O PASS do mesmo commit, de qualquer origem, continua valendo nele.",
+    "Um PASS de outra branch é ignorado, para uma execução em paralelo não esconder o PASS desta história e repetir os gates. FAIL e BLOCKED contam de qualquer branch.",
+    "Num commit de merge continua valendo só o PASS do próprio commit.",
+    "A retomada sem papel a reabrir (BLOCKED à espera de uma pessoa, ou tarefa já encerrada) continua adotando só depois dos gates, como decide o ADR 0014. _keep_exceeded e Execution.spend ficam para esse caminho.",
+    "A retomada com a integração pendente já adota antes. Com o _before_session novo, ela também passa a aproveitar o PASS do próprio commit e a repetir uma vez o gate que excede o tempo."
+  ],
+  "test_strategy": [
+    "RED no gate runner-resume, em tests/runner/test_resume_start.py: interromper antes do reviewer, retomar com um Telemetry cujo observer lê o estado no primeiro evento gate e exigir running. Hoje a asserção falha com interrupted.",
+    "Os demais casos novos entram na mesma entrega do tester, com a mesma separação por módulo.",
+    "Em test_resume.py mudam test_approved_commit_of_the_record_never_replaces_the_gates e test_red_that_passes_opens_no_developer: nenhuma sessão abre, e o estado fica stopped com a causa. test_unverified_human_wait_preserves_state_when_gates_or_backlog_refuse não muda.",
+    "Em test_runtime_tick.py, test_two_overruns_before_the_session_spend_a_scheduled_resumption_until_the_limit para no tester, e de lá só os registros da tarefa mudaram: com C4, o PASS da promoção seria aproveitado e o gate não rodaria. O caso precisa afastar esse PASS, por exemplo removendo os registros de .git/flexus-promotions e .git/flexus-runs antes do tick.",
+    "O mesmo vale para o caso do processo encerrado: garanta que nenhum PASS aproveitável exista antes de prender o gate.",
+    "Antes do commit, o developer roda tests/run_group.py resume, recovery e cycle, tests/panel, os módulos test_runtime_interruption, test_runtime_tick e test_runtime_resumption e a medição de code-limits."
+  ],
+  "edge_cases": [
+    "RED repetido antes do developer: também roda depois da adoção e aparece como rodada com red true.",
+    "Nenhuma evidência a repetir, porque o papel deixou commits: a adoção acontece do mesmo jeito, antes da sessão.",
+    "Pausa pedida durante a rodada: a rodada termina, nenhuma sessão abre, o estado fica paused, e o diagrama aponta o papel pendente, não o seguinte.",
+    "pause --now durante a rodada encontra o Runner no estado e o encerra.",
+    "--accept-config com gate reprovado: a configuração aceita já fica registrada, e a retomada seguinte não pede a opção de novo.",
+    "FAIL no próprio HEAD: só esse gate roda na retomada seguinte; os aprovados são aproveitados.",
+    "Registro ilegível: nenhum PASS anterior vale, com o aviso atual.",
+    "Retomada na primeira etapa com HEAD igual ao commit inicial do ciclo: nenhum gate roda, como hoje.",
+    "Registros antigos, com os gates da retomada gravados sem tarefa: status e Ciclos continuam lendo."
+  ],
+  "invariants": [
+    "A entrega de um papel continua passando pelos gates dela, com a regra da mesma tentativa.",
+    "A confirmação do RED, a promoção, os verificadores sem comando e o experimento nunca aproveitam resultado.",
+    "A interrupção e a evidência reprovada não consomem recuperação nem correção.",
+    "last_pass exige PASS, commit ancestral do HEAD, árvore limpa e a lista de arquivos permitidos.",
+    "O dry-run não grava nada nem roda gate."
+  ],
+  "out_of_scope": [
+    "Aceitar a entrega de uma sessão com ação recusada (T127).",
+    "Velocidade da tela Status (T137).",
+    "Mostrar os gates da retomada que não reabre papel enquanto rodam.",
+    "Aproveitar PASS de outro commit em consumidores.",
+    "Sugestão para uma pessoa: deixar o tick tentar de novo, dentro do limite, depois de um gate reprovado antes da sessão."
+  ],
+  "risks": [
+    "Mudança para a pessoa conhecer: uma falha passageira de gate numa retomada agendada de madrugada passa a parar a execução até alguém retomar. Hoje o tick insiste. O aproveitamento de C4 reduz quantos gates rodam nesse ponto, e a notificação stop avisa.",
+    "Uma execução parada por um runtime anterior só é retomada por ele, então o comportamento novo aparece nos ciclos iniciados depois da promoção."
+  ]
+}
