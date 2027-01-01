@@ -7,7 +7,7 @@ from panel_case import CYCLE, DEVELOPER, REVIEWER, at, event, gate, recorded_eve
 
 from panel.board import board
 from panel.timeline import DETAILS, history
-from runner.backlog import BASELINE, effective, parse_tasks
+from runner.cycle.backlog import BASELINE, effective, parse_tasks
 from runner.records import telemetry
 
 BACKLOG = """

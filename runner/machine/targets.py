@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from runner import executions
-from runner.checkouts import git
+from runner.cycle.checkouts import git
 from runner.machine import locks
 
 

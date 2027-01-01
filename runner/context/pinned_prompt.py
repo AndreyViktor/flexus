@@ -6,8 +6,8 @@ from pathlib import Path
 import shlex
 import sys
 
-from runner.checkouts import git
 from runner.context import context
+from runner.cycle.checkouts import git
 from runner.machine.state import Execution
 
 

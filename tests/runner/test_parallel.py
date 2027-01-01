@@ -7,8 +7,9 @@ from unittest.mock import patch
 
 from flexus_config import workflows as profiles
 from providers.contract import Waiting
-from runner import cycle, executions, parallel
-from runner.backlog import parse_tasks
+from runner import executions, parallel
+from runner.cycle import cycle
+from runner.cycle.backlog import parse_tasks
 from runner.delivery.outcomes import DeliveryError
 from runner.machine import integration, state
 from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNED, PLANNER, REVIEWER, TESTER, DeliveryCase

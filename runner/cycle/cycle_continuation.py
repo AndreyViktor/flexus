@@ -5,14 +5,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from runner.backlog import BASELINE, Task, effective
-from runner.cycle_backlog import backlog_at, unmet
-from runner.cycle_closing import Closing, pending_entries, recommendation
+from runner.cycle.backlog import BASELINE, Task, effective
+from runner.cycle.cycle_backlog import backlog_at, unmet
+from runner.cycle.cycle_closing import Closing, pending_entries, recommendation
+from runner.cycle.reading import git
 from runner.machine.state import DONE, HUMAN_WAIT
-from runner.reading import git
 
 if TYPE_CHECKING:
-    from runner.cycle import Executor
+    from runner.cycle.cycle import Executor
 
 check_pending_tasks = BASELINE["check_pending_tasks"]
 

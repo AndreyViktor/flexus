@@ -11,7 +11,7 @@ import re
 import subprocess
 from typing import NamedTuple
 
-from runner.backlog import BASELINE
+from runner.cycle.backlog import BASELINE
 
 _FULL_ID = re.compile("[0-9a-f]{40}")
 _KEPT = 256

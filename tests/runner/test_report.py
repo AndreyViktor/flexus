@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from runner import ledger, report
-from runner.backlog import parse_tasks
+from runner.cycle.backlog import parse_tasks
 from runner.records import prices, report_sections, telemetry
 
 CHECKOUT = Path(__file__).resolve().parents[2]

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from providers import HARNESSES, Agent, HarnessError
-from runner import cycle
+from runner.cycle import cycle
 from runner.delivery import handoff_checks
 from runner.delivery.delivery import Delivery
 from runner.machine import state

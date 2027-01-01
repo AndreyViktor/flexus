@@ -11,10 +11,10 @@ from flexus_config.configuration import resolve_config
 from flexus_config.workflows import selected
 from providers import resolve_agents
 from runner import report
-from runner.backlog import Task, parse_tasks
-from runner.checkouts import git
 from runner.command_line import add_cycle_options
 from runner.context.pinned_prompt import Instructions
+from runner.cycle.backlog import Task, parse_tasks
+from runner.cycle.checkouts import git
 from runner.delivery.session import open_session
 from runner.gates.gates import Catalog
 from runner.machine.targets import Target

@@ -9,9 +9,11 @@ from flexus_config import workflows as profiles
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import cause_of
-from runner.backlog import Task
 from runner.context.prompt import failed_note, listed, one_line
 from runner.context.prompt_facts import Known, requirement, unplanned
+from runner.cycle.backlog import Task
+from runner.cycle.reading import clean_checkout, git
+from runner.cycle.refs import accepted_ref, plan_update
 from runner.delivery.corrections import SECOND_DONE_NOTE, integration_correction, requested
 from runner.delivery.handoff_checks import (approval_state, backlog_state, check_declaration, check_development,
                                             check_findings, check_minimum_profile, check_plan, check_review,
@@ -27,9 +29,7 @@ from runner.delivery.roles import (DEVELOPER, FINDINGS, PLANNER, REVIEWER, REVIE
 from runner.delivery.stage_session import StageSession
 from runner.delivery.suspension import stop_or_wait
 from runner.gates.gates import GateFailure, fingerprint
-from runner.reading import clean_checkout, git
 from runner.records import telemetry
-from runner.refs import accepted_ref, plan_update
 
 if TYPE_CHECKING:
     from runner.delivery.delivery import Delivery

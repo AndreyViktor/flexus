@@ -4,15 +4,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from runner.backlog import BASELINE, Task, effective
-from runner.cycle_backlog import read_backlog, unmet
-from runner.cycle_closing import Pending
-from runner.cycle_profiles import CycleProfiles
+from runner.cycle.backlog import BASELINE, Task, effective
+from runner.cycle.cycle_backlog import read_backlog, unmet
+from runner.cycle.cycle_closing import Pending
+from runner.cycle.cycle_profiles import CycleProfiles
+from runner.cycle.reading import git
+from runner.cycle.refs import cycle_ref
 from runner.delivery.delivery import discard_confirmations, task_base_ref
 from runner.machine.state import Execution
-from runner.reading import git
 from runner.records.telemetry import Telemetry
-from runner.refs import cycle_ref
 
 eligible_task = BASELINE["eligible_task"]
 

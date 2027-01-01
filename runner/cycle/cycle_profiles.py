@@ -4,10 +4,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flexus_config import workflows as profiles
-from runner.backlog import Task
+from runner.cycle.backlog import Task
 
 if TYPE_CHECKING:
-    from runner.cycle import Executor
+    from runner.cycle.cycle import Executor
 
 
 class CycleProfiles:

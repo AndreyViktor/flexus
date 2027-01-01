@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Waiting
-from runner import cycle
+from runner.cycle import cycle
 from runner.gates import gates
 from runner.machine import state
 from runner.machine.state import CANCEL, PAUSE

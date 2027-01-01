@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Callable
 if TYPE_CHECKING:
     # Names of the annotations.
     from runner.context.pinned_prompt import Instructions
-    from runner.cycle import Schedule
+    from runner.cycle.cycle import Schedule
     from runner.gates import gates
     from runner.machine.targets import Target
 
@@ -42,7 +42,7 @@ WAITING_EXIT = 3
 
 def git(root: Path, *args: str, strip: bool = True) -> str:
     """Imported on use, because main sets the path of the modules."""
-    from runner import checkouts
+    from runner.cycle import checkouts
 
     return checkouts.git(root, *args, strip=strip)
 
@@ -94,7 +94,7 @@ class Worktrees:
         registered = git(self.development, "worktree", "list", "--porcelain", "-z").split("\0")
         if self.runtime.is_symlink() or f"worktree {self.runtime}" not in registered:
             raise RuntimeError("Runtime ausente ou inválido. Confira `status` e `init`.")
-        from runner import reading
+        from runner.cycle import reading
 
         state = reading.checkout(self.runtime, "--ignored")
         revision = state.head or git(self.runtime, "rev-parse", "HEAD")
@@ -113,7 +113,7 @@ class Worktrees:
 
 
 def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...]) -> gates.Catalog:
-    from runner.checkouts import tracked
+    from runner.cycle.checkouts import tracked
     from runner.gates import gates
 
     text = tracked(root, revision, path)
@@ -150,8 +150,8 @@ def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None)
 
 def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> Instructions:
     """Read each instruction. A consumer brings its own local rules, which are optional."""
-    from runner.checkouts import tracked
     from runner.context.pinned_prompt import Instructions
+    from runner.cycle.checkouts import tracked
 
     texts = {}
     for path in (*INSTRUCTIONS, *ROLE_INSTRUCTIONS.values()):
@@ -163,7 +163,7 @@ def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> In
 
 
 def run_scheduled(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
-    from runner.cycle import Schedule
+    from runner.cycle.cycle import Schedule
 
     schedule = Schedule()
     try:
@@ -186,10 +186,10 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     # An experiment holds the lock of Flexus, not one of its disposable repository.
     require_lock(worktrees.common if experiment else target.home, args.lease, target.root)
     worktrees.require_active(revision)
-    from runner.cycle import RESUME
-    from runner.cycle_start import CycleStart
+    from runner.cycle.cycle import RESUME
+    from runner.cycle.cycle_start import CycleStart
+    from runner.cycle.options import choose, refuse
     from runner.machine.consult import describe_schedule
-    from runner.options import choose, refuse
 
     refuse(args, bool(schedule))
     start = CycleStart(worktrees, revision, args, target, schedule, bool(experiment), Path(__file__).resolve())

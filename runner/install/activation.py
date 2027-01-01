@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Callable
 
 from runner import home
-from runner.checkouts import git, require_commit
-from runner.cycle_gates import run_gates
+from runner.cycle.checkouts import git, require_commit
+from runner.cycle.cycle_gates import run_gates
 from runner.gates import gates, reuse
 from runner.install import data_folder
 from runner.install.runtime_files import require_imports

@@ -20,7 +20,8 @@ from panel import workflows
 from panel.comparison import comparison
 from panel.difference import difference
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total
-from runner import backlog, executions, experiment_report, ledger, report
+from runner import executions, experiment_report, ledger, report
+from runner.cycle import backlog
 from runner.delivery.roles import DEVELOPER, TESTER
 from runner.machine import state
 from runner.records import experiment, moments, prices, telemetry

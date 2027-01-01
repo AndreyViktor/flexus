@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from runner import attempts, cycle_gates, cycle_start, options
 from runner.context.pinned_prompt import PinnedPrompt
-from runner.cycle_gates import CycleGates
-from runner.cycle_resume import Preparation, Stop
+from runner.cycle import attempts, cycle_gates, cycle_start, options
+from runner.cycle.cycle_gates import CycleGates
+from runner.cycle.cycle_resume import Preparation, Stop
 from runner.machine import targets
 from test_installation_guards import commit, load_script, repository
 

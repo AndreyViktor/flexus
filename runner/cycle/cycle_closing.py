@@ -8,18 +8,18 @@ import re
 from typing import TYPE_CHECKING, Callable
 
 from runner import parallel
-from runner.backlog import PENDING, Task, check_records, parse_tasks
-from runner.cycle_backlog import backlog_at, check_backlog, read_backlog
+from runner.cycle.backlog import PENDING, Task, check_records, parse_tasks
+from runner.cycle.cycle_backlog import backlog_at, check_backlog, read_backlog
+from runner.cycle.reading import git
+from runner.cycle.refs import plan_update
 from runner.delivery.delivery import BACKLOG, MAX_CORRECTIONS, PLANNER, DeliveryError, NoProgress, completed_ref
 from runner.delivery.roles import changes
 from runner.machine.integration import Integration, Rejection
 from runner.machine.state import DONE, HUMAN_WAIT, Execution
-from runner.reading import git
 from runner.records import telemetry
-from runner.refs import plan_update
 
 if TYPE_CHECKING:
-    from runner.cycle import Executor
+    from runner.cycle.cycle import Executor
 
 
 @dataclass

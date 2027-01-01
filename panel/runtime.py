@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, validate
 from panel.editing import NAME
-from runner.backlog import parse_tasks
+from runner.cycle.backlog import parse_tasks
 from runner.gates.gates import METHODOLOGY_CATALOG
 from runner.records.moments import MOMENT
 from runner.runtimes import COMMIT

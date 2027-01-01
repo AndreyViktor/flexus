@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 
-from runner.backlog import parse_tasks
+from runner.cycle.backlog import parse_tasks
 from runner.gates import gate_base
 from runner.machine import state
 from runner.machine.locks import Busy, exclusive, lock_path
