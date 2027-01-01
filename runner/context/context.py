@@ -16,8 +16,8 @@ from typing import Sequence
 
 from runner.context import validity
 from runner.context.prompt import linked_sections, section, task_row
+from runner.delivery.roles import BACKLOG, DEVELOPER, PLANNER, REVIEWER, REVIEWERS, TEST_FILE, TESTER, TRACKING
 from runner.records import telemetry
-from runner.roles import BACKLOG, DEVELOPER, PLANNER, REVIEWER, REVIEWERS, TEST_FILE, TESTER, TRACKING
 
 # Bytes of UTF-8 content of the role items. Header, manifest, warnings and rules stay outside.
 LIMIT = 40000

@@ -7,9 +7,9 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
-from runner.roles import PLANNER, REVIEWER, SECOND_REVIEWER
+from runner.delivery.roles import PLANNER, REVIEWER, SECOND_REVIEWER
 
-SCHEMAS = {version: Path(__file__).resolve().parents[1] / f"schemas/handoff-{version}.schema.json"
+SCHEMAS = {version: Path(__file__).resolve().parents[2] / f"schemas/handoff-{version}.schema.json"
            for version in ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0")}
 # A new session writes this version. The earlier ones stay readable in the history and in a resumed delivery.
 HANDOFF_VERSION = "0.6.0"

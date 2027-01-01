@@ -18,7 +18,7 @@ from providers import resolve_agents
 from providers.claude_code import EFFORTS, ClaudeCode
 from providers.contract import CAUSES, HarnessError
 from runner import report
-from runner.resumption import config_commit
+from runner.delivery.resumption import config_commit
 
 INLINE = """# Agentes do projeto.
 project: p

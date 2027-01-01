@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from runner.context.prompt import listed
-from runner.handoffs import blocking
+from runner.delivery.handoffs import blocking
 
 SECOND_DONE_NOTE = ("Backlog em DONE pela aprovação da segunda revisão, sem a primeira aprovada: volte a tarefa para "
                     "IN_PROGRESS")

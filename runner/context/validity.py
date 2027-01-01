@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Iterable
 
 from runner.attempts import PREFIX
-from runner.roles import HANDOFFS
+from runner.delivery.roles import HANDOFFS
 
 # Version of the package format built by runner.context.context.
 VERSION = "0.2.0"

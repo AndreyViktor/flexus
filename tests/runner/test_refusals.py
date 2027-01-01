@@ -3,7 +3,7 @@ import unittest
 
 from delivery_case import DEVELOPER, FULL, PLANNER, REVIEWER, SECOND, TESTER, DeliveryCase
 from providers.contract import Metrics
-from runner import refusals
+from runner.delivery import refusals
 from test_resume import ResumeCase
 from test_second_review import CRITICAL_ROW
 

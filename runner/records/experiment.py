@@ -17,8 +17,8 @@ import stat
 import subprocess
 
 from flexus_config.configuration import ConfigError
-from runner.handoffs import read_handoff, review_counts
-from runner.roles import REVIEWER
+from runner.delivery.handoffs import read_handoff, review_counts
+from runner.delivery.roles import REVIEWER
 
 DIRECTORY = "flexus-experiment"
 EXECUTIONS = "executions.jsonl"

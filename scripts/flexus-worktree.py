@@ -469,7 +469,7 @@ def main() -> int:
     sys.path.insert(0, str(source))
     # Private entry that a session runs on its own delivery. It takes no lock and needs no runtime to be located.
     if sys.argv[1:2] == ["_check"]:
-        from runner import checking
+        from runner.delivery import checking
 
         return checking.main(sys.argv[2:])
     from runner.command_line import parse

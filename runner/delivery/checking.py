@@ -13,14 +13,14 @@ from pathlib import Path
 from flexus_config.configuration import ConfigError
 from runner import executions
 from runner.backlog import parse_tasks
-from runner.delivery import Delivery
-from runner.flow import Flow
+from runner.delivery.delivery import Delivery
+from runner.delivery.flow import Flow
+from runner.delivery.outcomes import HumanWait, _Reached
+from runner.delivery.resumption import check_record
+from runner.delivery.roles import BACKLOG
 from runner.machine import state
-from runner.outcomes import HumanWait, _Reached
 from runner.reading import git
 from runner.records import telemetry
-from runner.resumption import check_record
-from runner.roles import BACKLOG
 
 NOT_RUN = "Este comando não roda gates nem RED, e o Runner confere tudo de novo depois da sessão."
 

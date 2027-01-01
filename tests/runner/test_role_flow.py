@@ -1,7 +1,7 @@
 """Rehearse the order of the role sessions, the RED, the corrections and the conclusion."""
 import unittest
 
-from runner.delivery import MAX_CORRECTIONS
+from runner.delivery.delivery import MAX_CORRECTIONS
 
 from delivery_case import (BACKLOG, RED_TEST, OLD_TEST, CAUSE, PLANNER, TESTER, DEVELOPER, REVIEWER, FULL, ROLES, case,
                            finding, DeliveryCase)

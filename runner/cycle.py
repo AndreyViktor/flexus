@@ -17,7 +17,7 @@ from runner.cycle_continuation import Resumed, continue_task, read_resumed, rest
 from runner.cycle_preview import preview
 from runner.cycle_profiles import CycleProfiles
 from runner.cycle_sequence import Sequence
-from runner.delivery import BACKLOG
+from runner.delivery.delivery import BACKLOG
 from runner.executions import PRINCIPAL
 from runner.machine import state
 from runner.machine.integration import Integration

@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import Counter
 import re
 
-from runner.outcomes import DeliveryError, ScopeViolation
+from runner.delivery.outcomes import DeliveryError, ScopeViolation
 
 BACKLOGGED = ("medium", "low")
 OPEN = "aberto"

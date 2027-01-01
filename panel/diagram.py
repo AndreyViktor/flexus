@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from panel import costs, rounds, timeline
 from panel.records import HARMLESS, STEPS as ROLE_ORDER, total
+from runner.delivery.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER
 from runner.records import opening
 from runner.records.status import open_round
 from runner.records.telemetry import ACCEPTED, CHANGES_REQUESTED
-from runner.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER
 
 ROLE, RED, GATES, INTEGRATION, CHECK = "role", "red", "gates", "integration", "check"
 DONE, NOW, RETURNED, HELD, PAUSED, CANCELLED, STOPPED, UNKNOWN, NEXT, SKIPPED = (

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flexus_config.configuration import project_declares
 from runner.cycle import MAX_AUTO_RESUMES
-from runner.delivery import MAX_RECOVERIES
+from runner.delivery.delivery import MAX_RECOVERIES
 
 
 def refuse(args: argparse.Namespace, scheduled: bool) -> None:

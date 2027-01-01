@@ -7,7 +7,7 @@ import subprocess
 import time
 import unittest
 
-from runner.delivery import completed_ref
+from runner.delivery.delivery import completed_ref
 from runner.records import telemetry
 
 from worktree_case import BACKLOG, GATE, ROLES, WorktreeCase

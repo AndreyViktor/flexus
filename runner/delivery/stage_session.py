@@ -6,14 +6,14 @@ from typing import TYPE_CHECKING
 
 from providers import Agent, HarnessError
 from providers.contract import Metrics
-from runner.handoff_checks import check_denials
+from runner.delivery.handoff_checks import check_denials
+from runner.delivery.session import open_session
 from runner.machine.state import SESSION_ID
 from runner.records import telemetry
 from runner.records.moments import now
-from runner.session import open_session
 
 if TYPE_CHECKING:
-    from runner.delivery import Delivery
+    from runner.delivery.delivery import Delivery
 
 
 class StageSession:

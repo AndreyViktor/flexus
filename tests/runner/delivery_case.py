@@ -12,7 +12,7 @@ from unittest.mock import patch
 from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
 from runner import cycle
-from runner.delivery import HANDOFF_VERSION, ROLES, Delivery
+from runner.delivery.delivery import HANDOFF_VERSION, ROLES, Delivery
 from runner.gates import gates
 from runner.machine.state import Execution
 from runner.records.telemetry import Telemetry

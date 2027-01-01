@@ -15,10 +15,10 @@ from runner.backlog import Task, parse_tasks
 from runner.checkouts import git
 from runner.command_line import add_cycle_options
 from runner.context.pinned_prompt import Instructions
+from runner.delivery.session import open_session
 from runner.gates.gates import Catalog
 from runner.machine.targets import Target
 from runner.records import experiment
-from runner.session import open_session
 
 
 @dataclass(frozen=True)

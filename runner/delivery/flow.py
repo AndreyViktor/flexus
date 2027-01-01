@@ -12,27 +12,27 @@ from providers.contract import cause_of
 from runner.backlog import Task
 from runner.context.prompt import failed_note, listed, one_line
 from runner.context.prompt_facts import Known, requirement, unplanned
-from runner.corrections import SECOND_DONE_NOTE, integration_correction, requested
+from runner.delivery.corrections import SECOND_DONE_NOTE, integration_correction, requested
+from runner.delivery.handoff_checks import (approval_state, backlog_state, check_declaration, check_development,
+                                            check_findings, check_minimum_profile, check_plan, check_review,
+                                            check_scope, check_state, check_tests, committed_handoff, second_approved)
+from runner.delivery.handoffs import PLAN_WITH_FILES, plan_criteria, review_counts
+from runner.delivery.outcomes import (DeliveryError, HumanWait, NoProgress, PermissionDenied, RecoverableError,
+                                      ScopeViolation, _Reached, outcome, refused)
+from runner.delivery.reopening import check_backlog, check_stage, pending_work
+from runner.delivery.resumption import (GATE_EVIDENCE, RED_EVIDENCE, Resumption, concludes, rejections,
+                                        repeated_evidence, transition)
+from runner.delivery.roles import (DEVELOPER, FINDINGS, PLANNER, REVIEWER, REVIEWERS, SECOND_REVIEWER, TESTER,
+                                   altered_tests, changes, existing_tests, handoff_path)
+from runner.delivery.stage_session import StageSession
+from runner.delivery.suspension import stop_or_wait
 from runner.gates.gates import GateFailure, fingerprint
-from runner.handoff_checks import (approval_state, backlog_state, check_declaration, check_development, check_findings,
-                                   check_minimum_profile, check_plan, check_review, check_scope, check_state,
-                                   check_tests, committed_handoff, second_approved)
-from runner.handoffs import PLAN_WITH_FILES, plan_criteria, review_counts
-from runner.outcomes import (DeliveryError, HumanWait, NoProgress, PermissionDenied, RecoverableError, ScopeViolation,
-                             _Reached, outcome, refused)
 from runner.reading import clean_checkout, git
 from runner.records import telemetry
 from runner.refs import accepted_ref, plan_update
-from runner.reopening import check_backlog, check_stage, pending_work
-from runner.resumption import (GATE_EVIDENCE, RED_EVIDENCE, Resumption, concludes, rejections, repeated_evidence,
-                               transition)
-from runner.roles import (DEVELOPER, FINDINGS, PLANNER, REVIEWER, REVIEWERS, SECOND_REVIEWER, TESTER, altered_tests,
-                          changes, existing_tests, handoff_path)
-from runner.stage_session import StageSession
-from runner.suspension import stop_or_wait
 
 if TYPE_CHECKING:
-    from runner.delivery import Delivery
+    from runner.delivery.delivery import Delivery
 
 
 def raised(agent: Agent, alias: str | None, effort: str | None) -> Agent:

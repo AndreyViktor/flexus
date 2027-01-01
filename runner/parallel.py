@@ -14,11 +14,11 @@ from pathlib import PurePosixPath
 from providers.contract import Waiting
 from runner import executions
 from runner.backlog import BASELINE, Task, effective
+from runner.delivery.outcomes import DeliveryError
+from runner.delivery.roles import DEVELOPER, HANDOFFS, PLANNER, changes
 from runner.machine import state, tracking
 from runner.machine.limits import POLL
-from runner.outcomes import DeliveryError
 from runner.records import moments
-from runner.roles import DEVELOPER, HANDOFFS, PLANNER, changes
 from flexus_config import workflows as profiles
 
 

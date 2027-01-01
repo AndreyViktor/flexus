@@ -17,7 +17,7 @@ import sys
 from flexus_config import workflows
 from flexus_config.configuration import resolve_config
 from runner import backlog, ledger
-from runner.findings import BACKLOGGED
+from runner.delivery.findings import BACKLOGGED
 from runner.records import calibration, opening, prices, report_sections, telemetry, versions
 from runner.records.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 

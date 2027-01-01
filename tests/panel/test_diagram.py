@@ -14,8 +14,8 @@ from panel_case import (CYCLE, DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND, TEST
 from flexus_config import workflows as declared
 from panel import diagram, source as panel_source
 from providers.contract import Waiting
+from runner.delivery.outcomes import DeliveryError
 from runner.machine import state
-from runner.outcomes import DeliveryError
 from runner.records import moments, telemetry
 
 COMMIT = "0" * 40

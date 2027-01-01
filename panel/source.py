@@ -21,9 +21,9 @@ from panel.comparison import comparison
 from panel.difference import difference
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total
 from runner import backlog, executions, experiment_report, ledger, report
+from runner.delivery.roles import DEVELOPER, TESTER
 from runner.machine import state
 from runner.records import experiment, moments, prices, telemetry
-from runner.roles import DEVELOPER, TESTER
 
 BACKLOG = "docs/TASKS.md"
 ROADMAP = "docs/ROADMAP.md"

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from runner.roles import HANDOFFS, REVIEWERS
+from runner.delivery.roles import HANDOFFS, REVIEWERS
 
 RECENT = 5
 NOTE = "note"
