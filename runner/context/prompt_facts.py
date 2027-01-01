@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from runner.context.prompt import CLAIMS, FACTS, REQUIREMENT, linked_sections, listed, quoted, section, task_row
+from runner.cycle.reading import git
 from runner.delivery import refusals
 from runner.delivery.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, SECOND_REVIEWER,
                                    TRACKING, altered_tests, changes)
 from runner.gates import code_limits, file_sizes
-from runner.reading import git
 
 # Neither review learns about the other one.
 OTHER_REVIEW = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}

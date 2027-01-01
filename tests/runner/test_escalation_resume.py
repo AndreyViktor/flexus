@@ -8,7 +8,8 @@ from unittest.mock import patch
 from flexus_config import workflows as profiles
 from providers import HARNESSES, HarnessError
 from providers.contract import Metrics, Waiting
-from runner import cycle, report
+from runner import report
+from runner.cycle import cycle
 from runner.delivery.delivery import Delivery
 from runner.records import report_sections
 from runner.records.telemetry import Telemetry

@@ -4,11 +4,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from providers.contract import INTERRUPTED
-from runner.backlog import (BASELINE, Task, check_records, parse_tasks, validate_acceptance, validate_profiles,
-                            validate_separations, validate_trivial)
+from runner.cycle.backlog import (BASELINE, Task, check_records, parse_tasks, validate_acceptance, validate_profiles,
+                                  validate_separations, validate_trivial)
+from runner.cycle.reading import git
 from runner.delivery.delivery import BACKLOG, completed_ref, ref_at
 from runner.machine.state import DONE, ENDED, HUMAN_WAIT, Execution, StateError
-from runner.reading import git
 
 check_pending_tasks = BASELINE["check_pending_tasks"]
 validate_split = BASELINE["validate_split"]

@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import subprocess
 
-from runner import reading
+from runner.cycle import reading
 
 
 def git(root: Path, *args: str, strip: bool = True) -> str:

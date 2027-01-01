@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from typing import Iterable
 
-from runner.attempts import PREFIX
+from runner.cycle.attempts import PREFIX
 from runner.delivery.roles import HANDOFFS
 
 # Version of the package format built by runner.context.context.

@@ -25,13 +25,13 @@ import time
 from typing import Callable
 import venv
 
+from runner.cycle.reading import checkout, content, git
 from runner.delivery.roles import changes
 from runner.gates import gates
 from runner.gates.line_probe import FAILED, PASSED
 from runner.gates.module_imports import imported, resolve
 from runner.gates.mutations import Mutation, changed_lines, every_line, mutations
 from runner.machine import limits
-from runner.reading import checkout, content, git
 from runner.records import telemetry
 
 PROBE = Path(__file__).with_name("gates") / "line_probe.py"

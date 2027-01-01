@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from runner.cycle import LIMIT, REFUSED, WAIT
+from runner.cycle.cycle import LIMIT, REFUSED, WAIT
 from runner.records import notices
 
 KEYS = {"version", "event", "reason", "at", "project", "cycle", "task", "role", "cause", "resumes_at", "code"}

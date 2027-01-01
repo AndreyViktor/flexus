@@ -3,7 +3,7 @@ from pathlib import Path
 import runpy
 import unittest
 
-from runner.backlog import ACCEPTED, PENDING, effective, parse_tasks
+from runner.cycle.backlog import ACCEPTED, PENDING, effective, parse_tasks
 
 LEGACY = runpy.run_path(str(Path(__file__).resolve().parents[2] / "scripts/run-codex-tasks.py"))
 LEGACY_BACKLOG = """# Backlog

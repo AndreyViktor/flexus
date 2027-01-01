@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from delivery_case import DeliveryCase, DEVELOPER, REVIEWER, FULL, PLANNER
-from runner import reading
+from runner.cycle import reading
 
 FULL_ID = re.compile(r"\b[0-9a-f]{40}\b")
 GATE_WRITES = {"id": "escreve", "python": ["-c", "from pathlib import Path; Path('gerado.txt').write_text('x')"]}

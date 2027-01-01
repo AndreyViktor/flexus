@@ -15,7 +15,7 @@ import sys
 from typing import Sequence
 
 from providers.contract import INTERRUPTED, QUOTA
-from runner.cycle import LIMIT, REFUSED
+from runner.cycle.cycle import LIMIT, REFUSED
 from runner.gates.gates import stop
 from runner.machine import state
 from runner.machine.scheduler import SYSTEM_PATH

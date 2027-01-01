@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from flexus_config.configuration import project_declares
-from runner.cycle import MAX_AUTO_RESUMES
+from runner.cycle.cycle import MAX_AUTO_RESUMES
 from runner.delivery.delivery import MAX_RECOVERIES
 
 

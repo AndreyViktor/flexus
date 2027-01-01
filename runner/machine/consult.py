@@ -12,10 +12,11 @@ import signal
 import sys
 import time
 
-from runner import cycle, executions, installations
-from runner.backlog import parse_tasks
-from runner.checkouts import git
+from runner import executions, installations
 from runner.command_line import NO_MAXIMUM
+from runner.cycle import cycle
+from runner.cycle.backlog import parse_tasks
+from runner.cycle.checkouts import git
 from runner.delivery.delivery import BACKLOG
 from runner.machine import limits, state
 from runner.machine.locks import Busy, exclusive

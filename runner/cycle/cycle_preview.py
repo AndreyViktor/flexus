@@ -4,10 +4,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from runner import parallel
-from runner.backlog import BASELINE, Task, effective
-from runner.cycle_backlog import opening_backlog
-from runner.cycle_continuation import Resumed
-from runner.cycle_profiles import CycleProfiles
+from runner.cycle.backlog import BASELINE, Task, effective
+from runner.cycle.cycle_backlog import opening_backlog
+from runner.cycle.cycle_continuation import Resumed
+from runner.cycle.cycle_profiles import CycleProfiles
 from runner.machine.state import Execution
 
 eligible_task = BASELINE["eligible_task"]

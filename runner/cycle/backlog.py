@@ -13,7 +13,7 @@ import runpy
 from flexus_config.workflows import NAMES
 from providers.contract import SECURITY
 
-BASELINE = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/run-codex-tasks.py"))
+BASELINE = runpy.run_path(str(Path(__file__).resolve().parents[2] / "scripts/run-codex-tasks.py"))
 PENDING = "ACEITE_PENDENTE"
 ACCEPTED = "ACEITO"
 TECHNICAL = "tecnica"

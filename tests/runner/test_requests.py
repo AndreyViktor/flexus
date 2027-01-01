@@ -4,7 +4,7 @@ import io
 from unittest.mock import patch
 
 from providers.contract import Waiting
-from runner import cycle
+from runner.cycle import cycle
 from runner.machine import state
 from runner.machine.state import CANCEL, PAUSE, Execution, StateError
 from runner.records import moments

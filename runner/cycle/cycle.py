@@ -10,13 +10,13 @@ from typing import Callable, Protocol
 
 from providers import HarnessError
 from providers.contract import CONFIGURATION, PERMISSION, QUOTA, cause_of
-from runner.backlog import BASELINE, Task, effective
-from runner.cycle_backlog import backlog_at, interrupted_execution, opening_backlog, read_backlog, unmet
-from runner.cycle_closing import Closing, Pending
-from runner.cycle_continuation import Resumed, continue_task, read_resumed, restore_pending
-from runner.cycle_preview import preview
-from runner.cycle_profiles import CycleProfiles
-from runner.cycle_sequence import Sequence
+from runner.cycle.backlog import BASELINE, Task, effective
+from runner.cycle.cycle_backlog import backlog_at, interrupted_execution, opening_backlog, read_backlog, unmet
+from runner.cycle.cycle_closing import Closing, Pending
+from runner.cycle.cycle_continuation import Resumed, continue_task, read_resumed, restore_pending
+from runner.cycle.cycle_preview import preview
+from runner.cycle.cycle_profiles import CycleProfiles
+from runner.cycle.cycle_sequence import Sequence
 from runner.delivery.delivery import BACKLOG
 from runner.executions import PRINCIPAL
 from runner.machine import state

@@ -13,8 +13,8 @@ import re
 import tokenize
 import warnings
 
+from runner.cycle.reading import content, git
 from runner.delivery.roles import TEST_FILE
-from runner.reading import content, git
 
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 # The operator that replaces each comparison.

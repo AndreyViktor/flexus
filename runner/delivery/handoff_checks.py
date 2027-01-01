@@ -12,8 +12,9 @@ from typing import Iterable, Sequence
 from flexus_config import workflows as profiles
 from flexus_config.configuration import ConfigError
 from providers.contract import Metrics
-from runner.backlog import BASELINE, parse_tasks, validate_profiles, validate_separations
 from runner.context.prompt import listed
+from runner.cycle.backlog import BASELINE, parse_tasks, validate_profiles, validate_separations
+from runner.cycle.reading import git, marked_conflicts
 from runner.delivery import findings as backlogged, refusals
 from runner.delivery.handoffs import HANDOFF_VERSION, PLAN_WITH_DIVISION, PLAN_WITH_FILES, read_handoff
 from runner.delivery.outcomes import DeliveryError, HumanWait, PermissionDenied, RecoverableError, ScopeViolation
@@ -21,7 +22,6 @@ from runner.delivery.resumption import CONFIG, agents_changed, concludes, projec
 from runner.delivery.roles import BACKLOG, FINDINGS, SECOND_REVIEWER, changes, existing_tests, handoff_number, in_scope
 from runner.gates.file_sizes import LARGE, SUFFIXES, count
 from runner.gates.gates import versionable
-from runner.reading import git, marked_conflicts
 
 SEVERITY_ORDER = ("note", "low", "medium", "high")
 

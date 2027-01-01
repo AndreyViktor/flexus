@@ -9,9 +9,9 @@ from pathlib import Path, PurePosixPath
 import re
 from typing import Callable, Iterable
 
+from runner.cycle.reading import content, git
 from runner.gates import module_imports
 from runner.gates.changed_code import current, project_files
-from runner.reading import content, git
 from runner.records import telemetry
 
 # A longer file only warns the review, and a plan that changes it decides whether to split it.

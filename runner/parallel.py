@@ -13,7 +13,7 @@ from pathlib import PurePosixPath
 
 from providers.contract import Waiting
 from runner import executions
-from runner.backlog import BASELINE, Task, effective
+from runner.cycle.backlog import BASELINE, Task, effective
 from runner.delivery.outcomes import DeliveryError
 from runner.delivery.roles import DEVELOPER, HANDOFFS, PLANNER, changes
 from runner.machine import state, tracking

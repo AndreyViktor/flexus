@@ -13,8 +13,10 @@ from flexus_config import workflows as profiles
 from flexus_config.configuration import ConfigError
 from flexus_config.workflows import MAX_RECOVERIES
 from providers import Agent
-from runner.backlog import BASELINE, Task, parse_tasks
 from runner.context.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note
+from runner.cycle.backlog import BASELINE, Task, parse_tasks
+from runner.cycle.reading import git
+from runner.cycle.refs import completed_ref, discard_confirmations, ref_at, task_base_ref, update_commits
 from runner.delivery.flow import Flow, raised
 from runner.delivery.handoffs import HANDOFF_VERSION, read_handoff
 from runner.delivery.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, RecoverableError,
@@ -24,9 +26,7 @@ from runner.delivery.roles import (BACKLOG, PLANNER, REVIEWER, ROLES, SECOND_REV
                                    altered_tests, handoff_path)
 from runner.delivery.session import open_session
 from runner.machine.state import DONE, HUMAN_WAIT, VERIFICATION, Execution
-from runner.reading import git
 from runner.records import telemetry
-from runner.refs import completed_ref, discard_confirmations, ref_at, task_base_ref, update_commits
 
 # The cycle and the tests import these from here, wherever each one is defined.
 __all__ = ("BACKLOG", "CLAIMS", "Delivery", "DeliveryError", "FACTS", "HANDOFF_VERSION", "MAX_CORRECTIONS",

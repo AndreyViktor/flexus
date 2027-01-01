@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import subprocess
 
-from runner.backlog import BASELINE
+from runner.cycle.backlog import BASELINE
 
 git = BASELINE["git"]
 # Ref with the initial commit of the current cycle, written when its first task opens.
