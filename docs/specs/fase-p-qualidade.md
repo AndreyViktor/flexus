@@ -205,7 +205,7 @@
 
 **Desfazer os ciclos simples.** Um commit por passo, sem mudar comportamento.
 
-1. **Gates.** Mover a função `git` e o erro `GateUnavailable`, hoje em `runner/gates.py`, para um módulo sem dependência de outros do Runner. Há mais quatro funções `git` em `attempts`, `checkouts`, `executions` e `reading`: juntar só as que fazem o mesmo, com os mesmos erros, e registrar por que as outras ficam.
+1. **Gates.** Mover a função `git` e o erro `GateUnavailable`, hoje em `runner/gates/gates.py`, para um módulo sem dependência de outros do Runner. Há mais quatro funções `git` em `attempts`, `checkouts`, `executions` e `reading`: juntar só as que fazem o mesmo, com os mesmos erros, e registrar por que as outras ficam.
 2. **Painel.** Devolver ao script a parte de `panel_command`, em `runner/consult.py`, que usa `panel`, e proibir em `quality-gates/code-rules.json` que `runner` importe `panel`.
 3. **Data e hora.** Mover `MOMENT`, `now` e `parse_moment`, hoje em `runner/state.py`, para um módulo próprio, usado também por `runner/telemetry.py`.
 
