@@ -1,0 +1,91 @@
+{
+  "version": "0.6.0",
+  "task": "T136",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os cinco critérios estão provados. Numa cópia, com o runtime instalado e o Flexus como projeto, parei o T001 por cota no tester e rodei tick: o gate de comando não rodou e reaproveitou o PASS da promoção, de outro commit. Sete mutações em _before_session, _wider_passes e in_history reprovaram test_resume_reuse.py. A não notada de cycle_gates.py:187 reprova test_runtime_promotion.py. As de panel/diagram.py:122, 123, 127, 131 a 133 e 156 passam nos testes de painel que rodei (todos, menos test_server e test_single_panel, que abrem porta): 122, 123 e 156 são R1, e as outras são código só movido. R2 é um caso raro que perdeu o teste. Nenhum dos dois achados muda o resultado de hoje. Fica para a pessoa saber: uma falha passageira de gate numa retomada agendada agora para a execução, como diz o ADR 0054.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_resume_start.py: no primeiro gate e no primeiro red, estado running em disco e task_start e resume já gravados, sem session. tests/worktrees/test_runtime_interruption.py: com o gate preso, o arquivo já traz gates_open e gate_start com T001. O fim de cada gate segue no gate_provisional, que não mudou."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_runtime_interruption.py: status --json com running e o gate em round.pending. tests/panel/test_resumed_round.py: só o ciclo retomado roda, com o gate running, a etapa de gates atual e nenhum aviso da espera anterior."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_resume_start.py: gate e RED reprovados deixam stopped com causa delivery, sem gastar recuperação, e a retomada seguinte conclui. test_runtime_interruption.py: SIGKILL na rodada e retomada até DONE. test_resumed_round.py: avisos stopped e lost. test_runtime_tick.py: dois excessos param a execução."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_resume_reuse.py: PASS de outro ciclo vale depois de documentos de planejamento e registros da T001. Conferi também de ponta a ponta, com tick no Flexus da fixture: o comando rodou só na promoção, e a retomada no tester gravou PASS reaproveitado do commit dela."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_resume_reuse.py: código, teste, catálogo, guia, registros de outra tarefa, outra definição ou ambiente, FAIL e BLOCKED posteriores de qualquer branch, consumidor, experimento e rodada depois de uma sessão rodam o comando. Tirar cada condição que testei reprovou um caso."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/panel/test_resumed_round.py",
+      "problem": "Nenhum teste prova a regra nova de _Walk.advance, que só avança a etapa com evidência do próprio ciclo. Numa cópia, tirar a comparação de ciclo, ou nunca avançar, passou nos testes de painel que rodei, inclusive test_diagram e test_resumed_round. Com uma pausa logo depois de os gates da retomada passarem, o código atual mostra o developer pendente, o certo, e sem a comparação o diagrama mostraria o reviewer. Os casos novos só olham a rodada aberta, a que falha e a queda.",
+      "correction": "Um caso em test_resumed_round.py em que os gates passam e a execução para antes da sessão: o diagrama aponta o papel pendente. Outro em que os gates do próprio ciclo passam antes de a sessão ter registro: o diagrama avança.",
+      "cause": {
+        "description": "o plano listou a pausa durante a rodada como caso de borda, e nenhum teste foi escrito para ela",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/worktrees/test_runtime_tick.py",
+      "problem": "CycleStart._keep_exceeded agora só vale na retomada que não adota antes dos gates, a da espera humana, e nenhum teste passa por ela. O único caso de dois excessos passou a exercitar a adoção. Numa cópia com _keep_exceeded desligado, esse caso e test_runtime_gates.py passaram. Se a regra quebrar, o tick de uma sessão que gravou BLOCKED e parou por cota repete os gates sem gastar a unidade e sem limite. Hoje o código está certo.",
+      "correction": "Um caso com BLOCKED e [AGUARDA_HUMANO] gravado antes da espera de cota e dois excessos no tick: a unidade é gasta, o estado continua em espera e os resultados ficam gravados.",
+      "cause": {
+        "description": "o caso de T103 mudou de caminho com a adoção antecipada, e o caminho que restou ficou sem teste",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "só inclui resume_start no grupo resume, pelo tester, e resume_reuse no recovery, pelo developer"
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "só os casos de gate e RED reprovados passam a exigir stopped e delivery, como pede C3; as outras recusas ainda exigem o estado intacto, e nenhuma sessão abre"
+    },
+    {
+      "path": "tests/runner/test_resume_start.py",
+      "approved": true,
+      "reason": "o teste do RED ficou mais forte: continua exigindo running no primeiro gate e passa a exigir task_start e resume antes dele, sem session"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "só acrescenta a classe ResumptionRoundTests; os casos anteriores não mudaram"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "o resultado muda como o plano decidiu: parada, unidade gasta e nenhum comando no tick seguinte. Apagar os registros é preciso para o gate rodar. O caminho que deixou de ser coberto está em R2"
+    }
+  ]
+}
