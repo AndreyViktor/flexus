@@ -51,7 +51,8 @@ function chosen({ gate }, about) {
   const [icon, words] = STATES[state];
   const usual = gate.usual || about.usual;
   const lasted = state === "running" ? since(started, time => `${words} há ${time}`)
-    : el("span", {}, words, seconds != null && ` em ${say.duration(seconds)}`);
+    : el("span", {}, words, seconds != null && ` em ${say.duration(seconds)}`,
+      gate.reused_from && ` de ${gate.reused_from.slice(0, 12)}`);
   return [
     el("h4", {}, gate.gate), el("p", { class: `said ${state}` }, el("span", { "aria-hidden": "true" }, icon), " ", lasted),
     about.description ? el("p", {}, about.description)

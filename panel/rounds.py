@@ -34,6 +34,7 @@ def opened(events: list[dict], known: dict[str, dict] | None = None) -> dict | N
         return None
     start = max(index for index, event in enumerate(events) if event["event"] == "gates_open")
     reused = events[start].get("reused")
+    commits = events[start].get("reused_from") or {}
     # A record older than the reused gates of the opening is also older than the start of each gate.
     recorded = reused is not None or any(event["event"] == "gate_start" for event in events[start:])
 
@@ -55,7 +56,8 @@ def opened(events: list[dict], known: dict[str, dict] | None = None) -> dict | N
         elif item := first(event["gate"], RUNNING, WAITING, UNKNOWN):
             item.update(state=STATES.get(event["status"], BLOCKED), seconds=event.get("duration_seconds"),
                         tests=event.get("tests"))
-    return {**found, "gates": [*gates, *(gate(name, REUSED) for name in reused or ())]}
+    gates += [{**gate(name, REUSED), "reused_from": commits.get(name)} for name in reused or ()]
+    return {**found, "gates": gates}
 
 
 def finished(events: list[dict]) -> list[dict]:
@@ -68,7 +70,7 @@ def finished(events: list[dict]) -> list[dict]:
         if event["status"] == "NOT_APPLICABLE":
             continue
         state = REUSED if event.get("reused_from") else STATES.get(event["status"], BLOCKED)
-        item = {"gate": event["gate"], "state": state}
+        item = {"gate": event["gate"], "state": state, "reused_from": event.get("reused_from")}
         if state != REUSED and not event.get("same_as"):
             item.update(started_at=event.get("started_at"), seconds=event.get("duration_seconds"))
         if state == FAILED:

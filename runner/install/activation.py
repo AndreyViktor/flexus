@@ -72,7 +72,7 @@ def promote_gates(worktrees, revision: str, selected: gates.Catalog, active: str
     with telemetry.Telemetry(worktrees.common / reuse.PROMOTIONS) as records:
         def report(result: gates.Result) -> None:
             records.gate("release", revision, result, getattr(selected.waivers.get(result.gate.id), "expires", None),
-                         gates.definition(result.gate, revision, environment))
+                         reuse.definition(result.gate, revision, environment))
 
         try:
             run_gates(worktrees.development, revision, "release", selected, trusted=active, previous=active,

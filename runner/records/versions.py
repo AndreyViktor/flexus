@@ -69,7 +69,9 @@ EVENT_HISTORY = {
     # found to have left the project unchanged: only the gate event counts.
     "gates_open": {"0.12.0": ("gate_stage", "commit", "red", "gates"),
                    # The gates of the round that are not run again, whose result is only recorded at its end.
-                   "0.16.0": ("reused",)},
+                   "0.16.0": ("reused",),
+                   # The commit of the PASS that each of them reuses.
+                   "0.19.0": ("reused_from",)},
     "gate_provisional": {"0.12.0": ("gate_stage", "commit", "gate", "status", "duration_seconds"),
                          "0.16.0": ("tests",)},
     # A new cycle began, before the gates of its initial commit and its first task: the execution, the process that

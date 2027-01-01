@@ -28,6 +28,12 @@ class GateListTest(unittest.TestCase):
         self.assertIn("Passaram (1)", found["text"])
         self.assertNotIn("unit", found["text"])
 
+    def test_a_reused_gate_says_which_commit_it_comes_from(self):
+        # T125 C4: alone in the list, the reused gate is the chosen one.
+        reused = {"gate": "lint", "state": "reused", "reused_from": "abcdef0123456789" * 2}
+        [found] = draw("rounds.js", ["gateList", "k", [reused], CATALOG])
+        self.assertIn("reaproveitado de abcdef012345", " ".join(found["text"].split()))
+
 
 if __name__ == "__main__":
     unittest.main()

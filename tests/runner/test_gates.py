@@ -500,7 +500,7 @@ with open({str(self.log)!r}, "a") as log:
         catalog = gates.read_catalog((self.root / CATALOG).read_text(encoding="utf-8"), CATALOG, gates.PROJECT)
         context = gates.Context(self.root, "HEAD", frozenset())
         with contextlib.redirect_stdout(io.StringIO()):
-            results = gates.execute(context, "task", catalog, reuse=lambda gate: passed)
+            results = gates.execute(context, "task", catalog, reuse=lambda: lambda gate: passed)
         self.assertEqual(self.log.read_text(), "")
         self.assertEqual((results[0].status, results[0].reused_from), (gates.PASS, passed))
 
@@ -694,20 +694,20 @@ with open({str(self.log)!r}, "a") as log:
         opened, ended, order = [], [], []
         with contextlib.redirect_stdout(io.StringIO()):
             gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog,
-                          reuse=lambda gate: "a" * 40 if gate.id == "reused" else None,
+                          reuse=lambda: lambda gate: "a" * 40 if gate.id == "reused" else None,
                           opened=lambda names, reused: opened.append((names, reused)),
                           ended=lambda name, status, seconds, tests: ended.append((name, status)))
-            self.assertEqual(opened, [(["slow", "quick"], ["reused"])])
+            self.assertEqual(opened, [(["slow", "quick"], [("reused", "a" * 40)])])
             self.assertEqual(ended, [("quick", gates.FAIL), ("slow", gates.PASS)])
             gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", catalog,
-                          reuse=lambda gate: "a" * 40, opened=lambda *found: opened.append(found))
+                          reuse=lambda: lambda gate: "a" * 40, opened=lambda *found: opened.append(found))
             self.assertEqual(len(opened), 1)
             gates.confirm_failure(gates.Context(self.root, "HEAD", frozenset()), "task", catalog, "quick", (),
                                   opened=lambda *found: opened.append(found))
             self.assertEqual(opened[-1], (["quick"], []))
             # T106 C1: with one gate at a time, each start comes only after the end of the one before.
             gates.execute(gates.Context(self.root, "HEAD", frozenset()), "task", replace(catalog, parallel=1),
-                          reuse=lambda gate: "a" * 40 if gate.id == "reused" else None,
+                          reuse=lambda: lambda gate: "a" * 40 if gate.id == "reused" else None,
                           begun=lambda name: order.append(("begun", name)),
                           ended=lambda name, *_: order.append(("ended", name)))
         self.assertEqual(order, [("begun", "slow"), ("ended", "slow"), ("begun", "quick"), ("ended", "quick")])

@@ -1,0 +1,116 @@
+{
+  "version": "0.6.0",
+  "task": "T125",
+  "role": "developer",
+  "summary": "A rodada de gates decide de novo o que reaproveitar quando toma a vez, grava os resultados antes de devolvê-la, e gates_open 0.19.0 e o painel dizem de qual commit veio cada gate reaproveitado.",
+  "evidence": [
+    "docs/evidence/T125.md"
+  ],
+  "decisions": [
+    "O segundo argumento de opened é uma lista de pares nome e commit, e não o objeto do plano: um objeto juntaria a definição confiável e a proposta de um mesmo gate, e reused perderia um nome.",
+    "A decisão só é refeita quando a rodada tomou a vez, há comando a rodar e há reaproveitamento.",
+    "reusable foi removida, e o auxiliar decide de test_reuse.py chama last_pass com tracking_files, como no plano."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/gates/gates.py",
+      "symbols": [
+        "execute",
+        "select",
+        "collect",
+        "Decision",
+        "Opened"
+      ]
+    },
+    {
+      "path": "runner/gates/reuse.py",
+      "symbols": [
+        "definition",
+        "tracking_files",
+        "task_passes",
+        "last_pass"
+      ]
+    },
+    {
+      "path": "runner/cycle/cycle_gates.py",
+      "symbols": [
+        "CycleGates.check_with_gates",
+        "CycleGates.check_feature",
+        "CycleGates.check_base",
+        "CycleGates._reuse_pass"
+      ]
+    },
+    {
+      "path": "runner/records/telemetry.py",
+      "symbols": [
+        "Telemetry.gates_open"
+      ]
+    },
+    {
+      "path": "runner/records/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ]
+    },
+    {
+      "path": "panel/rounds.py",
+      "symbols": [
+        "opened",
+        "finished"
+      ]
+    },
+    {
+      "path": "panel/static/rounds.js",
+      "symbols": [
+        "chosen"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/panel/test_gate_list.py",
+      "symbols": [
+        "GateListTest.test_a_reused_gate_says_which_commit_it_comes_from"
+      ]
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.19.0.ndjson",
+      "symbols": []
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_gate_list.py",
+      "reason": "acrescenta o caso do gate reaproveitado, que mostra o commit (C4)"
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "reason": "gates_open recebe pares nome e commit, e as rodadas aberta e terminada passam a exigir reused_from (C4)"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "a versão atual dos eventos passa a 0.19.0"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "reuse passa a ser uma função que devolve a decisão, e opened recebe os reaproveitados com o commit; mesmas asserções"
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "reason": "forma nova de reuse, com as mesmas asserções"
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "reason": "as funções de reaproveitamento passaram para reuse.py; reusable foi removida, e decide chama last_pass com tracking_files; reuse na forma nova"
+    },
+    {
+      "path": "tests/runner/test_turn_reuse.py",
+      "reason": "o auxiliar definition chama reuse.definition, que saiu de gates.py; nenhum caso muda"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "tabelas com a versão 0.19.0 e reused_from em gates_open; a versão futura simulada passa a 0.20.0"
+    }
+  ]
+}

@@ -79,7 +79,7 @@ class LimitTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             gates.execute(context, "task", catalog, turn=turn)
             gates.confirm_failure(context, "task", catalog, "fails", (), turn=turn)
-            gates.execute(context, "task", catalog, reuse=lambda gate: "a" * 40, turn=turn)
+            gates.execute(context, "task", catalog, reuse=lambda: lambda gate: "a" * 40, turn=turn)
         self.assertEqual(taken, ["in", "out"] * 2)
 
     def test_tick_looks_again_before_the_scheduler_would(self):

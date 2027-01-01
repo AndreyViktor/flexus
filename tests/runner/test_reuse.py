@@ -47,18 +47,18 @@ class ReuseTests(unittest.TestCase):
         gate = gate or self.gate
         return [{"event": "task_start", "cycle": "c1", "task": "T001", "task_attempt": attempt},
                 {"event": "gate", "cycle": "c1", "task": "T001", "gate": gate.id, "gate_stage": "task",
-                 "status": status, "commit": commit or self.passed, "definition": gates.definition(gate, RUNTIME)}]
+                 "status": status, "commit": commit or self.passed, "definition": reuse.definition(gate, RUNTIME)}]
 
     def decide(self, events, gate=None, runtime=RUNTIME, attempt=1):
         gate = gate or self.gate
-        return gates.reusable(self.root, gate, gates.definition(gate, runtime),
-                              gates.task_passes(events, "T001", attempt), "T001")
+        return reuse.last_pass(self.root, gate, reuse.definition(gate, runtime),
+                               reuse.task_passes(events, "T001", attempt), *reuse.tracking_files("T001"))
 
     def recorded(self, directory, cycle, status, at, commit=None, environment="v1", runtime=RUNTIME):
         """Write one gate event of a cycle or promotion without a task, as the Runner records it."""
         event = dict.fromkeys((*telemetry.EVENT_COMMON, *telemetry.EVENT_KEYS["gate"]))
         event.update(version=telemetry.EVENT_VERSION, event="gate", at=at, cycle=cycle, gate="unit", status=status,
-                     commit=commit or self.passed, definition=gates.definition(self.gate, runtime, environment))
+                     commit=commit or self.passed, definition=reuse.definition(self.gate, runtime, environment))
         path = self.root / ".git" / directory / f"{cycle}.{telemetry.CYCLE_EVENTS}"
         path.parent.mkdir(exist_ok=True)
         with path.open("a", encoding="utf-8") as stream:
@@ -70,12 +70,12 @@ class ReuseTests(unittest.TestCase):
         events = reuse.recorded_gates(self.root / ".git", current)
         if events is None:
             return None
-        return gates.last_pass(self.root, self.gate, gates.definition(self.gate, runtime, environment), events,
+        return reuse.last_pass(self.root, self.gate, reuse.definition(self.gate, runtime, environment), events,
                                reuse.PLANNING_FILES, reuse.PLANNING_DIRECTORIES)
 
     def before(self, wider=(), environment="v1"):
         """The decision before a session, from the recorded results and the wider list of the case."""
-        return reuse.before_session(self.root, self.gate, gates.definition(self.gate, RUNTIME, environment),
+        return reuse.before_session(self.root, self.gate, reuse.definition(self.gate, RUNTIME, environment),
                                     reuse.recorded_gates(self.root / ".git", []), list(wider),
                                     reuse.PLANNING_FILES, reuse.PLANNING_DIRECTORIES)
 
@@ -247,7 +247,7 @@ class ReuseTests(unittest.TestCase):
         verifier = gates.Gate("diff-check", gates.METHODOLOGY, verifier="diff-check")
         context = gates.Context(self.root, "HEAD", frozenset())
         with contextlib.redirect_stdout(io.StringIO()):
-            results = gates.execute(context, "task", gates.Catalog((verifier, self.gate)), reuse=lambda gate: self.passed)
+            results = gates.execute(context, "task", gates.Catalog((verifier, self.gate)), reuse=lambda: lambda gate: self.passed)
         self.assertEqual([(result.reused_from, result.duration is None) for result in results],
                          [(None, False), (self.passed, True)])
 

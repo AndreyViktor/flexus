@@ -71,7 +71,7 @@ class CycleGates:
         root, records = self.target.root, self.records
         head = git(root, "rev-parse", "HEAD")
 
-        def opened(names: list[str], reused: list[str]) -> None:
+        def opened(names: list[str], reused: list[tuple[str, str]]) -> None:
             # The only gate of a RED starts as the round opens.
             records.gates_open("task", head, True, names, reused)
             records.gate_start("task", head, red["gate"])
@@ -88,7 +88,8 @@ class CycleGates:
             # An update of the source branch joins two changes, so only a PASS of this same commit counts for it.
             merged = len(git(root, "rev-list", "--parents", "-n", "1", head).split()) > 2
             environment = reuse.environment()
-            self._round(root, head, "task", environment, self._reuse_pass(root, environment, head if merged else None),
+            self._round(root, head, "task", environment,
+                        lambda: self._reuse_pass(root, environment, head if merged else None),
                         previous=self.verified_head, repeat=self._before_session, initial=self._reference(root))
             self.worktrees.require_active(self.revision)
             self.verified_head = head
@@ -99,7 +100,7 @@ class CycleGates:
         if head != self.verified_feature:
             environment, before = reuse.environment(), self._before_session
             self._round(root, head, "feature", environment,
-                        self._reuse_pass(root, environment, head) if before else None,
+                        (lambda: self._reuse_pass(root, environment, head)) if before else None,
                         previous=self.target.base, repeat=before)
             self.worktrees.require_active(self.revision)
             self.verified_feature = head
@@ -108,7 +109,7 @@ class CycleGates:
         # A consumer commit is not validated by a promotion, so it must pass before any session starts.
         environment = reuse.environment()
         self._round(self.target.root, self.target.base, "task", environment,
-                    self._reuse_pass(self.target.root, environment), previous=self.target.base, repeat=True)
+                    lambda: self._reuse_pass(self.target.root, environment), previous=self.target.base, repeat=True)
 
     @property
     def _before_session(self) -> bool:
@@ -137,7 +138,7 @@ class CycleGates:
     def _report(self, stage: str, commit: str, environment: str) -> Callable[[gates.Result], None]:
         return lambda result: self.records.gate(
             stage, commit, result, getattr(self.pinned.waivers.get(result.gate.id), "expires", None),
-            gates.definition(result.gate, self.revision, environment))
+            reuse.definition(result.gate, self.revision, environment))
 
     def _task(self) -> dict:
         return (self.execution.document or self.document or {}).get("task") or {}
@@ -163,10 +164,10 @@ class CycleGates:
             events = [event for event in events if event.get("commit") == only]
 
         def decide(gate: gates.Gate) -> str | None:
-            signature = gates.definition(gate, self.revision, environment)
+            signature = reuse.definition(gate, self.revision, environment)
             if before:
                 return reuse.before_session(root, gate, signature, recorded, events, *changeable)
-            return gates.last_pass(root, gate, signature, events, *changeable)
+            return reuse.last_pass(root, gate, signature, events, *changeable)
 
         return decide
 
@@ -178,7 +179,7 @@ class CycleGates:
         task = self._task()
         if task.get("id"):
             events = reuse.cycle_events(self.target.common, self.records.events, bool(self.document))
-            return gates.task_passes(events, task["id"], task.get("attempt")), gates.tracking_files(task["id"])
+            return reuse.task_passes(events, task["id"], task.get("attempt")), reuse.tracking_files(task["id"])
         if recorded is None:
             return None
         # Only a new cycle of Flexus may start from another commit, since its planning documents are known.

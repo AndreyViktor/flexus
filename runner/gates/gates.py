@@ -5,7 +5,6 @@ import argparse
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 import datetime
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import IO, Callable, ContextManager, Iterable, Sequence
+from typing import IO, Callable, ContextManager
 
 from jsonschema import Draft202012Validator
 
@@ -45,6 +44,10 @@ EVIDENCE = re.compile(r"\[Evidências?\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 Capture = Callable[[str, str], None]
 # Takes the turn of a round of gates and holds it while the context is open.
 Turn = Callable[[], ContextManager]
+# The commit of a PASS that HEAD can reuse for a gate, or None to run it.
+Decision = Callable[["Gate"], "str | None"]
+# The gates about to run, and the reused ones with their commits.
+Opened = Callable[[list[str], list[tuple[str, str]]], None]
 
 
 class GateTampering(GateError):
@@ -365,39 +368,86 @@ class Run:
     repeated: bool = False
 
 
-def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
-            report: Callable[[Result], None] | None = None,
-            reuse: Callable[[Gate], str | None] | None = None, turn: Turn | None = None,
-            opened: Callable[[list[str], list[str]], None] | None = None,
-            ended: Callable[[str, str, float, tuple[str, ...]], None] | None = None,
-            begun: Callable[[str], None] | None = None, repeat: bool = False) -> list[Result]:
-    """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
-
-    Command gates run at the same time, up to catalog.parallel. Outputs, report and terminal follow the catalog order,
-    after the tree is found unchanged by the whole round. Reuse returns, for a gate with a command, the commit of a
-    PASS still valid for HEAD, or None to run it. Turn is held while commands run, before their time counts.
-    Opened receives the gates about to run and the reused ones, begun each gate as it starts, and ended the status, the
-    seconds and the failed tests of each one as it finishes. What ended receives is provisional: a round that changed
-    the project is discarded as a whole. With repeat, a command that exceeds its time limit runs once more: begun and
-    ended are called once for the two runs.
-    """
+def select(context: Context, stage: str, catalog: Catalog,
+           reuse: Callable[[], Decision | None] | None) -> tuple[list[Result | None], list[int]]:
+    """The results already known, by position in the catalog, and the positions of the gates to run."""
+    decide = reuse() if reuse else None
     decided: list[Result | None] = []
-    first: dict[tuple, int] = {}
-    runs: dict[int, Run] = {}
+    pending: list[int] = []
+    seen: set[tuple] = set()
     for index, gate in enumerate(catalog.gates):
         reason = applicability(gate, stage, context.profiles)
         if reason:
             decided.append(Result(gate, NOT_APPLICABLE, reason))
             continue
-        if gate.execution in first:
-            decided.append(None)
-            continue
-        first[gate.execution] = index
-        if gate.command and reuse and (commit := reuse(gate)):
-            decided.append(Result(gate, PASS, f"PASS reaproveitado de {commit[:12]}", reused_from=commit))
-            continue
-        decided.append(None)
-        runs[index] = Run(gate, tempfile.TemporaryFile())
+        result = None
+        if gate.execution not in seen:
+            seen.add(gate.execution)
+            if gate.command and decide and (commit := decide(gate)):
+                result = Result(gate, PASS, f"PASS reaproveitado de {commit[:12]}", reused_from=commit)
+            else:
+                pending.append(index)
+        decided.append(result)
+    return decided, pending
+
+
+def collect(catalog: Catalog, stage: str, decided: list[Result | None], runs: dict[int, Run],
+            capture: Capture | None, report: Callable[[Result], None] | None) -> list[Result]:
+    """Show the output of each run and return every result in the order of the catalog, giving each to report."""
+    results: list[Result] = []
+    finished: dict[tuple, Result] = {}
+    for index, gate in enumerate(catalog.gates):
+        result = decided[index]
+        if index in runs:
+            run = runs[index]
+            text = run.text
+            run.output.close()
+            title = f"Gate {gate.id} · {stage}"
+            print(title, flush=True)
+            mark = ""
+            if capture is None:
+                if text:
+                    print(text, end="" if text.endswith("\n") else "\n", flush=True)
+            else:
+                capture(title, text)
+                mark = fingerprint(text)
+            reason = run.reason or f"{run.duration:.1f}s"
+            if run.repeated:
+                reason += f"; repetido, pois a primeira execução {overrun(gate)}"
+            result = Result(gate, run.status, reason, fingerprint=mark,
+                            duration=run.duration, tests=run.tests, started=run.wall, finished=run.finished,
+                            repeated=run.repeated, exceeded=run.reason == overrun(gate))
+        elif result is None:
+            previous = finished[gate.execution]
+            note = f"mesma execução de {previous.gate.id}"
+            result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}", duration=None,
+                             same_as=previous.gate.id, started=None, finished=None)
+        if result.status != NOT_APPLICABLE and gate.execution not in finished:
+            finished[gate.execution] = result
+        results.append(excuse(result, catalog.waivers.get(gate.id)))
+        if report:
+            report(results[-1])
+    return results
+
+
+def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | None = None,
+            report: Callable[[Result], None] | None = None,
+            reuse: Callable[[], Decision | None] | None = None, turn: Turn | None = None,
+            opened: Opened | None = None,
+            ended: Callable[[str, str, float, tuple[str, ...]], None] | None = None,
+            begun: Callable[[str], None] | None = None, repeat: bool = False) -> list[Result]:
+    """Run every applicable gate, sharing a run only between identical executions. Report receives each result.
+
+    Command gates run at the same time, up to catalog.parallel. Outputs, report and terminal follow the catalog order,
+    after the tree is found unchanged by the whole round. Reuse reads the records and returns the decision for a gate
+    with a command, as the commit of a PASS still valid for HEAD or None to run it. It is called again once the turn is
+    taken. Turn is held while commands run, before their time counts, and until the results are reported.
+    Opened receives the gates about to run and the reused ones with their commits, begun each gate as it starts, and
+    ended the status, the seconds and the failed tests of each one as it finishes. What ended receives is provisional: a
+    round that changed the project is discarded as a whole. With repeat, a command that exceeds its time limit runs once
+    more: begun and ended are called once for the two runs.
+    """
+    runs: dict[int, Run] = {}
 
     def begin(run: Run) -> None:
         run.started, run.wall = time.monotonic(), time.time()
@@ -413,13 +463,19 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
         if ended:
             ended(run.gate.id, status, run.duration, run.tests)
 
-    commands = turn is not None and any(run.gate.command for run in runs.values())
+    decided, pending = select(context, stage, catalog, reuse)
+    commands = turn is not None and any(catalog.gates[index].command for index in pending)
     with turn() if commands else nullcontext():
+        # Another round may have recorded results while this one waited for the turn.
+        if commands and reuse:
+            decided, pending = select(context, stage, catalog, reuse)
+        runs.update((index, Run(catalog.gates[index], tempfile.TemporaryFile())) for index in pending)
         before = snapshot(context.root)
         try:
             if opened and runs:
                 opened([run.gate.id for run in runs.values()],
-                       [result.gate.id for result in decided if result and result.reused_from])
+                       [(result.gate.id, result.reused_from)
+                        for result in decided if result and result.reused_from])
             for run in runs.values():
                 if run.gate.verifier:
                     begin(run)
@@ -472,101 +528,8 @@ def execute(context: Context, stage: str, catalog: Catalog, capture: Capture | N
             names = ", ".join(run.gate.id for run in runs.values())
             raise GateTampering(f"A rodada dos gates {names} alterou o projeto. Resultados descartados; confira git status.")
 
-    results: list[Result] = []
-    finished: dict[tuple, Result] = {}
-    for index, gate in enumerate(catalog.gates):
-        result = decided[index]
-        if index in runs:
-            run = runs[index]
-            text = run.text
-            run.output.close()
-            title = f"Gate {gate.id} · {stage}"
-            print(title, flush=True)
-            mark = ""
-            if capture is None:
-                if text:
-                    print(text, end="" if text.endswith("\n") else "\n", flush=True)
-            else:
-                capture(title, text)
-                mark = fingerprint(text)
-            reason = run.reason or f"{run.duration:.1f}s"
-            if run.repeated:
-                reason += f"; repetido, pois a primeira execução {overrun(gate)}"
-            result = Result(gate, run.status, reason, fingerprint=mark,
-                            duration=run.duration, tests=run.tests, started=run.wall, finished=run.finished,
-                            repeated=run.repeated, exceeded=run.reason == overrun(gate))
-        elif result is None:
-            previous = finished[gate.execution]
-            note = f"mesma execução de {previous.gate.id}"
-            result = replace(previous, gate=gate, reason=f"{previous.reason}; {note}", duration=None,
-                             same_as=previous.gate.id, started=None, finished=None)
-        if result.status != NOT_APPLICABLE and gate.execution not in finished:
-            finished[gate.execution] = result
-        results.append(excuse(result, catalog.waivers.get(gate.id)))
-        if report:
-            report(results[-1])
-    return results
-
-
-# Reuse of a PASS when only the tracking files of the task changed since it.
-
-def tracking_files(task: str) -> tuple[frozenset[str], tuple[str, ...]]:
-    """Files and directories that record the progress of the task, never the code that its gates check."""
-    return (frozenset({"docs/TASKS.md", "docs/PROGRESS.md", f"docs/history/progress/{task}.md",
-                       f"docs/evidence/{task}.md", "docs/FINDINGS.md"}), (f"docs/handoffs/{task}/",))
-
-
-def definition(gate: Gate, runtime: str, environment: str = "") -> str:
-    """Identify what the gate runs, the runtime that runs it and the versions of the tools around it."""
-    text = json.dumps([gate.scope, list(gate.command), gate.verifier, gate.evidence, gate.timeout, runtime,
-                       *([environment] if environment else [])])
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def task_passes(events: Iterable[dict], task: str, attempt: int | None) -> list[dict]:
-    """Gate events of the task stage in the given attempt of the task, in the order recorded."""
-    current: dict[str, object] = {}
-    found = []
-    for event in events:
-        if event.get("task") != task:
-            continue
-        if event.get("event") == "task_start":
-            current[event.get("cycle")] = event.get("task_attempt")
-        elif (event.get("event") == "gate" and event.get("gate_stage") == "task" and attempt is not None
-              and current.get(event.get("cycle"), None) == attempt and event.get("definition")):
-            found.append(event)
-    return found
-
-
-def reusable(root: Path, gate: Gate, signature: str, events: Sequence[dict], task: str) -> str | None:
-    """Reuse within the task: only its tracking files may have changed."""
-    return last_pass(root, gate, signature, events, *tracking_files(task))
-
-
-def last_pass(root: Path, gate: Gate, signature: str, events: Sequence[dict],
-              files: frozenset[str], directories: tuple[str, ...]) -> str | None:
-    """Return the commit of the last event of this definition when it is a PASS that HEAD can reuse.
-
-    Since that commit, only the given files and the files under the given directories may have changed.
-    """
-    last = next((event for event in reversed(events)
-                 if event.get("gate") == gate.id and event.get("definition") == signature), None)
-    if last is None or last.get("status") != PASS:
-        return None
-    commit = last.get("commit")
-    if not isinstance(commit, str) or not commit:
-        return None
-    try:
-        git(root, "cat-file", "-e", f"{commit}^{{commit}}")
-        git(root, "merge-base", "--is-ancestor", commit, "HEAD")
-    except GateError:
-        return None
-    if any(not line.startswith("#") for line in snapshot(root)):
-        return None
-    changed = git(root, "diff", "--name-only", "--no-renames", "-z", commit, "HEAD", "--").split("\0")
-    if all(path in files or path.startswith(directories) for path in changed if path):
-        return commit
-    return None
+        # Inside the turn, so that a round that waits for it reads these results.
+        return collect(catalog, stage, decided, runs, capture, report)
 
 
 def confirm_failure(context: Context, stage: str, catalog: Catalog, gate_id: str, expected: tuple[str, ...],

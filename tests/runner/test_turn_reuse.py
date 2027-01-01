@@ -84,7 +84,7 @@ class TurnReuseTests(unittest.TestCase):
         return len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
 
     def definition(self, gate, runtime=REVISION, environment=None):
-        return gates.definition(gate, runtime, self.environment if environment is None else environment)
+        return reuse.definition(gate, runtime, self.environment if environment is None else environment)
 
     def cycle(self, name, selected):
         """A cycle of the Runner with its records on disk, as a cycle that started records them."""

@@ -89,7 +89,7 @@ class PanelRoundsTest(unittest.TestCase):
     def test_an_open_round_has_each_situation_with_its_times_and_failed_tests(self):
         def then(records):
             records.gate("task", BASE, result("unit", started=0.0, finished=60.0))
-            records.gates_open("task", BASE, False, ["unit", "lint", "panel", "docs"], ["config"])
+            records.gates_open("task", BASE, False, ["unit", "lint", "panel", "docs"], [("config", COMMIT)])
             for name in ("unit", "lint", "panel"):
                 records.gate_start("task", BASE, name)
             records.gate_provisional("task", BASE, "unit", PASS, 90.0)
@@ -103,6 +103,8 @@ class PanelRoundsTest(unittest.TestCase):
                           "docs": ("waiting", None), "config": ("reused", None)})
         self.assertEqual((gates["panel"]["started_at"], gates["docs"]["started_at"]), (at(0), None))
         self.assertEqual(gates["lint"]["tests"], ["test_a (test_a.Case)"])
+        # T125 C4: the open round tells the commit of each reused gate.
+        self.assertEqual(gates["config"]["reused_from"], COMMIT)
         self.assertEqual((gates["unit"]["usual"], gates["panel"]["usual"]), ({"median": 60.0, "of": 1}, None))
         self.assertEqual(entry["diagram"]["at"], "gates")
 
@@ -123,6 +125,7 @@ class PanelRoundsTest(unittest.TestCase):
                                            "tests": ["test_a (test_a.Case)"]}])
         self.assertEqual([(item["gate"], item["state"]) for item in last["gates"]],
                          [("unit", "passed"), ("lint", "reused"), ("docs", "blocked")])
+        self.assertEqual([item.get("reused_from") for item in last["gates"]], [None, BASE, None])
         self.assertEqual((last["of"], last["failed"]), (3, ["docs"]))
         self.assertNotIn("release", [item["gate"] for item in found["cycles"][0]["gates"]])
 
