@@ -1,0 +1,301 @@
+{
+  "version": "0.6.0",
+  "task": "T121",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O menu do projeto mostra Status, Ciclos, Tarefas, Assistente, Estatísticas, Andamento, Workflows e Configuração.",
+      "verification": "tests/panel/test_statistics.py roda app.js no Node e compara a lista de links do menu do projeto, com status de projeto com e sem experimento: os mesmos 8, nessa ordem."
+    },
+    {
+      "id": "C2",
+      "criterion": "Estatísticas tem um menu horizontal com Modelos, Tarefas, Custos, Desempenho e Qualidade, em um só nível. As abas internas de Comparar deixam de existir.",
+      "verification": "tests/panel/test_statistics.py: em cada uma das 5 abas, o menu interno tem os 5 links, só o da aba aberta com aria-current, a leitura pedida é a daquela aba, e a página não tem o nav 'O que comparar'. Os itens são links, que respondem a mouse, Enter e toque, e o nó com o foco continua o mesmo depois de trocar de aba. Clique, teclado e toque num navegador ficam na evidência ou, sem navegador na sessão, declarados como limite."
+    },
+    {
+      "id": "C3",
+      "criterion": "A tela abre na última aba usada no mesmo navegador ou, sem ela, em Modelos.",
+      "verification": "tests/panel/test_statistics.py: depois de abrir Custos, uma nova carga de app.js em #estatisticas com o mesmo localStorage abre Custos. Com armazenamento vazio, com valor desconhecido e com localStorage que lança erro, abre Modelos."
+    },
+    {
+      "id": "C4",
+      "criterion": "Os endereços atuais dessas telas abrem a aba correspondente.",
+      "verification": "tests/panel/test_statistics.py, uma carga por endereço, conferindo a aba, a leitura pedida e o endereço trocado: #comparar, #comparar/modelos/developer, #comparar/tarefas, #comparar/tarefas/T080/T093/custo/T080/developer, #custos, #custos/tudo, #desempenho e #qualidade. O par, a medida e a etapa aberta continuam."
+    },
+    {
+      "id": "C5",
+      "criterion": "A tela Experimento e o atalho dela em Status saem do painel. O comando, os registros e a documentação do experimento continuam.",
+      "verification": "tests/panel/test_statistics.py: #experimento abre Estatísticas, e Status de um projeto com experimento não tem link nem texto 'experimento em N de M'. tests/panel/test_server.py: /experiment deixa de ser um endereço do painel (404). Gates runner-* aprovados sem mudar runner/, experiments/ nem a seção do experimento em DOGFOODING.md, o que o diff comprova."
+    },
+    {
+      "id": "C6",
+      "criterion": "Em tela estreita, o menu interno rola sem alargar a página.",
+      "verification": "tests/panel/test_style.py: a regra do menu interno tem overflow-x: auto, e os itens dele não encolhem nem quebram linha. Medida num navegador em 390 e 1280 px, com a largura da página e a aba aberta à vista, na evidência ou, sem navegador na sessão, declarada como limite."
+    },
+    {
+      "id": "C7",
+      "criterion": "As execuções do experimento continuam fora dos gráficos do projeto, e um experimento em andamento continua aparecendo como ciclo em execução.",
+      "verification": "tests/panel/test_source.py: test_experiment_stays_out_of_the_deliveries continua, e um caso novo exige em Source.status()['cycles'] o ciclo de finalidade experiment ainda aberto, com state running. tests/panel/test_comparison.py e tests/panel/test_difference.py continuam sem mudança."
+    }
+  ],
+  "steps": [
+    "Criar panel/static/sections/statistics.js: a seção estatisticas, com a lista ordenada das 5 abas, que repassa path, opened, same e draw à aba do primeiro item do argumento, e a função pura resolve(hash, last), que dá o endereço novo de um antigo e completa o que veio sem aba ou com aba desconhecida.",
+    "Em compare.js, deixar só Modelos: saem kinds, byTasks e o repasse a deliveries. Em deliveries.js, acrescentar a exportação padrão da aba Tarefas com as funções que já existem. Nas duas, BASE passa a começar por #estatisticas.",
+    "Em costs.js, ler a escolha em argument[1], trocar os endereços e tirar de toTasks o link para o experimento. Em performance.js e quality.js, só o que a aba pedir; id e title já servem.",
+    "Em app.js: MENUS com [[status, cycles, tasks, assistant], [statistics], [progress, workflows, configuration]]. route aplica resolve a location.hash, com a aba guardada por stored, troca o endereço com history.replaceState quando mudou e guarda a aba aberta. available perde a regra do experimento.",
+    "Pôr em index.html um nav próprio do menu interno, entre o título e view. frame o preenche a partir das abas da seção, sem recriar os links ao trocar de aba, só mudando aria-current, e deixa a aba aberta à vista com a mesma conta de scrollLeft do menu lateral. Sem abas, e em nothing, ele fica oculto.",
+    "Em style.css, a regra do menu interno, com rolagem horizontal própria e aparência diferente de .tabs, que continua nas escolhas de dentro da aba.",
+    "Apagar sections/experiment.js e, em status.js, a parte de progress que mostra o experimento.",
+    "No servidor, tirar o que fica sem leitor: experiment de VIEWS, Source.experiment, Source._decision, Source._decided, o campo experiment de status e trials.decision. trials.trials passa a dar só done e of, que Source.status usa nos alertas e Source.propose na nota do experimento pendente.",
+    "Atualizar PAINEL.md e a seção Painel local de DOGFOODING.md, e escrever docs/evidence/T121.md."
+  ],
+  "files": [
+    {
+      "path": "panel/static/sections/statistics.js",
+      "symbols": [
+        "resolve"
+      ],
+      "new": true,
+      "responsibility": "reúne as abas de gráficos em uma tela e traduz os endereços antigos delas",
+      "used_by": "panel/static/app.js"
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "MENUS",
+        "route",
+        "available",
+        "frame",
+        "nothing"
+      ],
+      "reason": "menu mais curto, menu interno, última aba e endereços antigos"
+    },
+    {
+      "path": "panel/static/index.html",
+      "symbols": [],
+      "reason": "lugar fixo do menu interno, fora de view"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [
+        ".tabs"
+      ],
+      "reason": "menu interno que rola sozinho em tela estreita"
+    },
+    {
+      "path": "panel/static/sections/compare.js",
+      "symbols": [
+        "BASE",
+        "kinds",
+        "byTasks",
+        "models"
+      ],
+      "reason": "vira só a aba Modelos, sem abas próprias"
+    },
+    {
+      "path": "panel/static/sections/deliveries.js",
+      "symbols": [
+        "BASE",
+        "path",
+        "opened",
+        "draw"
+      ],
+      "reason": "vira a aba Tarefas, com o endereço novo"
+    },
+    {
+      "path": "panel/static/sections/costs.js",
+      "symbols": [
+        "toTasks",
+        "choice"
+      ],
+      "reason": "vira a aba Custos, com os endereços novos e sem o link do experimento"
+    },
+    {
+      "path": "panel/static/sections/performance.js",
+      "symbols": [],
+      "reason": "vira a aba Desempenho, se a interface das abas pedir ajuste"
+    },
+    {
+      "path": "panel/static/sections/quality.js",
+      "symbols": [],
+      "reason": "vira a aba Qualidade, se a interface das abas pedir ajuste"
+    },
+    {
+      "path": "panel/static/sections/experiment.js",
+      "symbols": [],
+      "reason": "apagado: a tela sai do painel"
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "progress"
+      ],
+      "reason": "sai o atalho do experimento",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 437 linhas, e a tarefa só remove linhas dele, sem assunto novo"
+      }
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "VIEWS",
+        "Panel.get"
+      ],
+      "reason": "sai o endereço experiment"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.status",
+        "Source.experiment",
+        "Source._decision",
+        "Source._experiment",
+        "Source.propose"
+      ],
+      "reason": "sai o que só a tela Experimento lia",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 498 linhas, e a tarefa só remove: o arquivo e a classe Source diminuem"
+      }
+    },
+    {
+      "path": "panel/trials.py",
+      "symbols": [
+        "trials",
+        "decision"
+      ],
+      "reason": "fica só a contagem de execuções feitas e previstas"
+    },
+    {
+      "path": "panel/live.py",
+      "symbols": [
+        "cycles"
+      ],
+      "reason": "um comentário cita a seção do experimento, que deixa de existir",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 511 linhas, e muda só um comentário, sem acrescentar linha"
+      }
+    },
+    {
+      "path": "tests/panel/app_case.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "carrega app.js no Node com documento, endereço, armazenamento e respostas simulados",
+      "used_by": "tests/panel/test_statistics.py"
+    },
+    {
+      "path": "tests/panel/test_statistics.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova o menu, as abas, a última aba e os endereços antigos de Estatísticas",
+      "used_by": "o gate panel"
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest"
+      ],
+      "reason": "rolagem do menu interno"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "symbols": [
+        "SourceTest"
+      ],
+      "reason": "saem os casos da tela Experimento e entra o do experimento em andamento"
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "symbols": [],
+      "reason": "experiment deixa de responder"
+    },
+    {
+      "path": "tests/panel/test_numbers.py",
+      "symbols": [
+        "TrialsTest"
+      ],
+      "reason": "trials passa a dar só a contagem"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "perguntas, telas, endereços, detalhe da etapa, tela estreita e dados da API"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "tabela das seções do projeto em Painel local"
+    },
+    {
+      "path": "docs/evidence/T121.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a verificação por critério e os limites",
+      "used_by": "a revisão e a linha da tarefa no backlog"
+    }
+  ],
+  "patterns": [
+    "panel/static/sections/compare.js: o default atual já repassa path, opened, same e draw a deliveries.js conforme o argumento. statistics.js generaliza essa forma para as 5 abas.",
+    "panel/static/app.js: stored já protege leitura e gravação de um localStorage que falha, e frame só refaz o menu quando ele muda e centraliza o item aberto.",
+    "tests/panel/page_case.py e tests/panel/test_scroll.py: módulo da página no Node com documento mínimo, e pulado sem Node.",
+    "tests/panel/test_style.py: test_the_gate_list_has_a_height_limit_and_scrolls_by_itself confere uma regra do CSS pelo texto."
+  ],
+  "constraints": [
+    "A página só cria nós por el, com texto, sem atributo style nem cor em JavaScript: a política do servidor e test_style.py conferem.",
+    "code-limits: panel/live.py já passa de 500 linhas e panel/source.py tem 498. Nenhum dos dois pode crescer.",
+    "test_progress_page.py exige em app.js o trecho [progress, workflows, configuration]. O terceiro grupo do menu continua assim.",
+    "runner/, experiments/ e as seções do experimento em DOGFOODING.md não mudam."
+  ],
+  "dependencies": [
+    "T108 está DONE. Nenhum pacote novo.",
+    "T123 vai pôr um filtro válido para todas as abas de Estatísticas. Esta tarefa não prepara nada para ele."
+  ],
+  "decisions": [
+    "Endereços novos: #estatisticas/{modelos|tarefas|custos|desempenho|qualidade}, com o resto do endereço atual depois da aba. Em Modelos e Tarefas a posição dos itens não muda, e em Custos a escolha vai do primeiro para o segundo item.",
+    "Um endereço antigo é trocado na barra com replaceState, e não só aceito: os links da página, o foco (linkOf) e o voltar do navegador usam uma só forma.",
+    "#comparar sem aba abre Modelos, como hoje. #experimento, #estatisticas e uma aba desconhecida abrem a última usada ou Modelos.",
+    "A última aba vale para o navegador, e não por projeto, como diz o aceite. Guarda só a aba, sem etapa, par ou medida.",
+    "O menu interno fica fora de view porque trocar de aba limpa view durante a leitura: dentro dela, ele piscaria e o teclado perderia o lugar.",
+    "Etapa em Modelos, Medida em Tarefas e Sessões contadas em Custos continuam: são escolhas do que a aba mostra, e não outro nível de telas. O menu interno tem aparência própria para não se confundir com elas.",
+    "A vista Experimento de Custos continua, separada das entregas, que são o padrão. O aceite tira a tela e o atalho, e não essa conta. Só o link dela para a tela apagada sai.",
+    "O código do servidor que só a tela Experimento lia sai nesta tarefa, porque é ela que o deixa sem uso. A contagem done e of fica, porque os alertas e a troca de agentes dependem dela.",
+    "compare.js mantém o nome: renomear só aumentaria a diferença."
+  ],
+  "test_strategy": [
+    "RED no gate panel, por tests/panel/test_statistics.py: o menu do projeto, desenhado por app.js, tem de ser a lista dos 8 itens. Hoje traz Comparar, Custos, Desempenho, Qualidade e Experimento, e a asserção falha pela diferença das listas, não por import ausente.",
+    "app_case.py simula o que app.js usa ao carregar: getElementById com nós persistentes, querySelector e querySelectorAll, location.hash, history.replaceState, localStorage, fetch por caminho e hashchange. Devolve os menus, o endereço, os caminhos pedidos e o texto da página. O relógio de dom.js e a leitura periódica exigem process.exit no fim.",
+    "As respostas de fixture das abas vêm de Source com um projeto simulado, como em test_cycles_page.py, para não copiar formatos à mão.",
+    "O tester já tira de test_source.py e test_server.py o que prova a tela Experimento, porque os casos restantes passam antes e depois. TrialsTest muda com a assinatura de trials, na entrega do developer. Cada arquivo entra em test_changes.",
+    "Antes do commit, o developer roda tests/panel inteiro e a medição de code-limits. Testes que abrem porta podem exigir sair da sandbox."
+  ],
+  "edge_cases": [
+    "localStorage que lança erro ao ler ou ao gravar: a tela abre em Modelos e as abas funcionam.",
+    "Aba guardada que não existe mais: Modelos.",
+    "Clicar em Estatísticas no menu lateral estando em uma aba com detalhe: volta ao início da mesma aba.",
+    "Endereço antigo com etapa aberta: o detalhe abre e Fechar leva ao endereço novo.",
+    "Voltar do navegador depois de um endereço antigo não pode prender a pessoa na mesma tela.",
+    "Trocar de aba com uma leitura em andamento: a resposta da aba anterior é descartada, como state.turn já faz.",
+    "Falha ao ler uma aba: o menu interno continua e permite ir a outra.",
+    "Trocar de projeto dentro de Estatísticas mantém a aba. Sem nenhum projeto, o menu interno fica oculto.",
+    "Projeto sem entregas: cada aba mostra o aviso de vazio que já tem."
+  ],
+  "invariants": [
+    "O conteúdo e os números de cada aba são os de hoje.",
+    "Foco, escolhas e rolagem sobrevivem à leitura de cada 10 segundos.",
+    "Alertas de uma execução do experimento que parou, a recusa de pausar o experimento e a nota ao trocar agentes com experimento pendente continuam.",
+    "O painel só lê os registros."
+  ],
+  "out_of_scope": [
+    "Filtro com e sem o Context Builder (T123).",
+    "Achados abertos dos gráficos em FINDINGS.md, como T093/6#R3 e T093/6#R4.",
+    "Sugestão para uma pessoa: decidir se as vistas Experimento e Tudo de Custos também devem sair.",
+    "docs/evidence e docs/history com endereços antigos: são registro do que valia na época."
+  ],
+  "risks": [
+    "Sem navegador na sessão, o toque e as larguras de 390 e 1280 px ficam provados só pelos links e pelas regras do CSS.",
+    "Um documento simulado que aceite qualquer chamada pode esconder um erro de app.js. A fixture deve falhar com o que app.js usar e ela não tiver."
+  ]
+}
