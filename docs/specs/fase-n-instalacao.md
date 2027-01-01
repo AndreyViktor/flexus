@@ -510,7 +510,7 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 | Na retomada, um gate aproveita um PASS de outra tarefa ou ciclo quando a definição e o ambiente são os mesmos e só mudaram documentos de planejamento e os registros da própria tarefa. | Retomada na primeira etapa, depois de uma tarefa aprovada. |
 | Qualquer outra mudança desde aquele PASS faz o gate rodar. O último resultado precisa ser PASS. | Código, teste e especificação de gate alterados, e FAIL posterior ao PASS. |
 
-- **Onde.** `_wider_passes`, em `runner/cycle_gates.py`, só aceita na retomada os resultados da própria tarefa. Em `runner/flow.py`, `_repeat_evidence` roda antes de `records.begin`.
+- **Onde.** `_wider_passes`, em `runner/cycle/cycle_gates.py`, só aceita na retomada os resultados da própria tarefa. Em `runner/delivery/flow.py`, `_repeat_evidence` roda antes de `records.begin`.
 - **Restrições.** Uma retomada recusada continua sem mudar o estado da tarefa. A entrega de um papel continua passando pelos gates dela.
 - **Fora do escopo.** Aceitar a entrega de uma sessão com ação recusada, que é de T127.
 - **Documentação.** Dogfooding, e ADR se a regra de reaproveitamento mudar.
@@ -547,7 +547,7 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 
 ## T139
 
-**Retomar depois de apagar um arquivo.** Em 2027-01-01, a cota acabou enquanto o developer de T121 trabalhava. Ele tinha apagado `panel/static/sections/experiment.js`. As outras mudanças foram gravadas um segundo antes da parada, mas um arquivo apagado não tem horário, e a retomada automática foi recusada. O ciclo ficou parado até uma pessoa confirmar. Pedido de uma pessoa em 2027-01-01.
+**Retomar depois de apagar um arquivo.** Em 2027-01-01, a cota acabou enquanto o developer de T121 trabalhava. Ele tinha apagado o arquivo da aba de experimento do painel. As outras mudanças foram gravadas um segundo antes da parada, mas um arquivo apagado não tem horário, e a retomada automática foi recusada. O ciclo ficou parado até uma pessoa confirmar. Pedido de uma pessoa em 2027-01-01.
 
 | Aceite | Verificação |
 | --- | --- |
