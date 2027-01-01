@@ -1,0 +1,25 @@
+{
+  "version": "0.6.0",
+  "task": "T137",
+  "role": "developer",
+  "summary": "Status refaz só as contas das tarefas que mudaram, e o relatório inteiro fica para as telas que o usam. Cada pedido responde sobre a própria leitura, sem esperar os outros. Com gates e registros mudando, a resposta caiu de cerca de 7 s para menos de 0,8 s.",
+  "evidence": ["docs/evidence/T137.md"],
+  "decisions": [
+    "A parte de uma tarefa é o próprio report.build sobre os registros dela, para não duplicar regra do relatório.",
+    "A mudança é detectada pela comparação dos registros da tarefa: arquivo inalterado devolve os mesmos objetos.",
+    "panel/parts.py e panel/openings.py são módulos próprios na pasta do painel, porque live.py já passava de 500 linhas e source.py se aproxima desse limite.",
+    "Um pedido recebe uma cópia rasa de Source, e refresh só troca atributos, sem alterar os objetos da leitura anterior.",
+    "A primeira leitura depois de iniciar o painel continua acima de 1 s, e o limite está na evidência."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "panel/parts.py", "symbols": ["Parts", "Document"]},
+    {"path": "panel/openings.py", "symbols": ["Openings"]},
+    {"path": "panel/source.py", "symbols": ["Source.reading", "Source.refresh", "Reader.collect"]},
+    {"path": "panel/__main__.py", "symbols": ["Panel.get", "Panel._source"]},
+    {"path": "panel/statistics.py", "symbols": ["Cuts"]}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_speed.py", "symbols": ["PartsTest", "TogetherTest"]}
+  ]
+}

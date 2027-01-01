@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import datetime
+import functools
 import json
 import os
 from pathlib import Path
@@ -102,8 +103,9 @@ def details(path: Path, project: Path, backlog: str) -> dict:
     return found
 
 
+@functools.lru_cache(maxsize=None)
 def _common(path: Path) -> Path:
-    """The Git directory shared by every worktree of a repository."""
+    """The Git directory shared by every worktree of a repository, which does not change while the panel runs."""
     found = subprocess.run(["git", "-C", str(path), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                            check=True, capture_output=True, text=True).stdout.strip()
     return Path(found).resolve()

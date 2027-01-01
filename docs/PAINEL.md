@@ -160,6 +160,8 @@ Tudo fica em `panel/static/`, em HTML, CSS e JavaScript puros.
 
 A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba oculta. `{id}` vem de `/api/overview`.
 
+Cada leitura relê só os arquivos alterados e refaz só as contas das tarefas deles, em `panel/parts.py`. O relatório inteiro só é montado quando uma tela o usa, como Estatísticas e Workflows. Cada pedido responde com os registros do momento em que começou, sem esperar os outros.
+
 | Endereço | Conteúdo |
 | --- | --- |
 | `/api/overview` | Projetos, versão do painel, ações permitidas e opções do assistente. A lista de projetos muda com o painel aberto, e a página recarrega quando `version` muda |

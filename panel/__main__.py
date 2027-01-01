@@ -102,33 +102,34 @@ class Panel:
 
     def summaries(self) -> list[dict]:
         found = []
-        for name, source in self.sources.items():
+        for name, source in self._listed().items():
             row = {"id": name, "error": None}
             try:
-                source.refresh()
-                row.update(source.summary())
+                row.update(source.reading().summary())
             except FAILURES as exc:
                 row["error"] = str(exc) or type(exc).__name__
             found.append(row)
         return found
 
+    def _listed(self) -> dict[str, Source]:
+        """The projects of this moment. The lock only protects the list, so that a slow screen does not hold the others."""
+        with self.lock:
+            return dict(self.sources)
+
     def _source(self, name: object) -> Source | None:
-        """The project with the records of this moment. The caller holds the lock."""
-        source = self.sources.get(name) if isinstance(name, str) else None
-        if source is not None:
-            source.refresh()
-        return source
+        """The project with the records of this moment, which stay the same while the request is answered."""
+        source = self._listed().get(name) if isinstance(name, str) else None
+        return source and source.reading()
 
     def _status(self, name: str, source: Source) -> dict:
-        """The status of a project with what the machine does. The caller holds the lock."""
+        """The status of a project with what the machine does."""
         found, statuses = source.status(), []
-        for other, item in self.sources.items():
-            if item is source:
+        for other, item in self._listed().items():
+            if other == name:
                 statuses.append((other, item.project.name, found))
                 continue
             try:
-                item.refresh()
-                statuses.append((other, item.project.name, item.status()))
+                statuses.append((other, item.project.name, item.reading().status()))
             except FAILURES:
                 continue
         return {**found, "machine": machine.machine(statuses, name)}
@@ -138,24 +139,24 @@ class Panel:
             return self.overview()
         if (match := ANSWER.fullmatch(path)) and self.assistant:
             return self.assistant.answer(match[1])
-        with self.lock:
-            if path == "/api/projects":
+        if path == "/api/projects":
+            with self.lock:
                 self._list()
-                return self.summaries()
-            if (match := VIEW.fullmatch(path)) and (source := self._source(match[1])):
-                if match[2] == "status":
-                    return self._status(match[1], source)
-                return getattr(source, match[2])()
-            if (match := CYCLE.fullmatch(path)) and (source := self._source(match[1])):
-                # The list and the open task go together, so that the page does not blink when another one opens.
-                return {"cycles": source.cycles(), "open": match[2] and source.cycles(match[2], match[3]),
-                        "gates": source.described_gates()}
-            if (match := STATISTICS.fullmatch(path)) and (source := self._source(match[1])):
-                return source.statistics(match[2], match[5] or "all", [name for name in match.group(3, 4) if name])
-            if (match := TASK.fullmatch(path)) and (source := self._source(match[1])):
-                return source.task(match[2])
-            if (match := SESSION.fullmatch(path)) and (source := self._source(match[1])):
-                return source.session(match[2], match[3], int(match[4]))
+            return self.summaries()
+        if (match := VIEW.fullmatch(path)) and (source := self._source(match[1])):
+            if match[2] == "status":
+                return self._status(match[1], source)
+            return getattr(source, match[2])()
+        if (match := CYCLE.fullmatch(path)) and (source := self._source(match[1])):
+            # The list and the open task go together, so that the page does not blink when another one opens.
+            return {"cycles": source.cycles(), "open": match[2] and source.cycles(match[2], match[3]),
+                    "gates": source.described_gates()}
+        if (match := STATISTICS.fullmatch(path)) and (source := self._source(match[1])):
+            return source.statistics(match[2], match[5] or "all", [name for name in match.group(3, 4) if name])
+        if (match := TASK.fullmatch(path)) and (source := self._source(match[1])):
+            return source.task(match[2])
+        if (match := SESSION.fullmatch(path)) and (source := self._source(match[1])):
+            return source.session(match[2], match[3], int(match[4]))
         return None
 
     def post(self, path: str, body: dict) -> object:
@@ -164,15 +165,14 @@ class Panel:
             return chat.choose(str(body.get("text", "")))
         if path not in ("/api/propose", "/api/context", "/api/action", "/api/chat", "/api/chat/stop"):
             return None
-        with self.lock:
-            source = self._source(body.get("project"))
-            if source is None:
-                raise ValueError("Projeto desconhecido.")
-            if path == "/api/propose":
-                return source.propose(body.get("changes"))
-            if path == "/api/context":
-                return {"data": context.build(source, str(body.get("skill")), str(body.get("text", "")))}
-            trial = path == "/api/action" and source.experimenting()
+        source = self._source(body.get("project"))
+        if source is None:
+            raise ValueError("Projeto desconhecido.")
+        if path == "/api/propose":
+            return source.propose(body.get("changes"))
+        if path == "/api/context":
+            return {"data": context.build(source, str(body.get("skill")), str(body.get("text", "")))}
+        trial = path == "/api/action" and source.experimenting()
         if path == "/api/action":
             if not self.actions or self.runtime is None:
                 raise control.Refused("Ações desligadas. Inicie o painel com --allow-actions.")

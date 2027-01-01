@@ -4,17 +4,19 @@ Consumption, cost, time and quality come from runner.report, so that the panel a
 """
 from __future__ import annotations
 
+import copy
 import datetime
 import json
 from pathlib import Path
 import subprocess
+import threading
 from typing import Callable
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import board, catalog, costs, cycles as history, diagram, live, milestones, package, proposal, rounds
-from panel import runtime, session, statistics, timeline, trials, workflows
-from panel.records import EXPERIMENT, STEPS, middle, sessions, total
+from panel import board, catalog, costs, cycles as history, diagram, live, milestones, openings, package, parts
+from panel import proposal, rounds, runtime, session, statistics, timeline, trials, workflows
+from panel.records import EXPERIMENT, STEPS, middle, total
 from runner import executions, ledger, report
 from runner.cycle import backlog
 from runner.delivery.roles import DEVELOPER, TESTER
@@ -50,28 +52,28 @@ class Reader:
             self._files[path] = (key, load(path))
         return self._files[path][1]
 
-    def _delivered(self) -> list[dict]:
+    def commits(self) -> list[dict]:
         head = subprocess.run(["git", "-C", str(self.project), "rev-parse", "HEAD"], capture_output=True,
                               text=True).stdout.strip()
         if not head or head != self._commits[0]:
             self._commits = (head, report.commits(self.project))
         return self._commits[1]
 
-    def collect(self) -> dict:
+    def collect(self, sized: bool = True) -> dict:
+        """Without the size, the commits stay out: they cost the most to read and give nothing else."""
         records, events = [], []
         for path in self.paths():
             if path.name.endswith("." + telemetry.CYCLE_EVENTS):
                 events += self._load(path, telemetry.load_events)
             elif path.suffix == ".jsonl" and path.name != telemetry.EVENTS:
-                records += [{**record, "cycle": record["cycle"] or path.stem}
-                            for record in self._load(path, telemetry.load)]
+                records += self._load(path, _records)
         file = self.project / BACKLOG
         tasks = backlog.parse_tasks(file.read_text(encoding="utf-8")) if file.is_file() else []
-        return {"records": records, "events": events,
+        return {"records": records, "events": events, **({"commits": self.commits()} if sized else {}),
                 "tasks": {task.id: [task.state, task.acceptance] for task in tasks},
                 "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
                 "supervision": ledger.load_supervision(self.runs / ledger.SUPERVISION),
-                "prices": prices.load_table(), "paths": report.load_paths(), "commits": self._delivered(),
+                "prices": prices.load_table(), "paths": report.load_paths(),
                 "profiles": {task.id: declared.selected(task)[0] for task in tasks}, "workflows": self._workflows()}
 
     def _workflows(self) -> dict | None:
@@ -80,6 +82,10 @@ class Reader:
             return report._workflows(resolve_config(self.project)["workflows"])
         except ConfigError:
             return None
+
+
+def _records(path: Path) -> list[dict]:
+    return [{**record, "cycle": record["cycle"] or path.stem} for record in telemetry.load(path)]
 
 
 def _read(path: Path) -> str:
@@ -98,7 +104,7 @@ def _standing(common: Path, events: list[dict], at: str, known: dict | None) -> 
 
 
 class Source:
-    """One project. The report is rebuilt only when a record, the backlog or the experiment changes."""
+    """One project. Only what changed in its records, backlog or experiment is calculated again."""
 
     def __init__(self, project: Path, promoted: Path | None = None):
         self.project = Path(project).resolve()
@@ -106,6 +112,8 @@ class Source:
         self.reader = Reader(self.project)
         self.common = self.reader.runs.parent
         self._signature: tuple | None = None
+        self._parts = parts.Parts()
+        self._refreshing = threading.Lock()
 
     def _current(self) -> tuple:
         paths = [*self.reader.paths(), self.project / BACKLOG, self.project / "flexus.yaml",
@@ -113,35 +121,46 @@ class Source:
         found = [(path, path.stat()) for path in paths if path.is_file()]
         return tuple((path.name, status.st_mtime_ns, status.st_size) for path, status in found)
 
+    def reading(self) -> Source:
+        """The project with the records of this moment, which the next readings do not change."""
+        with self._refreshing:
+            self.refresh()
+            return copy.copy(self)
+
     def refresh(self) -> None:
         signature = self._current()
         if signature == self._signature:
             return
-        inputs = self.reader.collect()
+        inputs = self.reader.collect(sized=False)
         self.events, self.records, self.prices = inputs["events"], inputs["records"], inputs["prices"]
-        self.rows = sessions(report.build(inputs), self.records, self.prices)
-        self.usual = live.usual_times(self.events, self.rows)
         # The experiment repeats the same tasks, so their first review and time would mix its executions.
         self.trials = {event["cycle"] for event in self.events
                        if event["event"] in ("cycle_start", "task_start") and event.get("purpose") == EXPERIMENT}
-        kept = {key: self._delivered(inputs[key]) for key in ("records", "events")}
-        self.document = report.build({**inputs, **kept})
+        found = self._parts.update(inputs, self.trials)
+        self.rows, self.qualities = found.rows, found.quality
+        self.usual = live.usual_times(self.events, self.rows)
+        self.openings = openings.Openings(self.events)
+        kept = {**inputs, **{key: self._delivered(inputs[key]) for key in ("records", "events")}}
+
+        def whole() -> dict:
+            return {**kept, "commits": self.reader.commits()}
+        self.document = parts.Document({"time": found.time, "workflows": found.workflows}, lambda: report.build(whole()))
         self.delivered = self._delivered(self.rows)
-        self.usual["gates"] = rounds.usual(self._delivered(self.events))
+        self.usual["gates"] = rounds.usual(kept["events"])
         # The latest attempt of each task says which workflow really ran.
         self.ran = {row["task"]: {key: row.get(key) for key in ("name", "origin", "reason")}
                     for row in self.document["workflows"]}
         trial = [row for row in self.rows if row["cycle"] in self.trials]
-        self.cuts = statistics.Cuts(self.common, {**inputs, **kept}, statistics.Cut(
-            self.delivered, self._delivered(self.events), self.document, trial, self.rows, self.events))
+        self.cuts = statistics.Cuts(self.common, whole, statistics.Cut(
+            self.delivered, kept["events"], self.document, trial, self.rows, self.events))
         self._signature = signature
 
     def _delivered(self, items: list[dict]) -> list[dict]:
         return [item for item in items if item["cycle"] not in self.trials]
 
     def _board(self, cut: statistics.Cut | None = None) -> dict:
-        cut = cut or self.cuts.whole
-        return board.board(_read(self.project / BACKLOG), cut.rows, cut.quality(), self.ran,
+        rows, quality = (cut.rows, cut.quality()) if cut else (self.delivered, self.qualities)
+        return board.board(_read(self.project / BACKLOG), rows, quality, self.ran,
                            runtime.reads_marks(self.promoted), self._held())
 
     def progress(self) -> dict:
@@ -277,7 +296,7 @@ class Source:
         integrated = live.worktrees(self.common, {entry["task"] for entry in [*cycles, *previous]})
 
         def checked(entry: dict, diagrammed: dict) -> dict:
-            found = live.opened_with(self.events, entry, at, known=self.usual)
+            found = self.openings.of(entry, at, known=self.usual)
             return diagram.checked(diagrammed, found) if found else diagrammed
 
         def delivered(entry: dict, kept: dict | None) -> dict | None:

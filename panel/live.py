@@ -380,17 +380,6 @@ def entry(by_cycle: dict, rows: list[dict], name: str, task: str | None, active:
         "events": history}
 
 
-def opened_with(events: list[dict], entry: dict, now: str,
-                active: Callable[[str], bool | None] = runner_active, known: dict | None = None) -> dict | None:
-    """The opening of the delivery, when its task is the first one of a cycle that recorded it."""
-    opened = opening.openings(events)
-    for name in entry["cycles"]:
-        first = next((event for event in events if event["cycle"] == name and event["event"] == "task_start"), None)
-        if name in opened and first and first["task"] == entry["task"]:
-            return description(events, opened[name], now, active, known)
-    return None
-
-
 def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | None] = runner_active,
            written: dict[str, str] | None = None, known: dict | None = None,
            keep: set[tuple[str, int]] = frozenset()) -> list[dict]:

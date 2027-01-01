@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from typing import Callable
 
 from panel import catalog, costs as money, package, performance as times, quality as reviews, runtime
 from panel.comparison import comparison as agents
@@ -31,8 +32,8 @@ class Cut:
 class Cuts:
     """The cuts of one reading. The report of a group is only built when a tab asks for it."""
 
-    def __init__(self, common: Path, inputs: dict, whole: Cut):
-        """Inputs are the ones of the report, already without the experiment."""
+    def __init__(self, common: Path, inputs: Callable[[], dict], whole: Cut):
+        """Inputs gives the ones of the report, already without the experiment."""
         self.common, self.inputs, self.whole = common, inputs, whole
         self._found: dict[str, Cut] = {package.ALL: whole}
 
@@ -48,7 +49,7 @@ class Cuts:
             cycles = {row["cycle"] for row in own(self.whole.rows)}
             events = [event for event in self.whole.events
                       if event["task"] in tasks or event["task"] is None and event["cycle"] in cycles]
-            document = report.build({**self.inputs, "records": own(self.inputs["records"]), "events": events})
+            document = report.build({**(inputs := self.inputs()), "records": own(inputs["records"]), "events": events})
             self._found[condition] = Cut(own(self.whole.rows), events, document, [], [], self.whole.all_events, tasks)
         return self._found[condition]
 
