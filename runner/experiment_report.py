@@ -17,7 +17,7 @@ import sys
 
 from providers.claude_code import first_prompt
 from runner import backlog, report
-from runner.context import RULE
+from runner.context.context import RULE
 from runner.records import experiment, telemetry
 
 # The parts of the protocol whose last commit must come before the first execution B.

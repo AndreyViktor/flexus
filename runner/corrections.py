@@ -1,8 +1,8 @@
 """What returns to the developer after a round of reviews or a refused integration."""
 from __future__ import annotations
 
+from runner.context.prompt import listed
 from runner.handoffs import blocking
-from runner.prompt import listed
 
 SECOND_DONE_NOTE = ("Backlog em DONE pela aprovação da segunda revisão, sem a primeira aprovada: volte a tarefa para "
                     "IN_PROGRESS")

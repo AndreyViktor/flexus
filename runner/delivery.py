@@ -14,11 +14,11 @@ from flexus_config.configuration import ConfigError
 from flexus_config.workflows import MAX_RECOVERIES
 from providers import Agent
 from runner.backlog import BASELINE, Task, parse_tasks
+from runner.context.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note
 from runner.flow import Flow, raised
 from runner.handoffs import HANDOFF_VERSION, read_handoff
 from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, RecoverableError, _Reached,
                              refused)
-from runner.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note
 from runner.reading import git
 from runner.records import telemetry
 from runner.refs import completed_ref, discard_confirmations, ref_at, task_base_ref, update_commits

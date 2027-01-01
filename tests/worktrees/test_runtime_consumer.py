@@ -9,6 +9,8 @@ import unittest
 
 from worktree_case import BACKLOG, GATE, ROLES, RULES, WorktreeCase
 
+from runner.context.context import HEADER
+
 
 class ConsumerTests(WorktreeCase):
     """Cycles that target a consumer checkout."""
@@ -621,7 +623,6 @@ class ConsumerTests(WorktreeCase):
         self.assertEqual(later[0]["refs"], ["refs/flexus/cycle-base", "refs/flexus/task-base/T001",
                                             "refs/heads/experiment"])
         # The package goes only to the sessions of B, and never to the additional review.
-        from runner.context import HEADER
         self.assertTrue(all(HEADER in prompt["prompt"] for prompt in later if prompt["role"] != "reviewer"))
         reviews = [prompt for prompt in self.prompts() if "Revisão adicional" in prompt["prompt"]]
         self.assertEqual(len(reviews), 3)

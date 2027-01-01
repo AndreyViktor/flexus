@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING, Callable
 # imports internos: main define o caminho dos módulos ao iniciar, e cada comando carrega só o que usa
 if TYPE_CHECKING:
     # Names of the annotations.
+    from runner.context.pinned_prompt import Instructions
     from runner.cycle import Schedule
     from runner.gates import gates
-    from runner.pinned_prompt import Instructions
     from runner.targets import Target
 
 ENTRY = Path("scripts/flexus-worktree.py")
@@ -151,7 +151,7 @@ def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None)
 def read_instructions(worktrees: Worktrees, revision: str, target: Target) -> Instructions:
     """Read each instruction. A consumer brings its own local rules, which are optional."""
     from runner.checkouts import tracked
-    from runner.pinned_prompt import Instructions
+    from runner.context.pinned_prompt import Instructions
 
     texts = {}
     for path in (*INSTRUCTIONS, *ROLE_INSTRUCTIONS.values()):
