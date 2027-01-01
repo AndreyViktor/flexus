@@ -19,6 +19,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Entrega do developer.** Etapas 1 a 4 feitas, com [evidências](evidence/T134.md). O [handoff](handoffs/T134/1-developer.json) declara todos os testes alterados.
 
-**Bloqueio.** A conferência da entrega recusa o handoff. A tarefa altera 84 testes existentes, quase todos só no caminho dos imports, e o schema 0.4.0 aceita até 30 itens em `test_changes`. O Runner exige um item por teste, e a revisão tem o mesmo limite. Dividir a tarefa por pasta não resolve sozinho: só `records` altera 45 testes e `machine`, 39.
+**Bloqueio.** A conferência da entrega recusa o handoff. A tarefa altera 84 testes existentes, quase todos só no caminho dos imports, e o schema 0.4.0 aceita até 30 itens em `test_changes`. O Runner exige um item por teste, e nenhuma etapa aceita justifica parte deles. O limite vale para o developer e o tester: a lista da revisão não tem máximo. A segunda sessão confirmou o bloqueio e não gravou handoff, porque um novo seria recusado pelo mesmo motivo. Dividir a tarefa por pasta não resolve sozinho: só `records` altera 45 testes e `machine`, 39.
 
 **Próximo passo.** Uma pessoa decide entre aumentar o limite de `test_changes` numa tarefa própria, com promoção antes de retomar esta, e revisar esta entrega fora do Runner. Os commits estão preservados.
