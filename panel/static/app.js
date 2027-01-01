@@ -2,23 +2,19 @@
 import { byId, call, el, redraw } from "./dom.js";
 import { ROLE_NAMES } from "./format.js";
 import assistant from "./sections/assistant.js";
-import compare from "./sections/compare.js";
 import configuration from "./sections/configuration.js";
-import costs from "./sections/costs.js";
 import cycles from "./sections/cycles.js";
-import experiment from "./sections/experiment.js";
-import performance from "./sections/performance.js";
 import progress from "./sections/progress.js";
 import projects from "./sections/projects.js";
-import quality from "./sections/quality.js";
 import runtime from "./sections/runtime.js";
+import statistics, { resolve } from "./sections/statistics.js";
 import status from "./sections/status.js";
 import tasks from "./sections/tasks.js";
 import workflows from "./sections/workflows.js";
 
 // What belongs to the project that is open, and what Flexus decides for all of them.
 const MENUS = {
-  "of-project": [[status, cycles, tasks, assistant], [compare, costs, performance, quality, experiment], [progress, workflows, configuration]],
+  "of-project": [[status, cycles, tasks, assistant], [statistics], [progress, workflows, configuration]],
   "of-flexus": [[runtime, projects]],
 };
 const SECTIONS = Object.values(MENUS).flat(2);
@@ -27,6 +23,7 @@ const VISIBLE = 10000;
 const HIDDEN = 60000;
 const PROJECT = "flexus-projeto";
 const ALERTS = "flexus-avisos";
+const TAB = "flexus-aba";
 const STANDING = ["human", "acceptance"];
 
 const view = byId("view");
@@ -57,8 +54,13 @@ const running = found => found.cycles.filter(cycle => cycle.state === "running")
 
 /** The address says the section, what it shows and the detail that is open in it. */
 function route() {
-  const [id, ...argument] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const hash = decodeURIComponent(location.hash);
+  const address = resolve(hash, stored.get(TAB));
+  // An old address takes the current form in the bar, without one more step in the history of the browser.
+  if (address !== hash) history.replaceState(null, "", address);
+  const [id, ...argument] = address.slice(1).split("/");
   const section = SECTIONS.find(item => item.id === id) || status;
+  if (section === statistics) stored.set(TAB, argument[0]);
   const path = section.path(argument);
   Object.assign(state, {
     section, argument, chosen: (section.chosen && section.chosen(argument)) || null,
@@ -70,8 +72,35 @@ function route() {
 
 /** Sections that have something to show in this project. */
 function available(item) {
-  if (item === experiment) return Boolean(state.status && state.status.experiment);
   return item !== projects || state.overview.projects.length > 1;
+}
+
+/** In a narrow window a menu scrolls sideways, and what is open in it stays in sight. */
+function reveal(menu) {
+  const here = menu.querySelector("[aria-current]");
+  if (here) menu.scrollLeft = here.offsetLeft - menu.offsetLeft - (menu.clientWidth - here.offsetWidth) / 2;
+}
+
+/** The menu inside a section. Its links stay the same nodes, so that the keyboard does not lose its place. */
+function submenu() {
+  const { section, argument } = state;
+  const menu = byId("tabs");
+  menu.hidden = !section.tabs;
+  if (!section.tabs) {
+    delete menu.dataset.open;
+    return;
+  }
+  if (!menu.querySelector("a")) {
+    menu.replaceChildren(...section.tabs.map(({ id, title }) => el("a", { href: `#${section.id}/${id}` }, title)));
+  }
+  const open = `#${section.id}/${argument[0]}`;
+  if (menu.dataset.open === open) return;
+  menu.dataset.open = open;
+  for (const link of menu.querySelectorAll("a")) {
+    if (link.getAttribute("href") === open) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  reveal(menu);
 }
 
 /** Menu, title and what the tab of the browser says without being opened. */
@@ -88,6 +117,7 @@ function frame() {
   byId("title").textContent = heading;
   document.title = `${alerts ? "! " : ""}${open.length ? `● ${open.join(", ")} · ` : ""}${heading} · Flexus`;
   document.body.classList.toggle("fill", Boolean(section.fill));
+  submenu();
   // The menu is only rebuilt when it changes, so that the keyboard does not lose its place at each reading.
   const menu = JSON.stringify([section.id, SECTIONS.filter(available).map(item => item.id), alerts, critical]);
   if (menu === state.menu) return;
@@ -99,9 +129,7 @@ function frame() {
         item === status && alerts > 0
           && el("span", { class: `count${critical ? "" : " calm"}`, "aria-label": `${alerts} para ver agora` },
             String(alerts)))))));
-    // In a narrow window the menu scrolls sideways, and the open section stays in sight.
-    const here = menuOf.querySelector("[aria-current]");
-    if (here) menuOf.scrollLeft = here.offsetLeft - menuOf.offsetLeft - (menuOf.clientWidth - here.offsetWidth) / 2;
+    reveal(menuOf);
   }
 }
 
@@ -187,6 +215,7 @@ function list(overview) {
 function nothing() {
   Object.assign(state, { status: null, found: null, detail: null, seen: null, menu: null });
   for (const id of Object.keys(MENUS)) byId(id).replaceChildren();
+  byId("tabs").hidden = true;
   byId("owner").textContent = "";
   byId("title").textContent = "Nenhum projeto";
   document.title = "Flexus";

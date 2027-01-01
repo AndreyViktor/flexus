@@ -84,11 +84,11 @@ function passes({ passes: found, total }) {
   })), "132px"));
 }
 
-/** Task by task, the deliveries are compared in their own section, and the experiment has its own too. */
+/** Task by task, only the deliveries are compared, in their own tab. */
 function toTasks(key) {
-  const [href, text] = key === "experiment" ? ["#experimento", "Ver o experimento, tarefa a tarefa"]
-    : ["#comparar/tarefas", "Comparar o custo e o tempo de cada tarefa"];
-  return card(null, null, el("p", {}, el("a", { href }, text)));
+  return key !== "experiment"
+    && card(null, null, el("p", {}, el("a", { href: "#estatisticas/tarefas" },
+      "Comparar o custo e o tempo de cada tarefa")));
 }
 
 function byModel({ models, total }) {
@@ -105,7 +105,7 @@ function choice(current, all) {
   const known = Object.entries(VIEWS).filter(([, [key]]) => all[key]);
   return known.length > 1 && el("nav", { class: "tabs", "aria-label": "Sessões contadas" },
     known.map(([id, [key, label]]) =>
-      el("a", { href: `#custos/${id}`, "aria-current": key === current && "page" }, label)));
+      el("a", { href: `#estatisticas/custos/${id}`, "aria-current": key === current && "page" }, label)));
 }
 
 export default {
@@ -113,7 +113,7 @@ export default {
   title: "Custos",
   path: () => "costs",
   draw(all, page) {
-    const [key] = VIEWS[page.argument[0]] || VIEWS.entregas;
+    const [key] = VIEWS[page.argument[1]] || VIEWS.entregas;
     const found = all[key];
     if (!found) return [choice(key, all), card(null, null, empty("Nenhuma sessão registrada."))];
     return [choice(key, all), totals(found), byWorkflow(found), toTasks(key),

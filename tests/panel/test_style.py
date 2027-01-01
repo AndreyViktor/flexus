@@ -83,6 +83,14 @@ class StyleTest(unittest.TestCase):
         self.assertIn("max-height", rule[1])
         self.assertRegex(rule[1], r"overflow-y:\s*auto")
 
+    def test_the_menu_inside_a_screen_scrolls_by_itself(self):
+        # T121 C6: em tela estreita, o menu interno rola sem alargar a página, e os itens não encolhem nem quebram.
+        style = (STATIC / "style.css").read_text(encoding="utf-8")
+        self.assertRegex(re.search(r"\.submenu \{([^}]*)\}", style)[1], r"overflow-x:\s*auto")
+        item = re.search(r"\.submenu a \{([^}]*)\}", style)[1]
+        self.assertRegex(item, r"flex:\s*none")
+        self.assertRegex(item, r"white-space:\s*nowrap")
+
     def test_no_script_has_a_color_of_its_own(self):
         color = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])|\b(?:rgb|hsl)a?\(")
         found = {path.name: color.findall(path.read_text(encoding="utf-8")) for path in STATIC.rglob("*.js")}

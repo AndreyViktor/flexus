@@ -12,10 +12,10 @@ from unittest import mock
 
 from panel_case import CYCLE, REVIEWER, ROOT, SECOND, at, event, gate, record, repository
 
-from panel import context, source
+from panel import context
 from panel.source import Reader, Source
 from runner import report
-from runner.records import experiment, telemetry
+from runner.records import telemetry
 
 BACKLOG = ("| T001 | TODO | — | Primeira entrega | Faz algo. |\n| T002 | TODO | T001 | Segunda | "
            "[AGUARDA_HUMANO] Autorizar o custo. |\n")
@@ -96,7 +96,7 @@ class SourceTest(Case):
         before = {path: path.stat().st_mtime_ns for path in self.project.rglob("*")}
         with mock.patch.object(found.reader, "collect", wraps=found.reader.collect) as collect:
             for _ in range(2):
-                for name in ("status", "tasks", "costs", "performance", "quality", "experiment", "workflows",
+                for name in ("status", "tasks", "costs", "performance", "quality", "workflows",
                              "configuration", "flexus", "summary"):
                     found.refresh()
                     getattr(found, name)()
@@ -121,6 +121,17 @@ class SourceTest(Case):
         self.assertEqual(found.quality()["first_review"], {"approved": 0, "tasks": 0})
         self.assertEqual([cycle["purpose"] for cycle in found.task("T001")["history"]], ["experiment", "implementation"])
 
+    def test_running_cycle_of_the_experiment_stays_in_the_status(self):
+        # T121 C7. This process gives its number to the cycle that still runs.
+        alive = f"20990101T000000-{os.getpid()}"
+        self.cycle(alive, "experiment")
+        path = self.runs / f"{alive}.events.ndjson"
+        write(path, [json.loads(line) for line in path.read_text().splitlines()[:-1]])
+        found = Source(self.project)
+        found.refresh()
+        self.assertEqual([(cycle["cycle"], cycle["purpose"], cycle["state"]) for cycle in found.status()["cycles"]],
+                         [(alive, "experiment", "running")])
+
     def test_steps_have_the_reviews_and_the_usual_of_their_workflow(self):
         self.backlog.write_text("| T001 | DONE | — | A | Faz. |\n")
         self.cycle(CYCLE, "implementation")
@@ -137,39 +148,6 @@ class SourceTest(Case):
                          [("approved", 1), (None, None)])
         # A delivery of a known workflow, alone in it, has nothing to be compared with.
         self.assertEqual(step["usual"], {"cost": None, "of": 0, "change": None})
-
-    def test_project_without_experiment_and_with_it(self):
-        found = Source(self.project)
-        found.refresh()
-        self.assertEqual((found.experiment(), found.status()["experiment"]), (None, None))
-        experiment.append(self.project / ".git", {"task": "T001", "condition": "A", "state": "finished", "cycle": None})
-        found.refresh()
-        self.assertEqual((found.experiment()["done"], found.status()["experiment"]), (1, {"done": 1, "of": 1}))
-
-    def test_decision_of_the_experiment_is_the_one_of_its_report(self):
-        document = {"decision": "aprovada", "criterion": {
-            "reduction": 0.22, "variation": 0.13, "minimum_reduction": 0.15, "reasons": [], "violations": [],
-            "quality": {"A": {"corrections": 6}, "B": {"corrections": 1}},
-            "tasks": {"T001": {"cost_per_accepted_a": 9.0, "cost_per_accepted_b": 7.0, "reduction": 0.22}}}}
-        experiment.append(self.project / ".git", {"task": "T001", "condition": "A", "state": "finished", "cycle": None})
-        found = Source(self.project)
-        found.refresh()
-        with mock.patch.object(source.experiment_report, "collect") as collect, \
-                mock.patch.object(source.experiment_report, "build", return_value=document) as build:
-            decision = found.experiment()["decision"]
-            self.assertEqual(found.experiment()["decision"], decision)
-            collect.assert_called_once_with(found.project)
-            self.assertEqual((decision["decision"], decision["reduction"], decision["tasks"][0]["task"]),
-                             ("aprovada", 0.22, "T001"))
-            # Status asks only for the progress, so it never pays for the calculation.
-            found.status()
-            build.assert_called_once()
-            with mock.patch.object(found, "_experiment", return_value={"done": 1, "of": 4}):
-                self.assertIsNone(found.experiment()["decision"])
-        # Without the protocol, the report itself refuses, and the progress stays.
-        other = Source(self.project)
-        other.refresh()
-        self.assertEqual((other.experiment()["done"], other.experiment()["decision"]), (1, None))
 
     def test_workflow_of_a_cycle_is_the_one_that_its_runtime_followed(self):
         self.backlog.write_text("| T001 | IN_PROGRESS | — | A | [FLUXO:critical] mexe em permissões. Faz. |\n")

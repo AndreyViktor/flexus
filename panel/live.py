@@ -403,7 +403,7 @@ def cycles(events: list[dict], rows: list[dict], active: Callable[[str], bool | 
     by_cycle = by_cycles(events)
     # A pause or a cancellation without a cycle has its own file and opens nothing.
     opened = sorted({event["cycle"] for event in events if event["event"] in ("task_start", "session")}, reverse=True)
-    # The section of the experiment lists its executions. Here only the latest one may need attention.
+    # Past executions of the experiment stay out. Here only the latest one may need attention.
     trials = {event["cycle"] for event in events if event.get("purpose") == EXPERIMENT} - set(opened[:1])
     found = []
     missing = set(keep)

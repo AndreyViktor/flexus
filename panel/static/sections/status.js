@@ -337,12 +337,10 @@ function previous(found, page) {
     : empty("Nenhuma outra tarefa registrada neste projeto."));
 }
 
-function progress({ states, experiment }) {
+function progress({ states }) {
   const of = say.total(Object.values(states));
   return el("p", { class: "soft" },
-    of > 0 && `${states.DONE || 0} de ${say.plural(of, "tarefa concluída", "tarefas concluídas")}`,
-    experiment && [of > 0 && " · ", el("a", { href: "#experimento" },
-      `experimento em ${experiment.done} de ${say.plural(experiment.of, "execução", "execuções")}`)]);
+    of > 0 && `${states.DONE || 0} de ${say.plural(of, "tarefa concluída", "tarefas concluídas")}`);
 }
 
 /** Every diagram that the page may show. */

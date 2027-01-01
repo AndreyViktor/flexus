@@ -14,4 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Os da etapa task. Os mais afetados são `panel` e `code-limits`.
 
+**Situação.** Implementação entregue pelo developer, com [evidências](evidence/T121.md). Falta a revisão.
+
 **Possíveis bloqueios.** A conferência com toque e nas larguras de 390 e 1280 px depende de um navegador na sessão. Sem ele, fica declarada como limite na evidência.

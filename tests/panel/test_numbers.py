@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from panel_case import CYCLE, DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND, TESTER, at, event, gate, inputs, record, row
+from panel_case import DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND, TESTER, at, event, gate, inputs, record, row
 
 from panel import costs, performance, quality, trials
 from runner import report
@@ -167,28 +167,14 @@ class QualityTest(unittest.TestCase):
 class TrialsTest(unittest.TestCase):
     PROTOCOL = {"tasks": ["T001", "T002"], "order": ["A", "B", "B", "A"], "additional_review": True}
 
-    def test_progress_and_cost_with_the_additional_review(self):
-        done = [{"task": "T001", "condition": "A", "cycle": CYCLE, "state": "finished", "started_at": at(0), "cause": None,
-                 "review": {"approved": True, "findings": {"high": 0, "medium": 0, "low": 1}, "error": None,
-                            "metrics": {"cost_usd": .75}}},
-                {"task": "T001", "condition": "B", "cycle": None, "state": "stopped", "started_at": at(9),
-                 "cause": "delivery", "review": None}]
-        events = [event("review", 1, verdict="changes_requested"), event("correction", 1),
-                  event("review", 2, verdict="approved"),
-                  {**event("task_start", 40, purpose="experiment"), "cycle": "20261223T010000-9"}]
-        found = trials.trials(self.PROTOCOL, done, events, [row(cost=1.0, purpose="experiment")],
-                              running="T001")
-        self.assertEqual((found["done"], found["of"], found["cost"], found["reviews_cost"]), (2, 8, 1.75, .75))
-        first, second = found["tasks"]
-        self.assertEqual([(run["condition"], run["state"]) for run in first["runs"]],
-                         [("A", "finished"), ("B", "stopped"), ("B", "running"), ("A", "planned")])
-        self.assertEqual({run["state"] for run in second["runs"]}, {"planned"})
-        self.assertEqual((first["runs"][0]["first_review"], first["runs"][0]["corrections"], first["runs"][0]["cost"],
-                          first["runs"][0]["review"]["approved"]), ("changes_requested", 1, 1.75, True))
-        self.assertEqual((first["runs"][1]["cost"], first["runs"][1]["review"]), (None, None))
+    def test_done_and_planned_executions(self):
+        done = [{"task": "T001", "state": "finished"}, {"task": "T001", "state": "stopped"},
+                {"task": "T001", "state": "waiting_quota"}]
+        self.assertEqual(trials.trials(self.PROTOCOL, done), {"done": 2, "of": 8})
+        self.assertEqual(trials.trials(None, done), {"done": 2, "of": 2})
 
     def test_project_without_experiment(self):
-        self.assertIsNone(trials.trials(None, [], [], []))
+        self.assertIsNone(trials.trials(None, []))
 
 
 if __name__ == "__main__":

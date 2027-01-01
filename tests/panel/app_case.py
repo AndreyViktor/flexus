@@ -34,10 +34,12 @@ class Fake {
     if (name.startsWith("data-")) this.dataset[name.slice(5)] = String(value);
   }
   getAttribute(name) { return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null; }
+  removeAttribute(name) { delete this.attributes[name]; }
   append(...items) { this.children.push(...items); }
   replaceChildren(...items) { this.children = items; }
   addEventListener(name, listener) { this.listeners[name] = listener; }
   focus() {}
+  scrollIntoView() {}
   contains(other) { return other !== null && walk(this).includes(other); }
   matches(selector) { return selector.split(",").some(one => matchesOne(this, one)); }
   querySelectorAll(selector) { return walk(this).filter(node => node.matches(selector)); }
@@ -77,6 +79,7 @@ const root = new Fake("html");
 root.append(head, body);
 const requests = [];
 const listeners = {};
+let pending = 0;
 
 globalThis.window = globalThis;
 globalThis.document = {
@@ -104,38 +107,78 @@ globalThis.localStorage = {
 };
 globalThis.addEventListener = (name, listener) => { listeners[name] = listener; };
 globalThis.scrollTo = () => {};
-globalThis.fetch = async path => {
-  requests.push(path);
+const answer = path => {
   if (!Object.hasOwn(args.answers, path)) {
     return { ok: false, status: 404, json: async () => ({ error: `sem resposta para ${path}` }) };
   }
   return { ok: true, status: 200, json: async () => args.answers[path] };
+};
+globalThis.fetch = async path => {
+  requests.push(path);
+  pending += 1;
+  await new Promise(done => setTimeout(done, 1));
+  pending -= 1;
+  return answer(path);
 };
 
 const links = menu => menu.querySelectorAll("a").map(link => ({
   href: link.getAttribute("href"),
   text: link.children.filter(child => typeof child === "string").join(""),
 }));
-const ready = () => byIdOf("of-project").querySelectorAll("a").length > 0;
+const words = node => (typeof node === "string" ? node
+  : [node.textContent, ...node.children.map(words)].join(" "));
+// The page is still when nothing is being read for a while.
+async function still() {
+  const deadline = Date.now() + 5000;
+  for (let quiet = 0; quiet < 3 && Date.now() < deadline; quiet = pending ? 0 : quiet + 1) {
+    await new Promise(done => setTimeout(done, 10));
+  }
+}
+let seen = 0;
+let before = [];
+function shown() {
+  const view = byIdOf("view");
+  const tabs = byIdOf("tabs").querySelectorAll("a");
+  const found = {
+    menus: { "of-project": links(byIdOf("of-project")), "of-flexus": links(byIdOf("of-flexus")) },
+    tabs: links(byIdOf("tabs")), tabsHidden: byIdOf("tabs").hidden,
+    current: tabs.filter(link => link.getAttribute("aria-current")).map(link => link.getAttribute("href")),
+    // The same nodes as before, so that the one with the focus is still in the page.
+    kept: before.length > 0 && before.every((link, index) => link === tabs[index]),
+    hash: location.hash, error: byIdOf("error").textContent, title: byIdOf("title").textContent,
+    text: words(view), navs: view.querySelectorAll("nav").map(nav => nav.getAttribute("aria-label")),
+    links: view.querySelectorAll("a").map(link => link.getAttribute("href")),
+    storage: { ...args.storage }, requests: requests.slice(seen),
+  };
+  seen = requests.length;
+  before = tabs;
+  return found;
+}
 
 await import(process.argv[2]);
-const deadline = Date.now() + 5000;
-while (!ready() && Date.now() < deadline) await new Promise(done => setTimeout(done, 10));
-console.log(JSON.stringify({
-  menus: { "of-project": links(byIdOf("of-project")), "of-flexus": links(byIdOf("of-flexus")) },
-  hash: location.hash, error: byIdOf("error").textContent, title: byIdOf("title").textContent,
-  storage: args.storage, requests,
-}));
+await still();
+const steps = [shown()];
+for (const address of args.visits) {
+  location.hash = address;
+  listeners.hashchange();
+  await still();
+  steps.push(shown());
+}
+console.log(JSON.stringify({ ...steps[steps.length - 1], steps }));
 process.exit(0);
 """
 
 
-def run(answers: dict, *, address: str = "", storage: dict | None = None, storage_fails: bool = False) -> dict:
-    """Loads the panel once with the answers of the API, the address and the storage given, and says what it shows."""
+def run(answers: dict, *, address: str = "", storage: dict | None = None, storage_fails: bool = False,
+        visits: tuple = ()) -> dict:
+    """Loads the panel with the answers of the API, the address and the storage given, and follows the visits.
+
+    Says what the page shows at the end and, in steps, after the load and after each visit.
+    """
     if not shutil.which("node"):
         raise unittest.SkipTest("Node ausente")
     arguments = {"answers": answers, "address": address, "storage": dict(storage or {}),
-                 "storageFails": storage_fails}
+                 "storageFails": storage_fails, "visits": list(visits)}
     with tempfile.TemporaryDirectory() as directory:
         script = Path(directory) / "app.mjs"
         script.write_text(SCRIPT, encoding="utf-8")

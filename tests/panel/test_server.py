@@ -54,7 +54,8 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(status, 200, (view, body))
         self.assertEqual(json.loads(self.request("/api/projects/projeto/costs")[1]),
                          {"delivery": None, "experiment": None, "all": None})
-        self.assertEqual(json.loads(self.request("/api/projects/projeto/experiment")[1]), {})
+        # T121 C5: a tela saiu do painel, e o endereço dela também.
+        self.assertEqual(self.request("/api/projects/projeto/experiment")[0], 404)
         self.assertIsNone(json.loads(self.request("/api/projects/projeto/tasks/T001")[1])["task"])
         for path in ("cycles", f"cycles/{CYCLE}/T001"):
             status, body, _ = self.request(f"/api/projects/projeto/{path}")

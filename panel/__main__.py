@@ -28,7 +28,7 @@ FILES = {"/" if path.name == "index.html" else f"/{path.relative_to(STATIC).as_p
          for path in STATIC.rglob("*") if path.suffix in KINDS}
 POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
           "form-action 'none'; frame-ancestors 'none'")
-VIEWS = ("status", "tasks", "costs", "performance", "quality", "comparison", "experiment", "workflows", "configuration",
+VIEWS = ("status", "tasks", "costs", "performance", "quality", "comparison", "workflows", "configuration",
          "flexus", "progress")
 VIEW = re.compile(rf"/api/projects/([a-z0-9-]+)/({'|'.join(VIEWS)})")
 TASK = re.compile(r"/api/projects/([a-z0-9-]+)/tasks/(T\d{3})")
@@ -144,8 +144,7 @@ class Panel:
             if (match := VIEW.fullmatch(path)) and (source := self._source(match[1])):
                 if match[2] == "status":
                     return self._status(match[1], source)
-                # A project without an experiment has an empty section, not an unknown address.
-                return getattr(source, match[2])() or {}
+                return getattr(source, match[2])()
             if (match := CYCLE.fullmatch(path)) and (source := self._source(match[1])):
                 # The list and the open task go together, so that the page does not blink when another one opens.
                 return {"cycles": source.cycles(), "open": match[2] and source.cycles(match[2], match[3]),

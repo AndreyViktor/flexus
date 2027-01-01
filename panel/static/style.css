@@ -259,6 +259,13 @@ pre {
 }
 .command { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
 .command pre { flex: 1; min-width: 0; margin: 0; }
+/* The menu inside a screen: one line, which scrolls by itself in a narrow window. */
+.submenu { display: flex; gap: 2px; margin-bottom: 14px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.submenu a {
+  flex: none; padding: 6px 12px; white-space: nowrap; color: var(--soft); text-decoration: none;
+  border-bottom: 2px solid transparent; outline-offset: -2px;
+}
+.submenu a[aria-current] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
 .tabs a { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; }
 .tabs a[aria-current] { background: var(--card); border-color: var(--ink); font-weight: 600; }

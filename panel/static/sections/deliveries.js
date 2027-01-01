@@ -1,12 +1,12 @@
 // Why one task cost more than another: where each one stands, the difference of a pair and the heat map by step.
-// The address is #comparar/tarefas/{first}/{second}/{measure}/{task}/{role}, and everything after the tab is optional.
+// The address is #estatisticas/tarefas/{first}/{second}/{measure}/{task}/{role}, and everything after the tab is optional.
 import { el, tip } from "../dom.js";
 import { ceiling, dumbbells, grid, heat, heatCell, heatLegend, linked, points, scale } from "../charts.js";
 import * as say from "../format.js";
 import { agent, asTable, card, empty, notice, number, taskLink } from "../parts.js";
 import { stepDetail, stepSummary } from "../step.js";
 
-export const BASE = "#comparar/tarefas";
+const BASE = "#estatisticas/tarefas";
 const MEASURES = {
   custo: { key: "cost", label: "Custo", show: say.usd },
   tempo: { key: "seconds", label: "Tempo de agente", show: say.duration },
@@ -19,12 +19,12 @@ const SHOWN = 12;
 let project = null;
 let everything = false;
 
-export const path = ([, first, second]) => `comparison/tasks${TASK.test(first) && TASK.test(second)
+const path = ([, first, second]) => `comparison/tasks${TASK.test(first) && TASK.test(second)
   ? `/${first}/${second}` : ""}`;
 
 /** The name of the cell that opens a step. It does not change with the pair or the measure. */
 const stepKey = (task, role) => `comparar:etapa:${task}:${role}`;
-export const opened = ([, , , , task, role]) => (task && role ? stepKey(task, role) : null);
+const opened = ([, , , , task, role]) => (task && role ? stepKey(task, role) : null);
 
 const address = (pair, measure, task, role) => [BASE, ...(pair || ["-", "-"]), measure,
   ...(task && role ? [task, role] : [])].join("/");
@@ -217,7 +217,7 @@ function left({ unfinished }) {
     el("li", {}, "O experimento repete as mesmas tarefas e não entra.")));
 }
 
-export function draw(all, page) {
+function draw(all, page) {
   if (page.project !== project) {
     project = page.project;
     everything = false;
@@ -234,3 +234,13 @@ export function draw(all, page) {
   return [warning, measures(view), el("div", { class: "pair" }, scatter(all, view), difference(all, view)),
     map(all, view, page.redraw), everyTask(all), left(all)];
 }
+
+export default {
+  id: "tarefas",
+  title: "Tarefas",
+  path,
+  opened,
+  // Another pair is read again without starting the page over.
+  same: true,
+  draw,
+};

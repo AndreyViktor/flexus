@@ -18,7 +18,7 @@ from panel import timeline, trials, workflows
 from panel.comparison import comparison
 from panel.difference import difference
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total
-from runner import executions, experiment_report, ledger, report
+from runner import executions, ledger, report
 from runner.cycle import backlog
 from runner.delivery.roles import DEVELOPER, TESTER
 from runner.machine import state
@@ -118,7 +118,6 @@ class Source:
         self.reader = Reader(self.project)
         self.common = self.reader.runs.parent
         self._signature: tuple | None = None
-        self._decided: tuple | None = None
 
     def _current(self) -> tuple:
         paths = [*self.reader.paths(), self.project / BACKLOG, self.project / "flexus.yaml",
@@ -277,7 +276,7 @@ class Source:
         cycles = self._cycles({(item["task"], item["attempt"]) for item in opened})
         live.link(cycles, opened)
         linked = {item["id"]: item for item in opened}
-        trial = self._experiment(cycles)
+        trial = self._experiment()
         configured, flows, usual, described, drawn = self._drawer(found)
         about = milestones.describer(_read(self.project / ROADMAP))
         for cycle in cycles:
@@ -347,7 +346,6 @@ class Source:
                 "commands": self._commands(None if found["blocking"] else found["next"],
                                            executions.PRINCIPAL if elsewhere else None),
                 "executions": [commanded(item) for item in unfinished],
-                "experiment": trial and {key: trial[key] for key in ("done", "of")},
                 "typical": self._typical(found["done"])}
 
     def _queue(self) -> list[str]:
@@ -411,33 +409,14 @@ class Source:
         """The finished deliveries by step, with the difference of the pair asked."""
         return difference(self.costs()["delivery"], self._board()["tasks"], self._quality(), asked)
 
-    def experiment(self) -> dict | None:
-        """The protocol of the project with what was already executed and, at its end, the decision of the report."""
-        found = self._experiment(self._cycles())
-        return found and {**found, "decision": self._decision() if found["done"] == found["of"] else None}
-
-    def _decision(self) -> dict | None:
-        """The report of the experiment reads every record again, so its answer stays until an execution changes."""
-        path = self.common / experiment.DIRECTORY / experiment.EXECUTIONS
-        key = path.stat().st_mtime_ns if path.is_file() else None
-        if self._decided is None or self._decided[0] != key:
-            try:
-                found = trials.decision(experiment_report.build(experiment_report.collect(self.project)))
-            except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
-                found = None
-            self._decided = (key, found)
-        return self._decided[1]
-
-    def _experiment(self, cycles: list[dict]) -> dict | None:
+    def _experiment(self) -> dict | None:
         try:
             path = self.project / experiment.PROTOCOL
             document = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
             protocol = document and {"tasks": [task["id"] for task in document["tasks"]], "order": document["order"]}
         except (OSError, ValueError, KeyError, TypeError):
             protocol = None
-        running = self._open(cycles)
-        return trials.trials(protocol, experiment.executions(self.common), self.events, self.rows,
-                             running["task"] if running and running["cycle"] in self.trials else None)
+        return trials.trials(protocol, experiment.executions(self.common))
 
     def workflows(self) -> dict:
         return workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
@@ -475,7 +454,7 @@ class Source:
 
     def propose(self, changes: object) -> dict:
         cycles = self._cycles()
-        running, found = self._open(cycles), self._experiment(cycles)
+        running, found = self._open(cycles), self._experiment()
         promoted, harness = self._runtime(), workflows.harness_in_use(self.delivered)
         made = proposal.propose(self.project, changes, promoted, harness=harness,
                                 running=running["task"] if running and running["cycle"] not in self.trials else None,

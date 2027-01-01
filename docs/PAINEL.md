@@ -16,11 +16,11 @@ O painel transforma esses registros em respostas para uma pessoa:
 | Quanto falta no projeto e em cada milestone? | Andamento |
 | O que aconteceu em um ciclo que já passou? | Ciclos |
 | O que o agente fez nesta etapa? | Detalhe da sessão, em Status e em Tarefas |
-| Para onde vai o dinheiro? O que dá para reduzir? | Custos |
-| Por que demora? | Desempenho |
-| O que as revisões mais reprovam? | Qualidade |
-| Qual modelo usar em cada etapa? | Comparar e Workflows |
-| Qual modelo custa, demora e reprova menos? | Comparar |
+| Para onde vai o dinheiro? O que dá para reduzir? | Estatísticas, aba Custos |
+| Por que demora? | Estatísticas, aba Desempenho |
+| O que as revisões mais reprovam? | Estatísticas, aba Qualidade |
+| Qual modelo usar em cada etapa? | Estatísticas, aba Modelos, e Workflows |
+| Qual modelo custa, demora e reprova menos? | Estatísticas, abas Modelos e Tarefas |
 
 **Quem usa.** Uma pessoa desenvolvedora, no próprio computador, com um ou mais projetos. Ela costuma olhar de relance, entre outras atividades, e só se aprofunda quando algo para ou custa mais do que o esperado. A primeira tela precisa responder em segundos.
 
@@ -65,17 +65,18 @@ O menu lateral separa o que é do projeto aberto do que o Flexus define para tod
 | Ciclos | `#ciclos`, `#ciclos/{ciclo}/parada`, `#ciclos/{ciclo}/T080/developer` | Filtro por resultado e um cartão por ciclo, do mais novo ao mais antigo: resultado, duração, custo, e a linha de caixas (retomada, conferência, tarefas na ordem em que rodaram, parada e não iniciadas). Sob o cartão, o detalhe da caixa aberta |
 | Tarefas | `#tarefas`, `#tarefas/T080` | Abertas e concluídas, com filtro. Na página da tarefa: resumo, dependências, problemas da revisão e linha do tempo de cada ciclo |
 | Assistente | `#assistente` | Conversa sobre o projeto, desligada por padrão |
-| Comparar | `#comparar/modelos/developer` | Aba Modelos: etapa e workflow, a frase de comparação, uma linha por modelo e esforço com um ponto por tarefa em custo, tempo de agente e pico de contexto, a evolução da etapa, o que ficou de fora e a tabela |
-| Comparar | `#comparar/tarefas/T080/T093/custo` | Aba Tarefas: medida, dispersão de custo e tempo, a diferença do par por etapa, o mapa de calor por tarefa e etapa, a tabela e o que ficou de fora |
-| Custos | `#custos` | Totais, custo por workflow, link para a aba Tarefas, por tipo de token, do retrabalho e por modelo |
-| Desempenho | `#desempenho` | Tempo de cada entrega, rodadas de gates, tempo de cada gate e contexto de cada papel |
-| Qualidade | `#qualidade` | Aprovação na primeira revisão, categorias, origem e lista de problemas |
-| Experimento | `#experimento` | Só aparece em projeto com experimento |
+| Estatísticas | `#estatisticas/modelos/developer` | Aba Modelos: etapa e workflow, a frase de comparação, uma linha por modelo e esforço com um ponto por tarefa em custo, tempo de agente e pico de contexto, a evolução da etapa, o que ficou de fora e a tabela |
+| Estatísticas | `#estatisticas/tarefas/T080/T093/custo` | Aba Tarefas: medida, dispersão de custo e tempo, a diferença do par por etapa, o mapa de calor por tarefa e etapa, a tabela e o que ficou de fora |
+| Estatísticas | `#estatisticas/custos`, `#estatisticas/custos/tudo` | Aba Custos: totais, custo por workflow, link para a aba Tarefas, por tipo de token, do retrabalho e por modelo |
+| Estatísticas | `#estatisticas/desempenho` | Aba Desempenho: tempo de cada entrega, rodadas de gates, tempo de cada gate e contexto de cada papel |
+| Estatísticas | `#estatisticas/qualidade` | Aba Qualidade: aprovação na primeira revisão, categorias, origem e lista de problemas |
 | Andamento | `#andamento`, `#andamento/n` | Porcentagem do projeto, aceites pendentes, esperas por uma pessoa e adiadas, e um cartão por milestone do roadmap. O cartão aberto lista as tarefas |
 | Workflows | `#workflows`, `#workflows/padrao/developer` | Um cartão com diagrama por workflow, a escolha do agente a partir da caixa e o histórico de cada agente |
 | Configuração | `#configuracao` | Valores do projeto, quem definiu cada um e gates |
 | Runtime | `#runtime` | Versão ativa, responsabilidades, aliases e preços |
 | Projetos | `#projetos` | Resumo de cada projeto, com dois ou mais, e como ocultar um |
+
+**Estatísticas.** Um menu horizontal, em um só nível, troca entre Modelos, Tarefas, Custos, Desempenho e Qualidade. O menu lateral e `#estatisticas` abrem a última aba usada neste navegador ou, sem ela, Modelos. Os endereços antigos (`#comparar`, `#custos`, `#desempenho` e `#qualidade`, com o que vinha depois) abrem a aba correspondente, e a barra passa a mostrar o novo, sem mais um passo no histórico. `#experimento` abre a última aba. Em tela estreita, o menu interno rola sozinho.
 
 **Andamento.** A porcentagem é a das tarefas `DONE` sobre o total sem as adiadas, inteira e arredondada para baixo, então 100% é tudo concluído. Ela conta tarefas, não esforço, e não prevê data. Sem tarefa a contar, aparece "—". Cada tarefa pertence a um só grupo: concluída, com ou sem aceite pendente, adiada, em andamento, espera uma pessoa (`[AGUARDA_HUMANO]` ainda aberta), bloqueada ou a fazer. Aceite pendente e espera por uma pessoa aparecem à parte, com os IDs. Só ficam ocultos, até o botão, os milestones com 100% e sem aceite pendente. A leitura vem só de `docs/TASKS.md` e `docs/ROADMAP.md` deste checkout, sem os registros. Uma tarefa que roda num worktree continua com o estado do backlog daqui, e Status a mostra.
 
@@ -164,7 +165,7 @@ A página lê uma API local em JSON, a cada 10 s, ou a cada 60 s com a aba ocult
 | `/api/projects/{id}/cycles` e `/cycles/{ciclo}/T080` | `cycles`, sem os diagramas, com caixas, ligações, parada, totais e o que falta (`missing`: `events`, `end`, `queue`, `times`, `cost`), `open`, o diagrama da tarefa pedida ou `null`, e `gates`, como em `status` |
 | `/api/projects/{id}/sessions/{ciclo}/T080/{número}` | Detalhe de uma sessão |
 | `/api/projects/{id}/progress` | `total`, `milestones`, cada um com porcentagem, grupos, IDs por situação e tarefas (`list`), `concluded` e `outside`, as tarefas fora dos milestones, ou `null` |
-| `/api/projects/{id}/costs`, `/performance`, `/quality`, `/experiment` | As telas de análise |
+| `/api/projects/{id}/costs`, `/performance`, `/quality` | As abas Custos, Desempenho e Qualidade |
 | `/api/projects/{id}/comparison` | Por etapa, um ponto por tarefa e, por workflow, as linhas dos agentes, a diferença, as tarefas mistas, o que não foi medido e a evolução |
 | `/api/projects/{id}/comparison/tasks` e `/comparison/tasks/T080/T093` | Por tarefa concluída, o mesmo de `costs` com workflow, correções, totais e as células do mapa com nível, além dos cortes dos níveis, das tarefas abertas, das pedidas que não servem e da diferença do par |
 | `/api/projects/{id}/workflows` | Workflows resolvidos para o projeto, agentes, modelos, preços e histórico |
@@ -178,8 +179,8 @@ Pedido da pessoa responsável em 2026-12-25, com [desenho](design/painel/README.
 
 Os gráficos atuais são quase só barras somadas. O pedido é comparar modelos e tarefas com gráficos mais dinâmicos.
 
-- **Modelos:** entregue pela [T093](evidence/T093.md), em Comparar.
-- **Tarefas:** entregue pela [T094](evidence/T094.md), em Comparar.
+- **Modelos:** entregue pela [T093](evidence/T093.md), na aba Modelos.
+- **Tarefas:** entregue pela [T094](evidence/T094.md), na aba Tarefas.
 - **Dados:** já registrados por sessão. `panel/comparison.py` os agrupa por etapa e agente, e `panel/difference.py`, por tarefa e etapa.
 
 ## Limites técnicos
