@@ -106,14 +106,15 @@ def resumed_facts(document: dict, authorizations: dict, scheduled: bool) -> dict
     return facts
 
 
-def new_facts(root: Path, revision: str, args: argparse.Namespace, authorizations: dict, automatic: int) -> dict:
-    """Automatic is the limit of automatic resumptions, 0 for none."""
+def new_facts(root: Path, revision: str, args: argparse.Namespace, authorizations: dict, automatic: int,
+              package: bool) -> dict:
+    """Automatic is the limit of automatic resumptions, 0 for none. Package says if the sessions get the context."""
     facts = {
         "project": str(root), "branch": git(root, "rev-parse", "--abbrev-ref", "HEAD"),
         "purpose": args.purpose or telemetry.PURPOSE,
         "base": git(root, "rev-parse", "HEAD"), "runtime": revision, "harness": args.harness,
         "authorizations": authorizations}
-    if args.context_builder:
+    if package:
         facts["context_builder"] = True
     if args.previous_attempts:
         facts["previous_attempts"] = True

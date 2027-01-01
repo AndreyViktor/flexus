@@ -107,7 +107,7 @@ def run_experiment(runtime: Runtime, args: argparse.Namespace) -> int:
     cycle_args = cycle_parser.parse_args(["--tasks", args.task, "--purpose", "experiment", "--auto-resume", "0",
                                           "--recoveries", "0",
                                           *(["--harness", args.harness] if args.harness else []),
-                                          *(["--context-builder"] if args.condition == "B" else [])])
+                                          "--context-builder" if args.condition == "B" else "--no-context-builder"])
     cycle_args.lease = args.lease
     root = experiment.destination(worktrees.development)
     names = []

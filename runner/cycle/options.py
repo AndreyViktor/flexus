@@ -12,10 +12,11 @@ from runner.delivery.delivery import MAX_RECOVERIES
 
 def refuse(args: argparse.Namespace, scheduled: bool) -> None:
     """scheduled is a run that tick started, without a person."""
+    package_option = "--context-builder" if args.context_builder else "--no-context-builder"
     fixed = [name for name, value in (("--tasks", args.tasks), ("--max-tasks", args.max_tasks),
                                       ("--recoveries", args.recoveries), ("--harness", args.harness),
                                       ("--auto-resume", args.auto_resume), ("--purpose", args.purpose),
-                                      ("--context-builder", args.context_builder or None),
+                                      (package_option, args.context_builder),
                                       ("--previous-attempts", args.previous_attempts or None))
              if value is not None]
     if args.previous_attempts and not args.context_builder and not args.resume:
@@ -87,3 +88,17 @@ def describe_recoveries(limit: int, origin: str, workflows: dict) -> str:
     caps = "".join(f"; até {profile['recoveries']} no perfil {name}"
                    for name, profile in workflows.items() if profile["recoveries"] < limit)
     return f"Recuperações automáticas: {count} ({origin}){caps}."
+
+
+def package_choice(args: argparse.Namespace, document: dict | None, settings: dict, root: Path) -> tuple[bool, str]:
+    """Whether the sessions of the cycle get the context package and where that came from."""
+    if document:
+        # A cycle without the package records no key, as those recorded before it became the default.
+        return bool(document["cycle"].get("context_builder")), "ciclo registrado"
+    if args.context_builder is not None:
+        return args.context_builder, "--context-builder" if args.context_builder else "--no-context-builder"
+    return settings["context_builder"], "flexus.yaml" if project_declares(root, "context_builder") else "padrão"
+
+
+def describe_package(enabled: bool, origin: str) -> str:
+    return f"Pacote de contexto: {'ligado' if enabled else 'desligado'} ({origin})."

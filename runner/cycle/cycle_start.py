@@ -20,7 +20,8 @@ from runner.cycle.cycle_agents import (accept_configuration, announced_agents, c
                                        recorded_profile, resumed_facts)
 from runner.cycle.cycle_gates import CycleGates
 from runner.cycle.cycle_resume import Preparation, Stop, recorded_stop, resumed_target
-from runner.cycle.options import Choice, describe_recoveries, recovery_limit, resumption_limit
+from runner.cycle.options import (Choice, describe_package, describe_recoveries, package_choice, recovery_limit,
+                                  resumption_limit)
 from runner.delivery.delivery import Delivery
 from runner.gates import code_limits, gates
 from runner.install import data_folder
@@ -127,10 +128,11 @@ class CycleStart:
         settings = read_settings(self.worktrees, self.revision, self.target, self.stop, self.experiment)
         recoveries, origin = recovery_limit(args, self.document, settings, self.target.root)
         automatic = resumption_limit(args, self.document, settings)
+        package, package_origin = package_choice(args, self.document, settings, self.target.root)
         if choice.harness or self.stop or not args.dry_run:
             profile = recorded_profile(self.stop)
             agents = announced_agents(settings, choice.harness, profile)
-            execution = self._execution(agents, choice.authorizations(recoveries), automatic)
+            execution = self._execution(agents, choice.authorizations(recoveries), automatic, package)
             resolved = Resolved(settings, recoveries, execution, profile, agents)
             if not args.dry_run:
                 self._open_records(choice, observe)
@@ -138,10 +140,11 @@ class CycleStart:
             resolved = Resolved(settings, recoveries,
                                 state.Execution(self.target.home / state.DIRECTORY, claims=self.claims))
         print(describe_recoveries(recoveries, origin, settings["workflows"]), flush=True)
+        print(describe_package(package, package_origin), flush=True)
         self._announce_automatic(automatic, choice.harness)
         return resolved
 
-    def _execution(self, agents: dict, authorizations: dict, automatic: int) -> state.Execution:
+    def _execution(self, agents: dict, authorizations: dict, automatic: int, package: bool) -> state.Execution:
         """The execution that the cycle records, with the facts that stay the same until its end."""
         root, schedule = self.target.root, self.schedule
         described = {role: agent.described() for role, agent in agents.items()}
@@ -152,7 +155,7 @@ class CycleStart:
                 self.records.configuration(*accepted)
             facts = resumed_facts(self.document, authorizations, bool(schedule))
         else:
-            facts = new_facts(root, self.revision, self.args, authorizations, automatic)
+            facts = new_facts(root, self.revision, self.args, authorizations, automatic, package)
         return state.Execution(self.target.home / state.DIRECTORY, facts, described,
                                schedule.adopt if schedule else None, settled=self.records.request, claims=self.claims)
 

@@ -26,3 +26,7 @@ Oito posições pararam sem aceite, todas falhas da entrega sem recuperação, n
 ## Consequências
 
 O critério favorece B também pela qualidade, mas a redução depende de duas tarefas, e T045 B parou duas vezes antes do developer. A tarefa que ligar o pacote por padrão deve acompanhar essas causas, e T057 elimina a de T046.
+
+## Nota da T124
+
+O padrão mudou na T124 e vale depois da promoção: um ciclo novo usa o pacote, salvo `context_builder: false` em `flexus.yaml` ou `run --no-context-builder`. As causas de parada acima são acompanhadas pelo [relatório da linha de base](../DOGFOODING.md#relatório-da-linha-de-base) e pelos eventos `interruption`, `recovery` e `red` em `.git/flexus-runs`, separados pelo `context_builder` do `task_start`. A contagem feita na tarefa está na [evidência](../evidence/T124.md#causas-de-parada-do-adr-0027).

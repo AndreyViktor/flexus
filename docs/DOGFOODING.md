@@ -586,7 +586,7 @@ O ciclo grava sua posição em `.git/flexus-state/current.json`, no projeto alvo
 
 ### Tentativas anteriores no pacote
 
-Com `run --context-builder`, o pacote de cada papel deixa fora os handoffs da tarefa que já estavam no commit inicial da tentativa e não mudaram, e omite as linhas que os citam ou citam `refs/flexus/attempts/{tarefa}-{n}` de outra tentativa, com aviso da contagem. As refs continuam no Git para análise. Para oferecer as tentativas anteriores, uma pessoa usa `run --context-builder --previous-attempts`: a opção fica em `cycle.previous_attempts`, vale na retomada, é recusada com `--resume` e sem `--context-builder`, lista as refs anteriores nos avisos e grava `comparable: false` no `task_start`. Uma tarefa assim não entra na comparação do experimento.
+Com o [pacote de contexto](CONFIGURATION.md#context-builder) ligado, que é o padrão, o pacote de cada papel deixa fora os handoffs da tarefa que já estavam no commit inicial da tentativa e não mudaram, e omite as linhas que os citam ou citam `refs/flexus/attempts/{tarefa}-{n}` de outra tentativa, com aviso da contagem. As refs continuam no Git para análise. Para oferecer as tentativas anteriores, uma pessoa usa `run --context-builder --previous-attempts`: a opção fica em `cycle.previous_attempts`, vale na retomada, é recusada com `--resume` e sem `--context-builder` escrito no comando, mesmo com o pacote ligado por padrão, lista as refs anteriores nos avisos e grava `comparable: false` no `task_start`. Uma tarefa assim não entra na comparação do experimento.
 
 ### Pausa, cancelamento e consulta
 
@@ -694,7 +694,7 @@ O primeiro pai identifica o HEAD que serviu de base. O segundo existe quando o �
 
 | Na retomada | Itens |
 | --- | --- |
-| Vem do estado | Harness, seleção, fila, limite de tarefas, recuperações restantes e autorização de [retomada agendada](#retomada-agendada). `--tasks`, `--max-tasks`, `--recoveries`, `--harness` e `--auto-resume` são recusados. |
+| Vem do estado | Harness, seleção, fila, limite de tarefas, recuperações restantes, pacote de contexto e autorização de [retomada agendada](#retomada-agendada). `--tasks`, `--max-tasks`, `--recoveries`, `--harness`, `--auto-resume`, `--context-builder` e `--no-context-builder` são recusados. |
 | Precisa ser repetido no comando | `--allow-overage` e `--logs`. Uma sessão pode alterar o estado, então ele não autoriza custo nem captura. |
 | Precisa continuar igual | Projeto, branch, runtime, agentes e handoffs aceitos. |
 
@@ -724,7 +724,7 @@ python ~/.flexus/runtime/scripts/flexus-worktree.py experiment --task T030 --con
 | Opção | Efeito |
 | --- | --- |
 | `--task TNNN` | Tarefa do protocolo. Precisa estar `DONE` sem aceite pendente no backlog e `TODO` no commit inicial. |
-| `--condition A\|B` | A roda o ciclo como `run`; B acrescenta `--context-builder`. Nada mais muda, e `--previous-attempts` nunca é usado. |
+| `--condition A\|B` | A roda o ciclo com `--no-context-builder`, e B, com `--context-builder`, então o padrão e o `flexus.yaml` não mudam a condição. Nada mais muda, e `--previous-attempts` nunca é usado. |
 | `--authorize-cost` | Autoriza as sessões do modelo. Sem ela, o comando só mostra o plano. |
 | `--accept-difference` | Aceita configuração diferente da primeira execução registrada e grava a diferença. |
 | `--harness NOME` | Harness de origem, como em `run`. Faz parte da configuração comparada. |

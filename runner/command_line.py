@@ -54,9 +54,9 @@ def add_cycle_options(parser: argparse.ArgumentParser, purposes: tuple[str, ...]
                              "nos planos, cada uma em worktree")
     parser.add_argument("--purpose", choices=purposes,
                         help="finalidade do ciclo, registrada no estado e nos eventos. Padrão: implementation")
-    parser.add_argument("--context-builder", action="store_true",
-                        help="acrescenta ao prompt de cada papel o pacote de contexto com manifesto, gravado no "
-                             "estado do ciclo")
+    parser.add_argument("--context-builder", action=argparse.BooleanOptionalAction,
+                        help="liga ou desliga o pacote de contexto com manifesto no prompt de cada papel, gravado no "
+                             "estado do ciclo. Padrão: context_builder de flexus.yaml, ou ligado")
     parser.add_argument("--previous-attempts", action="store_true",
                         help="com --context-builder, autoriza o pacote a oferecer as tentativas anteriores da tarefa; "
                              "a tarefa fica marcada como não comparável")

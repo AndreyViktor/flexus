@@ -14,4 +14,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** Os da etapa task. Os mais afetados são `worktrees-usage`, `worktrees-gates`, `worktrees-consumer`, `worktrees-promotion`, `worktrees-interruption`, `config` e `code-limits`.
 
+**Situação.** Implementado, com os módulos afetados aprovados e a [evidência](evidence/T124.md). Falta a revisão.
+
 **Possíveis bloqueios.** Nenhum conhecido. O padrão novo só vale depois da promoção, que depende de uma pessoa.

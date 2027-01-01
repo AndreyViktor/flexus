@@ -1,0 +1,22 @@
+{
+  "version": "0.6.0",
+  "task": "T124",
+  "role": "developer",
+  "summary": "O ciclo novo usa o pacote de contexto por padrão; flexus.yaml e --context-builder ou --no-context-builder escolhem, o início e a prévia mostram a origem, e o experimento fixa a condição A e B.",
+  "evidence": ["docs/evidence/T124.md"],
+  "decisions": [
+    "Resolução em package_choice, na ordem ciclo registrado, opção, flexus.yaml e padrão; a chave do estado continua omitida com o pacote desligado.",
+    "A contagem das paradas do ADR 0027 leu os eventos, porque o relatório não separa paradas por pacote; o motivo das recusas não está nos eventos e ficou declarado como não contado."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "runner/cycle/options.py", "symbols": ["refuse", "package_choice", "describe_package"]},
+    {"path": "runner/cycle/cycle_start.py", "symbols": ["CycleStart.resolve", "CycleStart._execution"]},
+    {"path": "runner/cycle/cycle_agents.py", "symbols": ["new_facts"]},
+    {"path": "runner/command_line.py", "symbols": ["add_cycle_options"]},
+    {"path": "runner/records/experiment_run.py", "symbols": ["run_experiment"]},
+    {"path": "schemas/flexus-0.1.0.schema.json", "symbols": ["properties.context_builder"]},
+    {"path": "defaults/flexus-0.1.0.json", "symbols": ["context_builder"]}
+  ],
+  "tests_added": []
+}

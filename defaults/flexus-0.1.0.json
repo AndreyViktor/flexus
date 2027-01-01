@@ -4,6 +4,7 @@
   "workflow": "feature-delivery",
   "auto_resume": 5,
   "recoveries": 2,
+  "context_builder": true,
   "paths": {
     "tasks": "docs/TASKS.md",
     "progress": "docs/PROGRESS.md",
