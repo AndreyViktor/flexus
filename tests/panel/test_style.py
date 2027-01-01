@@ -76,6 +76,13 @@ class StyleTest(unittest.TestCase):
         self.assertIn(".bar", charts)
         self.assertEqual(diagram & charts, set())
 
+    def test_the_gate_list_has_a_height_limit_and_scrolls_by_itself(self):
+        # T112 C1: a lista de gates tem altura máxima e rola sem mudar o resto da página.
+        rule = re.search(r"\.gates \{([^}]*)\}", (STATIC / "style.css").read_text(encoding="utf-8"))
+        self.assertIsNotNone(rule, ".gates sem regra própria")
+        self.assertIn("max-height", rule[1])
+        self.assertRegex(rule[1], r"overflow-y:\s*auto")
+
     def test_no_script_has_a_color_of_its_own(self):
         color = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])|\b(?:rgb|hsl)a?\(")
         found = {path.name: color.findall(path.read_text(encoding="utf-8")) for path in STATIC.rglob("*.js")}

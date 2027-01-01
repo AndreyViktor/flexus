@@ -114,6 +114,14 @@ class MilestoneProgressTest(unittest.TestCase):
                 found = self.written(BACKLOG, roadmap)
                 self.assertEqual((found["milestones"], found["outside"], found["total"]["percent"]), ([], None, 66))
 
+    def test_the_next_task_says_its_milestone_and_dependencies(self):
+        # T112 C6: a próxima tarefa leva a frase, o milestone e as dependências que o ícone mostra.
+        self.written(line("T001") + "| T003 | TODO | T001 | C · terceira | a fazer. |\n", ROADMAP)
+        source = Source(self.project)
+        source.refresh()
+        self.assertEqual(source.status()["next"]["about"],
+                         {"summary": "a fazer.", "milestones": ["G · Resiliência"], "dependencies": ["T001"]})
+
 
 if __name__ == "__main__":
     unittest.main()

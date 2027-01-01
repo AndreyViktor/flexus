@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import unittest
 
-from panel_case import DEVELOPER, ROOT, record
+from panel_case import DEVELOPER, ROOT, at, event, record
 from test_cycles import FIRST, SECOND, CyclesTest, ended, session, started
 
 STATIC = ROOT / "panel/static"
@@ -82,6 +82,17 @@ class CyclesPageTest(CyclesTest):
     def test_the_open_box_closes_to_its_cycle(self):
         box, = [item for item in self.boxes(self.page(FIRST, "parada")) if item["aria-expanded"] == "true"]
         self.assertEqual((box["href"], box["data-key"]), (f"#ciclos/{FIRST}", f"#ciclos/{FIRST}/parada"))
+
+    def test_a_resumed_cycle_has_no_links_to_the_others_and_keeps_its_box(self):
+        # T112 C7: a página não traz os dois links entre ciclos; a caixa Retomada continua.
+        self.written(SECOND, [started(40), event("resume", 40, previous_state="waiting_quota", cause="quota",
+                                                 stopped_at=at(3)),
+                              session(3, DEVELOPER, 41), event("task_end", 45, result="done"), ended(45)],
+                     [record(3)])
+        found = self.page(SECOND)
+        self.assertNotIn("Ciclo que este continua", found["text"])
+        self.assertNotIn("Ciclo que continuou este", found["text"])
+        self.assertIn("Retomada", found["text"])
 
     def test_an_address_that_no_longer_exists_keeps_the_list_and_warns(self):
         found = self.page("20261201T000000-1", "T001")

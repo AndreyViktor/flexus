@@ -1,0 +1,73 @@
+{
+  "version": "0.6.0",
+  "task": "T112",
+  "role": "tester",
+  "red": {
+    "gate": "panel",
+    "test": "test_the_chosen_gate_shows_its_description_beside_the_list",
+    "cause": "AssertionError: 'Confere a página do painel.' not found in 'Rodando agora (1)"
+  },
+  "tests": [
+    {
+      "path": "tests/panel/test_gate_list.py",
+      "symbols": [
+        "GateListTest.test_the_chosen_gate_shows_its_description_beside_the_list",
+        "GateListTest.test_each_situation_has_its_count_and_the_passed_gates_stay_folded"
+      ],
+      "criteria": ["C1", "C2", "C4"]
+    },
+    {
+      "path": "tests/panel/test_gate_catalog.py",
+      "symbols": ["GateCatalogTest.test_a_gate_with_a_sentence_carries_it_and_a_gate_without_one_carries_only_its_command"],
+      "criteria": ["C2", "C4"]
+    },
+    {
+      "path": "tests/panel/test_task_about.py",
+      "symbols": ["TaskAboutTest.test_the_button_points_at_the_text_of_the_task"],
+      "criteria": ["C6"]
+    },
+    {
+      "path": "tests/panel/test_milestones.py",
+      "symbols": ["MilestoneProgressTest.test_the_next_task_says_its_milestone_and_dependencies"],
+      "criteria": ["C6"]
+    },
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "symbols": ["CyclesPageTest.test_a_resumed_cycle_has_no_links_to_the_others_and_keeps_its_box"],
+      "criteria": ["C7"]
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": ["StyleTest.test_the_gate_list_has_a_height_limit_and_scrolls_by_itself"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/config/test_gate_description.py",
+      "symbols": [
+        "GateDescriptionTest.test_the_sentence_is_read_and_changes_nothing_in_the_gate",
+        "GateDescriptionTest.test_an_empty_long_or_two_line_sentence_is_refused",
+        "GateDescriptionTest.test_a_version_without_the_field_refuses_it_by_name"
+      ],
+      "criteria": ["C4", "C5"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/panel/page_case.py", "symbols": ["draw"]}
+  ],
+  "limitations": [
+    "Cliques, toques, foco, Escape e pointerleave de rounds.js e about.js não são provados: page_case.draw não dispara ouvintes. Cobre C2, C3 e C6 só em parte.",
+    "Redesenho com a mesma chave, escolha e grupos mantidos (C1 segundo caso) não está coberto.",
+    "Tela estreita (C3): a cópia do detalhe sob a linha e a regra do @media de 760 px não têm teste nesta entrega.",
+    "Rolagem preservada entre leituras em app.js (scrollTop por data-flow) não tem teste.",
+    "Ícone nos cartões que rodam, estão parados e na conferência (C6): só o campo about de Próxima tarefa é provado.",
+    "Frases reais dos catálogos e docs/evidence/T112.md (C5): só a recusa de uma versão sem o campo é provada, com o texto de uma frase de teste; o catálogo ativo do runtime não é lido aqui.",
+    "Tarefa sem milestone ou fora do backlog (borda de C6) e catálogo ausente, inválido ou antigo (borda de C2) não têm caso.",
+    "Em tests/panel, test_server e test_single_panel falham nesta sandbox com Operation not permitted ao abrir porta local. Não são do T112 e não foram alterados.",
+    "O ciclo retomado (C7) prova só a ausência dos dois links e a palavra Retomada; o texto da causa e do momento da parada não é conferido."
+  ],
+  "test_changes": [
+    {"path": "tests/panel/test_milestones.py", "reason": "acrescenta o caso do milestone, das dependências e do resumo da próxima tarefa (C6)"},
+    {"path": "tests/panel/test_cycles_page.py", "reason": "acrescenta o caso do ciclo retomado sem os links entre ciclos (C7) e importa at e event de panel_case"},
+    {"path": "tests/panel/test_style.py", "reason": "acrescenta a regra de altura máxima e rolagem da lista de gates (C1)"}
+  ]
+}
