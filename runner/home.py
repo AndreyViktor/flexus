@@ -11,8 +11,9 @@ from pathlib import Path
 import sys
 from typing import Callable
 
-from runner import data_folder, executions, installations, limits, projects
+from runner import executions, installations, limits, projects
 from runner.gates.gate_base import git
+from runner.install import data_folder
 from runner.locks import Busy, exclusive, versions_lock
 from runner.runtimes import is_version_worktree
 

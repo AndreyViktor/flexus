@@ -13,8 +13,8 @@ import tempfile
 import time
 import unittest
 
-from runner.data_folder import task_prefix
-from runner.runtime_files import runtime_files
+from runner.install.data_folder import task_prefix
+from runner.install.runtime_files import runtime_files
 from runner.state import process_identity
 
 

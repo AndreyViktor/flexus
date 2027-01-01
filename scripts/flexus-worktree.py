@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, Callable
 # imports internos: main define o caminho dos módulos ao iniciar, e cada comando carrega só o que usa
 if TYPE_CHECKING:
     # Names of the annotations.
-    from runner.gates import gates
     from runner.cycle import Schedule
+    from runner.gates import gates
     from runner.pinned_prompt import Instructions
     from runner.targets import Target
 
@@ -58,7 +58,7 @@ class Worktrees:
         fields = git(source, "worktree", "list", "--porcelain", "-z").split("\0")
         development = Path(fields[0].removeprefix("worktree ")).resolve()
         common = Path(git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-        from runner import data_folder
+        from runner.install import data_folder
 
         runtime = data_folder.stable(development, common)
         if source not in (development, runtime):
@@ -113,8 +113,8 @@ class Worktrees:
 
 
 def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...]) -> gates.Catalog:
-    from runner.gates import gates
     from runner.checkouts import tracked
+    from runner.gates import gates
 
     text = tracked(root, revision, path)
     if text is None:
@@ -129,7 +129,7 @@ def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...
 def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None) -> gates.Catalog:
     """Join the methodology of a Flexus commit with its own project gates or with those of a consumer."""
     from runner.gates import gates
-    from runner.runtime_files import runtime_files
+    from runner.install.runtime_files import runtime_files
 
     # Verify that the runtime entry points, instruction sources and declared packages are tracked regular files.
     refused = f"{revision[:12]} não contém os arquivos do runtime de dogfooding"
@@ -267,8 +267,8 @@ def keep_index() -> None:
 
 
 def adopt_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
-    from runner import releases
-    from runner.activation import activate
+    from runner.install import releases
+    from runner.install.activation import activate
     from runner.locks import exclusive
 
     if source != worktrees.development:
@@ -329,7 +329,7 @@ def worker_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
 def panel_worker(worktrees: Worktrees, _source: Path, args: argparse.Namespace) -> int:
     keep_index()
     from panel import single
-    from runner import data_folder
+    from runner.install import data_folder
 
     single.run(worktrees.common, data_folder.stable(worktrees.development, worktrees.common), args.revision, args.port,
                args.allow_actions, args.enable_chat)
@@ -387,7 +387,7 @@ def experiment_command(worktrees: Worktrees, source: Path, args: argparse.Namesp
 
 
 def release_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
-    from runner import packaging
+    from runner.install import packaging
 
     require_fixed(worktrees, source)
     packaging.release(worktrees, args.ref, args.output)
@@ -408,7 +408,7 @@ def remove_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
 
 def version_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     """init, promote and rollback, which change the active version."""
-    from runner.activation import activate, validate_and_activate
+    from runner.install.activation import activate, validate_and_activate
     from runner.locks import exclusive
 
     with exclusive(worktrees.common, worktrees.development):
@@ -440,7 +440,7 @@ COMMANDS = {
 
 
 def dispatch(source: Path, args: argparse.Namespace) -> int:
-    from runner import data_folder
+    from runner.install import data_folder
     from runner.runtimes import is_version_worktree
 
     worktrees = Worktrees.locate(source)

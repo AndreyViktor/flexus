@@ -16,8 +16,8 @@ from typing import Sequence
 
 from providers.contract import Harness, HarnessError, stop
 
-from . import data_folder
-from .telemetry import DIRECTORY, mask
+from runner.install import data_folder
+from runner.telemetry import DIRECTORY, mask
 
 MINUTES = 15
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
@@ -136,7 +136,7 @@ def advice(development: Path, entry: Path, harness: str | None) -> list[str]:
     problem = None
     if sys.platform == "linux":
         # import interno: linux importa este módulo, e no topo os dois fariam um ciclo
-        from . import linux
+        from runner import linux
 
         # A line in the crontab does nothing while cron is stopped.
         problem = linux.cron_problem()
@@ -241,7 +241,7 @@ def check(declared: dict[str, str], harnesses: Sequence[Harness], root: Path, co
                     (WARNING, "Assinatura", "não verificada, porque depende do Git."))
     if sys.platform == "linux":
         # import interno: linux importa este módulo, e no topo os dois fariam um ciclo
-        from . import linux
+        from runner import linux
 
         findings += linux.findings(harnesses, root)
     return findings

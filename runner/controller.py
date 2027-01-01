@@ -13,9 +13,10 @@ from typing import Callable
 
 from flexus_config import workflows as profiles
 from flexus_config.configuration import resolve_config
-from runner import data_folder, executions, installations, limits, parallel, projects
+from runner import executions, installations, limits, parallel, projects
 from runner.backlog import effective, parse_tasks
 from runner.cycle import validate_selection
+from runner.install import data_folder
 from runner.locks import Busy, exclusive, single_cycle
 from runner.runtimes import select, worker_command
 

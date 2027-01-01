@@ -8,7 +8,8 @@ import argparse
 import sys
 import webbrowser
 
-from runner import data_folder, projects, releases, runtimes
+from runner import projects, runtimes
+from runner.install import data_folder, releases
 from runner.targets import locate_target
 
 
