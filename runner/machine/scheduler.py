@@ -136,7 +136,7 @@ def advice(development: Path, entry: Path, harness: str | None) -> list[str]:
     problem = None
     if sys.platform == "linux":
         # import interno: linux importa este módulo, e no topo os dois fariam um ciclo
-        from runner import linux
+        from runner.machine import linux
 
         # A line in the crontab does nothing while cron is stopped.
         problem = linux.cron_problem()
@@ -241,7 +241,7 @@ def check(declared: dict[str, str], harnesses: Sequence[Harness], root: Path, co
                     (WARNING, "Assinatura", "não verificada, porque depende do Git."))
     if sys.platform == "linux":
         # import interno: linux importa este módulo, e no topo os dois fariam um ciclo
-        from runner import linux
+        from runner.machine import linux
 
         findings += linux.findings(harnesses, root)
     return findings

@@ -8,7 +8,7 @@ from runner.backlog import BASELINE, Task, effective
 from runner.cycle_backlog import opening_backlog
 from runner.cycle_continuation import Resumed
 from runner.cycle_profiles import CycleProfiles
-from runner.state import Execution
+from runner.machine.state import Execution
 
 eligible_task = BASELINE["eligible_task"]
 validate_selection = BASELINE["validate_selection"]

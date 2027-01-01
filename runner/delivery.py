@@ -17,6 +17,7 @@ from runner.backlog import BASELINE, Task, parse_tasks
 from runner.context.prompt import CLAIMS, FACTS, REQUIREMENT, failed_note
 from runner.flow import Flow, raised
 from runner.handoffs import HANDOFF_VERSION, read_handoff
+from runner.machine.state import DONE, HUMAN_WAIT, VERIFICATION, Execution
 from runner.outcomes import (DeliveryError, HumanWait, NoProgress, OverageNotAuthorized, RecoverableError, _Reached,
                              refused)
 from runner.reading import git
@@ -26,7 +27,6 @@ from runner.resumption import MAX_CORRECTIONS, Resumption, check_record, open_co
 from runner.roles import (BACKLOG, PLANNER, REVIEWER, ROLES, SECOND_REVIEWER, TEST_FILE, TRACKING, altered_tests,
                           handoff_path)
 from runner.session import open_session
-from runner.state import DONE, HUMAN_WAIT, VERIFICATION, Execution
 
 # The cycle and the tests import these from here, wherever each one is defined.
 __all__ = ("BACKLOG", "CLAIMS", "Delivery", "DeliveryError", "FACTS", "HANDOFF_VERSION", "MAX_CORRECTIONS",

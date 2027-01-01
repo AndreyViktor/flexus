@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from runner.context.pinned_prompt import Instructions
     from runner.cycle import Schedule
     from runner.gates import gates
-    from runner.targets import Target
+    from runner.machine.targets import Target
 
 ENTRY = Path("scripts/flexus-worktree.py")
 LEGACY = Path("scripts/run-codex-tasks.py")
@@ -75,7 +75,7 @@ class Worktrees:
     @property
     def lock_path(self) -> Path:
         """Lock of Flexus itself. A consumer has its own, in its Git directory."""
-        from runner.locks import lock_path
+        from runner.machine.locks import lock_path
 
         return lock_path(self.common)
 
@@ -180,15 +180,15 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
     An experiment target is a disposable repository: its agents come from the development configuration and its
     sessions are recorded in the telemetry of the development. Observe receives the name of the telemetry cycle.
     """
-    from runner.targets import cycle_target, require_lock
+    from runner.machine.targets import cycle_target, require_lock
 
     target = experiment or cycle_target(worktrees, revision, args)
     # An experiment holds the lock of Flexus, not one of its disposable repository.
     require_lock(worktrees.common if experiment else target.home, args.lease, target.root)
     worktrees.require_active(revision)
-    from runner.consult import describe_schedule
     from runner.cycle import RESUME
     from runner.cycle_start import CycleStart
+    from runner.machine.consult import describe_schedule
     from runner.options import choose, refuse
 
     refuse(args, bool(schedule))
@@ -223,7 +223,7 @@ def start_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespa
 
 def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
     """Print a job that calls tick, or check its environment. It takes no lock, writes nothing and installs nothing."""
-    from runner import scheduler
+    from runner.machine import scheduler
 
     checking = args.action == "check"
     if checking:
@@ -234,7 +234,7 @@ def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
             return 1
     from flexus_config.configuration import resolve_config
     from providers import resolve_agents
-    from runner.targets import locate_target
+    from runner.machine.targets import locate_target
 
     target = locate_target(worktrees, args.project_dir)
     settings = resolve_config(target.root)
@@ -269,7 +269,7 @@ def keep_index() -> None:
 def adopt_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     from runner.install import releases
     from runner.install.activation import activate
-    from runner.locks import exclusive
+    from runner.machine.locks import exclusive
 
     if source != worktrees.development:
         raise RuntimeError("A adoção de um pacote parte do repositório interno.")
@@ -280,7 +280,7 @@ def adopt_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) 
 
 def migrate_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     from runner import home
-    from runner.locks import exclusive
+    from runner.machine.locks import exclusive
 
     if source != worktrees.development:
         raise RuntimeError("Migre pelo checkout de desenvolvimento.")
@@ -338,8 +338,8 @@ def panel_worker(worktrees: Worktrees, _source: Path, args: argparse.Namespace) 
 
 def query_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     """The commands that take no lock of a project and only read it."""
-    from runner import consult
-    from runner.targets import chosen_target
+    from runner.machine import consult
+    from runner.machine.targets import chosen_target
     from scripts.panel_command import panel_command
 
     keep_index()
@@ -351,8 +351,8 @@ def query_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) 
 
 
 def control_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
-    from runner.consult import close_executions, control
-    from runner.targets import chosen_target
+    from runner.machine.consult import close_executions, control
+    from runner.machine.targets import chosen_target
 
     keep_index()
     require_fixed(worktrees, source)
@@ -364,8 +364,8 @@ def control_command(worktrees: Worktrees, source: Path, args: argparse.Namespace
 
 
 def launch_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
-    from runner import controller
-    from runner.targets import locate_target, run_target
+    from runner.machine import controller
+    from runner.machine.targets import locate_target, run_target
 
     require_fixed(worktrees, source)
     signals = controller.Signals()
@@ -409,7 +409,7 @@ def remove_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
 def version_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     """init, promote and rollback, which change the active version."""
     from runner.install.activation import activate, validate_and_activate
-    from runner.locks import exclusive
+    from runner.machine.locks import exclusive
 
     with exclusive(worktrees.common, worktrees.development):
         if args.command == "init":
@@ -473,7 +473,7 @@ def main() -> int:
 
         return checking.main(sys.argv[2:])
     from runner.command_line import parse
-    from runner.locks import Busy
+    from runner.machine.locks import Busy
 
     args = parse(sys.argv[1:], __doc__, source)
     # SIGINT inherited as ignored, as in a launch in the background, would keep promote and the other commands

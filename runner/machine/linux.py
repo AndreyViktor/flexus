@@ -9,7 +9,7 @@ from typing import Sequence
 
 from providers.contract import Harness
 
-from runner.scheduler import FAILURE, OK, WARNING, Finding
+from runner.machine.scheduler import FAILURE, OK, WARNING, Finding
 
 PROC = Path("/proc")
 # A drive of Windows, as WSL mounts it.

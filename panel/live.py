@@ -10,7 +10,8 @@ from typing import Callable
 
 from panel import rounds
 from panel.records import EXPERIMENT, total, usual
-from runner import cycle as cycling, executions, state
+from runner import cycle as cycling, executions
+from runner.machine import state
 from runner.records import moments, opening
 from runner.records.moments import parse_moment
 from runner.records.status import IDLE_MINUTES

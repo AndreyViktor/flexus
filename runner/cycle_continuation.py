@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from runner.backlog import BASELINE, Task, effective
 from runner.cycle_backlog import backlog_at, unmet
 from runner.cycle_closing import Closing, pending_entries, recommendation
+from runner.machine.state import DONE, HUMAN_WAIT
 from runner.reading import git
-from runner.state import DONE, HUMAN_WAIT
 
 if TYPE_CHECKING:
     from runner.cycle import Executor

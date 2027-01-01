@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from providers import Agent, HarnessError
 from providers.contract import MODEL_ACCESS, PROVIDER, Waiting, cause_of
+from runner.machine.state import WAITING, Execution, later
 from runner.outcomes import ModelUnavailable, NoProgress
-from runner.state import WAITING, Execution, later
 
 # Minutes before each new attempt while the provider fails in a row. The next failure stops the cycle.
 PROVIDER_WAITS = (5, 10, 20, 40, 60, 60)

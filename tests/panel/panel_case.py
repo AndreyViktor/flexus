@@ -11,7 +11,8 @@ sys.path.insert(0, str(ROOT))
 
 from flexus_config import workflows as declared  # noqa: E402
 from panel.records import RAW, VALUES  # noqa: E402
-from runner import executions, report, state  # noqa: E402
+from runner import executions, report  # noqa: E402
+from runner.machine import state  # noqa: E402
 from runner.records import moments, telemetry  # noqa: E402
 
 CYCLE = "20261222T232930-14700"

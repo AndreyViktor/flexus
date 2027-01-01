@@ -15,12 +15,12 @@ import sys
 from typing import Sequence
 
 from providers.contract import INTERRUPTED, QUOTA
-from runner import state
 from runner.cycle import LIMIT, REFUSED
 from runner.gates.gates import stop
+from runner.machine import state
+from runner.machine.scheduler import SYSTEM_PATH
 from runner.records import moments
 from runner.records.telemetry import FINISHED, HUMAN_WAIT, PROVIDER_WAITS, Events, mask
-from runner.scheduler import SYSTEM_PATH
 
 # Relative to the HOME of the person.
 CONFIG = ".config/flexus/notifications.json"

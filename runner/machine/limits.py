@@ -14,8 +14,8 @@ from pathlib import Path
 import time
 from typing import Callable
 
-from runner import state
-from runner.locks import Busy
+from runner.machine import state
+from runner.machine.locks import Busy
 from runner.records import moments
 
 DIRECTORY = "flexus-limits"

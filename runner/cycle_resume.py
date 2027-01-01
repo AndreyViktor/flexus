@@ -8,9 +8,9 @@ from flexus_config.configuration import resolve_config
 from providers import resolve_agents
 from runner import attempts
 from runner.checkouts import git, tracked
+from runner.machine.state import Execution
 from runner.refs import update_commits
 from runner.resumption import config_commit
-from runner.state import Execution
 
 
 @dataclass(frozen=True)

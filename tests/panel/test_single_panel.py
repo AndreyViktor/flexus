@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/worktrees"))
 
-from runner.state import process_identity  # noqa: E402
+from runner.machine.state import process_identity  # noqa: E402
 from worktree_case import WorktreeCase  # noqa: E402
 
 ADDRESS = re.compile(r"http://127\.0\.0\.1:\d+")

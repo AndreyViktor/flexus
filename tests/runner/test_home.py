@@ -7,9 +7,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from runner import home, limits
+from runner import home
 from runner.install import data_folder
-from runner.locks import Busy
+from runner.machine import limits
+from runner.machine.locks import Busy
 
 
 class Installed:

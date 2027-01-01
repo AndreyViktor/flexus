@@ -8,7 +8,7 @@ import sys
 import time
 import unittest
 
-from runner.state import process_identity
+from runner.machine.state import process_identity
 
 from worktree_case import CATALOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, WorktreeCase
 

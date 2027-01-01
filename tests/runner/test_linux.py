@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from providers import HARNESSES
-from runner import linux
-from runner.scheduler import FAILURE, OK, WARNING
+from runner.machine import linux
+from runner.machine.scheduler import FAILURE, OK, WARNING
 
 WSL1, WSL2, PLAIN = "4.4.0-19041-Microsoft", "5.15.153.1-microsoft-standard-WSL2", "6.8.0-45-generic"
 PROJECT = Path("/home/x/projetos/app")

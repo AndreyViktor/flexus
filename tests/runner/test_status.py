@@ -9,10 +9,10 @@ from jsonschema import Draft202012Validator
 
 from delivery_case import DEVELOPER, PLANNER, REVIEWER, TESTER, DeliveryCase
 from providers.contract import Metrics
-from runner import state
+from runner.machine import state
+from runner.machine.state import Execution
 from runner.records import telemetry
 from runner.records.telemetry import Telemetry
-from runner.state import Execution
 
 SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
 ROLES = (PLANNER, TESTER, DEVELOPER, REVIEWER)

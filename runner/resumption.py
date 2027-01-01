@@ -14,13 +14,13 @@ from flexus_config.workflows import MAX_CORRECTIONS
 from providers.contract import INTERRUPTED
 from runner.context.prompt import listed
 from runner.handoffs import read_handoff
+from runner.machine.state import DONE, VERIFICATION
 from runner.outcomes import refused
 from runner.reading import content, git
 from runner.refs import (accepted_ref, ancestor, confirmations, cycle_ref, integration_ref, plan_update, ref_at,
                          task_base_ref, update_commits)
 from runner.roles import (DEVELOPER, PLANNER, REVIEWER, ROLES, SECOND_REVIEWER, TESTER, changes, handoff_number,
                           handoff_path, outside_role)
-from runner.state import DONE, VERIFICATION
 
 # The project configuration. Only a person, by a commit of its own, changes the agents of a task in progress.
 CONFIG = "flexus.yaml"

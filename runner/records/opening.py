@@ -8,7 +8,7 @@ import datetime
 from statistics import median
 from typing import Callable
 
-from runner import state
+from runner.machine import state
 from runner.records import moments
 
 RUNNING, LOST, UNKNOWN, PASSED, FINISHED, STOPPED = "running", "lost", "unknown", "passed", "finished", "stopped"

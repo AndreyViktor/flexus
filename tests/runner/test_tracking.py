@@ -1,8 +1,8 @@
 """Merge of the tracking documents by task line and by section, without Git."""
 import unittest
 
-from runner import tracking
-from runner.tracking import BACKLOG, FINDINGS, PROGRESS
+from runner.machine import tracking
+from runner.machine.tracking import BACKLOG, FINDINGS, PROGRESS
 
 TABLE = "# Backlog\n\n| ID | Estado |\n| --- | --- |\n"
 

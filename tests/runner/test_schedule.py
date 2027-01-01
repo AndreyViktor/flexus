@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import CAUSES
-from runner import state
 from runner.cycle import LIMIT, REFUSED, RESUME, WAIT, Schedule, scheduled_event
+from runner.machine import state
 from runner.records import moments
 from runner.records.telemetry import Events
 

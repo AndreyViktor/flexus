@@ -15,7 +15,7 @@ import unittest
 
 from runner.install.data_folder import task_prefix
 from runner.install.runtime_files import runtime_files
-from runner.state import process_identity
+from runner.machine.state import process_identity
 
 
 # A wait ends with the event that it proves. This limit only detects a hang, so a loaded machine never reaches it.
@@ -194,7 +194,7 @@ else:
         for path in ("codex-executor", "tester", "reviewer"):
             overwrite(f"agents/{path}.md", "PAPEL CANDIDATO\n")
         for path in ("scripts/run-codex-tasks.py", "runner/cycle.py", "runner/gates/gates.py", "runner/delivery.py",
-                     "runner/records/telemetry.py", "runner/state.py", "providers/claude_code.py", "providers/codex.py",
+                     "runner/records/telemetry.py", "runner/machine/state.py", "providers/claude_code.py", "providers/codex.py",
                      "schemas/handoff-0.1.0.schema.json"):
             overwrite(path, "raise SystemExit(99)\n")
         overwrite("quality-gates/dogfood.json",

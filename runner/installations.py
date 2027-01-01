@@ -12,9 +12,10 @@ import os
 from pathlib import Path
 import sys
 
-from runner import executions, projects, state
+from runner import executions
 from runner.gates.gate_base import git
-from runner.locks import Busy, exclusive, versions_lock
+from runner.machine import projects, state
+from runner.machine.locks import Busy, exclusive, versions_lock
 from runner.runtimes import is_version_worktree, worktree_path
 
 DIRECTORY = "flexus-uses"
