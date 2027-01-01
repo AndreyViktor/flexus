@@ -99,6 +99,12 @@ class CodeRulesTests(CodeCase):
         self.fails({"app/view.py": "import db\n\nprint(db)\n", RULES: rules()}, r"app de importar db")
         self.passes({"app/view.py": "import json\n\nprint(json)\n", "db/view.py": "import app\n\nprint(app)\n"})
 
+    def test_import_between_folders_of_the_runner_that_the_map_does_not_foresee_fails(self):
+        self.start({RULES: (ROOT / RULES).read_text(encoding="utf-8")})
+        self.fails({"runner/gates/new.py": "from runner.machine import state\n\nprint(state)\n"},
+                   r"runner/gates/new\.py:1 importa runner\.machine: a fronteira impede runner\.gates")
+        self.passes({"runner/machine/new.py": "from runner.gates import gates\n\nprint(gates)\n"})
+
     def test_untracked_secret_fails_and_an_earlier_one_passes(self):
         secret = "sk-" + "ant-" + "Cd2" * 12
         source = f'print("{secret}")\n'

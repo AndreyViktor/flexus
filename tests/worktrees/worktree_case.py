@@ -193,9 +193,9 @@ else:
         overwrite("methodology/ENGINEERING-STANDARDS.md", "METODOLOGIA CANDIDATA\n")
         for path in ("codex-executor", "tester", "reviewer"):
             overwrite(f"agents/{path}.md", "PAPEL CANDIDATO\n")
-        for path in ("scripts/run-codex-tasks.py", "runner/cycle/cycle.py", "runner/gates/gates.py", "runner/delivery/delivery.py",
-                     "runner/records/telemetry.py", "runner/machine/state.py", "providers/claude_code.py", "providers/codex.py",
-                     "schemas/handoff-0.1.0.schema.json"):
+        for path in ("scripts/run-codex-tasks.py", "runner/cycle/cycle.py", "runner/gates/gates.py",
+                     "runner/delivery/delivery.py", "runner/records/telemetry.py", "runner/machine/state.py",
+                     "providers/claude_code.py", "providers/codex.py", "schemas/handoff-0.1.0.schema.json"):
             overwrite(path, "raise SystemExit(99)\n")
         overwrite("quality-gates/dogfood.json",
                   '[{"id": "candidate", "python": ["-c", "raise SystemExit(97)"]}]\n')

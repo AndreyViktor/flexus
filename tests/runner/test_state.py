@@ -15,8 +15,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from providers import HarnessError
-from providers.contract import Metrics
+from providers.contract import HarnessError, Metrics
 from runner.cycle import cycle
 from runner.delivery.delivery import altered_tests
 from runner.machine import state

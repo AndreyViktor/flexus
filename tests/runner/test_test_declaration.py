@@ -3,7 +3,8 @@ import json
 import unittest
 
 from flexus_config.configuration import ConfigError
-from runner.delivery import TEST_FILE, RecoverableError, read_handoff
+from runner.delivery.delivery import TEST_FILE, RecoverableError
+from runner.delivery.handoffs import read_handoff
 
 from delivery_case import RED_TEST, OLD_TEST, TESTER, DEVELOPER, REVIEWER, FULL, case, declare, judge, DeliveryCase
 

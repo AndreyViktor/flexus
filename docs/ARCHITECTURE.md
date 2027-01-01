@@ -17,21 +17,23 @@ A entrada dos comandos é `scripts/flexus-worktree.py`, que encaminha cada um à
 
 ## Pastas do runner
 
-Cada módulo de `runner` tem uma pasta pelo assunto ou um motivo para ficar na raiz. Um módulo novo entra nesta tabela, na pasta do assunto. Hoje só `runner/gates/` existe: os demais módulos seguem na raiz até mudarem para a pasta indicada, na T134. [Decisão](adr/0052-pastas-por-assunto.md).
+Cada módulo de `runner` tem uma pasta pelo assunto ou um motivo para ficar na raiz. Um módulo novo entra nesta tabela, na pasta do assunto. [Decisão](adr/0052-pastas-por-assunto.md).
 
-| Pasta | Assunto | Arquivos |
-| --- | --- | --- |
-| `runner/cycle/` | Ciclo: ordem das tarefas, retomada, prévia e fechamento | `attempts`, `backlog`, `checkouts`, `cycle`, `cycle_agents`, `cycle_backlog`, `cycle_closing`, `cycle_continuation`, `cycle_gates`, `cycle_preview`, `cycle_profiles`, `cycle_resume`, `cycle_sequence`, `cycle_start`, `options`, `reading`, `refs` |
-| `runner/delivery/` | Entrega por papéis, handoffs e correções | `checking`, `corrections`, `delivery`, `findings`, `flow`, `handoff_checks`, `handoffs`, `outcomes`, `refusals`, `reopening`, `resumption`, `roles`, `session`, `stage_session`, `suspension` |
-| `runner/gates/` | Gates e verificadores do código | `changed_code`, `code_limits`, `code_rules`, `doc_links`, `duplicates`, `failures`, `file_sizes`, `gate_base`, `gates`, `import_cycles`, `inner_imports`, `leaked_secrets`, `line_probe`, `module_imports`, `mutations`, `reuse` |
-| `runner/context/` | Pacote de contexto e prompt | `context`, `pinned_prompt`, `prompt`, `prompt_facts`, `validity` |
-| `runner/machine/` | Execuções na máquina: controle, limites, agenda e estado | `consult`, `controller`, `integration`, `limits`, `linux`, `locks`, `projects`, `scheduler`, `state`, `targets`, `tracking` |
-| `runner/install/` | Instalação, ativação e arquivos do runtime | `activation`, `data_folder`, `packaging`, `releases`, `runtime_compat`, `runtime_files` |
-| `runner/records/` | Relatórios, eventos e registros | `calibration`, `experiment`, `experiment_run`, `moments`, `notices`, `opening`, `prices`, `report_sections`, `status`, `telemetry`, `versions` |
-| `runner/` | Raiz: o pacote | `__init__` |
-| `runner/` | Raiz: nome procurado no commit por versões instaladas | `executions`, `home`, `installations`, `parallel`, `runtimes` |
-| `runner/` | Raiz: comando `python -m` documentado | `experiment_report`, `ledger`, `report`, `unnoticed` |
-| `runner/` | Raiz: declara as opções de todos os comandos, sem um grupo dono | `command_line` |
+A coluna `Importa` lista as pastas que cada uma pode importar. Os outros pares são fronteiras em [code-rules.json](../quality-gates/code-rules.json), e o gate `code-limits` reprova um import novo que atravesse uma delas. Um import novo previsto entra na coluna e sai das fronteiras na mesma tarefa. Os módulos da raiz não têm fronteira, então uma pasta ainda alcança outra por meio deles.
+
+| Pasta | Assunto | Arquivos | Importa |
+| --- | --- | --- | --- |
+| `runner/cycle/` | Ciclo: ordem das tarefas, retomada, prévia e fechamento | `attempts`, `backlog`, `checkouts`, `cycle`, `cycle_agents`, `cycle_backlog`, `cycle_closing`, `cycle_continuation`, `cycle_gates`, `cycle_preview`, `cycle_profiles`, `cycle_resume`, `cycle_sequence`, `cycle_start`, `options`, `reading`, `refs` | `context`, `delivery`, `gates`, `install`, `machine`, `records` |
+| `runner/delivery/` | Entrega por papéis, handoffs e correções | `checking`, `corrections`, `delivery`, `findings`, `flow`, `handoff_checks`, `handoffs`, `outcomes`, `refusals`, `reopening`, `resumption`, `roles`, `session`, `stage_session`, `suspension` | `context`, `cycle`, `gates`, `machine`, `records` |
+| `runner/gates/` | Gates e verificadores do código | `changed_code`, `code_limits`, `code_rules`, `doc_links`, `duplicates`, `failures`, `file_sizes`, `gate_base`, `gates`, `import_cycles`, `inner_imports`, `leaked_secrets`, `line_probe`, `module_imports`, `mutations`, `reuse` | `context`, `cycle`, `delivery`, `records` |
+| `runner/context/` | Pacote de contexto e prompt | `context`, `pinned_prompt`, `prompt`, `prompt_facts`, `validity` | `cycle`, `delivery`, `gates`, `machine`, `records` |
+| `runner/machine/` | Execuções na máquina: controle, limites, agenda e estado | `consult`, `controller`, `integration`, `limits`, `linux`, `locks`, `projects`, `scheduler`, `state`, `targets`, `tracking` | `context`, `cycle`, `delivery`, `gates`, `install`, `records` |
+| `runner/install/` | Instalação, ativação e arquivos do runtime | `activation`, `data_folder`, `packaging`, `releases`, `runtime_compat`, `runtime_files` | `cycle`, `gates`, `machine`, `records` |
+| `runner/records/` | Relatórios, eventos e registros | `calibration`, `experiment`, `experiment_run`, `moments`, `notices`, `opening`, `prices`, `report_sections`, `status`, `telemetry`, `versions` | `context`, `cycle`, `delivery`, `gates`, `machine` |
+| `runner/` | Raiz: o pacote | `__init__` | qualquer pasta |
+| `runner/` | Raiz: nome procurado no commit por versões instaladas | `executions`, `home`, `installations`, `parallel`, `runtimes` | qualquer pasta |
+| `runner/` | Raiz: comando `python -m` documentado | `experiment_report`, `ledger`, `report`, `unnoticed` | qualquer pasta |
+| `runner/` | Raiz: declara as opções de todos os comandos, sem um grupo dono | `command_line` | qualquer pasta |
 
 ## Runtime de dogfooding
 
