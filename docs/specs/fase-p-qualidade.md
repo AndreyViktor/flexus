@@ -286,6 +286,7 @@
 | A versão instalada antes da mudança consegue promover a nova, e o rollback volta à anterior. | Promoção e rollback simulados entre as duas. |
 
 - **Restrições.** As versões já instaladas procuram pelo nome `runner/home.py`, `runner/runtimes.py`, `runner/executions.py`, `runner/installations.py` e `runner/parallel.py` no commit para saber o que ele oferece. Esses cinco arquivos ficam na raiz do `runner` enquanto uma versão com essa conferência puder promover. Um teste só muda o caminho de um import ou de uma substituição, com declaração em `test_changes`.
+- **Ponto de partida.** Uma primeira entrega, feita em 2026-12-31, está na branch local `backup/t134`, de `f6fe84c` a `a08b635`. Os testes dela passaram, e ela foi recusada pelo limite de `test_changes`, que T138 corrige. Reaproveite esses commits e confira o resultado. O gate `code-limits` reprovou o crescimento de quatro arquivos grandes: `panel/live.py` (511 linhas, limite 508), `runner/report.py` (644, 642), `tests/runner/test_report.py` (740, 739) e `tests/runner/test_resume.py` (886, 884).
 - **Fora do escopo.** `panel` e as outras pastas do projeto.
 - **Documentação.** Arquitetura e dogfooding.
 
