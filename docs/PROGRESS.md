@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T112 · gates em lista e descrição da tarefa
 
-**A [revisão](handoffs/T112/4-reviewer.json) pediu correção.** O achado R1 bloqueia: a leitura periódica perde a rolagem da lista de gates e dos diagramas. Resultado e limites nas [evidências](evidence/T112.md). As frases dos gates entram nos catálogos depois da promoção.
+**O achado R1 da [revisão](handoffs/T112/4-reviewer.json) foi corrigido** e aguarda nova revisão: a leitura periódica voltou a manter a rolagem da lista de gates e dos diagramas. Resultado e limites nas [evidências](evidence/T112.md). As frases dos gates entram nos catálogos depois da promoção.
 
 **Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T112/1-technical_planner.json), com os critérios C1 a C7.
 

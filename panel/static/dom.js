@@ -44,6 +44,15 @@ export async function call(path, body) {
   return found;
 }
 
+/** Replace what the view shows. What scrolls and has a data-flow stays where the person left it. */
+export function redraw(view, items) {
+  // A node out of the page says that it is not scrolled, so the places are read before.
+  const places = new Map([...view.querySelectorAll("[data-flow]")].map(
+    ({ dataset, scrollLeft, scrollTop }) => [dataset.flow, { scrollLeft, scrollTop }]));
+  view.replaceChildren(...items);
+  for (const node of view.querySelectorAll("[data-flow]")) Object.assign(node, places.get(node.dataset.flow));
+}
+
 const clocks = new Set();
 
 /** Update a node now and each second while it is in the page, without reading the records again. */

@@ -1,5 +1,5 @@
 // Navigation, periodic reading and alerts. Each section says which data it reads and draws it.
-import { byId, call, el } from "./dom.js";
+import { byId, call, el, redraw } from "./dom.js";
 import { ROLE_NAMES } from "./format.js";
 import assistant from "./sections/assistant.js";
 import compare from "./sections/compare.js";
@@ -114,12 +114,7 @@ function draw() {
   const page = { project, overview, argument, chosen, opened, detail, redraw: draw, choose };
   const held = view.contains(document.activeElement) && nameOf(document.activeElement);
   // A diagram wider than the window and a long list of gates stay where the person left them.
-  const scrolled = new Map([...view.querySelectorAll("[data-flow]")].map(node => [node.dataset.flow, node]));
-  view.replaceChildren(...state.section.draw(state.found, page).flat().filter(Boolean));
-  for (const node of view.querySelectorAll("[data-flow]")) {
-    const { scrollLeft = 0, scrollTop = 0 } = scrolled.get(node.dataset.flow) || {};
-    Object.assign(node, { scrollLeft, scrollTop });
-  }
+  redraw(view, state.section.draw(state.found, page).flat().filter(Boolean));
   byId("tip").hidden = true;
   // The keyboard stays on the same link or control after a new reading, and the page stays where the person is reading.
   const again = linkOf(held);

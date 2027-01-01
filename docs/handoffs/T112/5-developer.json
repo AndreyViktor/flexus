@@ -1,0 +1,23 @@
+{
+  "version": "0.6.0",
+  "task": "T112",
+  "role": "developer",
+  "summary": "correção do R1: a rolagem da lista de gates e dos diagramas volta a sobreviver a um redesenho da página",
+  "evidence": ["docs/evidence/T112.md"],
+  "decisions": ["o redesenho com a rolagem mantida vira redraw em dom.js, para ter teste no Node; app.js não se importa num teste", "R2 a R6 não são high e ficaram sem alteração"],
+  "deviations": [
+    {"reason": "redraw fica com as outras ferramentas de montagem da página", "paths": ["panel/static/dom.js"]},
+    {"reason": "teste de regressão do R1", "paths": ["tests/panel/test_scroll.py"]}
+  ],
+  "components": [
+    {"path": "panel/static/dom.js", "symbols": ["redraw"]},
+    {"path": "panel/static/app.js", "symbols": ["draw"]}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_scroll.py", "symbols": ["ScrollTest.test_a_new_drawing_keeps_where_the_diagram_and_the_list_were_scrolled"]}
+  ],
+  "test_changes": [],
+  "resolutions": [
+    {"finding": "R1", "action": "scrollLeft e scrollTop são lidos antes de replaceChildren e devolvidos ao nó novo com o mesmo data-flow"}
+  ]
+}
