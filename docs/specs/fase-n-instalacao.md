@@ -478,15 +478,19 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 
 | Aceite | Verificação |
 | --- | --- |
-| Com entrega completa e válida, uma recusa automática de ação `unknown` segue para os gates e a revisão. | Caso equivalente ao de T120. |
+| Com entrega completa e válida, uma recusa automática que o agente aceitou segue para os gates e a revisão, seja qual for a ação: `unknown`, push, credencial, custo, rede ou escrita fora do projeto. | Um caso por ação, com o de T120 e o da limpeza de temporários de T132. |
 | Quando a ação recusada não pode ser lida, um comando posterior só conta como repetição se refizer a ação recusada. Um commit ou uma leitura comum não conta. | Mesma entrada repetida, parte sem risco, commit e leitura depois da recusa. |
 | Quando o Runner não consegue saber se houve repetição, a revisão recebe essa dúvida por escrito, com o motivo da recusa, e confere. | Prompt da revisão. |
-| O ciclo continua parando quando o agente insiste na ação, quando uma pessoa, uma regra ou um hook recusou, quando falta o detalhe da recusa, e quando a ação envolve push, credencial, custo, rede ou escrita fora do projeto. | Um caso por condição, com os testes atuais de T109. |
-| Um comando que mistura uma parte ilegível com uma dessas ações para o ciclo. | Script ilegível com push e com escrita fora do projeto. |
+| O ciclo continua parando quando o agente insiste na ação, inteira, dividida ou por outra ferramenta, quando uma pessoa, uma regra ou um hook recusou, quando a entrega fica incompleta sem a ação e quando o harness não informa o que foi recusado. | Um caso por condição, com os testes atuais de T109. |
+| Um comando que mistura uma parte ilegível com uma ação de risco segue a mesma regra, e o aviso cita a ação de risco. | Script ilegível com push e com escrita fora do projeto, com o agente desistindo e insistindo. |
+| A revisão confere no Git e nos handoffs que a ação barrada não foi feita por outro meio. O painel e o relatório mostram toda ação de risco barrada, mesmo quando o ciclo continua. | Prompt da revisão, tela da sessão e relatório. |
+| Quando a ação não pode ser lida, a mensagem e o painel dizem por quê, como caminho com variável, programa desconhecido ou comando complexo, e não só `unknown`. | Uma mensagem por motivo, sem o comando. |
 | Quando uma pessoa autoriza a retomada e o handoff do papel já está em commit e é válido, o ciclo vai direto aos gates, sem sessão nova. | Retomada com handoff válido, inválido e ausente, com a contagem de sessões. |
 | As instruções dos papéis dizem para abandonar a ação recusada, seguir com o resto e registrar no handoff o que deixou de ser feito. | Instruções dos papéis. |
 
 - **Decisão do plano.** Com a entrega incompleta, avaliar se vale continuar a mesma sessão, com o motivo da recusa, em vez de abrir outra. Se não valer, a parada atual fica.
+- **Decisão.** Uma ação barrada não aconteceu, então o que decide é o que o agente fez depois, e não o tipo da ação. Aprovada por uma pessoa em 2027-01-01, no lugar da regra de T109, que parava por toda ação de risco ou ilegível. A frase de `AGENTS.md` já foi mudada, e as instruções dos papéis mudam nesta tarefa.
+- **Codex.** O adaptador do Codex só informa quantas ações foram recusadas, então continua parando. Ler o detalhe dele fica fora do escopo.
 - **Restrições.** Nenhuma permissão nova, e a ação recusada nunca é executada pelo Runner. Comando e saída brutos não entram no registro.
 - **Achados ligados.** `T109/9#R3` trata da mesma repetição falsa. `T109/9#R7`, `R9` e `R10` afetam a leitura do que foi recusado e precisam ser resolvidos ou respondidos aqui, porque a ação ilegível deixa de parar o ciclo.
 - **Workflow.** `critical`, porque a tarefa afrouxa uma parada de segurança. Marcado por uma pessoa em 2027-01-01.
