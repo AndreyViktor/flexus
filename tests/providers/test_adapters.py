@@ -475,7 +475,7 @@ class AdapterTests(unittest.TestCase):
             with self.subTest(harness=name):
                 self.scenario(name)
                 metrics = self.launch(name).metrics
-                self.assertEqual((metrics.tool_output, metrics.reads), ({}, {}))
+                self.assertEqual((metrics.tool_output, metrics.reads, metrics.read_lines), ({}, {}, {}))
 
     def test_repeated_reads_of_a_tracked_file_keep_each_blob(self):
         self.tracked({"a.md": "um\n"})
@@ -515,7 +515,7 @@ class AdapterTests(unittest.TestCase):
             with self.subTest(harness=name):
                 self.scenario(name, events)
                 metrics = self.launch(name).metrics
-                self.assertEqual(metrics.reads, {"a.md": [self.blob("a.md")]})
+                self.assertEqual((metrics.reads, list(metrics.read_lines)), ({"a.md": [self.blob("a.md")]}, ["a.md"]))
                 text = json.dumps(dataclasses.asdict(metrics))
                 for forbidden in (secret, ".env", "solto", outside.name, "rastreado", "cat "):
                     self.assertNotIn(forbidden, text)

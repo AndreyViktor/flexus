@@ -79,10 +79,19 @@ function tools(found) {
 function files(found) {
   if (!found.files) return null;
   const again = say.total(found.files.map(file => file.repeated));
-  const note = again > 0
-    && `${say.plural(again, "leitura repetiu", "leituras repetiram")} um arquivo que não tinha mudado.`;
+  const unknown = say.total(found.files.map(file => file.unmeasured));
+  const note = [
+    again > 0 && `${say.plural(again, "leitura repetiu", "leituras repetiram")} linhas já lidas na mesma versão `
+      + "do arquivo.",
+    unknown > 0 && `Repetição não medida em ${say.plural(unknown, "leitura", "leituras")}, sem as linhas.`,
+  ].filter(Boolean).join(" ");
+  const shown = file => {
+    if (file.repeated == null) return "não medida";
+    const known = file.repeated ? String(file.repeated) : say.NONE;
+    return file.unmeasured ? `${known} (${file.unmeasured} não medida)` : known;
+  };
   const rows = list => table([wide("Arquivo"), number("Leituras"), number("Repetidas")],
-    list.map(file => [file.path, String(file.reads), file.repeated ? String(file.repeated) : say.NONE]));
+    list.map(file => [file.path, String(file.reads), shown(file)]));
   return part("Arquivos lidos", note,
     found.files.length ? rows(found.files.slice(0, SHOWN)) : empty("Nenhum arquivo do projeto lido até agora."),
     found.files.length > SHOWN

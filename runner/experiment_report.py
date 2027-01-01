@@ -315,6 +315,19 @@ def repetition(rows: list[dict], inputs: dict, approved: bool) -> tuple[dict, di
             {"proposed": proposed, "reason": reason, "minimum_share": REUSE_SHARE})
 
 
+def _condition(mine: list[dict]) -> dict:
+    """The positions of one task in one condition, summed."""
+    total = {"executions": len(mine), "accepted": sum(row["accepted"] for row in mine),
+             "cost_usd": round(sum(row["cost_usd"] for row in mine), 6),
+             **{key: sum(row[key] or 0 for row in mine) for key in METRICS if key not in (
+                 "initial_context_tokens", "max_context_tokens")},
+             "max_context_tokens": max((row["max_context_tokens"] or 0 for row in mine), default=0)}
+    # A position without the measure would count as zero.
+    if any(row["repeated_reads"] is None for row in mine):
+        total["repeated_reads"] = None
+    return total
+
+
 def build(inputs: dict) -> dict:
     """Pure: the same inputs, in any order, give the same document."""
     inputs = {**inputs, "executions": sorted(inputs["executions"], key=report._canonical)}
@@ -330,12 +343,7 @@ def build(inputs: dict) -> dict:
     for task in inputs["protocol"]["tasks"]:
         for condition in ("A", "B"):
             mine = [row for row in rows if row["task"] == task and row["condition"] == condition]
-            by_condition[f"{task}/{condition}"] = {
-                "executions": len(mine), "accepted": sum(row["accepted"] for row in mine),
-                "cost_usd": round(sum(row["cost_usd"] for row in mine), 6),
-                **{key: sum(row[key] or 0 for row in mine) for key in METRICS if key not in (
-                    "initial_context_tokens", "max_context_tokens")},
-                "max_context_tokens": max((row["max_context_tokens"] or 0 for row in mine), default=0)}
+            by_condition[f"{task}/{condition}"] = _condition(mine)
     repeated, reuse = repetition(rows, inputs, decision["decision"] == "aprovada")
     return {"decision": decision["decision"], "criterion": decision, "positions": rows, "exclusions": exclusions,
             "missing": missing, "by_task_and_condition": by_condition,

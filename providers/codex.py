@@ -43,6 +43,12 @@ class CodexTranscript(Transcript):
     # Last error message, until the session answers again.
     failure: str | None = None
 
+    def _command(self, command: str, output: object) -> None:
+        kind, directory, paths = tools.classify(command)
+        self.tool(kind, len(output) if isinstance(output, str) else 0)
+        for path, spec in paths:
+            self.files.add(path, directory, spec)
+
     def read(self, event: dict) -> None:
         kind = event.get("type")
         if kind == "thread.started":
@@ -57,11 +63,7 @@ class CodexTranscript(Transcript):
             elif item["type"] == "error":
                 self.report("warning", item["message"])
             elif item["type"] == "command_execution" and isinstance(item.get("command"), str):
-                kind, directory, paths = tools.classify(item["command"])
-                output = item.get("aggregated_output")
-                self.tool(kind, len(output) if isinstance(output, str) else 0)
-                for path in paths:
-                    self.files.add(path, directory)
+                self._command(item["command"], item.get("aggregated_output"))
             elif item["type"] == "file_change":
                 self.tool(tools.EDIT, 0)
             elif item["type"] in ("mcp_tool_call", "web_search"):

@@ -397,7 +397,7 @@ class CorrectionTests(unittest.TestCase):
         self.assertEqual(last["input_tokens"], {"value": None, "origin": report.ABSENT})
         self.assertEqual(last["max_context_tokens"], {"value": 900, "origin": report.REPORTED})
         self.assertEqual(last["recoveries"], {"value": 2, "origin": report.MEASURED})
-        self.assertEqual(last["repeated_reads"], {"value": 1, "origin": report.MEASURED})
+        self.assertEqual(last["repeated_reads"], {"value": None, "origin": report.ABSENT})
         self.assertEqual(last["tool_output"], {"value": {"Bash": 40, "Read": 2}, "origin": report.MEASURED})
         self.assertEqual(last["duration_seconds"]["origin"], report.MEASURED)
         # Without models nor date, prices.estimate gives no value for the other records.

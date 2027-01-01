@@ -56,6 +56,8 @@ class Metrics:
     tool_output: dict[str, dict[str, int]] | None = None
     # Tracked file read, relative to the project, to the blob ID of each read, in order.
     reads: dict[str, list[str]] | None = None
+    # For each read of reads, the [first, last] lines that it showed, or None when they cannot be known.
+    read_lines: dict[str, list] | None = None
     # Each response once, in order of arrival: [model, uncached, cache write, cache read, output]. None without them.
     # The output is the final count of the message, or null when the harness did not report it.
     responses: list[list] | None = None
@@ -195,7 +197,8 @@ class Transcript:
     def measure(self, duration: float) -> Metrics:
         """Keep only numbers, so that no text of a session reaches the metrics."""
         known = {field.name for field in fields(Metrics)} - {"models", "incremental_divergence", "partial",
-                                                              "tool_output", "reads", "responses",
+                                                              "tool_output", "reads", "read_lines",
+                                                              "responses",
                                                               "refusals"}
         values = {name: value for name, value in self.metrics.items() if name in known and type(value) in (int, float)}
         models = self.metrics.get("models")
@@ -227,9 +230,7 @@ class Transcript:
         values["tool_output"] = {kind: {key: total[key] for key in ("calls", "chars")}
                                  for kind, total in self.tools.items() if kind in tools.CLASSES
                                  and all(type(total.get(key)) is int for key in ("calls", "chars"))}
-        values["reads"] = {path: list(blobs) for path, blobs in self.files.reads.items()
-                           if not Path(path).is_absolute() and ".." not in Path(path).parts
-                           and all(tools.BLOB.fullmatch(blob) for blob in blobs)}
+        values["reads"], values["read_lines"] = self.files.kept()
         found = self.metrics.get("refusals")
         if isinstance(found, list) and all(map(_refusal, found)):
             values["refusals"] = [{key: item[key] for key in ("tool", "by", "action", "paths", "repeated")}

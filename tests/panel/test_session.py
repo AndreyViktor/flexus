@@ -6,9 +6,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from page_case import draw
 from panel_case import DEVELOPER, PLANNER, REVIEWER, ROOT, SECOND, TESTER, inputs, record
 
-from panel import records, session
+from panel import performance, records, session
 from runner import report
 
 MODEL = "claude-opus-5-5"
@@ -23,7 +24,8 @@ def detail(raw, project=ROOT / "ausente", **known):
 class DetailTest(unittest.TestCase):
     RAW = record(responses=[[MODEL, 2, 500, 20000, 100], [MODEL, 3, 300, 30000, None], [MODEL, 5, 200, 50000, 1900]],
                  tool_output={"search": {"calls": 9, "chars": 50}, "read": {"calls": 2, "chars": 4000}},
-                 reads={"b.py": ["x"], "a.py": ["x", "y", "y"]})
+                 reads={"b.py": ["x"], "a.py": ["x", "y", "y"]},
+                 read_lines={"b.py": [None], "a.py": [[[1, 5]], [[1, 5]], [[5, 9]]]})
 
     def test_context_of_each_answer(self):
         found = detail(self.RAW)
@@ -35,8 +37,8 @@ class DetailTest(unittest.TestCase):
         self.assertEqual(found["tools"], [{"tool": "read", "calls": 2, "chars": 4000},
                                           {"tool": "search", "calls": 9, "chars": 50}])
         # The third read of a.py brought nothing new.
-        self.assertEqual(found["files"], [{"path": "a.py", "reads": 3, "repeated": 1},
-                                          {"path": "b.py", "reads": 1, "repeated": 0}])
+        self.assertEqual(found["files"], [{"path": "a.py", "reads": 3, "repeated": 1, "unmeasured": 0},
+                                          {"path": "b.py", "reads": 1, "repeated": None, "unmeasured": 1}])
 
     def test_resolved_refusals_of_the_session(self):
         item = {"tool": "Bash", "by": "classifier", "action": "delete", "paths": ["a.txt"], "repeated": False}
@@ -56,6 +58,23 @@ class DetailTest(unittest.TestCase):
         row, = records.sessions(report.build(found), found["records"], found["prices"])
         known = {"session": {(DEVELOPER, MODEL, "high"): usual}, "checks": {}}
         self.assertEqual(session.detail(self.RAW, row, known, ROOT)["usual"], usual)
+
+    def test_page_says_when_repetition_was_not_measured(self):
+        for raw in (self.RAW, record(reads={"a.py": ["x", "x"]}, read_lines=None)):
+            with self.subTest(lines=raw["read_lines"]):
+                drawn, = draw("detail.js", ["detail", {"detail": detail(raw), "gates": {}}, "#status", "T001", None])
+                self.assertIn("não medida", drawn["text"])
+
+
+class PerformancePageTest(unittest.TestCase):
+    def test_role_without_lines_says_not_measured(self):
+        raw = record(reads={"a.py": ["x", "x"]}, read_lines=None)
+        found = inputs([raw])
+        document = report.build(found)
+        rows = records.sessions(document, found["records"], found["prices"])
+        roles = performance.performance(document, [], rows)["roles"]
+        self.assertEqual((roles[DEVELOPER]["repeated_reads"], roles[DEVELOPER]["measured_sessions"]), (None, 0))
+        drawn, = draw("sections/performance.js", ["roles", roles])
 
 
 class DeliveryTest(unittest.TestCase):

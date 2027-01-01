@@ -64,15 +64,6 @@ def _tools(record: dict) -> list[dict] | None:
                    for name, used in record["tool_output"].items()), key=lambda item: -(item["chars"] or 0))
 
 
-def _files(record: dict) -> list[dict] | None:
-    """Files of the project that the session read. A read of an unchanged file is repeated."""
-    if record["reads"] is None:
-        return None
-    return sorted(({"path": path, "reads": len(blobs),
-                    "repeated": sum(blob == before for before, blob in zip(blobs, blobs[1:]))}
-                   for path, blobs in record["reads"].items()), key=lambda item: (-item["reads"], item["path"]))
-
-
 def _refusals(record: dict) -> list[dict] | None:
     """Refused permissions that the session resolved. A denied one stopped the cycle."""
     if record["refusals"] is None or record["result"] in (None, telemetry.DENIED):
@@ -83,7 +74,7 @@ def _refusals(record: dict) -> list[dict] | None:
 def detail(record: dict, row: dict, known: dict, project: Path) -> dict:
     """The row of the session with its raw record. Known has the usual times of panel.live."""
     return {**row, "stage": record["stage"], "tokens": {kind: record[key] for kind, key in KINDS.items()},
-            "context": _context(record), "tools": _tools(record), "files": _files(record),
+            "context": _context(record), "tools": _tools(record),
             "refusals": _refusals(record),
             "usual": known["session"].get((row["role"], row["model"], row["effort"])),
             "delivery": delivery(project, row)}

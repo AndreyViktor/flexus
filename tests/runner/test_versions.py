@@ -62,11 +62,14 @@ EXPECTED = {
 UNVERSIONED = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
                 "output_tokens", "cost_usd", "denials", "result"},)
 UNVERSIONED += (UNVERSIONED[0] | {"effort"}, UNVERSIONED[0] | {"effort", "cause", "renews_at", "limit", "overage"})
-ADDED = {"0.6.0": ("refusals",), "0.5.0": ("cost_difference", "refusals"),
-         "0.4.0": ("responses", "estimated_cost", "cost_difference", "refusals"),
-         "0.3.0": ("tool_output", "reads", "responses", "estimated_cost", "cost_difference", "refusals"),
+ADDED = {"0.7.0": ("read_lines",), "0.6.0": ("refusals", "read_lines"),
+         "0.5.0": ("cost_difference", "refusals", "read_lines"),
+         "0.4.0": ("responses", "estimated_cost", "cost_difference", "refusals", "read_lines"),
+         "0.3.0": ("tool_output", "reads", "responses", "estimated_cost", "cost_difference", "refusals",
+                   "read_lines"),
          "0.2.0": ("calls", "initial_context_tokens", "max_context_tokens", "incremental_divergence", "partial",
-                   "tool_output", "reads", "responses", "estimated_cost", "cost_difference", "refusals")}
+                   "tool_output", "reads", "responses", "estimated_cost", "cost_difference", "refusals",
+                   "read_lines")}
 
 
 def missing_fixtures() -> list[str]:
@@ -206,7 +209,7 @@ class RecordFixtureTests(unittest.TestCase):
     def test_each_record_fixture_is_read(self):
         self.assertEqual(len(telemetry.read_lines(RECORDS / "unversioned.jsonl")), 3)
         self.check()
-        with patch.object(telemetry, "VERSION", "0.8.0"):
+        with patch.object(telemetry, "VERSION", "0.9.0"):
             self.check()
 
     def test_added_and_earlier_are_derived(self):
@@ -218,7 +221,7 @@ class RecordFixtureTests(unittest.TestCase):
 
     def test_unknown_versions_are_refused(self):
         record = telemetry.read_lines(RECORDS / "0.6.0.jsonl")[0]
-        for version in ("0.1.0", "0.8.0", "0.6", None):
+        for version in ("0.1.0", "0.9.0", "0.6", None):
             with self.subTest(version=version):
                 with self.assertRaisesRegex(ValueError, "Formato de registro de sessão desconhecido"):
                     telemetry.normalize({**record, "version": version})
@@ -231,8 +234,8 @@ class FixturePresenceTests(unittest.TestCase):
         self.assertEqual(missing_fixtures(), [])
 
     def test_a_raised_version_without_fixture_names_the_file(self):
-        with patch.object(telemetry, "EVENT_VERSION", "0.20.0"), patch.object(telemetry, "VERSION", "0.8.0"):
-            self.assertEqual(missing_fixtures(), ["fixtures/events/0.20.0.ndjson", "fixtures/records/0.8.0.jsonl"])
+        with patch.object(telemetry, "EVENT_VERSION", "0.20.0"), patch.object(telemetry, "VERSION", "0.9.0"):
+            self.assertEqual(missing_fixtures(), ["fixtures/events/0.20.0.ndjson", "fixtures/records/0.9.0.jsonl"])
 
 
 if __name__ == "__main__":

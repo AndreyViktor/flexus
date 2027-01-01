@@ -172,7 +172,8 @@ class ExperimentReportTests(unittest.TestCase):
         tokens = dict(input_tokens=1000, cached_input_tokens=200, output_tokens=50, uncached_input_tokens=800,
                       cache_write_tokens=30, cache_read_tokens=200)
         line = record("T901", "reviewer", 2, "c01", cost_usd=0.5, duration_seconds=5.0, calls=7,
-                      initial_context_tokens=4000, max_context_tokens=9000, reads={"a.py": ["x", "x"]}, **tokens)
+                      initial_context_tokens=4000, max_context_tokens=9000, reads={"a.py": ["x", "x"]},
+                      read_lines={"a.py": [[[1, 2]], [[2, 3]]]}, **tokens)
         with (self.runs / "c01.jsonl").open("a", encoding="utf-8") as file:
             file.write(json.dumps(line) + "\n")
         with (self.runs / "c01.events.ndjson").open("a", encoding="utf-8") as file:

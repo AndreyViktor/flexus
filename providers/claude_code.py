@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 
-from . import tools
+from . import line_ranges, tools
 from .refusals import Refusals
 from .contract import (CONFIGURATION, MODEL_ACCESS, PROVIDER, QUOTA, SECURITY, TOKEN_CATEGORIES, UNKNOWN, Harness, HarnessError,
                        Interruption, Transcript, model_name, renewal)
@@ -93,6 +93,27 @@ def first_prompt(lines: list) -> str | None:
                              if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str))
         return None
     return None
+
+
+def _text(output: object) -> str:
+    """The text of the result of a tool, in either of its forms."""
+    if isinstance(output, str):
+        return output
+    if not isinstance(output, list):
+        return ""
+    return "".join(item["text"] for item in output
+                   if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str))
+
+
+def _seen(paths: list, numbered: bool, text: str, failed: object) -> list:
+    """The paths of a call with the lines that its result really showed."""
+    if numbered:
+        spec = None if failed else line_ranges.numbered(text)
+        return [(path, spec) for path, _ in paths]
+    # The harness kept a long output in a file and showed only its start.
+    if text.startswith("<persisted-output>"):
+        return [(path, None) for path, _ in paths]
+    return paths
 
 
 class ClaudeTranscript(Transcript):
@@ -207,12 +228,13 @@ class ClaudeTranscript(Transcript):
             return
         kind, directory, paths = TOOLS.get(name, tools.OTHER), None, []
         if name == "Read" and isinstance(arguments.get("file_path"), str):
-            paths = [arguments["file_path"]]
+            # The lines come from the result, which numbers them.
+            paths = [(arguments["file_path"], None)]
         elif name == "Bash" and isinstance(arguments.get("command"), str):
             kind, directory, paths = tools.classify(arguments["command"])
         if self.pending is None:
             self.pending = {}
-        self.pending[identity] = (kind, directory, paths)
+        self.pending[identity] = (kind, directory, paths, name == "Read")
 
     def _results(self, message: object) -> None:
         """Count each result of a known call once. A result in another form stays out."""
@@ -225,18 +247,11 @@ class ClaudeTranscript(Transcript):
             call = self.pending.pop(block.get("tool_use_id"), None) if isinstance(block.get("tool_use_id"), str) else None
             if call is None:
                 continue
-            output = block.get("content")
-            if isinstance(output, str):
-                chars = len(output)
-            elif isinstance(output, list):
-                chars = sum(len(item["text"]) for item in output
-                            if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str))
-            else:
-                chars = 0
-            kind, directory, paths = call
-            self.tool(kind, chars)
-            for path in paths:
-                self.files.add(path, directory)
+            kind, directory, paths, numbered = call
+            text = _text(block.get("content"))
+            self.tool(kind, len(text))
+            for path, spec in _seen(paths, numbered, text, block.get("is_error")):
+                self.files.add(path, directory, spec)
 
     def _limit(self, info: object) -> None:
         """Read a limit notice. It also arrives in sessions that work, so an unexpected form is ignored."""

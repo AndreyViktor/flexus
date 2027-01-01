@@ -70,7 +70,7 @@ function filled(tools) {
     || say.NONE;
 }
 
-function roles(found) {
+export function roles(found) {
   const names = say.ROLES.filter(name => found[name]);
   return card("Contexto de cada papel",
     "O contexto volta inteiro a cada resposta, então ele pesa no tempo e no custo. Medianas por sessão, em tokens.",
@@ -78,8 +78,8 @@ function roles(found) {
       number("Leituras repetidas"), wide("O que mais encheu o contexto")],
     names.map(name => {
       const own = found[name];
-      const again = own.repeated_reads == null ? say.NONE
-        : (own.repeated_reads / own.sessions).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+      const again = own.repeated_reads == null ? "não medida"
+        : (own.repeated_reads / own.measured_sessions).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
       return [role(name), say.count(own.initial_context_tokens), say.count(own.max_context_tokens),
         say.count(own.calls), again, filled(own.tools)];
     })) : empty("Nenhuma sessão com esses dados."));

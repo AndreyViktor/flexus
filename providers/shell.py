@@ -141,6 +141,70 @@ class Script(NamedTuple):
     expands: bool
     # Whether each command runs only after the one before it succeeded, in the same shell.
     chained: bool
+    # Commands, by position, whose output goes to a pipe or a file.
+    hidden: frozenset[int] = frozenset()
+
+
+# A pipe, and not ||.
+PIPE = re.compile(r"(?<!\|)\|(?!\|)")
+# Words that close a group of commands, whose output the redirection after them takes.
+CLOSERS = frozenset({"done", "fi", "esac", "}"})
+
+
+class _Reader:
+    """The simple commands found so far, from the tokens of one command."""
+
+    def __init__(self):
+        self.segments, self.words, self.redirects, self.pending, self.fd = [], [], [], None, ""
+        # What separates the last command read from the next one.
+        self.between, self.chained, self.hidden = "", True, set()
+
+    def redirection(self, token: str) -> None:
+        if token not in REDIRECTIONS:
+            raise ValueError("separador junto de redirecionamento")
+        self.pending = token
+        self.fd = self.words.pop() if self.words and self.words[-1].isdigit() else ""
+
+    def separator(self, token: str) -> None:
+        if self.words or self.redirects:
+            self._close()
+            self.between = ""
+        self.between += token.replace("\n", "") or ("" if self.between else "\n")
+        self.words, self.redirects, self.pending = [], [], None
+        if PIPE.search(token) and self.segments:
+            last = len(self.segments) - 1
+            grouped = ")" in self.between or CLOSERS.intersection(self.segments[last][0][:1])
+            self.hidden.update(range(last + 1) if grouped else [last])
+
+    def word(self, token: str) -> None:
+        segments = self.segments
+        if not (self.words or self.redirects) and self.between != ("&&" if segments else "") and (
+                segments or self.between.strip()):
+            self.chained = False
+        if self.pending is None:
+            self.words.append(token)
+        else:
+            self._target(token)
+
+    def _target(self, token: str) -> None:
+        # zsh reads >! as a redirection that overwrites, not as a file named "!".
+        if ">" in self.pending and token.startswith("!"):
+            raise ValueError("redirecionamento do zsh")
+        duplicated = self.pending.endswith("&") and (token.isdigit() or token == "-")
+        # Only the standard error may go elsewhere without taking the output away.
+        if ">" in self.pending and self.fd != "2" and not duplicated:
+            self._hide()
+        if not duplicated and token != "/dev/null":
+            self.redirects.append(("write" if ">" in self.pending else "read", token))
+        self.pending = None
+
+    def _hide(self) -> None:
+        current = len(self.segments)
+        grouped = CLOSERS.intersection(self.words[:1]) if self.words else ")" in self.between
+        self.hidden.update(range(current + 1) if grouped else [current])
+
+    def _close(self) -> None:
+        self.segments.append((self.words, self.redirects))
 
 
 def read(command: str) -> Script:
@@ -148,41 +212,20 @@ def read(command: str) -> Script:
     command = _clean(command)
     lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
     lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
-    segments, words, redirects, pending = [], [], [], None
-    # What separates the last command read from the next one.
-    between, chained = "", True
+    found = _Reader()
     for token in lexer:
         if token and set(token) <= set(PUNCTUATION):
             if "<<" in token:
                 raise ValueError("here-string")
             if "<" in token or ">" in token:
-                if token not in REDIRECTIONS:
-                    raise ValueError("separador junto de redirecionamento")
-                pending = token
-                if words and words[-1].isdigit():
-                    words.pop()
+                found.redirection(token)
             else:
-                if words or redirects:
-                    segments.append((words, redirects))
-                    between = ""
-                between += token.replace("\n", "") or ("" if between else "\n")
-                words, redirects, pending = [], [], None
-            continue
-        if not (words or redirects) and between != ("&&" if segments else "") and (segments or between.strip()):
-            chained = False
-        if pending is None:
-            words.append(token)
+                found.separator(token)
         else:
-            # zsh reads >! as a redirection that overwrites, not as a file named "!".
-            if ">" in pending and token.startswith("!"):
-                raise ValueError("redirecionamento do zsh")
-            duplicated = pending.endswith("&") and (token.isdigit() or token == "-")
-            if not duplicated and token != "/dev/null":
-                redirects.append(("write" if ">" in pending else "read", token))
-            pending = None
-    if words or redirects:
-        segments.append((words, redirects))
-    return Script(segments, "$" in command or "`" in command, chained)
+            found.word(token)
+    if found.words or found.redirects:
+        found.segments.append((found.words, found.redirects))
+    return Script(found.segments, "$" in command or "`" in command, found.chained, frozenset(found.hidden))
 
 
 def _arguments(words: list[str], options: Options) -> tuple[list[str], list[str], list[str]] | None:

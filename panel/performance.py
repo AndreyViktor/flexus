@@ -89,6 +89,8 @@ def _roles(document: dict, rows: list[dict]) -> dict:
         own = [row for row in rows if row["role"] == role]
         found[role] = {"sessions": group["records"], "tools": group["tool_output"]["value"],
                        "repeated_reads": group["repeated_reads"]["value"],
+                       "measured_sessions": group["repeated_reads"]["sessions"],
+                       "unmeasured_reads": group["unmeasured_reads"]["value"],
                        **{key: middle(own, key) for key in ("initial_context_tokens", "max_context_tokens", "calls")}}
     return found
 

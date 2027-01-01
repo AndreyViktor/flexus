@@ -405,7 +405,7 @@ class PromotionTests(WorktreeCase):
                          {("claude-code", "efficient", "claude-haiku-5-5", "claude-haiku-5-5", "max", None),
                           ("codex", "efficient", "gpt-6-luna", None, "max", None),
                           ("codex", "reasoning", "gpt-6.2-astra", None, None, None)})
-        self.assertEqual({record["version"] for record in records}, {"0.7.0"})
+        self.assertEqual({record["version"] for record in records}, {"0.8.0"})
         self.assertEqual(self.git(self.dev, "diff", self.first, "HEAD", "--", "flexus.yaml"), "")
         self.assertEqual(self.git(self.runtime, "status", "--porcelain", "--ignored"), "")
 

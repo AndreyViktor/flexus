@@ -106,6 +106,7 @@ def sessions(document: dict, records: list[dict], table: dict) -> list[dict]:
         row["cost_origin"] = {"cost_usd": "harness", "estimated_cost_usd": "estimated"}.get(origin)
         row["parts"] = parts(record, row["cost"], table)
         row["day"] = day(row)
+        row["files"] = session["files"]
         rows.append((index, row))
     ordered = [row for _, row in sorted(rows, key=lambda found: found[0])]
     classify(ordered)

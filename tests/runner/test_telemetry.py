@@ -106,19 +106,6 @@ class ReadTests(unittest.TestCase):
         self.assertEqual((record["version"], record["tool_output"], record["reads"]),
                          (telemetry.VERSION, {"git": {"calls": 1, "chars": 3}}, {"a.md": ["0" * 40]}))
 
-    def test_repeated_reads_within_the_session_and_across_roles_of_the_task(self):
-        same, other, changed = "a" * 40, "b" * 40, "c" * 40
-        def line(task, role, session, reads):
-            return {**dict.fromkeys(telemetry.KEYS), "task": task, "role": role, "session": session, "reads": reads}
-        records = [line("T001", "developer", 2, {"a.md": [same], "b.md": [changed]}),
-                   line("T001", "technical_planner", 1, {"a.md": [same, same], "b.md": [other]}),
-                   line("T002", "developer", 1, {"a.md": [same, same]}),
-                   line("T001", "reviewer", 3, None)]
-        counts = [(item["task"], item["role"], item["session_same"], item["session_changed"], item["task_same"],
-                   item["task_changed"]) for item in telemetry.repeated_reads(records)]
-        self.assertEqual(counts, [("T001", "technical_planner", 1, 0, 0, 0), ("T001", "developer", 0, 0, 1, 1),
-                                  ("T001", "reviewer", None, None, None, None), ("T002", "developer", 1, 0, 0, 0)])
-
     def test_version_020_reads_new_fields_as_none(self):
         read = telemetry.normalize(VERSION_020)
         self.assertEqual((read["version"], read["calls"], read["partial"], read["incremental_divergence"],

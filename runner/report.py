@@ -19,7 +19,7 @@ from flexus_config.configuration import resolve_config
 from runner import ledger
 from runner.cycle import backlog
 from runner.delivery.findings import BACKLOGGED
-from runner.records import calibration, opening, prices, report_sections, telemetry, versions
+from runner.records import calibration, opening, prices, report_sections, rereads, telemetry, versions
 from runner.records.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 
 PATHS = Path(__file__).resolve().parents[1] / "defaults/paths-0.1.0.json"
@@ -34,9 +34,10 @@ TOKENS = ("input_tokens", "cached_input_tokens", "output_tokens", "uncached_inpu
 ORIGINS = {**dict.fromkeys(TOKENS, REPORTED), "calls": REPORTED, "initial_context_tokens": REPORTED,
            "max_context_tokens": REPORTED, "cost_usd": REPORTED, "duration_seconds": MEASURED,
            "estimated_cost_usd": ESTIMATED, "recoveries": MEASURED, "tool_output_chars": MEASURED,
-           "repeated_reads": MEASURED}
+           "repeated_reads": MEASURED, "unmeasured_reads": MEASURED}
 # Values summed in a group. The context fields keep the first and the largest instead.
-SUMMED = (*TOKENS, "calls", "duration_seconds", "cost_usd", "estimated_cost_usd", "recoveries", "repeated_reads")
+SUMMED = (*TOKENS, "calls", "duration_seconds", "cost_usd", "estimated_cost_usd", "recoveries", "repeated_reads",
+          "unmeasured_reads")
 DIMENSIONS = ("task", "role", "task_attempt", "model", "effort", "configuration", "purpose", "comparable", "review_rule")
 # Dimensions that also compare quality, size and rework.
 COMPARED = ("model", "effort", "configuration", "review_rule")
@@ -184,14 +185,13 @@ def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict
     for event in events:
         if event["event"] == "recovery":
             recovered[(event["cycle"], event["task"], event["session"])] += 1
-    reads = {(row["task"], row["session"], row["role"]): row for row in telemetry.repeated_reads(records)}
+    found = [starts.get((record["cycle"], record["task"], record["session"])) for record in records]
+    # The experiment repeats a task on purpose, so each of its cycles is compared only with itself.
+    reads = rereads.count(records, [(record["task"], record["cycle"] if (start or {}).get("purpose") == "experiment"
+                                     else None) for record, start in zip(records, found)])
     sessions = []
-    for record in records:
-        start = starts.get((record["cycle"], record["task"], record["session"]))
+    for record, start, read in zip(records, found, reads):
         estimate = record["estimated_cost"] or prices.estimate(record, table)
-        row = reads.get((record["task"], record["session"], record["role"]), {})
-        repeated = None if row.get("session_same") is None else sum(
-            row[key] for key in ("session_same", "session_changed", "task_same", "task_changed"))
         tool = record["tool_output"]
         session = {key: record.get(key) for key in FIELDS if key in record}
         session.update(session=record["session"],
@@ -205,7 +205,7 @@ def _sessions(records: list[dict], events: list[dict], table: dict, starts: dict
                        approximate=estimate["approximate"],
                        cost_difference=prices.difference(record.get("cost_usd"), estimate["usd"]),
                        recoveries=recovered[(record["cycle"], record["task"], record["session"])] if start else None,
-                       repeated_reads=repeated,
+                       **read,
                        tool_output=None if tool is None else {name: tool[name].get("chars") for name in sorted(tool)})
         sessions.append(session)
     return sessions
@@ -217,7 +217,7 @@ def _shown(session: dict) -> dict:
                                            "approximate", "cost_difference")}
     for key in (*SUMMED, "initial_context_tokens", "max_context_tokens"):
         shown[key] = _value(session[key], ORIGINS.get(key, MEASURED))
-    shown["tool_output"] = _value(session["tool_output"], MEASURED)
+    shown.update(tool_output=_value(session["tool_output"], MEASURED), files=session["files"])
     return shown
 
 

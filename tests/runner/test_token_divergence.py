@@ -94,12 +94,12 @@ class TelemetryTests(unittest.TestCase):
     def test_progress_writes_the_difference_as_version_0_6_0(self):
         values, cost, difference = SESSIONS["T030"]
         record = self.written(haiku_metrics(values, cost))
-        self.assertEqual((record["version"], record["cost_difference"]), ("0.7.0", difference))
+        self.assertEqual((record["version"], record["cost_difference"]), ("0.8.0", difference))
 
     def test_difference_within_five_percent_is_written_as_null(self):
         values, cost, difference = SESSIONS["T034 tester 3"]
         record = self.written(haiku_metrics(values, cost))
-        self.assertEqual((record["version"], record["cost_difference"]), ("0.7.0", None))
+        self.assertEqual((record["version"], record["cost_difference"]), ("0.8.0", None))
 
     def test_partial_session_writes_the_incremental_reason(self):
         values, cost, _ = SESSIONS["T030"]

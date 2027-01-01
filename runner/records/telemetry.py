@@ -21,7 +21,7 @@ from runner.records.versions import order
 
 DIRECTORY = "flexus-runs"
 # Version of the session record. Records without one predate it.
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 # Keys missing from each earlier version, so that a record of that version is read with them as None.
 # Derived from runner.records.versions.RECORD_HISTORY.
 ADDED = {version: tuple(key for later in versions.record_versions() if order(later) > order(version)
@@ -232,34 +232,6 @@ def interventions(events: Sequence[dict]) -> dict[str, int]:
               and event.get("cycle") not in requested):
             counts["stop"] += 1
     return counts
-
-
-def repeated_reads(records: Sequence[dict]) -> list[dict]:
-    """Count, for each record, reads of a path already read with the same or another blob.
-
-    Session counts compare with earlier reads of the same session, and task counts with sessions before it in the same
-    task. Records are ordered by task and session. A record without reads has the four counts as None.
-    """
-    ordered = sorted(records, key=lambda record: (record["task"] or "", record["session"] or 0))
-    last_of_task: dict[str, dict[str, str]] = {}
-    result = []
-    for record in ordered:
-        counts = dict.fromkeys(("session_same", "session_changed", "task_same", "task_changed"))
-        reads = record.get("reads")
-        if isinstance(reads, dict):
-            counts = dict.fromkeys(counts, 0)
-            earlier = last_of_task.setdefault(record["task"], {})
-            for path, blobs in reads.items():
-                for index, blob in enumerate(blobs):
-                    if index:
-                        counts["session_same" if blob == blobs[index - 1] else "session_changed"] += 1
-                    elif path in earlier:
-                        counts["task_same" if blob == earlier[path] else "task_changed"] += 1
-            for path, blobs in reads.items():
-                if blobs:
-                    earlier[path] = blobs[-1]
-        result.append({"task": record["task"], "role": record["role"], "session": record["session"], **counts})
-    return result
 
 
 def describe(sessions: Sequence[Metrics]) -> str:
