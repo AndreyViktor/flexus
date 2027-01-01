@@ -1,0 +1,34 @@
+{
+  "version": "0.6.0",
+  "task": "T125",
+  "role": "tester",
+  "red": {
+    "gate": "runner-recovery",
+    "test": "test_a_round_that_waited_decides_again_and_the_command_runs_once (test_turn_reuse.TurnReuseTests)",
+    "cause": "AssertionError: 2 != 1"
+  },
+  "tests": [
+    {"path": "tests/runner/test_turn_reuse.py", "symbols": ["TurnReuseTests.test_a_round_that_waited_decides_again_and_the_command_runs_once"], "criteria": ["C1", "C4"]},
+    {"path": "tests/runner/test_turn_reuse.py", "symbols": ["TurnReuseTests.test_every_round_that_waited_reuses_the_pass_and_the_command_runs_once"], "criteria": ["C5"]},
+    {"path": "tests/runner/test_turn_reuse.py", "symbols": ["TurnReuseTests.test_a_failure_recorded_while_waiting_is_not_hidden_by_an_earlier_pass"], "criteria": ["C2"]},
+    {"path": "tests/runner/test_turn_reuse.py", "symbols": ["TurnReuseTests.test_a_pass_recorded_while_waiting_counts_only_when_it_matches_the_decision"], "criteria": ["C3"]},
+    {"path": "tests/runner/test_turn_reuse.py", "symbols": ["TurnReuseTests.test_results_are_reported_inside_the_turn"], "criteria": ["C1"]},
+    {"path": "tests/worktrees/test_runtime_signals.py", "symbols": ["SharedGateTests.test_two_executions_of_one_consumer_run_its_initial_gate_once"], "criteria": ["C1", "C5"]}
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_turn_reuse.py", "symbols": ["GATE", "Round", "TurnReuseTests.cycle", "TurnReuseTests.record"]},
+    {"path": "tests/run_group.py", "symbols": ["GROUPS"]}
+  ],
+  "limitations": [
+    "C4 fica provado aqui só no evento gate (reused_from e duration_seconds nulo, sem gate_start). gates_open, o painel e a tela (tests/panel/test_gates_round.py e tests/panel/test_gate_list.py) não recebem caso novo neste RED.",
+    "C6 não recebe caso novo: tests/runner/test_limits.py e tests/runner/test_gates.py já têm as asserções, e o developer troca só a forma de reuse que passam a usar.",
+    "Os registros de outra execução (PASS, FAIL e registro ilegível) são gravados à mão, no formato de evento do Runner. Só o caso de processos em tests/worktrees/test_runtime_signals.py usa duas execuções reais.",
+    "A ordem entre report e turn usa um turn falso que anota entrada e saída. Prova que os resultados saem dentro da vez, mas não que a árvore foi conferida antes de report.",
+    "C3 passa hoje, porque nenhum dos quatro casos é reaproveitado. É a guarda das condições de aceite; quem força a decisão refeita é o RED de C1, C2 e C5.",
+    "As esperas terminam por evento (gates_waiting, começo do comando, soltura do arquivo de espera). HANG_SECONDS só detecta travamento.",
+    "O caso de processos não cobre retomada, recuperação nem a ordem de report no processo: a execução para na primeira sessão (api-error)."
+  ],
+  "test_changes": [
+    {"path": "tests/worktrees/test_runtime_signals.py", "reason": "acrescenta a classe SharedGateTests no fim do arquivo, com o caso de dois processos do mesmo consumidor; os casos existentes não mudam"}
+  ]
+}

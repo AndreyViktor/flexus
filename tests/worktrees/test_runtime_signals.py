@@ -10,7 +10,7 @@ import unittest
 
 from runner.machine.state import process_identity
 
-from worktree_case import CATALOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, WorktreeCase
+from worktree_case import BACKLOG, CATALOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, WorktreeCase
 
 
 def ignore_sigint():
@@ -277,6 +277,51 @@ prompt = sys.stdin.read()""")
             # The released session still writes and commits in its project, which the cleanup deletes.
             if harness:
                 self.gone(harness["pid"])
+
+
+class SharedGateTests(WorktreeCase):
+    """Two executions of one consumer take turns at its gates, and the one that waits reuses the PASS of the first."""
+
+    def start_execution(self, root, task):
+        command = self.command(self.runtime, "run", "--project-dir", str(root), "--harness", "codex",
+                               "--tasks", task, "--worktree")
+        with (self.root / f"{task}.log").open("w") as log:
+            return subprocess.Popen(command, cwd=self.root, env=self.env, stdout=log, stderr=subprocess.STDOUT,
+                                    start_new_session=True)
+
+    def waiting(self, root):
+        # Counted in the text, so that a line still being written cannot fail the wait.
+        return sum(path.read_text(encoding="utf-8").count('"event": "gates_waiting"')
+                   for path in (root / ".git/flexus-runs").glob("*.events.ndjson"))
+
+    def test_two_executions_of_one_consumer_run_its_initial_gate_once(self):
+        # C1 e C5, com processos: a segunda execução espera a vez e reaproveita o PASS que a primeira grava.
+        self.init()
+        hold, rounds = self.root / "gate-hold", self.root / "rounds"
+        hold.write_text("")
+        code = (f"import time; from pathlib import Path; hold = Path({str(hold)!r}); "
+                f"end = time.monotonic() + {ORPHAN_SECONDS}\n"
+                f"with Path({str(rounds)!r}).open('a') as log: log.write('start\\n')\n"
+                "while hold.exists() and time.monotonic() < end: time.sleep(0.05)\n")
+        root = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", code]}]))
+        backlog = "| T001 | TODO | — | one | evidence |\n| T003 | TODO | — | three | evidence |\n"
+        (root / BACKLOG).write_text(backlog, encoding="utf-8")
+        self.git(root, "commit", "-qam", "tarefas independentes")
+        (self.root / "api-error").touch()
+        first, second = self.start_execution(root, "T001"), None
+        try:
+            self.until(rounds.exists, "o gate da primeira execução não começou")
+            second = self.start_execution(root, "T003")
+            self.until(lambda: self.waiting(root) > 0, "a segunda execução não esperou a vez")
+            hold.unlink()
+            for process in (first, second):
+                process.wait(timeout=HANG_SECONDS)
+        finally:
+            for process in (first, second):
+                if process is not None and process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+        self.assertEqual(len(rounds.read_text().splitlines()), 1)
 
 
 if __name__ == "__main__":
