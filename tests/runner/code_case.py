@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-from runner import code_limits
+from runner.gates import code_limits
 
 CATALOG = "quality-gates/project.json"
 BACKLOG = "docs/TASKS.md"

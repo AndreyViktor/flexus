@@ -4,8 +4,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path, PurePosixPath
 
-from runner.gate_base import blobs, git
-from runner.module_imports import imported, parse, resolve
+from runner.gates.gate_base import blobs, git
+from runner.gates.module_imports import imported, parse, resolve
 
 # Packages with Python code. Each of their folders with code needs __init__.py.
 PACKAGES = ("runner", "providers", "flexus_config", "panel", "scripts")

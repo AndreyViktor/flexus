@@ -139,7 +139,7 @@ class GateAndPromptGuardTests(unittest.TestCase):
             with self.subTest(fail_at=fail_at):
                 gate_set = self.gates(Counted(fail_at=fail_at))
                 gate_set.records = SimpleNamespace(log=None)
-                with mock.patch.object(cycle_gates, "gate_context"), mock.patch("runner.gates.confirm_failure") as confirm:
+                with mock.patch.object(cycle_gates, "gate_context"), mock.patch("runner.gates.gates.confirm_failure") as confirm:
                     with self.assertRaisesRegex(RuntimeError, "mudou"):
                         gate_set.confirm_red({"gate": "unit", "test": "t", "cause": "c"})
                 self.assertEqual(confirm.call_count, fail_at - 1)

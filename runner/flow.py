@@ -12,7 +12,7 @@ from providers.contract import cause_of
 from runner import telemetry
 from runner.backlog import Task
 from runner.corrections import SECOND_DONE_NOTE, integration_correction, requested
-from runner.gates import GateFailure, fingerprint
+from runner.gates.gates import GateFailure, fingerprint
 from runner.handoff_checks import (approval_state, backlog_state, check_declaration, check_development, check_findings,
                                    check_minimum_profile, check_plan, check_review, check_scope, check_state,
                                    check_tests, committed_handoff, second_approved)

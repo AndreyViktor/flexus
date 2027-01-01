@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 import subprocess
 
-from runner.gate_base import blobs
+from runner.gates.gate_base import blobs
 from runner.reading import git
 
 

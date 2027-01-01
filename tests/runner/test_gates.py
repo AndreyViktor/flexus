@@ -15,7 +15,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from runner import gates
+from runner.gates import gates
 from runner.telemetry import MASK
 
 ROOT = Path(__file__).resolve().parents[2]

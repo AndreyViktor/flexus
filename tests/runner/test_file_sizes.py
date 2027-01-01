@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from runner import file_sizes
+from runner.gates import file_sizes
 
 from delivery_case import DEVELOPER, FULL, PLANNER, REVIEWER, TESTER, DeliveryCase
 

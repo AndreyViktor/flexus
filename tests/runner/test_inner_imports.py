@@ -4,15 +4,16 @@ import sys
 import unittest
 
 from code_case import ROOT, CodeCase
-from runner import code_limits, inner_imports
-from runner.changed_code import Change
+from runner.gates import code_limits, inner_imports
+from runner.gates.changed_code import Change
 
 PACKAGES = ("runner", "panel", "scripts", "providers", "flexus_config", "launcher")
 # What starts today without the optional dependencies.
 WITHOUT_DEPENDENCIES = (
     "launcher.flexus_build", "launcher.flexus_launcher", "providers.claude_code", "providers.codex",
-    *(f"runner.{name}" for name in ("failures", "gate_base", "line_probe", "locks", "module_imports", "moments",
-                                    "refusals", "runtime_compat", "runtime_files", "tracking", "versions")))
+    *(f"runner.gates.{name}" for name in ("failures", "gate_base", "line_probe", "module_imports")),
+    *(f"runner.{name}" for name in ("locks", "moments", "refusals", "runtime_compat", "runtime_files", "tracking",
+                                    "versions")))
 LOAD = "def load(path):\n    import json{}\n    return json.loads(path)\n\n\nprint(load)\n"
 
 

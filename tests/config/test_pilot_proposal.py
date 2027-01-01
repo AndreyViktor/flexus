@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from flexus_config.configuration import resolve_config
-from runner import gates
+from runner.gates import gates
 
 
 CHECKOUT = Path(__file__).resolve().parents[2]

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from code_case import CATALOG, ROOT, CodeCase
 
-from runner import code_limits, gates
+from runner.gates import code_limits, gates
 
 
 def function(complexity, name="measured", last=0):

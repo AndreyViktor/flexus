@@ -5,7 +5,7 @@ import ast
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from runner.changed_code import Change, current_sources, only
+from runner.gates.changed_code import Change, current_sources, only
 
 # The smallest block that counts as a copy.
 LINES = 6

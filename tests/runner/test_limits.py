@@ -6,7 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from runner import controller, gates, limits, scheduler
+from runner import controller, limits, scheduler
+from runner.gates import gates
 
 
 class LimitTests(unittest.TestCase):

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from runner import releases, runtimes
-from runner.gate_base import git
+from runner.gates.gate_base import git
 
 BUILDER = "launcher/flexus_build.py"
 

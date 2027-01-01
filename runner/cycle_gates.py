@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from runner import gates, limits, reading, reuse
+from runner import limits, reading
+from runner.gates import gates, reuse
 from runner.checkouts import git, require_commit
 from runner.refs import compared_base
 from runner.state import Execution

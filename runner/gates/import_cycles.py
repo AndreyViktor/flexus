@@ -12,8 +12,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
-from runner.changed_code import Change, Violation, current_sources, only, reference_sources
-from runner.module_imports import imported, parse, resolve
+from runner.gates.changed_code import Change, Violation, current_sources, only, reference_sources
+from runner.gates.module_imports import imported, parse, resolve
 
 # (importer, imported) of two modules, with the file and the line of the first such import.
 Edges = dict

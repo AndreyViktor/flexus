@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Callable
 # imports internos: main define o caminho dos módulos ao iniciar, e cada comando carrega só o que usa
 if TYPE_CHECKING:
     # Names of the annotations.
-    from runner import gates
+    from runner.gates import gates
     from runner.cycle import Schedule
     from runner.pinned_prompt import Instructions
     from runner.targets import Target
@@ -113,7 +113,7 @@ class Worktrees:
 
 
 def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...]) -> gates.Catalog:
-    from runner import gates
+    from runner.gates import gates
     from runner.checkouts import tracked
 
     text = tracked(root, revision, path)
@@ -128,7 +128,7 @@ def project_catalog(root: Path, revision: str, path: str, stages: tuple[str, ...
 
 def catalog(worktrees: Worktrees, revision: str, consumer: Target | None = None) -> gates.Catalog:
     """Join the methodology of a Flexus commit with its own project gates or with those of a consumer."""
-    from runner import gates
+    from runner.gates import gates
     from runner.runtime_files import runtime_files
 
     # Verify that the runtime entry points, instruction sources and declared packages are tracked regular files.

@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-from runner import gates
+from runner.gates import gates
 
 
 CHECKOUT = Path(__file__).resolve().parents[2]

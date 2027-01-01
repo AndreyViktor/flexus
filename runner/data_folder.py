@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 from runner import projects
-from runner.gate_base import git
+from runner.gates.gate_base import git
 
 RECORD = "flexus-home.json"
 VERSION = "0.1.0"

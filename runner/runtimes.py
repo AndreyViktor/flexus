@@ -14,7 +14,7 @@ import yaml
 
 from flexus_config.configuration import StrictLoader, resolve_config
 from runner import data_folder, releases, state
-from runner.gate_base import git
+from runner.gates.gate_base import git
 from runner.locks import lock_path, versions_lock
 
 COMMIT = re.compile(r"[0-9a-f]{40}")

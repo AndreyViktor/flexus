@@ -22,14 +22,14 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, inside_project, resolve_config, unique_json_object, validate
 from providers.contract import DELIVERY, SECURITY
-from runner import code_limits
+from runner.gates import code_limits
 from runner.backlog import TASK_ROW
-from runner.failures import MAX_TESTS, failed_tests, fingerprint
-from runner.gate_base import GateError, GateUnavailable, git
+from runner.gates.failures import MAX_TESTS, failed_tests, fingerprint
+from runner.gates.gate_base import GateError, GateUnavailable, git
 from runner.prompt import failed_note
 from runner.reading import once, text
 
-CHECKOUT = Path(__file__).resolve().parents[1]
+CHECKOUT = Path(__file__).resolve().parents[2]
 METHODOLOGY_CATALOG = "quality-gates/methodology.json"
 SCHEMA = CHECKOUT / "schemas/gates-0.1.0.schema.json"
 METHODOLOGY = "metodologia"
@@ -652,7 +652,7 @@ def conclude(results: list[Result], stage: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="python -m runner.gates", description=__doc__)
     parser.add_argument("--project-dir", type=Path, required=True, help="raiz Git do projeto")
     parser.add_argument("--stage", choices=STAGES, required=True)
     parser.add_argument("--base", required=True, metavar="REF",
@@ -688,7 +688,3 @@ def main() -> int:
         return 1
     print(f"Gates da etapa {args.stage} aprovados.")
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

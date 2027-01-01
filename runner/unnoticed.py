@@ -25,14 +25,15 @@ import time
 from typing import Callable
 import venv
 
-from runner import gates, limits, telemetry
-from runner.line_probe import FAILED, PASSED
-from runner.mutations import Mutation, changed_lines, every_line, mutations
+from runner import limits, telemetry
+from runner.gates import gates
+from runner.gates.line_probe import FAILED, PASSED
+from runner.gates.mutations import Mutation, changed_lines, every_line, mutations
 from runner.reading import checkout, content, git
 from runner.roles import changes
-from runner.module_imports import imported, resolve
+from runner.gates.module_imports import imported, resolve
 
-PROBE = Path(__file__).with_name("line_probe.py")
+PROBE = Path(__file__).with_name("gates") / "line_probe.py"
 TITLE = "Mudanças que nenhum teste nota"
 # The whole search, of which the round that measures which tests run each line may use this share.
 TOTAL_SECONDS = 600

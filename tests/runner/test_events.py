@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Waiting
-from runner import cycle, gates, telemetry
+from runner import cycle, telemetry
+from runner.gates import gates
 from runner.telemetry import Telemetry
 from runner import moments, state
 from runner.state import CANCEL, PAUSE
@@ -181,7 +182,7 @@ class EventTests(DeliveryCase):
 
     def test_gate_records_when_it_ran_since_0_5_0(self):
         # C5: Recorder.gate writes started_at and finished_at; a 0.4.0 gate without them remains readable.
-        from runner import gates
+        from runner.gates import gates
         recorder = Telemetry()
         ran = gates.Result(gates.Gate("runner", gates.PROJECT, ("x",)), gates.PASS, "", duration=2.0,
                            started=1767225600.0, finished=1767225602.0)

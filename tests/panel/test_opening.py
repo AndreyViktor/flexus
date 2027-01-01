@@ -9,7 +9,7 @@ from panel_case import BASE, DEVELOPER, repository
 
 from panel.source import Source
 from runner import moments, state, telemetry
-from runner.gates import FAIL, PASS, Gate, Result
+from runner.gates.gates import FAIL, PASS, Gate, Result
 
 BACKLOG = "| T001 | TODO | — | um | evidência |\n| T002 | TODO | — | dois | evidência |\n"
 

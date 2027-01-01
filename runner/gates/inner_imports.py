@@ -13,8 +13,8 @@ import re
 import tokenize
 from typing import NamedTuple
 
-from runner.changed_code import Change, Violation, only, reference_sources
-from runner.module_imports import imported, parse
+from runner.gates.changed_code import Change, Violation, only, reference_sources
+from runner.gates.module_imports import imported, parse
 
 LINE_MARK = re.compile(r"#\s*import interno:\s*(\S.*)")
 FILE_MARK = re.compile(r"#\s*imports internos:\s*(\S.*)")

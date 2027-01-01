@@ -14,7 +14,7 @@ from runner import experiment, report
 from runner.backlog import Task, parse_tasks
 from runner.checkouts import git
 from runner.command_line import add_cycle_options
-from runner.gates import Catalog
+from runner.gates.gates import Catalog
 from runner.pinned_prompt import Instructions
 from runner.session import open_session
 from runner.targets import Target

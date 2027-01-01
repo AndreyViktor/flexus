@@ -13,12 +13,12 @@ from pathlib import Path, PurePosixPath
 from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
-from runner.changed_code import (Change, Violation, current, current_sources, only, reference_files,
+from runner.gates.changed_code import (Change, Violation, current, current_sources, only, reference_files,
                                  reference_sources)
-from runner.module_imports import imported, parse
+from runner.gates.module_imports import imported, parse
 
 RULES = "quality-gates/code-rules.json"
-SCHEMA = Path(__file__).resolve().parents[1] / "schemas/code-rules-0.1.0.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas/code-rules-0.1.0.schema.json"
 BROAD = ("Exception", "BaseException")
 
 

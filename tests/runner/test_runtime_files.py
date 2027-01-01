@@ -117,6 +117,13 @@ class ImportTests(RepositoryCase):
         self.assertTrue(any(importer == "runner/extra/main.py" and module.endswith("part") for module, importer in result),
                         result)
 
+    def test_missing_module_of_the_gates_folder_is_reported_with_its_importer(self):
+        from runner.runtime_files import runtime_files, undeclared_imports
+
+        entries = [path for path in runtime_files(ROOT, "HEAD") if path != "runner/gates/code_limits.py"]
+        result = undeclared_imports(ROOT, "HEAD", [ENTRY, *entries])
+        self.assertIn(("runner.gates.code_limits", "runner/gates/gates.py"), result)
+
     def test_real_repository_imports_resolve_to_declared_files(self):
         from runner.runtime_files import runtime_files, undeclared_imports
 

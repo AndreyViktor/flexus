@@ -253,7 +253,7 @@ class CauseTests(DeliveryCase):
         self.assertEqual(cause_of(KeyboardInterrupt()), "interrupted")
 
     def test_runner_knows_no_message_or_field_of_a_provider(self):
-        for path in (ROOT / "runner").glob("*.py"):
+        for path in (ROOT / "runner").rglob("*.py"):
             text = path.read_text(encoding="utf-8").lower()
             for absent in ("usage limit", "rate_limit", "resetsat", "isusingoverage", "overageinuse", "ratelimittype",
                            "five_hour", "try again at", "is_api_error_message", "at capacity"):

@@ -12,7 +12,7 @@ import sys
 from typing import Callable
 
 from runner import data_folder, executions, installations, limits, projects
-from runner.gate_base import git
+from runner.gates.gate_base import git
 from runner.locks import Busy, exclusive, versions_lock
 from runner.runtimes import is_version_worktree
 

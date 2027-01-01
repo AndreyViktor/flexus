@@ -7,7 +7,7 @@ import unittest
 
 from code_case import ROOT, CodeCase
 
-from runner import code_limits, code_rules
+from runner.gates import code_limits, code_rules
 
 RULES = "quality-gates/code-rules.json"
 

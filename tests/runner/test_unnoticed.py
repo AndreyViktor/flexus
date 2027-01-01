@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from runner import limits, mutations, unnoticed
+from runner import limits, unnoticed
+from runner.gates import mutations
 
 ROOT = Path(__file__).resolve().parents[2]
 HANG_SECONDS = 120

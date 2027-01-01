@@ -5,7 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
-from runner import data_folder, gates, home, reuse, telemetry
+from runner import data_folder, home, telemetry
+from runner.gates import gates, reuse
 from runner.checkouts import git, require_commit
 from runner.cycle_gates import run_gates
 from runner.runtime_files import require_imports

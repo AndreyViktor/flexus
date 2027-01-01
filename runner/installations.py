@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 
 from runner import executions, projects, state
-from runner.gate_base import git
+from runner.gates.gate_base import git
 from runner.locks import Busy, exclusive, versions_lock
 from runner.runtimes import is_version_worktree, worktree_path
 

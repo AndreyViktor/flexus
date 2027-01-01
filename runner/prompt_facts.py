@@ -6,7 +6,8 @@ import difflib
 from pathlib import Path
 from typing import Any, Sequence
 
-from runner import code_limits, file_sizes, refusals
+from runner import refusals
+from runner.gates import code_limits, file_sizes
 from runner.prompt import CLAIMS, FACTS, REQUIREMENT, linked_sections, listed, quoted, section, task_row
 from runner.reading import git
 from runner.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, SECOND_REVIEWER, TRACKING,

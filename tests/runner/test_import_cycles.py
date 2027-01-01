@@ -4,7 +4,7 @@ import unittest
 
 from code_case import ROOT, CodeCase
 
-from runner import changed_code, import_cycles
+from runner.gates import changed_code, import_cycles
 
 
 def uses(*modules, extra=""):
@@ -103,7 +103,7 @@ class ImportCycleTests(CodeCase):
     def test_the_verifier_is_in_no_cycle(self):
         graph = import_cycles._graph(changed_code.current_sources(ROOT, ".py"))
         grouped = set().union(*import_cycles._groups(graph.every))
-        self.assertFalse(grouped & {"runner.import_cycles", "runner.module_imports"})
+        self.assertFalse(grouped & {"runner.gates.import_cycles", "runner.gates.module_imports"})
 
     def test_locks_data_folder_and_packaging_exist_and_the_installation_modules_leave_the_cycle(self):
         created = {"runner.locks", "runner.data_folder", "runner.packaging"}

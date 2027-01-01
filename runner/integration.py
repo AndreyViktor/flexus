@@ -18,7 +18,7 @@ from typing import Callable
 
 from runner import executions, state, telemetry, tracking
 from runner.backlog import parse_tasks
-from runner.gates import GateFailure
+from runner.gates.gates import GateFailure
 from runner.limits import POLL
 from runner.outcomes import DeliveryError
 from runner.prompt import failed_note

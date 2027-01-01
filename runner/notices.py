@@ -17,7 +17,7 @@ from typing import Sequence
 from providers.contract import INTERRUPTED, QUOTA
 from runner import moments, state
 from runner.cycle import LIMIT, REFUSED
-from runner.gates import stop
+from runner.gates.gates import stop
 from runner.scheduler import SYSTEM_PATH
 from runner.telemetry import FINISHED, HUMAN_WAIT, PROVIDER_WAITS, Events, mask
 

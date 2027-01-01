@@ -9,7 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from runner import code_limits, cycle, executions, gates, integration, state
+from runner import cycle, executions, integration, state
+from runner.gates import code_limits, gates
 from runner.outcomes import DeliveryError, NoProgress
 from runner.refs import compared_base, integration_prefix
 from runner.locks import exclusive

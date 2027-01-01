@@ -10,7 +10,7 @@ import runpy
 import unittest
 from unittest import mock
 
-from runner import reuse
+from runner.gates import reuse
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 FOLDERS = ("tests", "runner", "providers", "flexus_config", "panel", "scripts")

@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 from runner import data_folder, versions
-from runner.gate_base import git
+from runner.gates.gate_base import git
 
 NUMBER = "VERSION"
 # Internal repository of an installation made from the package, inside the data folder.

@@ -14,8 +14,8 @@ from flexus_config.configuration import ConfigError
 from providers.contract import Metrics
 from runner import findings as backlogged, refusals
 from runner.backlog import BASELINE, parse_tasks, validate_profiles, validate_separations
-from runner.file_sizes import LARGE, SUFFIXES, count
-from runner.gates import versionable
+from runner.gates.file_sizes import LARGE, SUFFIXES, count
+from runner.gates.gates import versionable
 from runner.handoffs import HANDOFF_VERSION, PLAN_WITH_DIVISION, PLAN_WITH_FILES, read_handoff
 from runner.outcomes import DeliveryError, HumanWait, PermissionDenied, RecoverableError, ScopeViolation
 from runner.prompt import listed

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Metrics
-from runner import gates
+from runner.gates import gates
 from runner.state import MOMENT
 from runner import telemetry
 from runner.telemetry import MASK, Telemetry, mask

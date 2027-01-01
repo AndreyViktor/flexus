@@ -20,10 +20,11 @@ import tempfile
 from typing import IO, Callable
 
 from flexus_config.configuration import ConfigError
-from runner import code_rules, doc_links, duplicates, import_cycles, inner_imports, leaked_secrets, telemetry
-from runner.changed_code import Change, Violation, changed_files, listed_paths, only, untracked
-from runner.file_sizes import DEFINITIONS, LARGE, SUFFIXES, count, definitions, span
-from runner.gate_base import GateUnavailable
+from runner import telemetry
+from runner.gates import code_rules, doc_links, duplicates, import_cycles, inner_imports, leaked_secrets
+from runner.gates.changed_code import Change, Violation, changed_files, listed_paths, only, untracked
+from runner.gates.file_sizes import DEFINITIONS, LARGE, SUFFIXES, count, definitions, span
+from runner.gates.gate_base import GateUnavailable
 from runner.handoffs import read_handoff
 from runner.roles import DEVELOPER, HANDOFFS
 
