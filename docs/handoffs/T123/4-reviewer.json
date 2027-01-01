@@ -1,0 +1,144 @@
+{
+  "version": "0.6.0",
+  "task": "T123",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os sete critérios estão provados, e nenhum achado bloqueia. Rodei o painel de 53ab905 e o de 29ba939 sobre os registros deste repositório: sem filtro, as leituras de Custos, Desempenho, Qualidade, Modelos, Tarefas e backlog saíram idênticas. Com filtro, cada aba respondeu em até 0,13 s, e os grupos e medianas conferem com a evidência. Nenhuma tentativa tem estados que discordam. A divisão do plano foi seguida, e Source diminuiu. O RED falha pela ausência do campo. R1 é o que mais pesa: o tempo de T134 entra pela metade no grupo com pacote. Das cinco mudanças não notadas, quatro viraram R2 e R4, e a de frozen não altera o comportamento. A aparência no navegador segue sem conferência, como a evidência declara.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_events.py: true com a versão, false e null sem a escolha, null e null sem estado. tests/runner/test_versions.py: lê as fixtures de 0.1.0 a 0.18.0 e recusa a chave nova preenchida em versão anterior. O painel novo leu todos os registros deste repositório."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/panel/test_package.py, StatesTest: com, sem a chave, ausente, de outra versão, de experimento, ilegível e num worktree. Nos registros reais, as 5 sem estado (T008, T013, T014, T015 e T043) saem como não informadas, e a tela as nomeia."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_source.py: as cinco leituras nas três opções. tests/panel/test_statistics.py: cada clique pede o endereço certo, e a escolha continua entre as abas. Nos registros reais, Custos contou 99, 37 e 56 tarefas, e Qualidade, 289, 104 e 169 problemas."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/panel/test_package.py, ComparedTest: mediana e quantidade com grupos de 7, 5, 4 e nenhuma tarefa. tests/panel/test_statistics.py: o cartão só em Custos e Desempenho. Abri as 5 abas com o grupo vazio: o cartão mostra — e mediana de 0 concluídas."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/panel/test_package.py: 4 e 5, 5 e 4 e 0 e 5 dão diferença nula, e 5 e 7 dão valor. tests/panel/test_statistics.py: com 4, o aviso de amostra pequena e nenhuma diferença; com 5, o contrário."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_package.py: com e sem o pacote, pelos eventos e por dois estados, dá mixed, mesmo com um terceiro ciclo sem informação. tests/panel/test_source.py: ela só conta em Todas. Nos registros reais, T081 fica fora dos dois grupos."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/panel/test_statistics.py: a frase sobre tarefas, modelo e versão nas duas abas. tests/panel/test_source.py: o experimento com o pacote não muda o grupo da tarefa nem as quantidades."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C4",
+      "file": "panel/package.py",
+      "problem": "O tempo de uma concluída deixa de fora a tentativa que ficou sem task_end, e a soma parcial entra na mediana. T134 rodou 2.518 s na primeira tentativa e 4.637 s na segunda, e conta só 4.637 s no grupo com pacote, enquanto o custo soma as duas. Com a soma inteira, a mediana do grupo passa de 6.226 s para 6.270 s, e a diferença, de 4% para 5% a mais. PAINEL.md promete a soma das tentativas e só as tarefas com a medida em todas.",
+      "correction": "Numa tarefa concluída, somar também a tentativa interrompida, que tem total medido, ou deixar a tarefa fora da mediana de tempo. Um caso com uma tentativa interrompida e outra encerrada.",
+      "cause": {
+        "description": "lasted ignora as linhas com in_progress, regra que veio de Source._typical, e untimed só olha total nulo. Uma tentativa interrompida nunca deixa de estar em andamento no relatório.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/panel/test_source.py",
+      "problem": "Nenhum teste nota que a lista de problemas da aba Qualidade deixou de seguir o filtro. Numa cópia, quality de panel/statistics.py com os achados de todas as tarefas passou em test_source e test_statistics. Hoje o filtro funciona: nos registros reais, são 104 problemas com o pacote, 169 sem ele e 289 em Todas.",
+      "correction": "No caso das cinco leituras, gravar um parecer com achado para cada tarefa e conferir os problemas de cada opção.",
+      "cause": {
+        "description": "A fixture não tem handoffs, e counted confere em Qualidade só as tarefas, que vêm do relatório.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C5",
+      "file": "tests/panel/test_statistics.py",
+      "problem": "Dois textos da tela podem errar sem teste falhar. Numa cópia, a diferença sempre como a menos e o botão Todas sempre marcado passaram em test_statistics. O primeiro erro diria que o pacote baixou o tempo quando ele subiu, que é o caso atual deste repositório. Hoje os dois estão corretos.",
+      "correction": "Um caso com diferença positiva que espere a mais, um com diferença nula, e a conferência de aria-pressed depois de cada clique.",
+      "cause": {
+        "description": "O caso do cartão só usa a diferença de -50%, e o do filtro só confere os endereços pedidos.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/panel/test_source.py",
+      "problem": "Três regras que já existiam e mudaram de lugar seguem sem teste. Numa cópia, passaram em test_source e test_statistics: o Experimento contando as entregas (panel/source.py:134), a vista Tudo sem experimento (panel/statistics.py:75) e a ordem pela primeira sessão em vez da última (panel/statistics.py:63). As leituras de antes e depois saíram idênticas nos registros reais.",
+      "correction": "Quantidades diferentes de sessões na entrega e no experimento, all nulo sem experimento e uma tarefa que volta a rodar depois de outra.",
+      "cause": {
+        "description": "Na fixture, a entrega e o experimento têm 2 sessões cada, e nenhuma tarefa roda de novo depois de outra.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/app_case.py",
+      "approved": true,
+      "reason": "O script passa a clicar num controle pela data-key e acusa o controle ausente. As visitas por endereço seguem iguais."
+    },
+    {
+      "path": "tests/panel/test_comparison.py",
+      "approved": true,
+      "reason": "Só a fixture de task_start mudou, para as chaves da versão atual. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "Só a fixture de task_start mudou, para as chaves da versão atual. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "approved": true,
+      "reason": "As três chaves de costs continuam conferidas como nulas, agora sem exigir que sejam as únicas, porque a resposta ganhou package. O caso novo cobre os endereços aceitos e recusados."
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "A fixture ganhou tarefa e uso do pacote, com os valores anteriores por padrão. Os casos existentes não mudaram, e os do filtro são novos."
+    },
+    {
+      "path": "tests/panel/test_statistics.py",
+      "approved": true,
+      "reason": "As respostas simuladas vêm de Source.statistics, como no servidor. As asserções anteriores ficaram, e os casos do filtro e do cartão são novos."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "O caso do RED ficou como o tester o deixou e ganhou a versão do pacote. Os demais só acrescentam as chaves e a versão 0.18.0."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Acrescenta a 0.18.0 ao histórico esperado, sem mudar as chaves das versões anteriores, e a versão futura passa a 0.19.0."
+    }
+  ]
+}
