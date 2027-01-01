@@ -138,33 +138,33 @@ function passText(step, run) {
 }
 
 /** Every pass of a step. A session with a number opens its own detail, and current is the one that is open. */
-function passes(task, step, current, base) {
+function passes(task, step, current, base, catalog) {
   if (!step.runs.length) return null;
   return part("Passagens", null, el("ol", {}, step.runs.map((run, index) => {
     const key = step.kind === "role" && run.number != null && `${run.cycle}/${task}/${run.number}`;
     return el("li", {}, key ? el("a", {
       href: `${base}/${key}`, "data-key": `pass/${key}`, "aria-current": key === current && "true",
     }, passText(step, run)) : passText(step, run),
-    run.gates && run.gates.length > 0 && gateList(`${task}/${step.id}/${index}`, run.gates));
+    run.gates && run.gates.length > 0 && gateList(`${task}/${step.id}/${index}`, run.gates, catalog));
   })));
 }
 
 /** Detail of a step without a session to read: only what the status already has. Now is what the step does. */
-export const stepDetail = (task, step, closed, now, base = "#status") => frame(closed,
-  el("h3", {}, say.STEP_NAMES[step.id] || step.id), overview(step), now, passes(task, step, null, base),
+export const stepDetail = (task, step, closed, now, base = "#status", catalog) => frame(closed,
+  el("h3", {}, say.STEP_NAMES[step.id] || step.id), overview(step), now, passes(task, step, null, base, catalog),
   !step.passes && !now && empty("Esta etapa ainda não tem registro nesta tarefa."));
 
 /**
  * The detail of the session that the address asks for. Closed is the address of the same page without it, and step,
  * the box of the session with all its passes.
  */
-export function detail({ detail: found, chosen }, closed, task, step, base = "#status") {
+export function detail({ detail: found, chosen, gates: catalog }, closed, task, step, base = "#status") {
   if (!found || found.error) {
     return frame(closed, notice("critical", found ? found.error : "Sessão não encontrada."));
   }
   const { phase } = found;
   const live = Boolean(phase && phase.kind === "session" && phase.session === found.number);
   return frame(closed, el("h3", {}, role(found.role), el("span", { class: "plain" }, ` · ${agent(found)}`)),
-    step && step.passes > 1 && passes(task, step, chosen, base), summary(found, live), delivery(found), context(found),
+    step && step.passes > 1 && passes(task, step, chosen, base, catalog), summary(found, live), delivery(found), context(found),
     el("div", { class: "pair" }, cost(found), tools(found)), files(found), refusals(found));
 }

@@ -1,4 +1,5 @@
 // What runs now, whether it goes well, what asks for a person and what comes next.
+import { about } from "../about.js";
 import { call, el } from "../dom.js";
 import * as say from "../format.js";
 import { detail, stepDetail } from "../detail.js";
@@ -38,7 +39,7 @@ function path(entry, page, flow) {
   const { task, diagram: data } = entry;
   // The same task may exist in two projects, so the names of another one carry its id.
   const prefix = page.other ? `${page.other}/` : "";
-  const round = entry.round && openRound(`${prefix}${entry.cycle}`, entry.round);
+  const round = entry.round && openRound(`${prefix}${entry.cycle}`, entry.round, page.gates);
   if (!data) return round;
   const step = data.steps.find(item => asks(entry, item, page));
   const boxes = diagram(data, {
@@ -67,7 +68,7 @@ function path(entry, page, flow) {
   const current = step.kind !== "role" && step.id === data.at;
   const waits = current && (entry.waiting_since || (entry.wait && entry.wait.kind === "gates"));
   const inside = current && (round || (waits && el("p", {}, "Esperando a vez dos gates. Nenhum gate começou.")));
-  return [boxes, !current && round, stepDetail(task, step, HOME, inside)];
+  return [boxes, !current && round, stepDetail(task, step, HOME, inside, "#status", page.gates)];
 }
 
 const holds = (entry, page) => Boolean(entry.diagram && entry.diagram.steps.some(step => asks(entry, step, page)));
@@ -136,6 +137,9 @@ function controls(found, cycle, page) {
 const named = ({ task, title }, page) => (page.other ? `${page.name} · ${task} ${title || ""}`
   : taskLink(task, title));
 
+/** A title of a card with the icon that says what its task is. */
+const titled = (title, entry, page) => el("div", { class: "titled" }, title, about(entry, page.other));
+
 /** One cycle, from what happens now to the steps of its delivery. The detail of a step opens under them. */
 function shown(found, cycle, page) {
   const { phase, sessions } = cycle;
@@ -146,7 +150,7 @@ function shown(found, cycle, page) {
   const usual = found.typical[cycle.workflow.name] || {};
   const typical = usual.seconds && `uma entrega típica leva ${say.duration(usual.seconds)}`;
   return el("section", { class: `card${OPEN.includes(cycle.state) ? " live" : ""}` },
-    el("div", { class: "row spread" }, el("h2", {}, named(cycle, page)),
+    el("div", { class: "row spread" }, titled(el("h2", {}, named(cycle, page)), cycle, page),
       el("span", {}, workflow(cycle.workflow.name, true), badge(cycle.state, cycle.cause),
         el("span", { class: "soft" }, ` · ${say.PURPOSES[cycle.purpose] || ""}`))),
     phase && el("p", { class: "phase" }, phaseText(phase)),
@@ -225,7 +229,7 @@ const stops = found => found.attention.filter(item => item.trial === false && CA
 
 function stopped({ item, cycle }, found, page) {
   return el("section", { class: `card${item.level === "critical" ? " alert" : ""}` },
-    el("div", { class: "row spread" }, el("h2", {}, named(cycle, page)),
+    el("div", { class: "row spread" }, titled(el("h2", {}, named(cycle, page)), cycle, page),
       el("span", {}, workflow(cycle.workflow.name, true), badge(cycle.state, cycle.cause))),
     notice(item.level, el("p", {}, alertText(item)), actions(found, item, page)),
     path(cycle, page, "parada"));
@@ -282,7 +286,7 @@ function checking(check, page) {
     !running && el("p", {}, `A conferência durou ${say.duration(check.seconds)}.`),
     !check.round && check.gates.length > 0
       && empty(`Gates terminados: ${check.gates.map(item => `${item.gate} ${item.status}`).join(", ")}.`),
-    task ? el("p", {}, "Próxima tarefa: ", named(check, page))
+    task ? titled(el("p", {}, "Próxima tarefa: ", named(check, page)), check, page)
       : empty("Nenhuma tarefa está elegível."),
     path(expected(check), page, "conferencia"));
 }
@@ -311,7 +315,8 @@ function following(found, page) {
   const { name, ignored: lost } = task.workflow;
   // Until the runtime reads the mark, the task would run as an ordinary one, and cost like one.
   const typical = found.typical[lost ? "standard" : name] || {};
-  return card("Próxima tarefa", null, el("p", {}, taskLink(task.id, task.title), " ", workflow(name)),
+  return card("Próxima tarefa", null,
+    titled(el("p", {}, taskLink(task.id, task.title), " ", workflow(name)), task, page),
     empty(task.summary), lost && ignored(),
     typical.cost && typical.seconds && el("p", {}, `Uma entrega típica custa ${say.usd(typical.cost)} e leva `
       + `${say.duration(typical.seconds)}, sem contar esperas.`),
@@ -380,7 +385,7 @@ function cards(found, page) {
 /** With more than one open execution, of this and the other projects, the cards come in two groups. */
 function together(found, page) {
   const groups = [cards(found, page), ...found.machine.others.map(({ project, name, status }) => cards(status,
-    { ...page, other: project, name, chosen: null, opened: null }))];
+    { ...page, other: project, name, gates: status.gates, chosen: null, opened: null }))];
   const group = (title, key) => {
     const listed = groups.flatMap(item => item[key]);
     return listed.length > 0 && [el("h2", {}, title), listed];
@@ -406,7 +411,8 @@ export default {
     }
     return null;
   },
-  draw(found, page) {
+  draw(found, shared) {
+    const page = { ...shared, gates: found.gates };
     const open = found.cycles.filter(cycle => OPEN.includes(cycle.state));
     const halted = stops(found);
     const many = found.machine.total > 1;

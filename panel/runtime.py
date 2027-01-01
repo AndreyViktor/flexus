@@ -69,10 +69,15 @@ def reads_marks(path: Path | None) -> bool:
     return found is None or found["workflows"]
 
 
-def gates(path: Path | None) -> list[str]:
-    """Gates that Flexus runs in every delivery, whatever the catalog of the project has."""
+def methodology(path: Path | None) -> list[dict]:
+    """The catalog of the gates that Flexus runs in every delivery, whatever the catalog of the project has."""
     file = next(root / METHODOLOGY_CATALOG for root in (path, OWN) if root and (root / METHODOLOGY_CATALOG).is_file())
-    return [gate["id"] for gate in json.loads(file.read_text(encoding="utf-8"))["gates"]]
+    return json.loads(file.read_text(encoding="utf-8"))["gates"]
+
+
+def gates(path: Path | None) -> list[str]:
+    """The names of the gates of methodology."""
+    return [gate["id"] for gate in methodology(path)]
 
 
 def pin(path: Path, project: Path, wanted: str | None) -> dict | None:

@@ -113,10 +113,13 @@ function draw() {
   const { project, overview, argument, chosen, opened, detail } = state;
   const page = { project, overview, argument, chosen, opened, detail, redraw: draw, choose };
   const held = view.contains(document.activeElement) && nameOf(document.activeElement);
-  // A diagram wider than the window stays where the person left it.
-  const scrolled = new Map([...view.querySelectorAll("[data-flow]")].map(node => [node.dataset.flow, node.scrollLeft]));
+  // A diagram wider than the window and a long list of gates stay where the person left them.
+  const scrolled = new Map([...view.querySelectorAll("[data-flow]")].map(node => [node.dataset.flow, node]));
   view.replaceChildren(...state.section.draw(state.found, page).flat().filter(Boolean));
-  for (const node of view.querySelectorAll("[data-flow]")) node.scrollLeft = scrolled.get(node.dataset.flow) || 0;
+  for (const node of view.querySelectorAll("[data-flow]")) {
+    const { scrollLeft = 0, scrollTop = 0 } = scrolled.get(node.dataset.flow) || {};
+    Object.assign(node, { scrollLeft, scrollTop });
+  }
   byId("tip").hidden = true;
   // The keyboard stays on the same link or control after a new reading, and the page stays where the person is reading.
   const again = linkOf(held);

@@ -66,7 +66,7 @@ function inside(cycle, step, page, rest) {
           : "Onde: entre uma tarefa e outra.", `Quando: ${say.moment(step.at)}.`,
         step.waited != null && `O ciclo seguinte começou ${say.duration(step.waited)} depois.`];
     return frame(closed, title, summary(step), facts.filter(Boolean).map(text => el("p", {}, text)),
-      step.kind === "check" && step.runs[0].gates && gateList(`ciclos/${cycle.cycle}`, step.runs[0].gates));
+      step.kind === "check" && step.runs[0].gates && gateList(`ciclos/${cycle.cycle}`, step.runs[0].gates, page.gates));
   }
   const { open } = page;
   if (step.state === "ahead") return frame(closed, title, summary(step));
@@ -91,7 +91,7 @@ function inside(cycle, step, page, rest) {
     `Correções: ${corrections.used} de ${corrections.limit ?? say.NONE} · recuperações: ${recoveries.used} de `
     + `${recoveries.limit ?? say.NONE}. Os limites valem para a entrega inteira, até este ciclo.`);
   const under = page.chosen ? detail(page, here, step.id, chosen, BASE)
-    : chosen && stepDetail(step.id, chosen, here, null, BASE);
+    : chosen && stepDetail(step.id, chosen, here, null, BASE, page.gates);
   return frame(closed, title, used, inner, under);
 }
 
@@ -108,15 +108,11 @@ function one(cycle, page) {
       address: address(cycle.cycle, named(item)),
     }),
   });
-  const linked = (name, text) => name && el("a", { href: address(name), "data-key": `${cycle.cycle}/${text}` }, text);
   return el("section", { class: `card${cycle.state === "running" ? " live" : ""}` },
     el("div", { class: "row spread" },
       el("h2", {}, el("a", { href: address(cycle.cycle), "data-key": address(cycle.cycle) },
         `${say.moment(cycle.started_at)} · ${headline(cycle)}`)),
       el("span", {}, ending(cycle))),
-    (cycle.continues || cycle.continued_by) && el("p", { class: "row" },
-      linked(cycle.continues, "← Ciclo que este continua"),
-      linked(cycle.continued_by, "Ciclo que continuou este →")),
     cycle.state === "running" && el("p", {}, el("a", { href: "#status" }, "Acompanhar em Status")),
     figures(cycle), line,
     cycle.missing.length > 0 && empty(`O registro deste ciclo não informa: `
@@ -173,7 +169,7 @@ export default {
       el("div", { class: "row filters" }, field,
         el("span", { class: "soft" }, `${some.length} de ${say.plural(cycles.length, "ciclo", "ciclos")}. `
           + "O experimento não entra.")),
-      ...shown.map(cycle => one(cycle, { ...page, open: found.open })),
+      ...shown.map(cycle => one(cycle, { ...page, open: found.open, gates: found.gates })),
       some.length > SHOWN && el("div", { class: "more" }, more),
     ];
   },

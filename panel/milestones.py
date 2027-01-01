@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from typing import Callable
 
 from panel.board import _text
 from runner.cycle.backlog import PENDING
@@ -48,6 +49,20 @@ def phases(roadmap: str) -> list[dict]:
         found.append({"key": key, "name": f"{phase} · {title}" if title else f"Fase {phase}",
                       "goal": row.get("Saída", ""), "ids": {f"T{number:03d}" for number in numbers}})
     return found
+
+
+def describer(roadmap: str) -> Callable[[dict | None], dict | None]:
+    """What the page says of a task beside its title: its sentence, milestones and dependencies."""
+    found = phases(roadmap)
+
+    def about(task: dict | None) -> dict | None:
+        # A task out of the backlog has nothing to say.
+        if not task or "summary" not in task:
+            return None
+        return {"summary": _sentence(task["summary"]), "dependencies": task["dependencies"],
+                "milestones": [phase["name"] for phase in found if task["id"] in phase["ids"]]}
+
+    return about
 
 
 def _group(task: dict) -> str:

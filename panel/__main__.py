@@ -148,7 +148,8 @@ class Panel:
                 return getattr(source, match[2])() or {}
             if (match := CYCLE.fullmatch(path)) and (source := self._source(match[1])):
                 # The list and the open task go together, so that the page does not blink when another one opens.
-                return {"cycles": source.cycles(), "open": match[2] and source.cycles(match[2], match[3])}
+                return {"cycles": source.cycles(), "open": match[2] and source.cycles(match[2], match[3]),
+                        "gates": source.described_gates()}
             if (match := PAIR.fullmatch(path)) and (source := self._source(match[1])):
                 return source.compared_tasks([name for name in match.groups()[1:] if name])
             if (match := TASK.fullmatch(path)) and (source := self._source(match[1])):

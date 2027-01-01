@@ -46,7 +46,8 @@
           "pattern": "^(?!/)(?!(.*/)?\\.{0,2}(/|(?![\\s\\S])))[^\\\\\\u0000-\\u001f]+(?![\\s\\S])"
         },
         "timeout": { "type": "integer", "minimum": 1 },
-        "exceptions": { "enum": ["never", "allowed"] }
+        "exceptions": { "enum": ["never", "allowed"] },
+        "description": { "type": "string", "maxLength": 240, "pattern": "^\\S[^\\u0000-\\u001f]*(?![\\s\\S])" }
       }
     },
     "exception": {

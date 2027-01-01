@@ -4,6 +4,8 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T112 · gates em lista e descrição da tarefa
 
+**Implementação entregue, aguarda revisão.** Resultado e limites nas [evidências](evidence/T112.md). As frases dos gates entram nos catálogos depois da promoção.
+
 **Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T112/1-technical_planner.json), com os critérios C1 a C7.
 
 **Objetivo.** O detalhe da etapa mostra os gates em uma lista lateral, com a descrição, os testes que falharam e o tempo de costume do gate escolhido ao lado. Em Status, um ícone mostra a descrição da tarefa. Em Ciclos, saem os dois links entre ciclos retomados.

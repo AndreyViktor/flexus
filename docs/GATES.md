@@ -33,6 +33,9 @@ O retorno é 0 quando a etapa pode ser concluída, 1 quando há impedimento ou e
 | `evidence` | Arquivo que o comando precisa gravar nesta execução. Mantenha-o ignorado pelo Git. |
 | `timeout` | Limite em segundos. Ao exceder, o comando e seus filhos são encerrados. No ciclo, antes da sessão, o gate é [repetido uma vez](#excesso-de-tempo-antes-da-sessão). |
 | `exceptions` | `never`, padrão, ou `allowed`. |
+| `description` | Frase simples sobre o que o gate confere, de uma linha e até 240 caracteres. Só o [painel](PAINEL.md) a lê: mudá-la não muda o que roda nem o reaproveitamento. Sem ela, o painel mostra o comando. |
+
+Uma versão do Flexus anterior a `description` recusa o catálogo com `campo desconhecido`. Promova uma versão que conheça o campo antes de usá-lo.
 
 No topo, o campo opcional `parallel`, inteiro a partir de 1, limita quantos gates de comando rodam ao mesmo tempo. Sem ele, o limite é o número de CPUs (`os.cpu_count()`), então um consumidor sem o campo também passa a rodar em paralelo. Use `"parallel": 1` para voltar à execução em sequência, por exemplo quando duas suítes disputam porta, diretório fixo ou lock. Na rodada, vale o `parallel` do catálogo confiável do commit inicial.
 

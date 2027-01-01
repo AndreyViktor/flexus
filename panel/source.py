@@ -13,7 +13,7 @@ from typing import Callable
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import board, costs, cycles as history, diagram, live, milestones, performance, proposal, quality, rounds, runtime, session
+from panel import board, catalog, costs, cycles as history, diagram, live, milestones, performance, proposal, quality, rounds, runtime, session
 from panel import timeline, trials, workflows
 from panel.comparison import comparison
 from panel.difference import difference
@@ -26,7 +26,6 @@ from runner.records import experiment, moments, prices, telemetry
 
 BACKLOG = "docs/TASKS.md"
 ROADMAP = "docs/ROADMAP.md"
-CATALOGS = ("quality-gates/dogfood.json", "quality-gates/project.json")
 # The alerts of the execution that the page shows in the card of its task.
 STOPS = (live.LOST, "stopped", "waiting", "ready", "paused", "cancelled")
 
@@ -84,6 +83,10 @@ class Reader:
             return report._workflows(resolve_config(self.project)["workflows"])
         except ConfigError:
             return None
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
 def _stamp(nanoseconds: int) -> str:
@@ -150,14 +153,11 @@ class Source:
         return {task: found["quality"] for task, found in self.document["tasks"].items()}
 
     def _board(self) -> dict:
-        path = self.project / BACKLOG
-        return board.board(path.read_text(encoding="utf-8") if path.is_file() else "", self.delivered, self._quality(),
-                           self.ran, runtime.reads_marks(self.promoted), self._held())
+        return board.board(_read(self.project / BACKLOG), self.delivered, self._quality(), self.ran, runtime.reads_marks(self.promoted), self._held())
 
     def progress(self) -> dict:
         """Only the backlog and the roadmap, without the records."""
-        texts = [(self.project / name).read_text(encoding="utf-8") if (self.project / name).is_file() else ""
-                 for name in (BACKLOG, ROADMAP)]
+        texts = [_read(self.project / name) for name in (BACKLOG, ROADMAP)]
         return milestones.progress(board.board(texts[0])["tasks"], texts[1])
 
     def _held(self) -> set[str]:
@@ -279,8 +279,10 @@ class Source:
         linked = {item["id"]: item for item in opened}
         trial = self._experiment(cycles)
         configured, flows, usual, described, drawn = self._drawer(found)
+        about = milestones.describer(_read(self.project / ROADMAP))
         for cycle in cycles:
             described(cycle)
+            cycle["about"] = about(tasks.get(cycle["task"]))
         attention = live.attention(found, cycles, at, opened, not trial or trial["done"] < trial["of"])
         shown = {cycle["task"] for cycle in cycles if cycle["state"] in (live.RUNNING, live.UNKNOWN)}
         shown |= {item["task"] for item in attention if item["kind"] in STOPS and not item.get("trial", True)}
@@ -311,7 +313,7 @@ class Source:
             name = declared.STANDARD if mark.get("ignored") else mark["name"]
             flow = flows.get(name)
             return {**task, "diagram": flow and diagram.future(flow, flow["agents"], usual(name)),
-                    "diagram_error": configured["error"]}
+                    "diagram_error": configured["error"], "about": about(task)}
 
         # The queue keeps its short form, and what each of its tasks has ahead goes beside it.
         queued = []
@@ -323,7 +325,8 @@ class Source:
             name = check["next"]
             task = ahead(tasks.get(name) or {"id": name, "title": None}) if name else None
             drawn = task and task["diagram"] and diagram.checked(task["diagram"], check)
-            return {**check, "task": name, "title": task and task["title"], "diagram": drawn}
+            return {**check, "task": name, "title": task and task["title"], "diagram": drawn,
+                    "about": task and task["about"]}
 
         unfinished = [item for item in opened if item["state"] not in state.ENDED]
         elsewhere = any(item["id"] != executions.PRINCIPAL for item in unfinished)
@@ -336,7 +339,8 @@ class Source:
 
         states = [task["state"] for task in found["tasks"]]
         following = tasks.get(found["next"])
-        return {"at": at, "checks": [expected(check) for check in checks], "cycles": cycles, "previous": previous, "attention": attention,
+        return {"at": at, "checks": [expected(check) for check in checks], "cycles": cycles, "previous": previous,
+                "gates": self.described_gates(), "attention": attention,
                 "next": following and ahead(following), "blocking": found["blocking"],
                 "states": {name: states.count(name) for name in dict.fromkeys(states)},
                 "execution": live.open_execution(recorded), "queued": queued if live.open_execution(recorded) else [],
@@ -387,7 +391,7 @@ class Source:
 
     def performance(self) -> dict:
         found = performance.performance(self.document, self._delivered(self.events), self.delivered)
-        own, imposed = {gate["id"] for gate in self._gates()}, runtime.gates(self.promoted)
+        own, imposed = {gate["id"] for gate in catalog.gates(self.project)}, runtime.gates(self.promoted)
 
         def owner(name: str) -> str | None:
             if name in imposed:
@@ -439,14 +443,8 @@ class Source:
         return workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
                                    self.prices, self._runtime(), self._step_usual(self._board()))
 
-    def _gates(self) -> list[dict]:
-        for name in CATALOGS:
-            path = self.project / name
-            if path.is_file():
-                return [{"id": gate["id"], "stages": gate.get("stages"), "profiles": gate.get("profiles", []),
-                         "required": gate.get("mode", "required") == "required"}
-                        for gate in json.loads(path.read_text(encoding="utf-8"))["gates"]]
-        return []
+    def described_gates(self) -> dict[str, dict]:
+        return catalog.described(self.project, self.promoted, self.usual["gates"])
 
     def configuration(self) -> dict:
         """What the project decides: its values, its gates and where it is."""
@@ -456,7 +454,7 @@ class Source:
         wanted = next((item["value"] for item in found["values"] if item["name"] == "runtime"), None)
         return {"project": str(self.project), "head": head or None, "file": (self.project / "flexus.yaml").is_file(),
                 "pin": runtime.pin(promoted["path"], self.project, wanted) if promoted and wanted else None,
-                "gates": self._gates(), **found}
+                "gates": catalog.gates(self.project), **found}
 
     def flexus(self) -> dict:
         """What Flexus decides for every project: the version that runs the cycles, its aliases, prices and limits."""
