@@ -10,7 +10,8 @@ from panel.__main__ import Panel
 from panel.comparison import comparison
 from panel.records import sessions
 from panel.source import Source
-from runner import report, telemetry
+from runner import report
+from runner.records import telemetry
 
 DONE = ("| T001 | DONE | — | Primeira entrega | Faz algo. |\n"
         "| T002 | DONE | — | Segunda entrega | Faz outra coisa. |\n"

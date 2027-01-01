@@ -3,7 +3,7 @@
 Each event declares, in order, the version in which it appeared with its keys and then the keys added by each later
 version. The session records declare the keys of their formats without version, cumulative, and then the keys added
 by each version. To add a key, an event or a version, add the entry here, raise EVENT_VERSION or VERSION in
-runner.telemetry and add the fixture of the new version in tests/runner/fixtures.
+runner.records.telemetry and add the fixture of the new version in tests/runner/fixtures.
 """
 from __future__ import annotations
 

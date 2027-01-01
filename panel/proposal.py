@@ -17,7 +17,7 @@ from panel.editing import BY_HAND, FIELDS, NAME
 from panel.records import STEPS
 from panel.workflows import BASE, WORKFLOW
 from providers import resolve_agent
-from runner import prices
+from runner.records import prices
 from runner.roles import REVIEWER, SECOND_REVIEWER
 
 TITLES = {LIGHTWEIGHT: "Leve", STANDARD: "Padrão", CRITICAL: "Crítico"}

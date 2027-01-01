@@ -14,9 +14,9 @@ from unittest.mock import patch
 from providers import HarnessError
 from providers.contract import Metrics
 from runner.gates import gates
+from runner.records import telemetry
+from runner.records.telemetry import MASK, Telemetry, mask
 from runner.state import MOMENT
-from runner import telemetry
-from runner.telemetry import MASK, Telemetry, mask
 from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, TESTER, DeliveryCase,
                            case, declare, judge)
 

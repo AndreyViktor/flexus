@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from runner import experiment
+from runner.records import experiment
 
 AGENT = {"harness": "codex", "model": "m", "effort": None}
 VALUES = experiment.effective("r1", "codex", {"developer": AGENT, "reviewer": AGENT}, ["runner", "progress"], "b1")

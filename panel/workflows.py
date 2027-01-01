@@ -14,7 +14,8 @@ from panel.records import MINIMUM, STEPS, middle
 from providers import HARNESSES, resolve_agent
 from providers.claude_code import EFFORTS
 from providers.contract import HarnessError, TOKEN_CATEGORIES
-from runner import calibration, prices, report
+from runner import report
+from runner.records import calibration, prices
 
 DEFAULT = "claude-code"
 # The agents that a workflow uses when it has none of its own.

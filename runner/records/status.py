@@ -11,11 +11,12 @@ import sys
 import time
 from typing import Callable
 
-from runner import moments, opening, state, telemetry
+from runner import state
 from runner.executions import PRINCIPAL
-from runner.opening import open_round
+from runner.records import moments, opening, telemetry
+from runner.records.opening import open_round
+from runner.records.report_sections import ABSENT, MEASURED, REPORTED, _value
 from runner.report import TOKENS
-from runner.report_sections import ABSENT, MEASURED, REPORTED, _value
 
 VERSION = "0.5.0"
 # Minutes without activity of a running cycle after which the status warns.

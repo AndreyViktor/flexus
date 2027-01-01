@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from runner import telemetry
+from runner.records import telemetry
 
 # Purposes that never enter the comparison.
 APART = ("experiment", "preparation")

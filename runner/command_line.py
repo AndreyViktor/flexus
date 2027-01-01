@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 
 from runner import limits
-from runner.telemetry import PURPOSES, REASONS
+from runner.records.telemetry import PURPOSES, REASONS
 
 # The value of limits --executions that removes the maximum.
 NO_MAXIMUM = "none"

@@ -460,12 +460,12 @@ class PromotionTests(WorktreeCase):
 
     def test_candidate_with_a_linked_package_file_is_refused_with_its_path(self):
         self.init()
-        self.git(self.dev, "rm", "-q", "runner/telemetry.py")
-        os.symlink("state.py", self.dev / "runner/telemetry.py")
+        self.git(self.dev, "rm", "-q", "runner/records/telemetry.py")
+        os.symlink("state.py", self.dev / "runner/records/telemetry.py")
         self.commit("candidato com link simbólico no pacote")
         output = self.cli(self.runtime, "promote", code=1)
         self.assertIn("não contém os arquivos do runtime", output)
-        self.assertIn("runner/telemetry.py", output)
+        self.assertIn("runner/records/telemetry.py", output)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
     def test_mounted_project_follows_the_declaration_and_the_instructions(self):

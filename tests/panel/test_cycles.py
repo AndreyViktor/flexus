@@ -10,7 +10,8 @@ from unittest import mock
 from panel_case import DEVELOPER, PLANNER, REVIEWER, ROOT, TESTER, at, event, gate, record, repository
 
 from panel.source import Source
-from runner import moments, state, telemetry
+from runner import state
+from runner.records import moments, telemetry
 
 BASE = "0" * 40
 FIRST, SECOND = "20261223T010000-1", "20261223T030000-2"

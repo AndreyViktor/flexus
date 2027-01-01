@@ -5,7 +5,7 @@ import os
 import re
 from typing import Iterable
 
-from runner import telemetry
+from runner.records import telemetry
 
 # Headers of the prompt blocks. What the Runner checked in Git and in its gates stays apart from what a role wrote.
 FACTS = "Fatos verificados pelo Runner"

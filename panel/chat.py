@@ -15,7 +15,7 @@ import uuid
 
 from panel.context import MAXIMUM as DATA_MAXIMUM
 from providers.claude_code import ClaudeCode
-from runner.telemetry import mask
+from runner.records.telemetry import mask
 
 SKILLS = Path(__file__).with_name("skills")
 BUDGET_USD = 1.0

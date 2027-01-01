@@ -8,8 +8,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from runner import ledger, prices, report, report_sections, telemetry
+from runner import ledger, report
 from runner.backlog import parse_tasks
+from runner.records import prices, report_sections, telemetry
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 # A session record without version, so the test needs no other fixture.

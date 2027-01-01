@@ -12,8 +12,9 @@ from panel_case import BASE, DEVELOPER, at, event, gate, repository, runner_cycl
 
 from panel import live, rounds
 from panel.source import Source
-from runner import moments, state, telemetry
+from runner import state
 from runner.gates.gates import BLOCKED, FAIL, PASS, Gate, Result
+from runner.records import moments, telemetry
 
 COMMIT = "a" * 40
 START = event("task_start", 0, purpose="implementation", task_attempt=1)

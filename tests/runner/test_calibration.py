@@ -16,7 +16,8 @@ from pathlib import Path
 import unittest
 
 from flexus_config import workflows
-from runner import calibration, report
+from runner import report
+from runner.records import calibration
 from test_report import event, git, inputs, record
 
 AT = "2026-01-01T00:00:00Z"

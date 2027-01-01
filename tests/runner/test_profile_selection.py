@@ -12,11 +12,12 @@ import unittest
 from jsonschema import Draft202012Validator
 
 from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, SECOND, TESTER
+from runner import report
 from runner.backlog import BacklogViolation
-from runner.outcomes import ScopeViolation
-from runner import report, telemetry
 from runner.handoffs import read_handoff
-from runner.telemetry import Telemetry
+from runner.outcomes import ScopeViolation
+from runner.records import telemetry
+from runner.records.telemetry import Telemetry
 from test_report import event, inputs
 from test_resume import ResumeCase
 from flexus_config.configuration import ConfigError, read_project_config

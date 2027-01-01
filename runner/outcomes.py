@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from providers.contract import DELIVERY, HUMAN, MODEL_ACCESS, NO_PROGRESS, PERMISSION, SECURITY
-from runner import telemetry
 from runner.gates.gates import GateFailure
+from runner.records import telemetry
 
 
 class DeliveryError(RuntimeError):
