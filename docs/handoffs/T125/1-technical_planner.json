@@ -1,0 +1,297 @@
+{
+  "version": "0.6.0",
+  "task": "T125",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Quando a vez chega, o reaproveitamento é decidido de novo. Um gate aprovado no mesmo commit durante a espera não roda.",
+      "verification": "RED em tests/runner/test_turn_reuse.py: duas rodadas de CycleGates.check_base no mesmo commit, a segunda à espera com a primeira presa. O comando roda uma vez, e hoje roda duas. Outro caso prova que gates.execute entrega os resultados a report antes de sair de turn. Em test_runtime_signals.py, dois run --worktree do mesmo consumidor executam o gate do commit inicial uma vez."
+    },
+    {
+      "id": "C2",
+      "criterion": "Uma reprovação ocorrida durante a espera não é escondida por uma aprovação anterior.",
+      "verification": "tests/runner/test_turn_reuse.py: um gate com PASS registrado e outro sem resultado, que obriga a esperar. Com a vez presa pelo teste, um FAIL do primeiro é gravado no mesmo commit. Ao receber a vez, o primeiro roda. Hoje ele é reaproveitado."
+    },
+    {
+      "id": "C3",
+      "criterion": "As condições para aceitar um resultado continuam as mesmas: commit, definição do gate ou ambiente diferentes rodam de novo.",
+      "verification": "tests/runner/test_turn_reuse.py: um subTest para cada diferença no PASS gravado durante a espera (outro commit, outra definição, outro ambiente, registro ilegível). O gate roda em todos. Os casos de decisão de test_reuse.py continuam com as mesmas asserções."
+    },
+    {
+      "id": "C4",
+      "criterion": "O painel e os eventos mostram quais gates foram reaproveitados e de qual commit.",
+      "verification": "Na segunda execução de C1, o evento gate traz reused_from com o HEAD, duration_seconds null e nenhum gate_start do gate. gates_open 0.19.0 traz reused_from. test_gates_round.py exige o commit na rodada aberta e na terminada. test_gate_list.py exige o texto reaproveitado de com os 12 primeiros caracteres no gate escolhido."
+    },
+    {
+      "id": "C5",
+      "criterion": "Vale para qualquer número de execuções à espera.",
+      "verification": "tests/runner/test_turn_reuse.py: três rodadas no mesmo commit, duas à espera. O comando roda uma vez e as duas gravam reused_from. Hoje roda três vezes, como o planner mediu."
+    },
+    {
+      "id": "C6",
+      "criterion": "O limite de uma rodada por vez não muda, e a rodada do RED continua sem reaproveitamento.",
+      "verification": "test_limits.py: rodada com comando toma a vez uma vez, e rodada toda reaproveitada antes da espera não a toma. test_rounds_of_gates_of_different_executions_take_turns continua sem mudança. Um PASS no HEAD não impede confirm_failure de rodar o gate."
+    }
+  ],
+  "steps": [
+    "Tester: criar tests/runner/test_turn_reuse.py, incluí-lo no grupo recovery de tests/run_group.py e escrever o RED de C1 e C5 com CycleGates.check_base, sem usar nome ou assinatura nova, para a falha ser a contagem de comandos.",
+    "Tester: escrever no mesmo arquivo os casos de C2, C3 e da ordem entre report e turn, e em test_runtime_signals.py o caso de dois processos.",
+    "Developer: em gates.execute, o parâmetro reuse passa a ser uma função sem argumento que lê os registros e devolve a decisão por gate, ou None para não reaproveitar nada. Extrair o laço que monta decided e runs para uma função, chamada antes da vez e, se ela foi tomada e há reuse, de novo logo depois de tomá-la. Criar os arquivos temporários só para a decisão que vale.",
+    "Developer: montar os resultados e chamar report ainda dentro de turn, depois da conferência da árvore. Hoje isso ocorre depois de devolver a vez, e quem espera poderia ler os registros antes da gravação.",
+    "Developer: mover definition, tracking_files, task_passes e last_pass de gates.py para reuse.py e ajustar cycle_gates.py e activation.py. reusable só é usada por test_reuse.py: removê-la e fazer o auxiliar decide do teste chamar last_pass com tracking_files.",
+    "Developer: em cycle_gates.py, passar a _round uma função que chama _reuse_pass, que já lê recorded_gates e os eventos do ciclo a cada chamada. _reuse_pass, _wider_passes e before_session não mudam de regra.",
+    "Developer: gates_open ganha reused_from, um objeto de gate para commit, na versão 0.19.0. O segundo argumento de opened passa a ser esse objeto, e reused continua a lista dos nomes.",
+    "Developer: em panel/rounds.py, pôr reused_from no gate reaproveitado, na rodada aberta e na terminada. Em rounds.js, o detalhe do gate diz reaproveitado de e o commit curto.",
+    "Developer: atualizar DOGFOODING.md, GATES.md e PAINEL.md e escrever a evidência."
+  ],
+  "files": [
+    {
+      "path": "runner/gates/gates.py",
+      "symbols": [
+        "execute",
+        "definition",
+        "tracking_files",
+        "task_passes",
+        "reusable",
+        "last_pass"
+      ],
+      "reason": "decisão refeita com a vez tomada e resultados entregues antes de devolvê-la",
+      "division": {
+        "choice": "split",
+        "reason": "tem 690 linhas e não pode crescer. A parte do reaproveitamento já tem módulo, reuse.py, e sai daqui. A montagem da rodada vira função, e execute, com complexidade 33, precisa diminuir"
+      }
+    },
+    {
+      "path": "runner/gates/reuse.py",
+      "symbols": [
+        "before_session"
+      ],
+      "reason": "recebe a definição do gate e a decisão sobre o último PASS, e a docstring do módulo muda"
+    },
+    {
+      "path": "runner/cycle/cycle_gates.py",
+      "symbols": [
+        "run_gates",
+        "CycleGates.confirm_red",
+        "CycleGates.check_with_gates",
+        "CycleGates.check_feature",
+        "CycleGates.check_base",
+        "CycleGates._round",
+        "CycleGates._reuse_pass"
+      ],
+      "reason": "entrega a leitura dos registros, e não uma decisão já pronta, e repassa os commits a gates_open"
+    },
+    {
+      "path": "runner/install/activation.py",
+      "symbols": [
+        "gates.definition"
+      ],
+      "reason": "a função passa a vir de reuse"
+    },
+    {
+      "path": "runner/records/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.gates_open"
+      ],
+      "reason": "versão 0.19.0 e o campo novo",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 607 linhas, e a classe Telemetry passa de 300: só troca de linhas existentes, sem crescer nenhuma"
+      }
+    },
+    {
+      "path": "runner/records/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "reused_from em gates_open desde 0.19.0"
+    },
+    {
+      "path": "panel/rounds.py",
+      "symbols": [
+        "opened",
+        "finished"
+      ],
+      "reason": "commit de cada gate reaproveitado"
+    },
+    {
+      "path": "panel/static/rounds.js",
+      "symbols": [
+        "chosen"
+      ],
+      "reason": "mostra o commit no detalhe do gate"
+    },
+    {
+      "path": "tests/runner/test_turn_reuse.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova o que uma rodada reaproveita depois de esperar a vez, com CycleGates, a vez e os registros reais",
+      "used_by": "o gate runner-recovery, pelo grupo recovery de tests/run_group.py"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "inclui turn_reuse no grupo recovery"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "symbols": [],
+      "reason": "caso de dois processos do mesmo consumidor, numa classe nova, pois SignalTests está perto do limite de 300 linhas"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "symbols": [
+        "test_tracking_only_changes_reuse_the_last_pass",
+        "test_opened_and_ended_tell_the_round_while_it_runs"
+      ],
+      "reason": "forma nova de reuse e do segundo argumento de opened",
+      "division": {
+        "choice": "keep",
+        "reason": "só troca de linhas em dois testes existentes. Tem 716 linhas e não pode crescer, e os casos novos vão para o arquivo novo"
+      }
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "symbols": [
+        "test_commands_take_the_turn_and_a_round_without_them_does_not"
+      ],
+      "reason": "forma nova de reuse, com as mesmas asserções"
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "symbols": [
+        "ReuseTests.events",
+        "ReuseTests.decide",
+        "ReuseTests.recorded",
+        "ReuseTests.initial",
+        "ReuseTests.before",
+        "test_execute_only_reuses_command_gates"
+      ],
+      "reason": "auxiliares chamam as funções em reuse, e um caso usa a forma nova de reuse"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "EXPECTED",
+        "EventFixtureTests.test_a_new_version_without_format_change_reads_every_fixture",
+        "HistoryTests"
+      ],
+      "reason": "tabelas com a versão 0.19.0, e a versão futura simulada passa a 0.20.0"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [
+        "EventTests.test_task_start_is_a_0_3_0_event"
+      ],
+      "reason": "fixa o número da versão atual"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.19.0.ndjson",
+      "symbols": [],
+      "new": true,
+      "responsibility": "guarda um exemplo de cada evento no formato 0.19.0",
+      "used_by": "test_versions.py, que exige uma fixture por versão"
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "symbols": [
+        "PanelRoundsTest"
+      ],
+      "reason": "commit do gate reaproveitado na rodada aberta e na terminada"
+    },
+    {
+      "path": "tests/panel/test_gate_list.py",
+      "symbols": [
+        "GateListTest"
+      ],
+      "reason": "texto do gate reaproveitado na tela"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "execuções simultâneas, item Gates; versão dos eventos e linha de gates_open"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "Execução em paralelo e Mesmo commit antes da sessão: a decisão é refeita quando a vez chega"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "Rodada de gates: o detalhe diz o commit reaproveitado"
+    },
+    {
+      "path": "docs/evidence/T125.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a verificação por critério e os limites",
+      "used_by": "a revisão e a linha da tarefa no backlog"
+    }
+  ],
+  "patterns": [
+    "tests/runner/test_reuse.py: ReuseTests.recorded grava o evento gate de outro ciclo ou de uma promoção, como o Runner.",
+    "tests/runner/test_cycle_guards.py: GateAndPromptGuardTests.gates monta CycleGates com SimpleNamespace.",
+    "tests/worktrees/test_runtime_consumer.py: test_two_tasks_of_one_consumer_run_at_the_same_time_in_their_own_worktrees abre dois run --worktree no mesmo commit.",
+    "tests/worktrees/test_runtime_gates.py: timed_consumers prende um gate por arquivo e conta os começos, e initial_round para o ciclo na primeira sessão com api-error.",
+    "Commit a17d535 (T123): mudança da versão dos eventos, com histórico, fixture e testes."
+  ],
+  "constraints": [
+    "code-limits: gates.py, telemetry.py, a classe Telemetry e test_gates.py não podem crescer, e execute precisa ficar com complexidade 32 ou menos.",
+    "runner.gates não importa runner.machine (code-rules.json): gates.execute continua sem conhecer o limite da máquina, só turn.",
+    "reuse.py importa gates.py, e gates.py não pode importar reuse.py.",
+    "Um arquivo novo em tests/worktrees não teria gate no catálogo fixado deste ciclo. Em tests/runner basta o grupo."
+  ],
+  "dependencies": [
+    "T081 e T101 estão DONE. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "A primeira decisão continua antes da vez: uma rodada sem comando a rodar não espera. Sem espera não há o que decidir de novo.",
+    "Com a vez tomada, a decisão é refeita sempre, mesmo sem espera, para cobrir o que terminou entre a primeira decisão e a vez. Ler os registros do Flexus leva cerca de 0,12 s.",
+    "A segunda decisão substitui a primeira inteira. Um gate que seria reaproveitado pode voltar a rodar.",
+    "A leitura dos registros é uma só por decisão, e não uma por gate. Por isso reuse vira uma função que devolve a decisão.",
+    "O ambiente é medido uma vez por rodada, antes da espera, como hoje, e vale para a decisão e para o registro.",
+    "gates_open ganha um campo, em vez de mudar reused, porque o painel precisa do commit enquanto a rodada está aberta e o evento gate só sai no fim.",
+    "Uma retomada ainda não adotada continua a gravar os gates só ao adotar a tarefa, pois uma retomada recusada não grava nada. O resultado dela pode não chegar a quem espera. O limite entra em GATES.md."
+  ],
+  "test_strategy": [
+    "RED no gate runner-recovery, causa AssertionError na contagem. O planner rodou um esboço no código atual: três check_base em threads, com Telemetry e limits.gate_turn reais, executaram o comando 3 vezes e nenhum evento trouxe reused_from.",
+    "Dê a cada Telemetry um name próprio e chame start antes de check_base. Dois registros do mesmo processo no mesmo segundo teriam o mesmo nome, e recorded_gates os trataria como um só ciclo.",
+    "O gate anota o começo num arquivo fora do repositório e espera outro arquivo sumir. Espere gates_waiting em records.events antes de soltar o primeiro. Nenhum tempo fixo.",
+    "Em C2, o teste segura a vez com limits.gate_turn e grava o FAIL com horário posterior ao do PASS, para não depender da ordem de dois eventos no mesmo segundo.",
+    "A ordem entre report e turn precisa de um caso próprio, com um turn falso que anota entrada e saída. O caso com threads passaria quase sempre mesmo com a gravação fora da vez.",
+    "No caso de processos, api-error encerra cada ciclo na primeira sessão, e só os gates do commit inicial rodam."
+  ],
+  "edge_cases": [
+    "Todos os gates com comando aprovados durante a espera: a rodada devolve a vez sem rodar comando. Sem verificador no catálogo, não há gates_open, só gate_wait e os eventos gate.",
+    "Dois gates com a mesma execução: o segundo segue o resultado do primeiro também na decisão refeita.",
+    "Registro que fica ilegível durante a espera: nada é reaproveitado, com o aviso de hoje, que pode sair nas duas decisões.",
+    "Rodada depois da sessão: a decisão é refeita com a regra da mesma tentativa e não aceita resultado de outra tarefa.",
+    "Commit de merge: continua valendo só o PASS dele mesmo.",
+    "Quem esperava é interrompido ou o dono da vez morre: a vez é devolvida como hoje, e o que não foi gravado roda.",
+    "Rodada que altera o projeto: nenhum resultado é gravado, e quem espera roda os gates.",
+    "gates_open de 0.18.0 ou anterior: o painel mostra reaproveitado sem o commit."
+  ],
+  "invariants": [
+    "Os verificadores sem comando sempre rodam.",
+    "A promoção, a CLI runner.gates, o experimento e a confirmação do RED nunca reaproveitam.",
+    "FAIL e BLOCKED nunca são reaproveitados.",
+    "Os resultados saem na ordem do catálogo e só depois de a árvore ser conferida.",
+    "A espera não entra na duração de nenhum gate."
+  ],
+  "out_of_scope": [
+    "Aceitar depois da sessão o resultado de outra tarefa, ou mudar qualquer condição do reaproveitamento.",
+    "Gravar os gates de uma retomada antes da adoção.",
+    "Fazer uma rodada esperar por outra quando o limite de gates é maior que 1.",
+    "Os achados abertos T101/4#R2 e T103/5#R1, sobre linha cortada e testes da retomada.",
+    "Sugestão para uma pessoa: tirar de gates.py também a execução da rodada e a CLI."
+  ],
+  "risks": [
+    "Um runtime anterior recusa registros 0.19.0 e deixa de reaproveitar depois de um rollback, como nas mudanças de versão anteriores.",
+    "As funções movidas para reuse.py são julgadas por code-limits como nomes novos. Meça antes do commit com o comando de docs/ENGINEERING-STANDARDS.md."
+  ]
+}
