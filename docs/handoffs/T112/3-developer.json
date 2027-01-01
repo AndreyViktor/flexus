@@ -1,0 +1,32 @@
+{
+  "version": "0.6.0",
+  "task": "T112",
+  "role": "developer",
+  "summary": "Gates em lista com o detalhe do escolhido, campo opcional description no catálogo, ícone com a descrição da tarefa em Status e Ciclos sem os links entre ciclos. As frases prontas e os limites estão na evidência.",
+  "evidence": ["docs/evidence/T112.md"],
+  "decisions": [
+    "O mapa gates inclui o usual de gates que o catálogo atual não tem, para o detalhe continuar a dizer o tempo de costume.",
+    "Catálogo ilegível deixa os gates sem descrição também em Configuração e Desempenho, que antes falhavam.",
+    "about usa a primeira frase do resumo, como Andamento.",
+    "A linha do gate tem a situação também em texto oculto, para o leitor de tela.",
+    "O texto da tarefa só reabre depois de uma leitura quando o clique o mantinha; o aberto por mouse ou Escape usa um ouvinte de captura que sai quando o texto fecha."
+  ],
+  "deviations": [
+    {"reason": "o backlog recebe o link da evidência e o handoff, o estado da tarefa", "paths": ["docs/TASKS.md", "docs/PROGRESS.md"]}
+  ],
+  "components": [
+    {"path": "panel/catalog.py", "symbols": ["gates", "described"]},
+    {"path": "panel/runtime.py", "symbols": ["methodology", "gates"]},
+    {"path": "panel/milestones.py", "symbols": ["describer"]},
+    {"path": "panel/source.py", "symbols": ["Source.status", "Source.described_gates"]},
+    {"path": "panel/__main__.py", "symbols": ["Panel.get"]},
+    {"path": "panel/static/rounds.js", "symbols": ["gateList", "openRound"]},
+    {"path": "panel/static/about.js", "symbols": ["about"]},
+    {"path": "panel/static/sections/status.js", "symbols": ["titled"]},
+    {"path": "panel/static/sections/cycles.js", "symbols": ["one", "inside"]},
+    {"path": "panel/static/detail.js", "symbols": ["passes", "stepDetail", "detail"]},
+    {"path": "panel/static/app.js", "symbols": ["draw"]},
+    {"path": "schemas/gates-0.1.0.schema.json", "symbols": ["gate"]}
+  ],
+  "tests_added": []
+}
