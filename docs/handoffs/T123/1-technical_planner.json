@@ -1,0 +1,342 @@
+{
+  "version": "0.6.0",
+  "task": "T123",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Os eventos registram se a tarefa rodou com o pacote e a versão dele. Os registros anteriores continuam legíveis.",
+      "verification": "tests/runner/test_events.py: task_start de um estado com context_builder traz context_builder true e context_version igual a validity.VERSION; com o estado sem a chave, false e null; sem estado, null e null. tests/runner/test_versions.py: a fixture 0.18.0 e as de todas as versões anteriores são lidas, e um task_start 0.17.0 com a chave nova preenchida é recusado."
+    },
+    {
+      "id": "C2",
+      "criterion": "Uma tarefa anterior é classificada pelo estado gravado da execução. Sem estado, aparece como não informada, e nunca como sem pacote.",
+      "verification": "tests/panel/test_package.py, com eventos 0.17.0: estado com o pacote, estado sem a chave, nenhum estado e estado ilegível dão with, without, unknown e unknown. Um caso com o estado em flexus-executions. tests/panel/test_statistics.py: a página mostra a quantidade e os IDs das não informadas."
+    },
+    {
+      "id": "C3",
+      "criterion": "Um filtro vale para todas as abas de Estatísticas: todas, com pacote e sem pacote.",
+      "verification": "tests/panel/test_source.py: para costs, performance, quality, comparison e comparison/tasks, cada opção só traz tarefas do grupo. tests/panel/test_server.py: os endereços com ?package=with e ?package=without respondem, e outro valor ou outra tela com o parâmetro dá 404. tests/panel/test_statistics.py: nas 5 abas, clicar em cada opção pede o endereço certo, e a escolha continua ao trocar de aba."
+    },
+    {
+      "id": "C4",
+      "criterion": "Custos e Desempenho mostram os dois grupos lado a lado, com mediana e quantidade de tarefas.",
+      "verification": "tests/panel/test_package.py: mediana e quantidade de custo e de tempo com muitas, poucas e nenhuma tarefa em um grupo. tests/panel/test_statistics.py: as duas abas mostram os dois grupos com esses valores, inclusive com um grupo vazio, e as outras três não."
+    },
+    {
+      "id": "C5",
+      "criterion": "Com menos de 5 tarefas em um grupo, a tela diz que a amostra é pequena e não mostra diferença percentual.",
+      "verification": "tests/panel/test_package.py: com 4 tarefas num grupo e 5 no outro a diferença é null, e com 5 e 5 tem valor. tests/panel/test_statistics.py: com 4, o texto 'amostra pequena' e nenhuma diferença no cartão; com 5, a diferença e sem esse texto."
+    },
+    {
+      "id": "C6",
+      "criterion": "Uma tarefa que mudou de condição no meio fica fora dos dois grupos.",
+      "verification": "tests/panel/test_package.py: a mesma tarefa em dois ciclos, um com e um sem o pacote, é mixed, tanto pelos eventos novos quanto por dois estados gravados, e não entra em nenhuma mediana. tests/panel/test_source.py: ela só aparece na opção todas."
+    },
+    {
+      "id": "C7",
+      "criterion": "A tela diz que as tarefas dos dois grupos são diferentes e que modelo e versão também mudaram no período. As execuções do experimento ficam fora.",
+      "verification": "tests/panel/test_statistics.py: a frase está no cartão de Custos e no de Desempenho. tests/panel/test_source.py: com um ciclo de finalidade experiment com o pacote e uma entrega sem ele, da mesma tarefa, ela é without, e as quantidades não contam o experimento."
+    }
+  ],
+  "steps": [
+    "Criar runner/records/context_package.py com VERSION, movida de runner/context/validity.py, e facts(document), que dá comparable, context_builder e context_version do estado. validity.py passa a importar VERSION de lá, e context.py e os testes continuam usando validity.VERSION.",
+    "Em versions.py, acrescentar a task_start a entrada 0.18.0 com context_builder e context_version. Em telemetry.py, EVENT_VERSION 0.18.0, e begin troca a linha de comparable por **context_package.facts(document). O arquivo não pode crescer.",
+    "Criar tests/runner/fixtures/events/0.18.0.ndjson a partir da 0.17.0, com as duas chaves em task_start.",
+    "Criar panel/package.py: recorded lê os estados gravados, conditions classifica cada tarefa com sessões e compared dá mediana, quantidade e diferença de custo e tempo.",
+    "Criar panel/statistics.py e mover para lá o corpo de Source.costs, performance, quality, comparison e compared_tasks, calculado sobre um recorte com documento, sessões, eventos e concluídas. Source mantém os cinco métodos, sem argumento novo obrigatório, e ganha statistics(view, condition, asked), que escolhe o recorte e junta a chave package à resposta.",
+    "O recorte filtrado filtra records e events já sem o experimento pelas tarefas do grupo e refaz report.build só quando alguém pede, guardado até a próxima mudança dos registros. A opção todas usa o documento que refresh já faz.",
+    "Em __main__.py, uma expressão própria para as cinco leituras de Estatísticas, com ?package=with ou ?package=without opcional, no lugar das entradas delas em VIEWS e de PAIR.",
+    "Criar panel/static/package.js com o filtro, a nota das que ficam fora dos grupos e o cartão dos dois grupos. statistics.js acrescenta o parâmetro ao caminho da aba e desenha o filtro antes do conteúdo dela. costs.js e performance.js chamam o cartão com a própria medida.",
+    "Em app.js, page ganha reread, que é enter, para reler depois de uma escolha que muda a leitura e não o endereço. Em statistics.js, same passa a valer para a mesma aba, e assim a página e o foco ficam durante a leitura.",
+    "Atualizar DOGFOODING.md, PAINEL.md e ARCHITECTURE.md, e escrever docs/evidence/T123.md com a contagem dos grupos neste repositório, só com números e IDs."
+  ],
+  "files": [
+    {
+      "path": "runner/records/context_package.py",
+      "symbols": [
+        "VERSION",
+        "facts"
+      ],
+      "new": true,
+      "responsibility": "diz a versão do pacote de contexto e o que o task_start registra sobre ele",
+      "used_by": "runner/records/telemetry.py e runner/context/validity.py"
+    },
+    {
+      "path": "runner/records/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.begin"
+      ],
+      "reason": "task_start com o pacote",
+      "division": {
+        "choice": "split",
+        "reason": "tem 607 linhas e não pode crescer: o que begin decide sobre o pacote vai para runner/records/context_package.py"
+      }
+    },
+    {
+      "path": "runner/records/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "chaves de task_start na versão 0.18.0"
+    },
+    {
+      "path": "runner/context/validity.py",
+      "symbols": [
+        "VERSION"
+      ],
+      "reason": "a constante passa a vir de runner/records/context_package.py"
+    },
+    {
+      "path": "panel/package.py",
+      "symbols": [
+        "recorded",
+        "conditions",
+        "compared"
+      ],
+      "new": true,
+      "responsibility": "classifica cada tarefa pelo uso do pacote de contexto e compara os dois grupos",
+      "used_by": "panel/source.py"
+    },
+    {
+      "path": "panel/statistics.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "calcula as cinco abas de Estatísticas sobre um recorte das entregas",
+      "used_by": "panel/source.py"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Source.refresh",
+        "Source._typical",
+        "Source.costs",
+        "Source.performance",
+        "Source.quality",
+        "Source.comparison",
+        "Source.compared_tasks"
+      ],
+      "reason": "recortes por condição e a leitura das abas com a chave package",
+      "division": {
+        "choice": "split",
+        "reason": "tem 477 linhas, e a classe Source, 366, acima do limite de 300: os cálculos das abas saem para panel/statistics.py e a classificação fica em panel/package.py"
+      }
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "VIEWS",
+        "PAIR",
+        "Panel.get"
+      ],
+      "reason": "parâmetro do filtro nas leituras de Estatísticas"
+    },
+    {
+      "path": "panel/static/package.js",
+      "symbols": [],
+      "new": true,
+      "responsibility": "desenha o filtro do pacote, a nota das tarefas fora dos grupos e o cartão dos dois grupos",
+      "used_by": "panel/static/sections/statistics.js, costs.js e performance.js"
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "draw",
+        "enter"
+      ],
+      "reason": "page.reread"
+    },
+    {
+      "path": "panel/static/sections/statistics.js",
+      "symbols": [
+        "path",
+        "same",
+        "draw"
+      ],
+      "reason": "o filtro vale para as cinco abas"
+    },
+    {
+      "path": "panel/static/sections/costs.js",
+      "symbols": [
+        "draw"
+      ],
+      "reason": "cartão dos dois grupos por custo, e volta a Entregas quando o filtro tira a vista pedida"
+    },
+    {
+      "path": "panel/static/sections/performance.js",
+      "symbols": [
+        "draw"
+      ],
+      "reason": "cartão dos dois grupos por tempo"
+    },
+    {
+      "path": "panel/static/sections/deliveries.js",
+      "symbols": [
+        "draw"
+      ],
+      "reason": "o aviso do par diz que a tarefa pode estar fora do filtro"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [],
+      "reason": "só se .pair, .stats e .button não bastarem"
+    },
+    {
+      "path": "tests/runner/fixtures/events/0.18.0.ndjson",
+      "symbols": [],
+      "new": true,
+      "responsibility": "um evento de cada tipo no formato novo",
+      "used_by": "tests/runner/test_versions.py e tests/panel/panel_case.py"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": [],
+      "reason": "task_start com, sem e sem informação do pacote, e a versão atual"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "VERSIONS",
+        "EXPECTED"
+      ],
+      "reason": "versão 0.18.0, e os casos de versão futura passam a usar 0.19.0"
+    },
+    {
+      "path": "tests/panel/test_package.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova a classificação das tarefas e a comparação dos grupos",
+      "used_by": "o gate panel"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "symbols": [
+        "Case.cycle"
+      ],
+      "reason": "recorte de cada leitura, e a fixture de task_start no formato atual"
+    },
+    {
+      "path": "tests/panel/test_comparison.py",
+      "symbols": [],
+      "reason": "a fixture de task_start no formato atual"
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "symbols": [
+        "CorrectionDiagramTest.correction_cycle"
+      ],
+      "reason": "a fixture de task_start no formato atual"
+    },
+    {
+      "path": "tests/panel/test_server.py",
+      "symbols": [],
+      "reason": "endereços com o filtro"
+    },
+    {
+      "path": "tests/panel/test_statistics.py",
+      "symbols": [
+        "StatisticsTest.setUp"
+      ],
+      "reason": "filtro e cartão nas abas, com as respostas de Source.statistics"
+    },
+    {
+      "path": "tests/panel/app_case.py",
+      "symbols": [
+        "SCRIPT",
+        "run"
+      ],
+      "reason": "clicar em um botão pela data-key entre as visitas"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "versão 0.18.0, chaves de task_start e Estatísticas em Painel local"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "filtro, cartão, regra de classificação e parâmetro da API"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "symbols": [],
+      "reason": "context_package na linha de runner/records, conferida por tests/config/test_runner_folders.py"
+    },
+    {
+      "path": "docs/evidence/T123.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a verificação por critério e os limites",
+      "used_by": "a revisão e a linha da tarefa no backlog"
+    }
+  ],
+  "patterns": [
+    "runner/records/versions.py: EVENT_HISTORY já recebeu uma chave por versão, como workflow na 0.8.0, e load_events aceita vazia a chave posterior à versão do evento.",
+    "panel/comparison.py e panel/difference.py: uma medida só existe quando todas as sessões a têm, porque uma soma parcial pareceria mais barata.",
+    "panel/records.py: MINIMUM já vale 5 e é o limite de amostra de costs, comparison e usual.",
+    "panel/static/sections/compare.js: option desenha botão com data-key e aria-pressed, e o foco volta a ele depois de redesenhar.",
+    "panel/source.py: Reader._load guarda cada arquivo por data e tamanho, e a leitura dos estados pode seguir a mesma forma.",
+    "panel/context.py e vários testes chamam source.costs(), performance() e quality() sem argumento."
+  ],
+  "constraints": [
+    "code-limits: runner/records/telemetry.py (607 linhas) e a classe Source (366) já passam do limite e não podem crescer. Panel.get tem complexidade 10, o máximo: a leitura nova precisa tirar uma decisão dela.",
+    "O painel só lê. Os estados gravados não mudam, e o schema de execução também não.",
+    "runner.records não importa runner.context: validity importa runner.cycle.attempts, que importa o estado, e o import fecharia um ciclo.",
+    "A página só cria nós por el, sem atributo style nem cor em JavaScript.",
+    "Nenhum teste lê os registros, o backlog ou o estado deste checkout: use fixtures."
+  ],
+  "dependencies": [
+    "T121 está DONE e deu a tela Estatísticas. Nenhum pacote novo."
+  ],
+  "decisions": [
+    "Duas chaves em task_start: context_builder (true, false ou null sem estado) e context_version (texto, ou null sem pacote). A versão é a do Runner que abriu ou adotou a tarefa. O estado continua guardando só a escolha.",
+    "Condição por tarefa: cada ciclo dela com sessões dá uma. Vale a do evento. Sem ela, a do estado de mesma tarefa e tentativa. Num ciclo sem tentativa registrada, a dos estados da tarefa, se todos concordam. O resto é não informado.",
+    "Com true e false entre os ciclos, a tarefa é mixed, mesmo que outro não informe. Só com valores iguais e todos informados ela entra num grupo. Trocar só a versão do pacote não é mudança de condição.",
+    "Estado gravado sem a chave quer dizer sem pacote, inclusive antes de o pacote existir. Estado ausente, ilegível ou de outra versão é não informado. Estado de finalidade experiment não conta.",
+    "Uma tentativa sem nenhuma sessão não conta, porque nenhum agente trabalhou naquela condição.",
+    "Os estados ficam em flexus-state e em flexus-executions/*/flexus-state, tanto em current.json quanto em Txxx-N.json. panel/package.py os lê como JSON, sem state.Execution, que recusa o arquivo inteiro e não lê os arquivados.",
+    "Filtro por tarefa inteira, e não por sessão. Não informadas e mistas só aparecem em todas, e a nota sob o filtro diz quantas e quais são.",
+    "O filtro fica na memória da página, como as escolhas de Modelos, e não no endereço: os links das abas são absolutos e o perderiam. Ele continua ao trocar de aba e volta a todas ao recarregar. O botão marcado vem da resposta.",
+    "O cartão compara as concluídas dos dois grupos qualquer que seja o filtro. Custo é a soma das sessões da tarefa, e tempo, a soma das tentativas em document['time'], como Source._typical já faz. A quantidade conta só as que têm a medida.",
+    "A diferença é a mediana com pacote sobre a sem pacote, menos 1, calculada no servidor e null quando um grupo tem menos de MINIMUM. As medianas continuam visíveis, com o aviso de amostra pequena.",
+    "Com filtro, costs responde experiment e all como null, porque o experimento fica fora dos grupos."
+  ],
+  "test_strategy": [
+    "RED no gate runner-cycle, em tests/runner/test_events.py: records.begin com um estado cujo cycle tem context_builder true precisa gravar context_builder true em task_start. Use start.get, para falhar pela asserção, com None, e não por KeyError.",
+    "Com o mesmo commit, o tester pode deixar os casos de tests/panel/test_source.py e test_statistics.py que pedem o filtro, desde que não importem módulo ausente. test_package.py fica para o developer ou importa dentro do caso com asserção própria.",
+    "As fixtures que escrevem task_start com telemetry.EVENT_VERSION em test_source.py, test_comparison.py e test_diagram.py deixam de ser lidas quando a versão sobe. Parta de dict.fromkeys(telemetry.EVENT_KEYS['task_start']), que passa antes e depois. Cada arquivo entra em test_changes.",
+    "Medianas e limites em test_package.py com linhas simuladas por panel_case.row, sem Git. Um caso de ponta a ponta usa panel_case.runner_cycle, que grava o estado pelas classes do Runner.",
+    "A contagem real deste repositório só entra na evidência. Em 2027-01-01, a leitura dos estados deu 37 tarefas com o pacote e 44 sem ele pela tentativa exata, mais 12 antigas sem tentativa no evento e com estado único, 5 sem estado e a T081 mista."
+  ],
+  "edge_cases": [
+    "Eventos anteriores a 0.3.0 e ciclos sem eventos: não há task_attempt, e só os estados da tarefa respondem.",
+    "Dois estados da mesma tarefa que discordam, sem tentativa no evento: não informada.",
+    "T081: a primeira tentativa, cancelada, rodou com o pacote e a segunda, sem ele.",
+    "Filtro com grupo vazio: cada aba mostra o aviso de vazio que já tem, com o filtro à vista para voltar.",
+    "Par da aba Tarefas fora do filtro: aviso, e as duas últimas do grupo no lugar.",
+    "#estatisticas/custos/experimento com filtro: mostra Entregas.",
+    "Concluída com sessão sem custo ou tentativa sem tempo: fora daquela mediana.",
+    "Mediana sem pacote igual a zero: sem diferença percentual.",
+    "Trocar o filtro com uma leitura em andamento: vale a última escolha, como state.turn já garante.",
+    "Tarefa em andamento: conta no filtro e não entra nas medianas."
+  ],
+  "invariants": [
+    "Com a opção todas, os números de cada aba são os de hoje.",
+    "source.costs(), performance(), quality(), comparison() e compared_tasks() sem argumento respondem como hoje.",
+    "comparable continua false só com previous_attempts.",
+    "O prompt de cada papel e o manifesto do pacote não mudam.",
+    "O relatório é refeito só depois de uma mudança, e nada é escrito."
+  ],
+  "out_of_scope": [
+    "Ligar o pacote por padrão (T124) e a velocidade do painel (T137).",
+    "Mostrar a versão do pacote na tela e agrupar por ela no relatório de python -m runner.report.",
+    "Separar os dois grupos por workflow, modelo ou etapa.",
+    "Sugestão para uma pessoa: dividir o resto de runner/records/telemetry.py e da classe Source, que continuam acima dos limites."
+  ],
+  "risks": [
+    "O painel da versão ativa recusa eventos 0.18.0 até a promoção, como nas versões anteriores. O ciclo desta tarefa roda no runtime ativo e continua gravando 0.17.0.",
+    "Cada filtro refaz report.build na primeira leitura depois de uma mudança. Neste repositório, a leitura inteira dos registros levou cerca de 2 s. Se o filtro passar disso, a evidência registra a medida.",
+    "Sem navegador na sessão, a aparência do filtro e do cartão fica provada só pelo texto e pelos nós."
+  ]
+}
