@@ -14,8 +14,8 @@ from jsonschema import Draft202012Validator
 from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, SECOND, TESTER
 from runner import report
 from runner.backlog import BacklogViolation
-from runner.handoffs import read_handoff
-from runner.outcomes import ScopeViolation
+from runner.delivery.handoffs import read_handoff
+from runner.delivery.outcomes import ScopeViolation
 from runner.records import telemetry
 from runner.records.telemetry import Telemetry
 from test_report import event, inputs

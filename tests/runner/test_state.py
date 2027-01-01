@@ -18,7 +18,7 @@ from unittest.mock import patch
 from providers import HarnessError
 from providers.contract import Metrics
 from runner import cycle
-from runner.delivery import altered_tests
+from runner.delivery.delivery import altered_tests
 from runner.machine import state
 from runner.machine.state import Execution, StateError
 from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,

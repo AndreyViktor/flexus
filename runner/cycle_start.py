@@ -19,7 +19,7 @@ from runner.cycle_agents import (accept_configuration, announced_agents, check_c
                                  recorded_profile, resumed_facts)
 from runner.cycle_gates import CycleGates
 from runner.cycle_resume import Preparation, Stop, recorded_stop, resumed_target
-from runner.delivery import Delivery
+from runner.delivery.delivery import Delivery
 from runner.gates import code_limits, gates
 from runner.install import data_folder
 from runner.machine import integration, scheduler, state

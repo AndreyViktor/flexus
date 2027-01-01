@@ -5,8 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from flexus_config.configuration import ConfigError
+from runner.delivery.delivery import HANDOFF_VERSION, read_handoff
 from runner.gates import gates
-from runner.delivery import HANDOFF_VERSION, read_handoff
 
 from delivery_case import (ROOT, RED_TEST, PLANNER, TESTER, DEVELOPER, REVIEWER, FULL, PLAN_LISTS, PLANNED, ROLES, finding,
                            DeliveryCase)

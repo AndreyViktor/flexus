@@ -3,9 +3,9 @@ import json
 import unittest
 
 from flexus_config.configuration import ConfigError
-from runner.delivery import read_handoff
-from runner.handoff_checks import check_division
-from runner.handoffs import review_counts
+from runner.delivery.delivery import read_handoff
+from runner.delivery.handoff_checks import check_division
+from runner.delivery.handoffs import review_counts
 
 from delivery_case import FULL, PLAN_LISTS, PLANNED, PLANNER, RED_TEST, REVIEWER, DeliveryCase, finding
 

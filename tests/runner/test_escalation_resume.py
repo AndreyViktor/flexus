@@ -9,7 +9,7 @@ from flexus_config import workflows as profiles
 from providers import HARNESSES, HarnessError
 from providers.contract import Metrics, Waiting
 from runner import cycle, report
-from runner.delivery import Delivery
+from runner.delivery.delivery import Delivery
 from runner.records import report_sections
 from runner.records.telemetry import Telemetry
 from delivery_case import BACKLOG, DEVELOPER, PLANNER

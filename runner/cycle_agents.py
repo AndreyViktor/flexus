@@ -9,11 +9,11 @@ from providers import resolve_agents
 from runner import attempts
 from runner.checkouts import git, tracked
 from runner.cycle_resume import Stop
-from runner.delivery import TRACKING
+from runner.delivery.delivery import TRACKING
+from runner.delivery.resumption import configuration_commits
 from runner.install import releases
 from runner.machine import state
 from runner.records import telemetry
-from runner.resumption import configuration_commits
 
 
 def check_consumer(worktrees, revision: str, settings: dict) -> None:

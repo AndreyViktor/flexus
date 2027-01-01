@@ -8,7 +8,7 @@ from runner.backlog import BASELINE, Task, effective
 from runner.cycle_backlog import read_backlog, unmet
 from runner.cycle_closing import Pending
 from runner.cycle_profiles import CycleProfiles
-from runner.delivery import discard_confirmations, task_base_ref
+from runner.delivery.delivery import discard_confirmations, task_base_ref
 from runner.machine.state import Execution
 from runner.reading import git
 from runner.records.telemetry import Telemetry

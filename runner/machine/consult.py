@@ -16,7 +16,7 @@ from runner import cycle, executions, installations
 from runner.backlog import parse_tasks
 from runner.checkouts import git
 from runner.command_line import NO_MAXIMUM
-from runner.delivery import BACKLOG
+from runner.delivery.delivery import BACKLOG
 from runner.machine import limits, state
 from runner.machine.locks import Busy, exclusive
 from runner.machine.targets import Target

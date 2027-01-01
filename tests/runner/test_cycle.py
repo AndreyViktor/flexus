@@ -9,7 +9,7 @@ import test_task_runner as legacy_suite
 from providers import HARNESSES, Agent, HarnessError
 from providers.contract import Metrics, Session
 from runner.cycle import BASELINE, run
-from runner.delivery import open_session
+from runner.delivery.delivery import open_session
 
 
 class OneSession:

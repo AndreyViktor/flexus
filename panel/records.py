@@ -7,9 +7,9 @@ import math
 from statistics import median
 
 from providers.contract import INTERRUPTED, MODEL_ACCESS
+from runner.delivery.roles import ROLES, SECOND_REVIEWER
 from runner.records import prices
 from runner.records.telemetry import ACCEPTED, CHANGES_REQUESTED, PROVIDER_WAITS
-from runner.roles import ROLES, SECOND_REVIEWER
 
 VALUES = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "uncached_input_tokens", "calls",
           "duration_seconds", "initial_context_tokens", "max_context_tokens")

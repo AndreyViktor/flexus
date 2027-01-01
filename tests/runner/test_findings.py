@@ -6,6 +6,7 @@ The new names are imported inside each test, so a missing name fails only the te
 import unittest
 
 from delivery_case import DEVELOPER, FULL, REVIEWER, DeliveryCase, finding
+from runner.delivery import findings, outcomes
 from runner.machine.state import Execution
 from runner.records.telemetry import Telemetry
 from test_resume import ResumeCase
@@ -32,14 +33,12 @@ class CheckTests(unittest.TestCase):
 
     def check(self, before, after, *found, verdict="approved", own=()):
         from collections import Counter
-        from runner import findings
         review = {"verdict": verdict, "findings": list(found)}
         new = findings.expected(review, "T001", 4)
         findings.check(before, after, review, new, sum((findings.added(None, table(item)) for item in own),
                                                        Counter()), "parecer")
 
     def refused(self, error, *args, **kwargs):
-        from runner import outcomes
         with self.assertRaises(getattr(outcomes, error)):
             self.check(*args, **kwargs)
 

@@ -1,12 +1,12 @@
 """What a recorded role has to match before its session reopens, and what its prompt says about the interruption."""
 from __future__ import annotations
 
-from runner.corrections import SECOND_DONE_NOTE
-from runner.handoff_checks import second_approved
+from runner.delivery.corrections import SECOND_DONE_NOTE
+from runner.delivery.handoff_checks import second_approved
+from runner.delivery.outcomes import refused
+from runner.delivery.resumption import Resumption
+from runner.delivery.roles import DEVELOPER, REVIEWERS
 from runner.machine.state import HUMAN_WAIT, VERIFICATION
-from runner.outcomes import refused
-from runner.resumption import Resumption
-from runner.roles import DEVELOPER, REVIEWERS
 
 
 def check_stage(task_id: str, role: str, resumption: Resumption) -> None:

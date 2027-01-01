@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from runner import delivery
+from runner.delivery import delivery
 from runner.gates import code_limits
 
 from delivery_case import ROOT, BACKLOG, PLANNER, TESTER, DEVELOPER, REVIEWER, FULL, DeliveryCase
