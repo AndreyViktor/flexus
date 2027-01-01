@@ -12,14 +12,15 @@ import signal
 import sys
 import time
 
-from runner import cycle, executions, installations, limits, state, status, telemetry
+from runner import cycle, executions, installations, limits, state
 from runner.backlog import parse_tasks
 from runner.checkouts import git
 from runner.command_line import NO_MAXIMUM
 from runner.delivery import BACKLOG
 from runner.locks import Busy, exclusive
+from runner.records import status, telemetry
+from runner.records.telemetry import mask
 from runner.targets import Target
-from runner.telemetry import mask
 
 # Seconds that an immediate request waits for the signaled cycle. Its harness alone may take 10 to end.
 SIGNAL_WAIT = 30

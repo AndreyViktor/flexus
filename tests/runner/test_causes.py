@@ -8,8 +8,9 @@ import unittest
 
 from providers import HarnessError
 from providers.contract import CAUSES, Metrics, cause_of
-from runner import state, telemetry
-from runner.telemetry import Record, Telemetry, load_events
+from runner import state
+from runner.records import telemetry
+from runner.records.telemetry import Record, Telemetry, load_events
 from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, ROOT, TESTER, DeliveryCase
 from test_state import CYCLE, Recorder
 

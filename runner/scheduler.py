@@ -17,7 +17,7 @@ from typing import Sequence
 from providers.contract import Harness, HarnessError, stop
 
 from runner.install import data_folder
-from runner.telemetry import DIRECTORY, mask
+from runner.records.telemetry import DIRECTORY, mask
 
 MINUTES = 15
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")

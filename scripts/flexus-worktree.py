@@ -214,7 +214,7 @@ def run_cycle(worktrees: Worktrees, revision: str, args: argparse.Namespace, sch
 
 
 def start_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespace) -> int:
-    from runner.experiment_run import Runtime, run_experiment
+    from runner.records.experiment_run import Runtime, run_experiment
 
     runtime = Runtime(worktrees, revision, catalog=lambda: catalog(worktrees, revision),
                       instructions=lambda target: read_instructions(worktrees, revision, target), run_cycle=run_cycle)
@@ -312,7 +312,7 @@ def worker_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
     if source != worktrees.runtime:
         raise RuntimeError("A execução interna deve partir do worktree estável.")
     from providers.contract import Waiting
-    from runner.telemetry import MaskedStream
+    from runner.records.telemetry import MaskedStream
 
     # Errors, warnings and reasons may carry text of a session. The handlers of main also write here.
     sys.stdout, sys.stderr = MaskedStream(sys.stdout), MaskedStream(sys.stderr)
@@ -379,7 +379,7 @@ def launch_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
 def experiment_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
     if args.authorize_cost:
         return launch_command(worktrees, source, args)
-    from runner.experiment_run import experiment_plan
+    from runner.records.experiment_run import experiment_plan
 
     # Only the plan: no lock, no session and nothing written.
     keep_index()

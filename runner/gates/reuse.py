@@ -12,8 +12,8 @@ import subprocess
 import sys
 from typing import Sequence
 
-from runner import telemetry
 from runner.gates import gates
+from runner.records import telemetry
 
 # Documents of planning that no command gate reads. tests/config/test_planning_documents.py keeps it true.
 PLANNING_FILES = frozenset({"docs/TASKS.md", "docs/PROGRESS.md", "docs/ROADMAP.md", "docs/FINDINGS.md"})

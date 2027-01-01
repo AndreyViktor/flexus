@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from providers.contract import Metrics
-from runner import telemetry
+from runner.records import telemetry
 
 # Exact keys written in 5148094, 4fd0d6c and from 8c8ef0c on.
 BEFORE_EFFORT = {"task": "T001", "role": "developer", "attempt": 1, "harness": "codex", "model": "gpt-6.2-sol",

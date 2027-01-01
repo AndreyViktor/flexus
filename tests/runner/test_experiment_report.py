@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 
-from runner import telemetry
+from runner.records import telemetry
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 TASKS = ("T901", "T902", "T903", "T904", "T905")

@@ -14,7 +14,8 @@ from panel_case import CYCLE, REVIEWER, ROOT, SECOND, at, event, gate, record, r
 
 from panel import context, source
 from panel.source import Reader, Source
-from runner import experiment, report, telemetry
+from runner import report
+from runner.records import experiment, telemetry
 
 BACKLOG = ("| T001 | TODO | — | Primeira entrega | Faz algo. |\n| T002 | TODO | T001 | Segunda | "
            "[AGUARDA_HUMANO] Autorizar o custo. |\n")

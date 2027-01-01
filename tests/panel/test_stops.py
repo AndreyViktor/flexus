@@ -10,8 +10,9 @@ from panel_case import CYCLE, ROLES, SECOND, at, critical, repository, runner_cy
 
 from panel.source import Source
 from providers.contract import Waiting
-from runner import moments, state
+from runner import state
 from runner.outcomes import DeliveryError
+from runner.records import moments
 
 BACKLOG = "| T001 | {} | — | Primeira | Faz algo. |\n| T002 | TODO | T001 | Segunda | Faz outra. |\n"
 LATER = "20261223T000000-14701"

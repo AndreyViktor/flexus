@@ -23,9 +23,9 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, unique_json_object, validate
 from providers.contract import HUMAN, INTERRUPTED, PROVIDER, QUOTA, Waiting, cause_of, group_active
-from runner import moments
-from runner.moments import MOMENT, StateError, parse_moment
-from runner.telemetry import mask
+from runner.records import moments
+from runner.records.moments import MOMENT, StateError, parse_moment
+from runner.records.telemetry import mask
 
 DIRECTORY = "flexus-state"
 CURRENT = "current.json"

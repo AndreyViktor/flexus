@@ -4,7 +4,8 @@ import io
 from unittest.mock import patch
 
 from providers.contract import Waiting
-from runner import cycle, moments, state
+from runner import cycle, state
+from runner.records import moments
 from runner.state import CANCEL, PAUSE, Execution, StateError
 
 REASONS = {PAUSE: None, CANCEL: "scope"}

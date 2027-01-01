@@ -10,8 +10,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-TABLE = Path(__file__).resolve().parents[1] / "prices/api.json"
-SCHEMA = Path(__file__).resolve().parents[1] / "schemas/prices-0.1.0.schema.json"
+TABLE = Path(__file__).resolve().parents[2] / "prices/api.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas/prices-0.1.0.schema.json"
 MILLION = 1_000_000
 # Why an estimate is null, and what makes it approximate.
 NO_PRICE, MISSING_DATE, MISSING_TOKENS = "no_price", "missing_date", "missing_tokens"

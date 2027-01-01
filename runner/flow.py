@@ -9,7 +9,6 @@ from flexus_config import workflows as profiles
 from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import cause_of
-from runner import telemetry
 from runner.backlog import Task
 from runner.corrections import SECOND_DONE_NOTE, integration_correction, requested
 from runner.gates.gates import GateFailure, fingerprint
@@ -17,11 +16,12 @@ from runner.handoff_checks import (approval_state, backlog_state, check_declarat
                                    check_minimum_profile, check_plan, check_review, check_scope, check_state,
                                    check_tests, committed_handoff, second_approved)
 from runner.handoffs import PLAN_WITH_FILES, plan_criteria, review_counts
-from runner.outcomes import (DeliveryError, HumanWait, NoProgress, PermissionDenied, RecoverableError,
-                             ScopeViolation, _Reached, outcome, refused)
+from runner.outcomes import (DeliveryError, HumanWait, NoProgress, PermissionDenied, RecoverableError, ScopeViolation,
+                             _Reached, outcome, refused)
 from runner.prompt import failed_note, listed, one_line
 from runner.prompt_facts import Known, requirement, unplanned
 from runner.reading import clean_checkout, git
+from runner.records import telemetry
 from runner.refs import accepted_ref, plan_update
 from runner.reopening import check_backlog, check_stage, pending_work
 from runner.resumption import (GATE_EVIDENCE, RED_EVIDENCE, Resumption, concludes, rejections, repeated_evidence,

@@ -14,8 +14,9 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Sequence
 
-from runner import telemetry, validity
+from runner import validity
 from runner.prompt import linked_sections, section, task_row
+from runner.records import telemetry
 from runner.roles import BACKLOG, DEVELOPER, PLANNER, REVIEWER, REVIEWERS, TEST_FILE, TESTER, TRACKING
 
 # Bytes of UTF-8 content of the role items. Header, manifest, warnings and rules stay outside.

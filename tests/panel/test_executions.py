@@ -15,8 +15,9 @@ from panel_case import BASE, at, repository, runner_cycle
 from panel.__main__ import Panel
 from panel.source import Source
 from providers.contract import Waiting
-from runner import executions, moments, state, telemetry
+from runner import executions, state
 from runner.outcomes import DeliveryError
+from runner.records import moments, telemetry
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "worktrees"))
 from worktree_case import WorktreeCase  # noqa: E402

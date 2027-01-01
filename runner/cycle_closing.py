@@ -7,12 +7,13 @@ from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Callable
 
-from runner import parallel, telemetry
+from runner import parallel
 from runner.backlog import PENDING, Task, check_records, parse_tasks
 from runner.cycle_backlog import backlog_at, check_backlog, read_backlog
 from runner.delivery import BACKLOG, MAX_CORRECTIONS, PLANNER, DeliveryError, NoProgress, completed_ref
 from runner.integration import Integration, Rejection
 from runner.reading import git
+from runner.records import telemetry
 from runner.refs import plan_update
 from runner.roles import changes
 from runner.state import DONE, HUMAN_WAIT, Execution

@@ -16,9 +16,9 @@ from typing import Callable
 from panel import chat, context, control, machine
 from panel.source import Source
 from panel.workflows import models
-from runner import prices
 from runner.install import data_folder
-from runner.telemetry import REASONS, runs_directory
+from runner.records import prices
+from runner.records.telemetry import REASONS, runs_directory
 
 ADDRESS = "127.0.0.1"
 STATIC = Path(__file__).with_name("static")

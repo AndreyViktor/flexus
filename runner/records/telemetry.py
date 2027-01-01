@@ -16,15 +16,14 @@ import sys
 from typing import IO, Callable, Sequence
 
 from providers.contract import PROVIDER, QUOTA, Metrics, Waiting, cause_of
-from runner import moments, prices as price_table
-from runner import versions
-from runner.versions import order
+from runner.records import moments, prices as price_table, versions
+from runner.records.versions import order
 
 DIRECTORY = "flexus-runs"
 # Version of the session record. Records without one predate it.
 VERSION = "0.7.0"
 # Keys missing from each earlier version, so that a record of that version is read with them as None.
-# Derived from runner.versions.RECORD_HISTORY.
+# Derived from runner.records.versions.RECORD_HISTORY.
 ADDED = {version: tuple(key for later in versions.record_versions() if order(later) > order(version)
                         for key in versions.RECORD_HISTORY[later])
          for version in reversed(versions.record_versions()) if order(version) < order(VERSION)}
@@ -137,7 +136,7 @@ class Record:
     alias: str | None = None
     observed_model: str | None = None
     applied_effort: str | None = None
-    # API-equivalent cost from runner.prices, apart from cost_usd, which the harness reports.
+    # API-equivalent cost from runner.records.prices, apart from cost_usd, which the harness reports.
     estimated_cost: dict | None = None
 
 
@@ -146,7 +145,7 @@ KEYS = ("version", "cycle", "task", "role", "stage", "session", "session_id", "a
         "observed_model", "effort", "applied_effort", "started_at", "ended_at",
         *(field.name for field in fields(Metrics)), "estimated_cost", "cost_difference", "result", "cause", "renews_at", "limit",
         "overage")
-# Keys of each earlier format, without version, from the history in runner.versions.
+# Keys of each earlier format, without version, from the history in runner.records.versions.
 EARLIER = versions.record_unversioned()
 
 

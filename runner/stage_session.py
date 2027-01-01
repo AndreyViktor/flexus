@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 
 from providers import Agent, HarnessError
 from providers.contract import Metrics
-from runner import telemetry
 from runner.handoff_checks import check_denials
+from runner.records import telemetry
+from runner.records.moments import now
 from runner.session import open_session
-from runner.moments import now
 from runner.state import SESSION_ID
 
 if TYPE_CHECKING:

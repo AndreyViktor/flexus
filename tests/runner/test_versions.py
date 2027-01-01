@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from runner import telemetry, versions
+from runner.records import telemetry, versions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures/events"
 RECORDS = Path(__file__).resolve().parent / "fixtures/records"

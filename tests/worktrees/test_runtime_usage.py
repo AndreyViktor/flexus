@@ -6,7 +6,7 @@ import subprocess
 import time
 import unittest
 
-from runner import telemetry
+from runner.records import telemetry
 
 from worktree_case import HANG_SECONDS, ROLES, USAGE, WorktreeCase
 

@@ -16,14 +16,15 @@ import tempfile
 import time
 from typing import Callable
 
-from runner import executions, state, telemetry, tracking
+from runner import executions, state, tracking
 from runner.backlog import parse_tasks
 from runner.gates.gates import GateFailure
 from runner.limits import POLL
+from runner.locks import Busy, exclusive
 from runner.outcomes import DeliveryError
 from runner.prompt import failed_note
+from runner.records import telemetry
 from runner.refs import ancestor, integration_ref, ref_at, update_title
-from runner.locks import Busy, exclusive
 
 # The first version with git merge-tree --write-tree.
 GIT_MINIMUM = (2, 38)

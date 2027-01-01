@@ -7,7 +7,7 @@ import time
 import unittest
 
 from panel.source import Source
-from runner import telemetry
+from runner.records import telemetry
 
 from worktree_case import BACKLOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, leaf_values, WorktreeCase
 

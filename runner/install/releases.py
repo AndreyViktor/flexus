@@ -7,9 +7,9 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-from runner import versions
 from runner.gates.gate_base import git
 from runner.install import data_folder
+from runner.records import versions
 
 NUMBER = "VERSION"
 # Internal repository of an installation made from the package, inside the data folder.

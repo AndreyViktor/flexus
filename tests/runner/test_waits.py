@@ -10,11 +10,12 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Waiting
-from runner import cycle, moments, state, telemetry
+from runner import cycle, state
 from runner.delivery import NoProgress
 from runner.outcomes import ModelUnavailable
+from runner.records import moments, telemetry
+from runner.records.telemetry import Telemetry
 from runner.state import StateError
-from runner.telemetry import Telemetry
 from delivery_case import DEVELOPER, PLANNER, REVIEWER, TESTER
 from test_resume import ResumeCase
 

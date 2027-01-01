@@ -10,7 +10,8 @@ import unittest
 
 import test_report
 from providers.contract import Metrics
-from runner import prices, report, telemetry
+from runner import report
+from runner.records import prices, telemetry
 
 HAIKU = "claude-haiku-5-5"
 TABLE = {"version": "teste-haiku", "currency_unit": "per_million_tokens", "entries": [{

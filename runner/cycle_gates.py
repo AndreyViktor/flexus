@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Callable
 
 from runner import limits, reading
-from runner.gates import gates, reuse
 from runner.checkouts import git, require_commit
+from runner.gates import gates, reuse
+from runner.records.telemetry import Telemetry
 from runner.refs import compared_base
 from runner.state import Execution
-from runner.telemetry import Telemetry
 
 
 def gate_context(root: Path, trusted: str | None, previous: str | None,

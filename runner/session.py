@@ -6,7 +6,7 @@ from typing import Callable
 
 from providers import Agent, HarnessError
 from providers.contract import Progress, Session
-from runner import telemetry
+from runner.records import telemetry
 
 
 def open_session(agent: Agent, role: str, task_id: str, prompt: str, root: Path,
