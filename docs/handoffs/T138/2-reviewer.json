@@ -1,0 +1,50 @@
+{
+  "version": "0.4.0",
+  "task": "T138",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, sem achados. O schema 0.6.0 difere do 0.5.0 só na versão e no limite de test_changes. Numa sonda própria, um ciclo com 200 testes alterados concluiu e a revisão recebeu as 200 linhas. Numa cópia, os testes reprovaram com o limite em 30 e em 201 e com a versão 0.6.0 fora das regras do plano. Não bloqueia: o ciclo com mais de 30 testes alterados só exercita o developer, e o tester é coberto na leitura do handoff, pela mesma definição do schema e a mesma conferência.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "test_handoff_declares_up_to_200_changed_tests, em tests/runner/test_test_declaration.py: 31 e 200 aceitos, 201 e motivo vazio recusados, nos dois papéis. Reprovou com o limite em 30 e em 201. O ciclo com 40 testes do módulo e a sonda desta revisão com 200 concluíram."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_declaration_of_many_tests_stays_exact recusa, com 40 testes, um sem declaração e um declarado sem mudança, pelo nome. check_declaration, em runner/handoff_checks.py, não mudou, e nenhum caso anterior do módulo foi alterado."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_cycle_delivers_and_reviews_more_than_30_changed_tests confere os 40 caminhos e as 40 linhas no prompt da revisão e recusa o parecer sem o último teste. A sonda com 200 testes trouxe a lista inteira, sem corte."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Os schemas anteriores não mudaram no diff. Os 488 handoffs gravados em docs/handoffs, das versões 0.1.0 a 0.4.0, foram lidos sem erro pelo código novo, e o teste de C1 mantém o limite de 30 na 0.5.0."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Só a versão atual do handoff no evento review passa de 0.5.0 para 0.6.0. A asserção continua exata."
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "approved": true,
+      "reason": "Só mudam a versão atual esperada, para 0.6.0, e a versão desconhecida do exemplo, para 0.7.0, porque a 0.6.0 passou a existir."
+    },
+    {
+      "path": "tests/runner/test_test_declaration.py",
+      "approved": true,
+      "reason": "Só acrescenta ManyTestsTests e os imports que ela usa. Nenhum caso existente mudou, e os novos reprovam com o limite antigo."
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "O perfil lightweight não tem tester. O developer criou os testes do comportamento, e nesta revisão os três casos novos falharam com o limite antigo de 30, pela causa esperada."
+  }
+}
