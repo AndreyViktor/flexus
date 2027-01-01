@@ -1,0 +1,300 @@
+{
+  "version": "0.4.0",
+  "task": "T133",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "A arquitetura traz o mapa do runner: cada um dos 92 arquivos do commit inicial (91 módulos e __init__.py) aparece uma vez, com a pasta ou o motivo para ficar na raiz.",
+      "verification": "tests/config/test_runner_folders.py, gate config: lê a tabela de docs/ARCHITECTURE.md e compara com os .py de runner. Reprova arquivo fora do mapa, nome repetido, nome sem arquivo e arquivo que está numa pasta diferente da do mapa. Hoje falha porque o mapa não existe."
+    },
+    {
+      "id": "C2",
+      "criterion": "Os 16 módulos do grupo Gates ficam em runner/gates/, sem mudar comportamento.",
+      "verification": "O mesmo teste exige os 16 em runner/gates/. Todos os testes atuais passam, e git diff dos testes existentes mostra só caminho de import, de substituição ou de arquivo, sem asserção alterada."
+    },
+    {
+      "id": "C3",
+      "criterion": "python -m runner.gates e os comandos citados nos documentos em vigor funcionam.",
+      "verification": "Os testes atuais já executam runner.gates, runner.unnoticed, runner.ledger, runner.report e runner.experiment_report com -m. A evidência lista cada comando citado em docs/ (menos adr, evidence, handoffs, history e specs), README.md e agents/, com a execução e o código de saída, inclusive o python -c de docs/ENGINEERING-STANDARDS.md."
+    },
+    {
+      "id": "C4",
+      "criterion": "A instalação, a promoção e o pacote incluem as subpastas, e a promoção recusa um commit em que falta um arquivo delas, nomeando o caminho ou o módulo.",
+      "verification": "tests/worktrees/test_runtime_promotion.py, gate worktrees-promotion: commit com uma subpasta é promovido, empacotado e instalado com os arquivos dela; sem um módulo dela e sem o __init__.py dela, promote sai com 1 e a versão ativa não muda. tests/runner/test_runtime_files.py, gate runner-cycle: os dois casos na função."
+    },
+    {
+      "id": "C5",
+      "criterion": "As práticas gerais dizem que um arquivo novo vai para a pasta do assunto, e o plano justifica quando nenhuma serve. Valem para qualquer projeto, sem citar pastas do Flexus.",
+      "verification": "Leitura de methodology/ENGINEERING-STANDARDS.md, agents/technical_planner.md e agents/developer.md, e busca por runner/ nos trechos novos, sem resultado."
+    },
+    {
+      "id": "C6",
+      "criterion": "Handoffs, evidências e históricos antigos ficam com os caminhos da época, e o verificador de documentos não reprova por isso.",
+      "verification": "git diff --name-only do commit inicial não traz arquivo antigo de docs/handoffs, docs/evidence, docs/history, docs/adr nem docs/specs, e o gate code-limits aprova o commit. Os casos atuais de tests/runner/test_doc_links.py já cobrem caminho removido citado em documento não alterado."
+    }
+  ],
+  "steps": [
+    "Tester: criar tests/config/test_runner_folders.py e os casos de C4 em test_runtime_files.py e test_runtime_promotion.py. Não trocar imports dos testes atuais: eles só mudam junto com a movimentação. RED sugerido: o caso de promote sem um módulo da subpasta ou o caso equivalente de test_runtime_files.py; os dois falham hoje porque nada recusa.",
+    "Developer, commit 1: recusa de arquivo ausente em runner/runtime_files.py, chamada por validate_and_activate. Ver decisões.",
+    "Developer, commit 2: git mv dos 16 módulos para runner/gates/, com __init__.py só de docstring e __main__.py que chama main de gates.py. Lista: changed_code, code_limits, code_rules, doc_links, duplicates, failures, file_sizes, gate_base, gates, import_cycles, inner_imports, leaked_secrets, line_probe, module_imports, mutations, reuse.",
+    "Trocar só a linha de import em quem usa: from runner import gates vira from runner.gates import gates, e from runner.gates import X vira from runner.gates.gates import X. Os corpos ficam iguais. Importadores fora da pasta: activation, cycle_gates, cycle_start, data_folder, executions, experiment_run, flow, handoff_checks, home, installations, integration, notices, outcomes, packaging, prompt_facts, releases, runtime_files, runtimes, unnoticed, panel/runtime.py e scripts/flexus-worktree.py (três imports).",
+    "Corrigir o que depende da posição do arquivo: CHECKOUT em gates.py e SCHEMA em code_rules.py sobem um nível a mais (parents[2]), e PROBE em runner/unnoticed.py aponta para gates/line_probe.py.",
+    "Testes que só trocam o import: em tests/config, pilot_proposal, planning_documents, run_group e worktree_waits; em tests/panel, gates_round e opening; em tests/runner, code_case, delivery_case, code_limits, code_rules, events, facts, file_sizes, gates, handoffs, integration, limits, recovery, reuse e unnoticed.",
+    "Testes com caminho ou nome em texto, que passariam sem provar nada se ficassem como estão: test_causes.py (glob vira rglob), test_import_cycles.py (nomes runner.import_cycles e runner.module_imports), test_inner_imports.py (WITHOUT_DEPENDENCIES), test_cycle_guards.py (mock.patch de confirm_failure) e worktree_case.py (runner/gates.py na lista do agente simulado, que ignora arquivo ausente).",
+    "Documentos: mapa em ARCHITECTURE.md e caminhos novos em ARCHITECTURE.md, GATES.md e README.md; recusa nova em DOGFOODING.md; comando python -c e ponteiro para o mapa em docs/ENGINEERING-STANDARDS.md; prática em methodology e nos papéis; ADR 0052 e linha em DECISIONS.md; evidência em docs/evidence/T133.md.",
+    "Rodar os comandos citados e registrar na evidência. Fazer commit antes de rodar tests/worktrees: a fixture lê a lista de arquivos do HEAD."
+  ],
+  "files": [
+    {
+      "path": "runner/gates/__init__.py",
+      "symbols": [],
+      "reason": "Só docstring. Código aqui obrigaria gate_base e module_imports a carregar jsonschema",
+      "new": true
+    },
+    {
+      "path": "runner/gates/__main__.py",
+      "symbols": [
+        "main"
+      ],
+      "reason": "Mantém python -m runner.gates",
+      "new": true
+    },
+    {
+      "path": "runner/gates/gates.py",
+      "symbols": [
+        "CHECKOUT",
+        "main"
+      ],
+      "reason": "git mv de runner/gates.py: ajusta CHECKOUT, o import de code_limits e o fim do arquivo",
+      "new": true
+    },
+    {
+      "path": "runner/gates/code_rules.py",
+      "symbols": [
+        "SCHEMA"
+      ],
+      "reason": "git mv de runner/code_rules.py: SCHEMA sobe um nível a mais",
+      "new": true
+    },
+    {
+      "path": "runner/gates/changed_code.py",
+      "symbols": [
+        "reference_sources"
+      ],
+      "reason": "git mv: reference_sources passa a usar a leitura em lote de gate_base",
+      "new": true
+    },
+    {
+      "path": "runner/gates/gate_base.py",
+      "symbols": [
+        "git"
+      ],
+      "reason": "git mv: recebe a leitura em lote de objetos Git, só com a biblioteca padrão",
+      "new": true
+    },
+    {
+      "path": "runner/gates.py",
+      "symbols": [],
+      "reason": "Sai da raiz pelo git mv. Os outros 15 módulos da lista de steps saem do mesmo jeito"
+    },
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "runtime_files",
+        "undeclared_imports"
+      ],
+      "reason": "Exige __init__.py em toda pasta com .py dos pacotes e acha módulo de pasta ausente"
+    },
+    {
+      "path": "runner/activation.py",
+      "symbols": [
+        "validate_and_activate"
+      ],
+      "reason": "Recusa na promoção e no init o candidato com import sem arquivo"
+    },
+    {
+      "path": "runner/unnoticed.py",
+      "symbols": [
+        "PROBE"
+      ],
+      "reason": "Fica na raiz pelo comando documentado. Muda imports e PROBE"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "project_catalog",
+        "catalog"
+      ],
+      "reason": "Três imports de gates. O motivo para o arquivo inteiro já cobre"
+    },
+    {
+      "path": "panel/runtime.py",
+      "symbols": [],
+      "reason": "Import de METHODOLOGY_CATALOG"
+    },
+    {
+      "path": "tests/config/test_runner_folders.py",
+      "symbols": [],
+      "reason": "C1 e C2. O gate config descobre o arquivo sozinho, sem tests/run_group.py",
+      "new": true
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "symbols": [
+        "RuntimeFilesTests",
+        "ImportTests"
+      ],
+      "reason": "C4 na função: módulo de pasta e __init__.py ausentes"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [],
+      "reason": "C4 de ponta a ponta: promover, empacotar, instalar e recusar"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": [
+        "AGENT"
+      ],
+      "reason": "Caminho de gates.py na lista do agente simulado"
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "symbols": [
+        "test_runner_knows_no_message_or_field_of_a_provider"
+      ],
+      "reason": "glob vira rglob, para os arquivos da pasta seguirem na busca"
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "symbols": [
+        "WITHOUT_DEPENDENCIES"
+      ],
+      "reason": "Nomes novos em WITHOUT_DEPENDENCIES"
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "symbols": [
+        "test_the_verifier_is_in_no_cycle"
+      ],
+      "reason": "Nomes novos dos módulos procurados nos ciclos"
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "symbols": [],
+      "reason": "Alvo novo do mock.patch de confirm_failure"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "symbols": [],
+      "reason": "Mapa de pastas e caminhos de gates.py e gate_base.py"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "Link para o executor e onde fica um verificador novo"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "O que a conferência do candidato recusa"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "Linha do ADR 0052"
+    },
+    {
+      "path": "docs/ENGINEERING-STANDARDS.md",
+      "symbols": [],
+      "reason": "Import do python -c e ponteiro para o mapa"
+    },
+    {
+      "path": "README.md",
+      "symbols": [],
+      "reason": "Caminho do executor de gates"
+    },
+    {
+      "path": "methodology/ENGINEERING-STANDARDS.md",
+      "symbols": [],
+      "reason": "C5: a prática geral"
+    },
+    {
+      "path": "agents/technical_planner.md",
+      "symbols": [],
+      "reason": "C5: o plano põe o arquivo novo na pasta do assunto ou justifica"
+    },
+    {
+      "path": "agents/developer.md",
+      "symbols": [],
+      "reason": "C5: a mesma regra quando não há plano"
+    },
+    {
+      "path": "docs/adr/0052-pastas-por-assunto.md",
+      "symbols": [],
+      "reason": "Decisão das pastas, do que fica na raiz e da recusa na promoção",
+      "new": true
+    }
+  ],
+  "patterns": [
+    "runner/import_cycles.py e runner/inner_imports.py: verificador em módulo próprio, chamado por code_limits.",
+    "runner/ledger.py e runner/report.py: prog='python -m ...' no ArgumentParser. Usar em main de gates.py, porque com __main__.py a ajuda passaria a mostrar __main__.py.",
+    "runner/changed_code.py, reference_sources: um só git cat-file --batch para todos os arquivos.",
+    "tests/worktrees/test_runtime_promotion.py: test_candidate_without_a_package_init_is_refused_with_its_path para a recusa, e packaged e install_package para o pacote.",
+    "docs/adr/0051-imports-no-topo.md: tamanho e seções de um ADR."
+  ],
+  "constraints": [
+    "executions, home, installations, parallel e runtimes ficam na raiz: versões instaladas procuram esses caminhos no commit.",
+    "Nenhuma asserção muda. Um teste existente só muda caminho de import, de substituição ou de arquivo, com declaração em test_changes. São cerca de 25 arquivos, e a lista aceita 30.",
+    "gates.py tem 694 linhas e não pode crescer, e execute (33) e confirm_failure (12) passam do limite de complexidade: não tocar no corpo delas.",
+    "Um documento alterado não pode citar entre crases um caminho com extensão que não existe mais.",
+    "files tem limite de 30 itens. Os módulos movidos, importadores e testes que só aparecem em steps vão num item de deviations do developer, com a lista de caminhos."
+  ],
+  "dependencies": [
+    "T131 e T132 concluídas. T134 depende do mapa desta tarefa."
+  ],
+  "decisions": [
+    "Mapa 1. runner/cycle/: attempts, backlog, checkouts, cycle, cycle_agents, cycle_backlog, cycle_closing, cycle_continuation, cycle_gates, cycle_preview, cycle_profiles, cycle_resume, cycle_sequence, cycle_start, options, reading, refs. runner/delivery/: checking, corrections, delivery, findings, flow, handoff_checks, handoffs, outcomes, refusals, reopening, resumption, roles, session, stage_session, suspension.",
+    "Mapa 2. runner/gates/: os 16 de steps. runner/context/: context, pinned_prompt, prompt, prompt_facts, validity. runner/machine/ (execuções): consult, controller, integration, limits, linux, locks, projects, scheduler, state, targets, tracking.",
+    "Mapa 3. runner/install/: activation, data_folder, packaging, releases, runtime_compat, runtime_files. runner/records/ (relatórios): calibration, experiment, experiment_run, moments, notices, opening, prices, report_sections, status, telemetry, versions.",
+    "Mapa 4, na raiz. __init__: o pacote. executions, home, installations, parallel, runtimes: nome procurado por versões instaladas. experiment_report, ledger, report, unnoticed: comando python -m documentado. command_line: declara as opções de todos os comandos, sem um grupo dono.",
+    "Nomes de pasta: machine, install e records, e não executions, installations ou reports, porque uma pasta com o nome de um módulo da raiz o esconderia, e um nome quase igual confunde.",
+    "Formato do mapa, que o teste lê: seção 'Pastas do runner' em docs/ARCHITECTURE.md, tabela Pasta, Assunto, Arquivos. A primeira célula é a pasta entre crases, com barra no fim, e a terceira, os nomes sem .py entre crases. A raiz é runner/, em uma linha por motivo. __init__ e __main__ das pastas não entram. Um arquivo ainda na raiz com outra pasta no mapa passa até T134, menos os do grupo Gates.",
+    "runner/gates/gates.py em vez de código no __init__: test_inner_imports.py exige que gate_base, failures, module_imports e line_probe carreguem sem yaml e jsonschema, e importar um submódulo executa o __init__. Mantém gates.X nos corpos de quem usa.",
+    "cycle_gates é do Ciclo, porque conduz as rodadas e não verifica código. unnoticed fica na raiz pelo comando, e seus auxiliares mutations e line_probe vão para gates.",
+    "O comando python -c de docs/ENGINEERING-STANDARDS.md importa módulos que mudam de pasta: o documento muda o import no mesmo commit. Não criar módulos de repasse na raiz.",
+    "Recusa: undeclared_imports passa a apontar também from pacote import nome quando nome não é arquivo nem é definido no __init__.py do pacote, caso em que hoje o __init__.py satisfaz a busca. validate_and_activate a chama antes dos gates e cita módulo e importador, com o texto 'não contém os arquivos do runtime'. Não em catalog, que roda em todo comando, nem em rollback.",
+    "undeclared_imports lê os arquivos com um só processo Git. Medido: 1,4 s com um git show por arquivo e 0,3 s em lote, e a suíte de worktrees instala ou promove mais de 200 vezes. A leitura em lote sai de reference_sources para gate_base, que não tem dependências."
+  ],
+  "test_strategy": [
+    "RED com comportamento ausente: promote e undeclared_imports aceitam hoje um commit sem um módulo de subpasta. O teste do mapa falha pela falta da seção.",
+    "Nos casos de C4, criar uma subpasta de fixture, como runner/extra/ com __init__.py, part.py e main.py, que faz from runner.extra import part. Assim o RED não depende da movimentação. Depois dela, um caso com runner/gates/code_limits.py removido prova a pasta real, a cargo do developer.",
+    "Pacote: conferir que o arquivo da subpasta existe no runtime instalado a partir do wheel.",
+    "Regressão: os módulos afetados na sessão e todos os gates pelo Runner."
+  ],
+  "edge_cases": [
+    "from runner.pasta import modulo com o módulo ausente e o __init__.py presente.",
+    "Nome que o __init__.py define ou importa, como resolve_agents em providers: não é ausência.",
+    "Pasta com .py sem __init__.py: o Python aceita como namespace, e a conferência precisa recusar.",
+    "Candidato com erro de sintaxe: usar module_imports.parse, que devolve None, e deixar o erro para os gates, sem traceback.",
+    "Pasta sem .py, como panel/static: não exige __init__.py.",
+    "Promover da versão com runner/gates.py para a com runner/gates/, e voltar."
+  ],
+  "invariants": [
+    "Mensagens, códigos de saída, eventos e estado gravado iguais, fora a recusa nova da promoção.",
+    "gate_base, failures, module_imports e line_probe carregam sem yaml e jsonschema.",
+    "Nenhum ciclo novo de imports e nenhuma fronteira de code-rules.json retirada.",
+    "undeclared_imports mantém a assinatura e o resultado dos casos atuais."
+  ],
+  "out_of_scope": [
+    "Mover os outros grupos e criar fronteiras entre pastas: T134.",
+    "Dividir gates.py ou reduzir execute.",
+    "Pastas de panel, providers, scripts e tests.",
+    "Mudar doc_links: nenhum documento antigo tem link para um módulo movido, e a citação em documento não alterado já só gera aviso."
+  ],
+  "risks": [
+    "Até a promoção, as sessões recebem docs/ENGINEERING-STANDARDS.md da versão ativa, com o python -c antigo, que falha com ImportError depois da movimentação. Vale o comando do checkout. Afeta T134 se ela rodar antes da promoção.",
+    "A revisão receberá muitos avisos 'Caminho removido ainda citado' de ADRs, especificações e evidências. São registros da época."
+  ]
+}
