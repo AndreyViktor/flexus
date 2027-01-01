@@ -1,0 +1,362 @@
+{
+  "version": "0.6.0",
+  "task": "T126",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Uma leitura conta como repetida só quando alguma linha dela já foi lida na mesma versão do arquivo.",
+      "verification": "tests/runner/test_rereads.py: trechos separados contam 0, sobrepostos e iguais contam 1, e a mesma faixa com outro blob conta 0. Os mesmos casos entre duas sessões da tarefa. RED pelo caminho existente (transcript, Telemetry, load e report.build): hoje os trechos separados contam como repetidos."
+    },
+    {
+      "id": "C2",
+      "criterion": "O registro guarda as linhas de cada leitura, da ferramenta de leitura e de comandos como sed -n, head e cat.",
+      "verification": "tests/providers/test_line_ranges.py: um caso por forma (sed -n A,Bp, Np, A,$p e vários trechos; head e tail com -N, -n N e tail -n +N; cat; nl). tests/providers/test_adapters.py: Read parcial e sed nos dois harnesses gravam read_lines alinhado a reads, só com inteiros e sem texto nem comando."
+    },
+    {
+      "id": "C3",
+      "criterion": "Uma leitura cujas linhas não podem ser determinadas não conta como repetida e aparece como não medida.",
+      "verification": "test_line_ranges.py: sed com expressão regular ou variável, head -c, saída por pipe ou para arquivo, e sed em dois arquivos dão null. test_rereads.py: a leitura null soma em unmeasured_reads e não em repeated_reads. Teste de página do painel exige o texto não medida."
+    },
+    {
+      "id": "C4",
+      "criterion": "Uma execução antiga, sem linhas no registro, aparece como não medida, nunca como zero.",
+      "verification": "Registro 0.7.0 com o mesmo blob duas vezes: normalize dá read_lines null, o relatório dá repeated_reads com value null e origem absent, o painel escreve não medida no detalhe e em Desempenho, e by_task_and_condition do experimento dá null em vez de 0."
+    },
+    {
+      "id": "C5",
+      "criterion": "Painel, relatório e comparação do experimento usam a mesma contagem.",
+      "verification": "test_rereads.py: a mesma execução, com releitura na sessão e entre papéis, dá o mesmo número em report.build, em experiment_report.metrics e na soma de files de panel.session.detail. Um segundo ciclo do experimento na mesma tarefa, com os mesmos números de sessão, não muda a contagem do primeiro."
+    },
+    {
+      "id": "C6",
+      "criterion": "O caso de T115 deixa de mostrar 9 repetidas.",
+      "verification": "test_rereads.py com a sequência real de leituras de scripts/flexus-worktree.py (em test_strategy): 11 leituras e 5 repetidas, as que repetem de 1 a 4 linhas nas bordas. Hoje o painel mostra 9."
+    }
+  ],
+  "steps": [
+    "Tester: criar tests/runner/test_rereads.py, incluí-lo no grupo cycle de tests/run_group.py e escrever o RED de C1 e C6 sem nome novo: CodexTranscript lê eventos command_execution com sed -n num repositório Git temporário, measure vai para telemetry.Record, e o valor sai de report.build. A falha é a contagem.",
+    "Tester: escrever os outros casos de C1 a C6 nos arquivos de teste do plano, com a interface descrita em decisions.",
+    "Developer: criar providers/line_ranges.py, que recebe um comando já separado e dá os trechos que ele mostra, ou None, e resolve os trechos com o total de linhas do arquivo.",
+    "Developer: em providers/shell.py, Script passa a dizer quais comandos têm a saída num pipe. Em tools.classify, cada argumento de leitor vira o par (caminho, trechos). Os comandos vêm de shell.read, que já trata redirecionamento, quebra de linha e heredoc, com sh, bash ou zsh -c abertos. Quando shell.read recusa o comando, ficam os argumentos de hoje com trechos None. A classe e o diretório não mudam.",
+    "Developer: Reads.add recebe os trechos, conta as linhas do conteúdo que já lê para o blob e guarda a lista em paralelo a reads. Em claude_code.py, as linhas do Read vêm do primeiro e do último número no texto do resultado. Um resultado de Bash que começa com <persisted-output> deixa as leituras do comando sem medida.",
+    "Developer: Metrics ganha read_lines, e Transcript.measure grava só inteiros, com o mesmo filtro de caminhos de reads. Registro 0.8.0 em RECORD_HISTORY e VERSION, com a fixture records/0.8.0.jsonl.",
+    "Developer: criar runner/records/rereads.py, tirar repeated_reads de telemetry.py e usar o módulo em report._sessions, que passa repeated_reads, unmeasured_reads e files por sessão.",
+    "Developer: panel.records.sessions leva files do relatório à linha da sessão, e session.detail usa essa lista no lugar de _files, que sai. performance._roles passa também quantas sessões foram medidas, e a média da tela divide por elas, não por todas.",
+    "Developer: em experiment_report.build, repeated_reads de by_task_and_condition fica null quando alguma posição está sem medida. As outras métricas não mudam.",
+    "Developer: atualizar DOGFOODING.md (reads, read_lines, a contagem e as versões do registro) e o mapa de ARCHITECTURE.md, e escrever a evidência com as contagens de antes e depois."
+  ],
+  "files": [
+    {
+      "path": "providers/line_ranges.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "Diz quais linhas de um arquivo um comando de leitura mostra, ou que não dá para saber.",
+      "used_by": "providers/tools.py, ao classificar um comando e ao registrar cada leitura"
+    },
+    {
+      "path": "providers/tools.py",
+      "symbols": [
+        "classify",
+        "Reads"
+      ],
+      "reason": "levar os trechos de cada argumento e guardar as linhas de cada leitura ao lado do blob"
+    },
+    {
+      "path": "providers/shell.py",
+      "symbols": [
+        "Script",
+        "read"
+      ],
+      "reason": "informar os comandos cuja saída vai para um pipe"
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "Metrics",
+        "Transcript.measure"
+      ],
+      "reason": "campo read_lines, só com inteiros",
+      "division": {
+        "choice": "keep",
+        "reason": "426 linhas, e a tarefa só acrescenta um campo de Metrics e o filtro dele ao lado do de reads, o mesmo assunto"
+      }
+    },
+    {
+      "path": "providers/claude_code.py",
+      "symbols": [
+        "ClaudeTranscript._call",
+        "ClaudeTranscript._results"
+      ],
+      "reason": "linhas do Read pelo resultado e saída do Bash guardada em arquivo"
+    },
+    {
+      "path": "providers/codex.py",
+      "symbols": [
+        "CodexTranscript.read"
+      ],
+      "reason": "repassar os trechos de cada argumento"
+    },
+    {
+      "path": "runner/records/rereads.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "Conta, por sessão e por arquivo, as leituras repetidas e as não medidas.",
+      "used_by": "runner/report.py, de onde o painel e a comparação do experimento tiram o valor"
+    },
+    {
+      "path": "runner/records/telemetry.py",
+      "symbols": [
+        "VERSION",
+        "repeated_reads"
+      ],
+      "reason": "versão 0.8.0 do registro e saída da contagem",
+      "division": {
+        "choice": "split",
+        "reason": "a contagem de releituras é outro assunto que a gravação dos registros, e vai para runner/records/rereads.py"
+      }
+    },
+    {
+      "path": "runner/records/versions.py",
+      "symbols": [
+        "RECORD_HISTORY"
+      ],
+      "reason": "chave read_lines em 0.8.0"
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "SUMMED",
+        "ORIGINS",
+        "_sessions",
+        "_shown"
+      ],
+      "reason": "usar a contagem nova e mostrar as não medidas e os arquivos da sessão",
+      "division": {
+        "choice": "keep",
+        "reason": "a regra fica em rereads.py, e aqui só muda a ligação com ela. Dividir o relatório é uma limpeza maior"
+      }
+    },
+    {
+      "path": "runner/experiment_report.py",
+      "symbols": [
+        "build"
+      ],
+      "reason": "não transformar leitura sem medida em zero na soma por tarefa e condição"
+    },
+    {
+      "path": "panel/records.py",
+      "symbols": [
+        "PLAIN",
+        "sessions"
+      ],
+      "reason": "levar files do relatório à linha da sessão"
+    },
+    {
+      "path": "panel/session.py",
+      "symbols": [
+        "_files",
+        "detail"
+      ],
+      "reason": "trocar a contagem própria pela do relatório"
+    },
+    {
+      "path": "panel/performance.py",
+      "symbols": [
+        "_roles"
+      ],
+      "reason": "informar quantas sessões têm a medida e as leituras não medidas"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "files"
+      ],
+      "reason": "coluna e nota das repetidas com o sentido novo, e o texto não medida"
+    },
+    {
+      "path": "panel/static/sections/performance.js",
+      "symbols": [
+        "roles"
+      ],
+      "reason": "média só das sessões medidas e o texto não medida"
+    },
+    {
+      "path": "tests/runner/test_rereads.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "Prova a contagem por linhas, os registros antigos, o caso de T115 e o valor igual no relatório, no painel e no experimento.",
+      "used_by": "o grupo cycle de tests/run_group.py, no gate runner-cycle"
+    },
+    {
+      "path": "tests/providers/test_line_ranges.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "Prova as linhas de cada forma de comando de leitura e as formas que ficam sem medida.",
+      "used_by": "o gate providers"
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "symbols": [
+        "test_repeated_reads_of_a_tracked_file_keep_each_blob",
+        "test_only_tracked_paths_are_kept_without_text_or_commands",
+        "test_session_without_tools_records_empty_maps"
+      ],
+      "reason": "read_lines nos dois harnesses e a ausência de texto",
+      "division": {
+        "choice": "keep",
+        "reason": "os casos usam scenario, launch e tracked desta classe, e as formas de comando vão para test_line_ranges.py"
+      }
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "incluir rereads no grupo cycle"
+    },
+    {
+      "path": "tests/runner/test_telemetry.py",
+      "symbols": [
+        "test_repeated_reads_within_the_session_and_across_roles_of_the_task"
+      ],
+      "reason": "o caso passa a test_rereads.py com a regra nova"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "symbols": [
+        "test_values_keep_their_origin_across_versions"
+      ],
+      "reason": "o registro 0.5.0 com o mesmo blob duas vezes deixa de contar 1 e fica sem medida",
+      "division": {
+        "choice": "keep",
+        "reason": "muda só uma asserção de um caso existente"
+      }
+    },
+    {
+      "path": "tests/runner/test_experiment_report.py",
+      "symbols": [],
+      "reason": "o registro da fixture com releitura ganha read_lines para manter repeated_reads 1"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "symbols": [
+        "ADDED",
+        "test_unknown_versions_are_refused",
+        "test_a_raised_version_without_fixture_names_the_file"
+      ],
+      "reason": "0.8.0 passa a ser conhecida, e os casos de versão futura usam 0.9.0"
+    },
+    {
+      "path": "tests/runner/fixtures/records/0.8.0.jsonl",
+      "symbols": [],
+      "new": true,
+      "responsibility": "Registro de exemplo da versão 0.8.0.",
+      "used_by": "tests/runner/test_versions.py"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "symbols": [],
+      "reason": "versão do registro gravado passa a 0.8.0 (linha 271)"
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "symbols": [],
+      "reason": "versão do registro gravado passa a 0.8.0 (linhas 97 e 102)"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [],
+      "reason": "versão do registro gravado passa a 0.8.0 (linha 408)",
+      "division": {
+        "choice": "keep",
+        "reason": "muda só o número da versão em uma asserção"
+      }
+    },
+    {
+      "path": "tests/panel/test_session.py",
+      "symbols": [
+        "DetailTest"
+      ],
+      "reason": "arquivos lidos com read_lines, registro antigo e texto da página"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [],
+      "reason": "campo read_lines, regra da contagem, limites e versão 0.8.0"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "symbols": [],
+      "reason": "rereads no mapa de runner/records"
+    },
+    {
+      "path": "docs/evidence/T126.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "Liga cada critério ao teste e registra os limites da medida.",
+      "used_by": "a linha da T126 no backlog e a revisão"
+    }
+  ],
+  "patterns": [
+    "runner/records/versions.py: cada campo novo do registro entra em RECORD_HISTORY com a versão, e normalize o dá como null nos registros anteriores.",
+    "providers/shell.py: _arguments e PROGRAMS já separam opções e caminhos de cat, head, tail e nl. Uma opção fora da lista torna o comando desconhecido.",
+    "runner/report.py: _value põe a origem absent em valor null, e _total informa sessions e of. A tela deve usar esses dois números.",
+    "tests/panel/page_case.py: draw roda no Node uma função exportada de um módulo da página. detail, de detail.js, e o export default de sections/performance.js já são exportados."
+  ],
+  "constraints": [
+    "O registro guarda só números de linha. Nenhum texto lido, comando, padrão de busca ou expressão do sed entra no registro nem em mensagem.",
+    "Registros gravados não são reescritos nem completados a partir das transcrições.",
+    "reads mantém o formato de hoje, uma lista de blobs por caminho. read_lines tem uma posição para cada blob.",
+    "providers não importa runner nem panel, conforme quality-gates/code-rules.json.",
+    "As classes, chamadas e caracteres de tool_output continuam iguais, e shell.read continua dando a refusals.py as mesmas ações."
+  ],
+  "dependencies": [
+    "T032 e T062 estão DONE. Nenhuma biblioteca nova."
+  ],
+  "decisions": [
+    "read_lines mapeia cada caminho de reads para uma lista com um item por leitura: [[primeira, última], ...], contadas a partir de 1, inclusive e cortadas no fim do arquivo, [] quando a faixa não mostra linha nenhuma, ou null quando não dá para saber.",
+    "rereads.py recebe os registros e o grupo de cada um e devolve, na mesma ordem, repeated_reads, unmeasured_reads e files, um objeto por caminho com reads, repeated e unmeasured. Devolver na ordem evita a busca atual por tarefa, sessão e papel, que troca sessões de ciclos diferentes.",
+    "A comparação vale contra toda leitura anterior do mesmo caminho e blob, na sessão e nas sessões anteriores da tarefa, e não só contra a última. Leitura de versão alterada deixa de contar: session_changed e task_changed saem.",
+    "No experimento, a mesma tarefa roda em vários ciclos com os mesmos números de sessão. Nele, o grupo é tarefa e ciclo. Fora dele, é a tarefa, para incluir retomadas. report._sessions já conhece a finalidade por starts.",
+    "repeated_reads de uma sessão é null quando o registro não tem read_lines ou quando houve leituras e nenhuma foi medida. Com parte medida, é a contagem das medidas, e unmeasured_reads diz quantas faltam. Sessão 0.8.0 sem leitura alguma dá 0.",
+    "As linhas do Read vêm da numeração do resultado, e não de offset e limit, porque o Claude Code corta um arquivo grande por conta própria. Nas transcrições locais do projeto, a numeração conferiu com a faixa informada pelo harness nos 409 resultados em que as duas existiam.",
+    "Uma leitura que passa por pipe ou vai para arquivo fica sem medida, mesmo em cat arquivo | head -50. 2>/dev/null e 2>&1 não escondem a saída.",
+    "O relatório mostra a medida no JSON, como já faz com repeated_reads. O Markdown não tem essa coluna hoje e continua sem ela."
+  ],
+  "test_strategy": [
+    "Sequência de T115 em scripts/flexus-worktree.py, com 1.636 linhas, na ordem dos resultados: 458-842, 1-56, 110-300, 350-460, 56-112, 300-350, 842-1025, 1500-1636, 1470-1500, 1358-1385 e, depois de uma edição, 376-615. Repetidas: 350-460, 56-112, 300-350, 842-1025 e 1470-1500, com 11 linhas repetidas ao todo.",
+    "RED no gate runner-cycle por report.build, com a contagem como causa da falha. Um RED por import ausente não prova o comportamento.",
+    "As formas de comando ficam em teste de tabela, com subTest, chamando tools.classify ou Reads com um arquivo de tamanho conhecido.",
+    "Nos testes de página, procurar o texto não medida no detalhe da sessão e em Desempenho, com registro antigo e com leitura null.",
+    "Rodar só os módulos afetados: tests/providers, test_rereads, test_report, test_experiment_report, test_telemetry, test_versions, test_recovery, test_token_divergence e tests/panel/test_session.py."
+  ],
+  "edge_cases": [
+    "Vários sed no mesmo comando, separados por ponto e vírgula, && ou quebra de linha: cada um é uma leitura com as próprias linhas. cat a seguido de sed -n 5,6p a em outra linha não pode virar duas leituras inteiras.",
+    "sed -n 1,5p a b: as linhas continuam de um arquivo para o outro, então fica sem medida. head -5 a b mede cada arquivo.",
+    "Faixa que passa do fim do arquivo é cortada. Faixa toda depois do fim e arquivo vazio dão [] e não contam como repetidas.",
+    "Última linha sem quebra de linha conta como linha.",
+    "sed -i, sed sem -n, opção desconhecida e comando com substituição, como $(sed -n 1,3p a), ficam sem medida.",
+    "Read com erro, de imagem ou de arquivo que o Claude Code diz não ter mudado não traz linhas numeradas: sem medida.",
+    "Arquivo alterado e depois desfeito volta ao mesmo blob, e reler as mesmas linhas conta como repetida.",
+    "Tarefa com sessões antigas e novas: as antigas não entram na comparação e ficam sem medida, e as novas são contadas."
+  ],
+  "invariants": [
+    "A ordem e os blobs de reads, inclusive em sessão parcial gravada por progress.",
+    "Arquivo ignorado, não rastreado ou fora do projeto não aparece em read_lines.",
+    "Registros sem versão e de 0.2.0 a 0.7.0 continuam legíveis.",
+    "A decisão do experimento e as outras métricas dele não mudam."
+  ],
+  "out_of_scope": [
+    "Contar ou mostrar quantas linhas foram repetidas.",
+    "Medir cat arquivo | head, awk, grep, git show e outras formas que não são leitores hoje.",
+    "Recuperar as linhas das execuções antigas pelas transcrições.",
+    "Dividir runner/report.py, com 644 linhas: sugestão para uma pessoa.",
+    "Coluna de leituras repetidas no relatório em Markdown."
+  ],
+  "risks": [
+    "Pela regra do aceite, uma linha em comum basta. O caso de T115 cai de 9 para 5, e não para zero, embora só 11 das 1.231 linhas se repitam.",
+    "O Codex corta a saída para o modelo sem avisar no evento, então uma leitura grande dele pode registrar linhas que o modelo não recebeu. Registrar como limite na evidência.",
+    "Quase todas as execuções atuais ficam como não medidas, e a tela só volta a ter números depois da promoção."
+  ]
+}
