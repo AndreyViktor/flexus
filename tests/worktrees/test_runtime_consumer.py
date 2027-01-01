@@ -8,7 +8,6 @@ import subprocess
 import unittest
 
 from worktree_case import BACKLOG, GATE, ROLES, RULES, WorktreeCase
-
 from runner.context.context import HEADER
 
 

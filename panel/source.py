@@ -14,9 +14,7 @@ from typing import Callable
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
 from panel import board, costs, cycles as history, diagram, live, milestones, performance, proposal, quality, rounds, runtime, session
-from panel import timeline
-from panel import trials
-from panel import workflows
+from panel import timeline, trials, workflows
 from panel.comparison import comparison
 from panel.difference import difference
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total

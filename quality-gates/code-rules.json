@@ -26,6 +26,13 @@
     {"from": "runner", "to": "scripts", "reason": "o produto não depende de scripts nem de testes"},
     {"from": "runner", "to": "tests", "reason": "o produto não depende de scripts nem de testes"},
     {"from": "panel", "to": "scripts", "reason": "o produto não depende de scripts nem de testes"},
-    {"from": "panel", "to": "tests", "reason": "o produto não depende de scripts nem de testes"}
+    {"from": "panel", "to": "tests", "reason": "o produto não depende de scripts nem de testes"},
+    {"from": "runner.context", "to": "runner.install", "reason": "montar o contexto não depende de como a versão foi instalada"},
+    {"from": "runner.delivery", "to": "runner.install", "reason": "a entrega de uma tarefa não instala nem troca versões"},
+    {"from": "runner.gates", "to": "runner.install", "reason": "os gates conferem o projeto, e não a instalação"},
+    {"from": "runner.gates", "to": "runner.machine", "reason": "os gates não controlam as execuções da máquina"},
+    {"from": "runner.install", "to": "runner.context", "reason": "instalar uma versão não monta o contexto de uma sessão"},
+    {"from": "runner.install", "to": "runner.delivery", "reason": "instalar uma versão não conduz a entrega de uma tarefa"},
+    {"from": "runner.records", "to": "runner.install", "reason": "os registros não dependem da instalação"}
   ]
 }

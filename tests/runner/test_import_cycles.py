@@ -107,8 +107,8 @@ class ImportCycleTests(CodeCase):
 
     def test_locks_data_folder_and_packaging_exist_and_the_installation_modules_leave_the_cycle(self):
         created = {"runner.machine.locks", "runner.install.data_folder", "runner.install.packaging"}
-        left = {"runner.executions", "runner.home", "runner.installations", "runner.machine.limits", "runner.install.releases",
-                "runner.runtimes"}
+        left = {"runner.executions", "runner.home", "runner.installations", "runner.machine.limits",
+                "runner.install.releases", "runner.runtimes"}
         graph = import_cycles._graph(changed_code.current_sources(ROOT, ".py"))
         grouped = set().union(*import_cycles._groups(graph.every))
         # A lista ordenada dá a mesma causa em toda execução; um conjunto muda de ordem a cada processo.

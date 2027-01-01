@@ -59,7 +59,7 @@ def box(identifier: str, kind: str, state: str, rows: list[dict] = ()) -> dict:
 
 
 def checked(drawn: dict, found: dict) -> dict:
-    """The diagram with the check of the project before its first step. Found is the description of runner.records.opening."""
+    """The diagram with the check of the project before its first step. Found comes from runner.records.opening."""
     usual = found["usual"]
     step = _step(CHECK, CHECK, None, usual and {"seconds": usual["median"], "cost": None, "of": usual["of"]})
     how = {opening.RUNNING: HELD if found["waiting_since"] else NOW, opening.UNKNOWN: UNKNOWN,
