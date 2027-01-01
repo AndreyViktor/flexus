@@ -29,6 +29,7 @@
     "O caso de processos não cobre retomada, recuperação nem a ordem de report no processo: a execução para na primeira sessão (api-error)."
   ],
   "test_changes": [
-    {"path": "tests/worktrees/test_runtime_signals.py", "reason": "acrescenta a classe SharedGateTests no fim do arquivo, com o caso de dois processos do mesmo consumidor; os casos existentes não mudam"}
+    {"path": "tests/worktrees/test_runtime_signals.py", "reason": "acrescenta a classe SharedGateTests no fim do arquivo, com o caso de dois processos do mesmo consumidor; os casos existentes não mudam"},
+    {"path": "tests/run_group.py", "reason": "inclui tests/runner/test_turn_reuse.py no grupo recovery, para o gate runner-recovery rodar o RED; nenhum nome de grupo existente foi retirado"}
   ]
 }
