@@ -20,7 +20,7 @@ GROUPS = {
     "cycle": "backlog calibration context cycle events executions experiment experiment_decision experiment_report "
              "cycle_guards findings home installation_guards installations integration ledger limits linux notices opening parallel prices "
              "profile_agents_flow profile_marker profile_selection releases "
-             "launcher report runtime_files schedule scheduler task_runner telemetry token_divergence tracking versions",
+             "launcher report rereads runtime_files schedule scheduler task_runner telemetry token_divergence tracking versions",
 }
 
 

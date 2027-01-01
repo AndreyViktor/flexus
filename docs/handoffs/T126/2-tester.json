@@ -1,0 +1,47 @@
+{
+  "version": "0.6.0",
+  "task": "T126",
+  "role": "tester",
+  "red": {
+    "gate": "runner-cycle",
+    "test": "test_separate_parts_of_the_same_version_are_not_repeated",
+    "cause": "AssertionError: 1 != 0"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_rereads.py",
+      "symbols": ["RereadTests.test_separate_parts_of_the_same_version_are_not_repeated"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_rereads.py",
+      "symbols": ["RereadTests.test_t115_reads_count_the_five_that_share_a_line"],
+      "criteria": ["C6"]
+    },
+    {
+      "path": "tests/runner/test_rereads.py",
+      "symbols": ["RereadTests.test_earlier_record_without_lines_is_not_measured"],
+      "criteria": ["C4"]
+    },
+    {
+      "path": "tests/providers/test_line_ranges.py",
+      "symbols": ["LineRangeTests.test_each_form_of_read_command_gives_its_lines_or_none"],
+      "criteria": ["C2", "C3"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "C5 (relatório, comparação do experimento e painel com a mesma contagem) não tem teste nesta entrega.",
+    "C4 só prova o relatório: a tela do painel e by_task_and_condition do experimento não têm teste.",
+    "C2 não prova a ferramenta Read nem a saída de Bash guardada em arquivo no claude-code, e não há caso em test_adapters.py.",
+    "A tabela de C2 e C3 cobre só as formas listadas; as outras formas de comando não são provadas.",
+    "Os casos do registro 0.8.0 e a fixture tests/runner/fixtures/records/0.8.0.jsonl ficam para o developer.",
+    "A sequência de T115 é a do plano: não prova leituras de outras tarefas nem o número atual do painel (9)."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui test_rereads.py no grupo cycle, para o gate runner-cycle rodar o RED"
+    }
+  ]
+}
