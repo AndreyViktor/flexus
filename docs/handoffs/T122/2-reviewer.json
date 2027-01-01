@@ -1,0 +1,56 @@
+{
+  "version": "0.6.0",
+  "task": "T122",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os quatro critérios estão provados, e nenhum achado bloqueia. Comparei os testes por AST com um script meu e rodei uma rodada completa do catálogo novo num clone de 2804e08: 679 s, contra os 762 s do gate mais longo na rodada do Runner, no mesmo commit e com o catálogo antigo. Na minha rodada só panel falhou, por 17 recusas da sandbox a portas locais, e ele passou na do Runner. Numa cópia, quebrei o catálogo de cinco formas, e o teste novo acusou todas. O ganho é de cerca de 11% na mediana e varia com a carga: a evidência declara a rodada D1, mais lenta que as de antes e sem causa identificada. Manter test_runtime_tick.py num arquivo só, com 795 linhas, tem motivo válido: o catálogo ativo só procura esse nome até a promoção.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "quality-gates/dogfood.json: worktrees-tick e worktrees-projects, obrigatórios na etapa task. Na minha rodada, 432,5 s com 18 testes e 473,8 s com 20, diferença de 10%. docs/evidence/T122.md traz outras quatro rodadas, com diferença de 5% a 10%."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Comparação por AST entre e956d4b e 2804e08: 38 testes antes e depois, e cada método de teste ou auxiliar aparece uma vez, com o mesmo corpo. Só mudaram as descrições das classes. Os dois gates somaram 38 testes executados na minha rodada."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/config/test_worktree_gates.py, no gate config. Numa cópia, um arquivo novo, a falta do gate worktrees-projects, a falta de ScheduleTests, o gate fora da etapa task e worktrees-tick sem -k fizeram o teste falhar, com o nome do teste ou do gate. O próprio caso cobre uma classe nova."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "docs/evidence/T122.md: quatro rodadas completas de cada lado, com a carga, e mediana de 754 s para 670 s. Três das quatro de depois foram mais rápidas que todas as de antes. Minha rodada independente levou 679 s, com carga inicial de 3,2 8,1 10,8. O limite de gates simultâneos não mudou, e nenhum id saiu do catálogo."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/config/test_worktree_gates.py",
+      "problem": "Nenhum caso prova que a conferência acusa um teste que roda em mais de um gate, o que DOGFOODING.md promete. Numa cópia, trocar a lista de repetidos de division por uma lista vazia passa nos dois casos. Hoje a conferência funciona: tirar -k de worktrees-tick é acusado.",
+      "correction": "Na fixture, uma classe cujo nome case com os dois gates, como TickTestsProjectsTests, listada entre os repetidos.",
+      "cause": {
+        "description": "A fixture só tem testes fora dos gates, e a lista de repetidos é sempre vazia nos dois casos.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "Os 38 testes só mudaram de classe, e os auxiliares comuns foram para tick_case.py. Nomes, corpos e asserções são iguais na comparação por AST."
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "A tarefa só divide testes existentes em dois gates, sem comportamento novo do produto. O teste novo protege a divisão e falha quando ela é quebrada."
+  }
+}
