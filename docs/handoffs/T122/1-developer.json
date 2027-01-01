@@ -1,0 +1,47 @@
+{
+  "version": "0.6.0",
+  "task": "T122",
+  "role": "developer",
+  "summary": "worktrees-tick foi dividido em worktrees-tick e worktrees-projects, com os mesmos 38 testes. Em quatro rodadas de cada lado, a mediana da rodada completa caiu de 754 s para 670 s; uma das rodadas de depois foi mais lenta que as de antes.",
+  "evidence": [
+    "docs/evidence/T122.md"
+  ],
+  "decisions": [
+    "A divisão é por classe, com -k, e não por arquivo: o catálogo ativo só procura test_runtime_tick.py, e um segundo arquivo ficaria fora dos ciclos até a promoção.",
+    "O id worktrees-tick continua, com parte dos testes, e só worktrees-projects é novo.",
+    "O catálogo foi reordenado do gate mais longo para o mais curto, regra que o guia já trazia, para que worktrees-gates e worktrees-promotion não esperem vaga.",
+    "A conferência de teste fora dos gates vale para toda a pasta tests/worktrees e usa a linha de comando do próprio unittest.",
+    "tick_case.py fica em tests/worktrees, ao lado de worktree_case.py, porque só os testes do tick o usam."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "quality-gates/dogfood.json",
+      "symbols": [
+        "worktrees-tick",
+        "worktrees-projects"
+      ]
+    },
+    {
+      "path": "tests/worktrees/tick_case.py",
+      "symbols": [
+        "TickCase"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/config/test_worktree_gates.py",
+      "symbols": [
+        "test_every_test_of_the_suite_runs_in_exactly_one_required_gate",
+        "test_a_class_or_a_file_outside_the_gates_is_reported"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "os 38 testes foram separados em três classes, para dois gates, e os auxiliares comuns foram para tick_case.py; nenhum nome, corpo ou asserção de teste mudou"
+    }
+  ]
+}
