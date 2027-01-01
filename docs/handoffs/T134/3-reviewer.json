@@ -1,0 +1,471 @@
+{
+  "version": "0.6.0",
+  "task": "T134",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, com um achado medium. Comparei a AST de 250 arquivos com o commit inicial, sem imports: no produto só mudam docstrings e os caminhos calculados por __file__. Sondei as sete fronteiras e refiz a promoção e o rollback a partir de 0816d35, com um caso a mais: consumidor pausado numa versão e retomado com a outra ativa. Não bloqueia: as quatro exceções de tamanho se sustentam, porque as linhas a mais são só imports; os motivos dos imports internos de scheduler.py são verdadeiros, o ciclo com linux existe; o teste do gate usa uma só fronteira, mas o teste do mapa nota a retirada de qualquer uma. Os caminhos antigos citados em ADRs, specs e evidências são registro do passado. O achado T133/4#R2 parece resolvido, e cabe a uma pessoa mudar o estado dele.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/config/test_runner_folders.py compara cada par de pasta e arquivo com o mapa e passou. Numa cópia, reprovou com runner/state.py de volta na raiz e com tracking.py em runner/records. A raiz tem só os módulos que o mapa prevê ali, incluídos os cinco da restrição."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "Sonda desta revisão com as regras reais: um import proibido em cada uma das sete fronteiras reprovou em code_limits.check, em cinco formas (absoluto, import direto, relativo, from runner import e dentro de função). O teste do mapa reprova quando uma fronteira sai ou um import não previsto entra. test_code_rules.py fixa o caso de gates para machine."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "A AST dos módulos, sem imports, só difere em docstrings e nos caminhos por __file__, que apontam para os mesmos arquivos. Nenhuma asserção dos testes atuais mudou além do caminho dos módulos, fora test_runner_folders.py, que ficou mais rígido. Os gates do Runner passaram em 3714c9b."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Simulação refeita com a fixture de tests/worktrees e harness simulado: 0816d35 promove o código de 3714c9b, que executa T001 até DONE; o rollback volta a 0816d35, com status e dry-run. Um consumidor pausado em cada versão retomou e concluiu com a outra ativa. Limite: catálogo simples, sem os gates do Flexus."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "docs/evidence/T069.py",
+      "problem": "docs/evidence/T069.py importa prices de runner, e a tarefa moveu o módulo para runner/records. No commit inicial o import funcionava. Agora falha com ImportError antes de qualquer verificação. docs/CONFIGURATION.md e o ADR 0031 indicam esse script para repetir, com a CLI instalada, a conferência das versões de modelo, então quem acrescentar uma versão não consegue medi-la. A falha é visível e não afeta o ciclo. Nenhum gate nota, porque os scripts de evidência não rodam neles, e a evidência da T134 só diz que docs/evidence cita os caminhos da época. docs/evidence/T022.py já falhava antes, pelo achado T117/2#R1, e agora também pelos imports de prices e telemetry. Conferi só os imports, sem rodar a CLI.",
+      "correction": "Importar prices de runner.records em docs/evidence/T069.py, e rodar o script até o fim. Corrigir os imports de docs/evidence/T022.py junto com T117/2#R1.",
+      "cause": {
+        "description": "A troca dos imports cobriu runner, panel, scripts e tests, e não os scripts Python em docs/evidence.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_runner_folders.py",
+      "approved": true,
+      "reason": "Ficou mais rígido: sai a tolerância da raiz, entram nome repetido, pasta errada e imports comparados com o mapa. Numa cópia, reprovou com arquivo duplicado na raiz, arquivo na pasta errada, fronteira retirada e import não previsto."
+    },
+    {
+      "path": "tests/panel/panel_case.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_agency.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_board.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_comparison.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_cycles.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_executions.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_single_panel.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_stops.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/panel/test_workflows.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_backlog.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "approved": true,
+      "reason": "Só ganhou um caso, que usa as regras reais do projeto. Nenhum caso anterior mudou."
+    },
+    {
+      "path": "tests/runner/test_context.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_cycle.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_division.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_escalation_records.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_escalation_resume.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_executions.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_experiment.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_experiment_decision.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_experiment_report.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_findings.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "approved": true,
+      "reason": "A lista de módulos sem dependências tem os mesmos módulos, com o caminho novo. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_ledger.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_linux.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_opening.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_parallel.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_prices.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_profile_agents_flow.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_profile_marker.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_profile_selection.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_reading.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_releases.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_requests.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_role_flow.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "approved": true,
+      "reason": "Só caminhos de import. HarnessError passa a vir de providers.contract, que é a mesma classe. Nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_telemetry.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_test_declaration.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_tracking.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_validity.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/runner/test_workflow_flow.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "approved": true,
+      "reason": "A comparação da AST com o commit inicial, sem imports e com os caminhos normalizados, não mostra diferença: só mudou o caminho dos módulos."
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "A lista que o agente simulado sobrescreve tem os mesmos módulos, com o caminho novo. O resto da fixture é igual."
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "Mudança de lugar sem comportamento novo, coberta pelos testes atuais. O que é novo, o mapa sem tolerância e as fronteiras, tem teste, e conferi que ele reprova quando a regra é quebrada."
+  }
+}
