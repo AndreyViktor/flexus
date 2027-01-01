@@ -1,0 +1,206 @@
+{
+  "version": "0.4.0",
+  "task": "T133",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado. Num clone com catálogo trivial, troquei de verdade entre as duas organizações: init em 2a89ccf, promoção para esta entrega, recusa de um commit sem code_limits.py, rollback e nova promoção. Também gerei o pacote e o instalei em outro HOME. R1 e R2 são lacunas de teste e não bloqueiam. As exceções de tamanho procedem: o gate worktrees-promotion executa só aquele arquivo, que cresceu 19 linhas. Os avisos de caminho removido são registros da época, e Mais imports vem da leitura em lote e da recusa. Sem achado: docs/evidence/T133.md, fora do plano em files, está nos steps. A evidência não lista tests/run_group.py, unittest discover nem docs/metrics/lifecycle.py, citados em documentos; os dois primeiros são os comandos dos gates aprovados, e o último não usa o Runner.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/config/test_runner_folders.py aprovado, com o mapa em docs/ARCHITECTURE.md. Os cinco nomes na raiz por causa de versões instaladas são os que runner/ procura com ls-tree no commit. A lacuna do teste está em R2, e nesta entrega não há nome repetido."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "git diff com renomeação: nos 16 módulos mudam imports, CHECKOUT, SCHEMA, o prog da ajuda e a leitura em lote que foi para blobs. Nos testes existentes, a única asserção alterada troca dois nomes de módulo. Todos os gates aprovados em 039f136."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "docs/evidence/T133.md, repetido nesta revisão: --help dos sete módulos com python -m e o python -c de docs/ENGINEERING-STANDARDS.md saem com 0. init, promote, rollback, status e release rodaram de verdade num clone."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "No clone, promote recusou o commit sem runner/gates/code_limits.py, com módulo e importadores, e a versão ativa não mudou. A função recusa também sem __init__.py, gates.py e line_probe.py. O pacote instalado tem os 18 arquivos de runner/gates e responde a flexus --version. Casos em test_runtime_files.py e test_runtime_promotion.py."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Li os trechos novos de methodology/ENGINEERING-STANDARDS.md, agents/technical_planner.md e agents/developer.md: pasta do assunto, e justificativa no plano ou na entrega sem plano. Nenhuma linha nova cita runner/."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "git diff --name-status desde 2a89ccf só traz arquivos novos em docs/handoffs, docs/evidence e docs/adr, e nenhum em docs/history ou docs/specs. O gate code-limits aprovou 039f136."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C4",
+      "file": "tests/runner/test_runtime_files.py",
+      "problem": "Nenhum teste cobre dois caminhos da recusa nova. O primeiro é a forma mais comum de import, from pacote.modulo import nome, com o módulo ausente: os casos atuais só usam from pacote import modulo. O segundo é o candidato com erro de sintaxe, que deve ficar para os gates. Numa cópia, fiz _resolved aceitar o módulo ausente e, depois, retirei a proteção da árvore vazia em undeclared_imports: test_runtime_files.py e os casos de recusa por subpasta, __init__.py e link de test_runtime_promotion.py passaram nas duas vezes. O código está certo: a sonda com from runner.gates.ausente import x foi recusada com módulo e importador, e um arquivo com erro de sintaxe não causou exceção.",
+      "correction": "Um caso com from runner.extra.part import nome sem o arquivo part.py, apontado com o importador, e um caso com um arquivo de sintaxe inválida, que não interrompe a conferência.",
+      "cause": {
+        "description": "a fixture só exercita o submódulo que o __init__.py do pacote escondia",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "defective_test",
+      "origin": "testing",
+      "criterion": "C1",
+      "file": "tests/config/test_runner_folders.py",
+      "problem": "O teste do mapa não vê dois arquivos com o mesmo nome em pastas diferentes. Ele guarda os módulos num dicionário pelo nome, e o segundo apaga o primeiro. Numa cópia, deixei runner/reuse.py na raiz junto de runner/gates/reuse.py, e os dois casos passaram. O ADR 0052 diz que os módulos movidos não deixam cópia na raiz, e a T134 vai mover dezenas de arquivos com esta conferência. Nesta entrega não sobrou cópia: conferi a lista no Git.",
+      "correction": "Comparar pares de pasta e nome, ou reprovar nome repetido entre os arquivos presentes, com a cópia esquecida na raiz como caso que falha.",
+      "cause": {
+        "description": "present é um dicionário indexado só pelo nome do módulo",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_pilot_proposal.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/config/test_planning_documents.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/config/test_run_group.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/code_case.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "approved": true,
+      "reason": "glob virou rglob: a busca continua a cobrir os módulos movidos, e as frases proibidas são as mesmas"
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "approved": true,
+      "reason": "só o alvo do mock.patch mudou; a contagem de chamadas de confirm_failure continua a exigir que ele seja o usado"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "troca o import no topo e retira o import repetido dentro de um teste; asserções iguais"
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_file_sizes.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "approved": true,
+      "reason": "a asserção só troca os nomes dos dois módulos pelos novos; com os antigos ela passaria sem provar nada"
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "approved": true,
+      "reason": "a lista tem os mesmos 15 módulos, quatro deles com o nome novo"
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "approved": true,
+      "reason": "tester e developer só acrescentam casos; nenhum caso existente mudou"
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "approved": true,
+      "reason": "só o caminho de import dos módulos movidos; nenhuma asserção mudou"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "acrescenta dois casos de recusa e não altera os existentes"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "approved": true,
+      "reason": "só o caminho de gates.py na lista do agente simulado, que sem isso deixaria de alterar o arquivo"
+    }
+  ]
+}
