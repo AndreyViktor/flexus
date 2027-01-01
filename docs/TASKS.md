@@ -155,6 +155,9 @@ Isolamento entre projetos, instalação única e portabilidade. Pedido de uma pe
 | T125 | TODO | T081,T101 | N · não repetir gates durante a espera | Encurta o início de duas tarefas em paralelo. A que espera a vez aproveita os gates que a outra acabou de aprovar no mesmo commit, em vez de repetir cerca de 12 min. [Especificação](specs/fase-n-instalacao.md#t125). |
 | T126 | TODO | T032,T062 | N · contar leituras repetidas pelas linhas | Corrige um número que hoje sai alto demais. Ler um arquivo grande em partes deixa de contar como leitura repetida. [Especificação](specs/fase-n-instalacao.md#t126). |
 | T127 | TODO | T109,T117 | N · continuar depois de uma recusa | Evita parar o ciclo quando o agente aceita uma recusa e entrega tudo sem a ação recusada. Insistir na ação, ou uma ação de risco como push e credencial, continua parando. [Especificação](specs/fase-n-instalacao.md#t127). |
+| T136 | TODO | T101 | N · retomada sem espera | Mostra no painel que o ciclo voltou desde o primeiro instante, com os gates em andamento. Quando só documentos mudaram, aproveita os gates que já passaram, em vez de repetir cerca de 20 min. [Especificação](specs/fase-n-instalacao.md#t136). |
+| T137 | TODO | T107 | N · painel rápido | Abre a tela Status em menos de 1 segundo, mesmo com gates rodando, e uma tela deixa de travar as outras. [Especificação](specs/fase-n-instalacao.md#t137). [FLUXO:lightweight] Melhora de velocidade sem mudar o que as telas mostram, com a causa e o lugar já medidos |
+| T138 | TODO | T133 | N · declarar muitos testes alterados | Deixa passar uma entrega que muda muitos testes por um bom motivo, como mover arquivos de pasta. Hoje o limite é de 30, e ela é recusada pelo formato. [Especificação](specs/fase-n-instalacao.md#t138). [FLUXO:lightweight] Ajuste de um limite no formato do handoff, com o lugar e o valor definidos na especificação |
 
 ## Fase O
 

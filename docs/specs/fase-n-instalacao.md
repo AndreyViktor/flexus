@@ -491,3 +491,50 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 - **Achados ligados.** `T109/9#R3` trata da mesma repetição falsa. `T109/9#R7`, `R9` e `R10` afetam a leitura do que foi recusado e precisam ser resolvidos ou respondidos aqui, porque a ação ilegível deixa de parar o ciclo.
 - **Workflow sugerido.** `critical`, porque a tarefa afrouxa uma parada de segurança. Só uma pessoa marca esse perfil.
 - **Documentação.** ADR, porque muda a decisão de T109.
+
+## T136
+
+**Retomada visível e sem gates repetidos.** Em 2026-12-31, a retomada de T132 passou 20 min nos gates enquanto o painel mostrava a parada anterior. Só documentos tinham mudado desde que o mesmo código passou nos gates de T135. Pedido de uma pessoa em 2026-12-31.
+
+| Aceite | Verificação |
+| --- | --- |
+| A retomada grava seu início antes dos gates, e cada gate aparece quando começa e termina. | Eventos lidos durante a rodada. |
+| Status e painel mostram a retomada em andamento, com os gates, e não a parada anterior. | Status e tela durante a rodada. |
+| Se os gates reprovam ou o processo cai, a tarefa volta a aparecer parada, com o motivo novo, e pode ser retomada. | Gate reprovado e processo encerrado durante a rodada. |
+| Na retomada, um gate aproveita um PASS de outra tarefa ou ciclo quando a definição e o ambiente são os mesmos e só mudaram documentos de planejamento e os registros da própria tarefa. | Retomada na primeira etapa, depois de uma tarefa aprovada. |
+| Qualquer outra mudança desde aquele PASS faz o gate rodar. O último resultado precisa ser PASS. | Código, teste e especificação de gate alterados, e FAIL posterior ao PASS. |
+
+- **Onde.** `_wider_passes`, em `runner/cycle_gates.py`, só aceita na retomada os resultados da própria tarefa. Em `runner/flow.py`, `_repeat_evidence` roda antes de `records.begin`.
+- **Restrições.** Uma retomada recusada continua sem mudar o estado da tarefa. A entrega de um papel continua passando pelos gates dela.
+- **Fora do escopo.** Aceitar a entrega de uma sessão com ação recusada, que é de T127.
+- **Documentação.** Dogfooding, e ADR se a regra de reaproveitamento mudar.
+
+## T137
+
+**Painel rápido.** Em 2026-12-31, com 54 MB de registros e gates rodando, a tela Status levou de 5 a 14 s para responder. Fora do painel, o mesmo cálculo levou 1,2 s. Pedido de uma pessoa em 2026-12-31.
+
+| Aceite | Verificação |
+| --- | --- |
+| Status responde em menos de 1 s com esse volume e com gates rodando. | Três medições com o Mac livre e três durante os gates, na evidência. |
+| Sem mudança nos registros, uma nova leitura não refaz as contas. Com mudança, refaz só as da parte afetada. | Contagem de chamadas nos dois casos. |
+| Uma tela lenta não faz as outras esperarem. | Duas leituras simultâneas, uma delas presa. |
+| As telas mostram os mesmos dados de antes. | Testes atuais do painel, sem mudança em asserções. |
+
+- **Causa medida.** `status`, em `panel/source.py`, percorre todos os eventos de novo para cada tarefa recente, por `opened_with` e `openings`. A página pede a tela a cada 10 s, e quase todas as respostas passam pelo mesmo lock. A leitura do disco não é o gargalo: os registros inteiros são lidos em cerca de 0,6 s, e só os alterados são relidos.
+- **Decisão.** Os arquivos continuam sendo a fonte. Um índice em SQLite só entra se a meta não for atingida com os resultados guardados em memória, e exige nova decisão de uma pessoa.
+- **Documentação.** Dogfooding, se o comportamento descrito mudar.
+
+## T138
+
+**Declarar muitos testes alterados.** Em 2026-12-31, T134 moveu os módulos do Runner e mudou o caminho dos imports em 84 testes existentes. O Runner exige um item por teste em `test_changes`, e o schema aceita 30. A entrega foi recusada pelo formato, e dividir não resolve: uma só pasta muda 45 testes. Pedido de uma pessoa em 2026-12-31.
+
+| Aceite | Verificação |
+| --- | --- |
+| Developer e tester declaram até 200 testes alterados, um item por teste, com motivo. | Handoff com 31, 200 e 201 itens, e um ciclo com mais de 30 testes alterados. |
+| A conferência continua exata: um teste alterado sem declaração, ou declarado sem mudança, é recusado. | Testes atuais, sem mudança em asserções, e um caso com mais de 30. |
+| A revisão recebe e avalia a lista inteira. | Prompt da revisão com mais de 30 itens. |
+| Os handoffs já gravados continuam válidos pela versão deles. | Testes atuais. |
+
+- **Decisão.** Uma versão nova do schema do handoff, sem alterar as anteriores, como no [ADR 0021](../adr/0021-conhecimento-reutilizavel-no-handoff.md). Os outros limites de 30 ficam como estão.
+- **Restrições.** O motivo por teste continua obrigatório. Nenhum teste alterado deixa de ser declarado.
+- **Documentação.** Instruções do developer e do tester, dogfooding e ADR.
