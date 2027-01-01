@@ -108,7 +108,8 @@ class InterruptionTests(WorktreeCase):
                          ("finished", "T002", 1, "done"))
         self.assertEqual(current["cycle"], {
             "project": str(self.dev), "purpose": "implementation", "branch": "main", "base": base,
-            "runtime": self.first, "harness": "codex", "authorizations": {"recoveries": 1, "logs": True, "overage": False}, "selection": ["T001", "T002"], "queue": [],
+            "runtime": self.first, "harness": "codex", "context_builder": True,
+            "authorizations": {"recoveries": 1, "logs": True, "overage": False}, "selection": ["T001", "T002"], "queue": [],
             "limit": 2, "started": 2,
             "auto_resume": {"limit": 5, "used": 0}})
         self.assertEqual(current["task"]["approved_commit"], self.git(self.dev, "rev-parse", "HEAD"))

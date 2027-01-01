@@ -1,0 +1,87 @@
+{
+  "version": "0.6.0",
+  "task": "T124",
+  "role": "tester",
+  "red": {
+    "gate": "worktrees-usage",
+    "test": "test_package_is_on_by_default_in_flexus_and_in_consumers",
+    "cause": "AssertionError: Lists differ: [False, False, False, False] != [True, True, True, True]"
+  },
+  "tests": [
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "symbols": [
+        "ContextBuilderTests.test_package_is_on_by_default_in_flexus_and_in_consumers",
+        "ContextBuilderTests.test_flexus_yaml_and_the_command_choose_the_package",
+        "ContextBuilderTests.test_the_recorded_choice_holds_on_resumption_and_the_command_is_refused",
+        "ContextBuilderTests.test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable",
+        "ContextBuilderTests.test_previous_attempts_without_the_option_keep_the_task_comparable"
+      ],
+      "criteria": ["C1", "C2", "C3", "C4", "C6"]
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "symbols": ["ConfigurationTests.test_context_builder_is_true_by_default_and_accepts_booleans_only"],
+      "criteria": ["C1", "C2"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "symbols": [
+        "ConsumerTests.test_second_execution_respects_interval_and_sees_nothing_of_the_first",
+        "ConsumerTests.test_experiment_ignores_the_automatic_resumption_of_the_project",
+        "ConsumerTests.test_resumed_consumer_keeps_the_rules_and_gates_of_the_initial_commit",
+        "ConsumerTests.test_consumer_prompt_uses_its_own_local_rules_and_not_the_flexus_ones"
+      ],
+      "criteria": ["C1", "C5"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": ["PromotionTests.test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "symbols": ["InterruptionTests.test_state_describes_the_cycle_and_archives_each_attempt"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "symbols": ["WorktreeCase.init", "WorktreeCase.consumer", "WorktreeCase.run_consumer", "WorktreeCase.fresh", "WorktreeCase.stop_at_gate"]
+    }
+  ],
+  "limitations": [
+    "O RED foi confirmado só no módulo test_runtime_usage.py e em test_configuration.py. Os módulos de consumidor, promoção e interrupção foram apenas compilados: as falhas esperadas deles aparecem no GREEN.",
+    "Nenhum caso cobre a prévia sem --harness, o consumidor fixado numa versão anterior nem run --parallel ou --worktree com a escolha do pacote.",
+    "A linha 'Pacote de contexto:' é conferida pelo início e pela origem entre parênteses, não pelo texto integral.",
+    "O caso C5 confere a ausência do bloco nos prompts da condição A e sua presença nas B, mas não o número de sessões da condição A.",
+    "Os testes de C4 usam um flexus.yaml ignorado pelo Git. Não provam a recusa de um flexus.yaml versionado."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "reason": "acrescenta a classe ContextBuilderTests, com os dois testes do pacote movidos de test_runtime_gates.py e adaptados a C1, C4 e C6, e os casos de C2 e C3; importa HEADER. Os testes de UsageTests não mudaram."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "remove test_context_builder_is_off_by_default_and_recorded_when_chosen, que contradiz C1 e passa a ser o RED em test_runtime_usage.py, e test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable, que passa para a mesma classe com os casos de C6."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "troca linhas sem acrescentar: as verificações de test_resumed_consumer_keeps... e de test_consumer_prompt_uses... conferem só a parte antes do bloco do pacote; test_second_execution... confere que os prompts da condição A não têm o bloco e repete as execuções B num laço; test_experiment_ignores... grava context_builder true no flexus.yaml do desenvolvimento e confere que A não tem o bloco."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "test_cycle_keeps_runner_instructions_and_gates_at_the_original_pin confere os trechos do prompt só antes do bloco do pacote. Troca de linhas, sem acréscimo; o arquivo continua com 752 linhas."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "reason": "o dicionário esperado do ciclo em test_state_describes_the_cycle_and_archives_each_attempt ganha context_builder true, na linha que já continha o runtime e as autorizações."
+    },
+    {
+      "path": "tests/config/test_configuration.py",
+      "reason": "acrescenta test_context_builder_is_true_by_default_and_accepts_booleans_only ao lado do teste de recoveries. O teste existente não mudou."
+    }
+  ]
+}

@@ -67,6 +67,17 @@ class ConfigurationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ConfigError, "recoveries"):
                     resolve_config(self.root)
 
+    def test_context_builder_is_true_by_default_and_accepts_booleans_only(self):
+        self.assertIs(resolve_config(self.root)["context_builder"], True)
+        for value in ("true", "false"):
+            self.write("flexus.yaml", f"context_builder: {value}\n")
+            self.assertIs(resolve_config(self.root)["context_builder"], value == "true")
+        for value in ('"true"', "1", "null", '"yes"'):
+            with self.subTest(value):
+                self.write("flexus.yaml", f"context_builder: {value}\n")
+                with self.assertRaisesRegex(ConfigError, "context_builder"):
+                    resolve_config(self.root)
+
     def test_profiles_use_known_markers_in_fixed_order(self):
         self.manifest({"electron": "1", "react": "1"})
         self.write("tsconfig.renderer.json", "{}")

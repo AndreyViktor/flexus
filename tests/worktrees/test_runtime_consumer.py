@@ -25,9 +25,9 @@ class ConsumerTests(WorktreeCase):
         # The initial commit passed before the first session of the cycle.
         self.assertNotIn(f"Gates da etapa task em {base[:12]}", output)
         for record in self.prompts()[3:]:
-            self.assertIn("REGRAS DO CONSUMIDOR", record["prompt"])
-            self.assertNotIn("REGRAS ALTERADAS", record["prompt"])
-            self.assertIn(f"Regras locais: AGENTS.md, docs/ENGINEERING-STANDARDS.md do projeto em {base}", record["prompt"])
+            self.assertIn("REGRAS DO CONSUMIDOR", record["prompt"].split(HEADER)[0])
+            self.assertNotIn("REGRAS ALTERADAS", record["prompt"].split(HEADER)[0])
+            self.assertIn(f"Regras locais: AGENTS.md, docs/ENGINEERING-STANDARDS.md do projeto em {base}", record["prompt"].split(HEADER)[0])
 
     def test_resumed_consumer_cannot_weaken_its_gates(self):
         self.init()
@@ -259,7 +259,7 @@ class ConsumerTests(WorktreeCase):
         self.cli(self.runtime, "run", "--project-dir", str(root), "--harness", "codex", "--tasks", "T001", code=0)
         self.assertEqual(len(self.prompts()), 4)
         for record in self.prompts():
-            prompt = record["prompt"]
+            prompt = record["prompt"].split(HEADER)[0]
             for kept in ("REGRAS DO CONSUMIDOR", "PADROES DO CONSUMIDOR", "# Flexus executor", "METODOLOGIA ESTÁVEL"):
                 self.assertIn(kept, prompt)
             for absent in ("REGRAS DO FLEXUS", "PADROES DO FLEXUS", "AUTORIZACAO DO FLEXUS", "REGRAS ALTERADAS",
@@ -588,10 +588,11 @@ class ConsumerTests(WorktreeCase):
         self.assertIn("T001: DONE", self.git(self.dev, "show", "HEAD:docs/TASKS.md").replace("| T001 | DONE |", "T001: DONE"))
 
     def test_experiment_ignores_the_automatic_resumption_of_the_project(self):
-        self.write("flexus.yaml", "auto_resume: 7\n")
+        self.write("flexus.yaml", "auto_resume: 7\ncontext_builder: true\n")
         self.accepted_task()
         output = self.experiment("A")
         self.assertIn("Retomadas automáticas: desligadas.", output)
+        self.assertFalse(any(HEADER in record["prompt"] for record in self.prompts()))
         self.assertNotIn("agendador", output)
         # The directory exists since init, as a link to the data folder. Nothing is registered in it.
         self.assertEqual(list((self.dev / ".git/flexus-projects").glob("*.json")), [])
@@ -601,12 +602,12 @@ class ConsumerTests(WorktreeCase):
         self.experiment("A")
         first = self.experiment_records()[0]
         sessions = len(self.prompts())
+        self.assertFalse(any(HEADER in prompt["prompt"] for prompt in self.prompts()[:sessions]))
         self.assertIn("Intervalo do protocolo", self.experiment("B", code=1))
         self.assertEqual((len(self.prompts()), len(self.experiment_records())), (sessions, 1))
-        self.backdate()
-        self.experiment("B")
-        self.backdate()
-        self.experiment("B")
+        for _ in range(2):
+            self.backdate()
+            self.experiment("B")
         records = self.experiment_records()
         self.assertEqual([(record["condition"], record["repetition"]) for record in records],
                          [("A", 1), ("B", 1), ("B", 2)])
@@ -619,8 +620,7 @@ class ConsumerTests(WorktreeCase):
             self.assertNotIn(first["cycle"], prompt["prompt"])
             self.assertFalse([name for name in prompt["records"] if name in ("flexus-runs", "flexus-experiment")])
         self.assertEqual(later[0]["handoffs"], [])
-        self.assertEqual(later[0]["refs"], ["refs/flexus/cycle-base", "refs/flexus/task-base/T001",
-                                            "refs/heads/experiment"])
+        self.assertEqual(later[0]["refs"], ["refs/flexus/cycle-base", "refs/flexus/task-base/T001", "refs/heads/experiment"])
         # The package goes only to the sessions of B, and never to the additional review.
         self.assertTrue(all(HEADER in prompt["prompt"] for prompt in later if prompt["role"] != "reviewer"))
         reviews = [prompt for prompt in self.prompts() if "Revisão adicional" in prompt["prompt"]]

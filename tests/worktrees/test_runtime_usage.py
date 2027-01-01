@@ -6,6 +6,7 @@ import subprocess
 import time
 import unittest
 
+from runner.context.context import HEADER
 from runner.records import telemetry
 
 from worktree_case import HANG_SECONDS, ROLES, USAGE, WorktreeCase
@@ -174,6 +175,126 @@ class UsageTests(WorktreeCase):
                 self.assertEqual([f"{item['task']} {item['role']}" for item in records if item["overage"]], [case])
                 self.assertEqual({item["cause"] for item in records}, {None})
                 self.git(self.dev, "reset", "-q", "--hard", self.first)
+
+
+class ContextBuilderTests(WorktreeCase):
+    """The context package: its default, the origin of each choice, resumption and previous attempts."""
+
+    def package_line(self, output):
+        lines = [line for line in output.splitlines() if line.startswith("Pacote de contexto:")]
+        self.assertEqual(len(lines), 1, output)
+        return lines[0]
+
+    def assert_package(self, expected):
+        """Every session of the last run has the package when it is on, and none of them has it when it is off."""
+        flags = [f"## {HEADER}" in record["prompt"] for record in self.prompts()]
+        self.assertTrue(flags)
+        self.assertEqual(flags, [expected] * len(flags))
+
+    def task_starts(self):
+        return [json.loads(line) for path in (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
+                for line in path.read_text(encoding="utf-8").splitlines() if '"task_start"' in line]
+
+    def test_package_is_on_by_default_in_flexus_and_in_consumers(self):
+        self.init()
+        output = self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001")
+        self.assert_package(True)
+        self.assertIs(self.execution()["cycle"]["context_builder"], True)
+        self.assertTrue(self.package_line(output).startswith("Pacote de contexto: ligado (padrão)"))
+        (self.root / "prompts.jsonl").unlink()
+        root = self.consumer()
+        self.run_consumer(root, code=0)
+        self.assert_package(True)
+        self.assertIs(self.execution(root)["cycle"]["context_builder"], True)
+
+    def test_flexus_yaml_and_the_command_choose_the_package(self):
+        self.init()
+        cases = (
+            (None, (), True, "padrão"),
+            (False, (), False, "flexus.yaml"),
+            (True, (), True, "flexus.yaml"),
+            (False, ("--context-builder",), True, "--context-builder"),
+            (True, ("--no-context-builder",), False, "--no-context-builder"),
+            (None, ("--no-context-builder",), False, "--no-context-builder"),
+        )
+        for setting, options, expected, origin in cases:
+            with self.subTest(setting=setting, options=options):
+                (self.root / "prompts.jsonl").unlink(missing_ok=True)
+                files = {} if setting is None else {
+                    "flexus.yaml": f'runtime: "{self.first}"\ncontext_builder: {str(setting).lower()}\n'}
+                root = self.consumer(files=files)
+                state = "ligado" if expected else "desligado"
+                for extra in (("--dry-run",), ()):
+                    line = self.package_line(self.run_consumer(root, *options, *extra, code=0))
+                    self.assertTrue(line.startswith(f"Pacote de contexto: {state} ("), line)
+                    self.assertIn(f"({origin})", line)
+                self.assert_package(expected)
+                self.assertIs(self.execution(root)["cycle"].get("context_builder", False), expected)
+
+    def test_the_recorded_choice_holds_on_resumption_and_the_command_is_refused(self):
+        # A local flexus.yaml is ignored by Git, so a change to it does not alter the commit of the cycle.
+        self.write(".gitignore", "flexus.yaml\n")
+        self.first = self.commit("configuração local ignorada")
+        self.git(self.dev, "tag", "-f", "stable-1")
+        self.init()
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--no-context-builder",
+                 "--recoveries", "0", code=1)
+        (self.root / "break-gate").unlink()
+        self.assertNotIn("context_builder", self.execution()["cycle"])
+        self.write("flexus.yaml", "context_builder: true\n")
+        for option in ("--context-builder", "--no-context-builder"):
+            with self.subTest(option=option):
+                self.assertIn(option, self.cli(self.runtime, "run", "--resume", option, code=1))
+        (self.root / "prompts.jsonl").unlink(missing_ok=True)
+        line = self.package_line(self.cli(self.runtime, "run", "--resume", code=0))
+        self.assertTrue(line.startswith("Pacote de contexto: desligado (ciclo registrado)"), line)
+        self.assert_package(False)
+        # The inverse: a cycle stopped with the package keeps it although flexus.yaml says false.
+        self.fresh()
+        self.write("flexus.yaml", "context_builder: false\n")
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder", "--recoveries", "0",
+                 code=1)
+        (self.root / "break-gate").unlink()
+        (self.root / "prompts.jsonl").unlink(missing_ok=True)
+        line = self.package_line(self.cli(self.runtime, "run", "--resume", code=0))
+        self.assertTrue(line.startswith("Pacote de contexto: ligado (ciclo registrado)"), line)
+        self.assert_package(True)
+
+    def test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable(self):
+        self.init()
+        self.assertIn("--context-builder", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001",
+                                                    "--previous-attempts", code=1))
+        self.assertIn("--previous-attempts", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001",
+                                                      "--previous-attempts", "--no-context-builder", code=1))
+        self.stop_at_gate()
+        self.assertIn("--previous-attempts", self.cli(self.runtime, "run", "--resume", "--previous-attempts", code=1))
+        self.cli(self.runtime, "cancel", "--reason", "scope")
+        (self.root / "prompts.jsonl").unlink()
+        self.git(self.dev, "reset", "-q", "--hard", self.first)
+        # The ref that a stop with partial work keeps for the first attempt.
+        self.git(self.dev, "update-ref", "refs/flexus/attempts/T001-1", self.first)
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder",
+                 "--previous-attempts", code=1)
+        (self.root / "break-gate").unlink()
+        self.assertIs(self.execution()["cycle"]["previous_attempts"], True)
+        for record in self.prompts():
+            self.assertIn("refs/flexus/attempts/T001-1: tentativa anterior, consulta autorizada", record["prompt"])
+        self.assertIn(False, [start["comparable"] for start in self.task_starts()])
+
+    def test_previous_attempts_without_the_option_keep_the_task_comparable(self):
+        self.init()
+        self.git(self.dev, "update-ref", "refs/flexus/attempts/T001-1", self.first)
+        (self.root / "break-gate").touch()
+        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--recoveries", "0", code=1)
+        (self.root / "break-gate").unlink()
+        self.assertFalse(self.execution()["cycle"].get("previous_attempts"))
+        self.assertFalse(any("consulta autorizada" in record["prompt"] for record in self.prompts()))
+        starts = self.task_starts()
+        self.assertTrue(starts)
+        self.assertEqual({start["comparable"] for start in starts}, {True})
 
 
 if __name__ == "__main__":

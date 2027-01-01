@@ -242,50 +242,6 @@ class CycleGateTests(WorktreeCase):
             self.assertIn("`Conferência da entrega`, run that command as your last step", record["prompt"])
             self.assertFalse([arg for arg in record["args"] if "_check" in arg])
 
-    def test_context_builder_is_off_by_default_and_recorded_when_chosen(self):
-        self.init()
-        self.stop_at_gate()
-        plain = self.prompts()
-        self.assertNotIn("context_builder", self.execution()["cycle"])
-        self.assertTrue(all("## Contexto inicial do Runner" not in record["prompt"] for record in plain))
-        self.assertIn("--context-builder", self.cli(self.runtime, "run", "--resume", "--context-builder", code=1))
-        self.cli(self.runtime, "cancel", "--reason", "scope")
-        (self.root / "prompts.jsonl").unlink()
-        self.git(self.dev, "reset", "-q", "--hard", self.first)
-        (self.root / "break-gate").touch()
-        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder", "--recoveries", "0",
-                 code=1)
-        (self.root / "break-gate").unlink()
-        self.assertIs(self.execution()["cycle"]["context_builder"], True)
-        packaged = self.prompts()
-        self.assertEqual([record["role"] for record in packaged], [record["role"] for record in plain])
-        # The planner starts from the same commit in both cycles, so its prompt only gains the package at the end.
-        self.assertTrue(packaged[0]["prompt"].startswith(plain[0]["prompt"] + "\n\n## Contexto inicial do Runner\n"))
-        for record in packaged:
-            self.assertIn("## Contexto inicial do Runner", record["prompt"])
-            self.assertIn("· regra obrigatória", record["prompt"])
-    def test_previous_attempts_need_context_builder_and_mark_the_task_not_comparable(self):
-        self.init()
-        self.assertIn("--context-builder", self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001",
-                                                    "--previous-attempts", code=1))
-        self.stop_at_gate()
-        self.assertIn("--previous-attempts", self.cli(self.runtime, "run", "--resume", "--previous-attempts", code=1))
-        self.cli(self.runtime, "cancel", "--reason", "scope")
-        (self.root / "prompts.jsonl").unlink()
-        self.git(self.dev, "reset", "-q", "--hard", self.first)
-        # The ref that a stop with partial work keeps for the first attempt.
-        self.git(self.dev, "update-ref", "refs/flexus/attempts/T001-1", self.first)
-        (self.root / "break-gate").touch()
-        self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", "--context-builder",
-                 "--previous-attempts", code=1)
-        (self.root / "break-gate").unlink()
-        self.assertIs(self.execution()["cycle"]["previous_attempts"], True)
-        for record in self.prompts():
-            self.assertIn("refs/flexus/attempts/T001-1: tentativa anterior, consulta autorizada", record["prompt"])
-        starts = [json.loads(line) for path in (self.dev / ".git/flexus-runs").glob("*.events.ndjson")
-                  for line in path.read_text(encoding="utf-8").splitlines() if '"task_start"' in line]
-        self.assertIn(False, [start["comparable"] for start in starts])
-
     def test_planning_document_commit_reuses_the_promoted_pass(self):
         # T101 C1 and C3: a commit that only changes a planning document reuses the PASS of the promoted commit.
         self.init()
