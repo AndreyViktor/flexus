@@ -10,7 +10,7 @@ The same gate also rejects what the task introduces of: a function, class, metho
 
 ```json
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "task": "T001",
   "role": "developer",
   "summary": "what was delivered",
@@ -22,13 +22,13 @@ The same gate also rejects what the task introduces of: a function, class, metho
 }
 ```
 
-`evidence` uses paths from the project root. `decisions`, `deviations`, `components` and `tests_added` are required and may be empty. Declare in `deviations` each file changed outside `files` of the plan, with the reason. The review receives the undeclared ones as a fact. Reference a path and a symbol instead of copying code or output. Each list holds at most 30 items, each path 300 characters and each symbol 200. Keep the details and the limits in the evidence, not in `summary`. Each text field holds at most 1,000 characters on one line. Preserve the existing tests and the tester's. If you need to change or remove one that already existed at `Commit inicial do papel`, even to add cases, declare the file in `test_changes`. Without a tester, write the tests that the change requires.
+`evidence` uses paths from the project root. `decisions`, `deviations`, `components` and `tests_added` are required and may be empty. Declare in `deviations` each file changed outside `files` of the plan, with the reason. The review receives the undeclared ones as a fact. Reference a path and a symbol instead of copying code or output. Each list holds at most 30 items, except `test_changes`, which holds 200 with one item and one reason for each test, each path 300 characters and each symbol 200. Keep the details and the limits in the evidence, not in `summary`. Each text field holds at most 1,000 characters on one line. Preserve the existing tests and the tester's. If you need to change or remove one that already existed at `Commit inicial do papel`, even to add cases, declare the file in `test_changes`. Without a tester, write the tests that the change requires.
 
 When there is a `Correção dirigida`, fix the findings of the review indicated and answer each one in `resolutions`. Only `high` findings reach you: leave the others and `docs/FINDINGS.md` alone. In `test_changes`, justify only the tests changed in this correction. Those in `Testes já justificados em etapas aceitas` remain valid in the handoff indicated, with no new declaration:
 
 ```json
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "task": "T001",
   "role": "developer",
   "summary": "correction of the findings",

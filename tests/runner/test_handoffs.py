@@ -262,15 +262,15 @@ class HandoffTests(DeliveryCase):
         earlier = dict.fromkeys(PLAN_LISTS)
         for version, criterion in (("0.1.0", {}), ("0.2.0", {"id": "C1"})):
             with self.subTest(version=version):
-                self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.5.0", [PLANNER],
+                self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.6.0", [PLANNER],
                                  **{PLANNER: [lambda: self.plan(version=version, files=["product.py"], **earlier, criteria=[
                                      {**criterion, "criterion": "total soma a lista", "verification": RED_TEST}])]})
-        self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.5.0", [PLANNER],
+        self.assertStops("1-technical_planner.json: uma sessão nova grava o handoff na versão 0.6.0", [PLANNER],
                          **{PLANNER: [lambda: self.plan(version="0.3.0", files=[{"path": "product.py", "symbols": [], "reason": "soma"}])]})
         self.assertStops("4-reviewer.json: uma sessão nova", FULL, reviewer=[lambda: self.review(
             version="0.1.0", criteria=None)])
-        with self.assertRaisesRegex(ConfigError, r"parecer.version: versão de handoff desconhecida; use 0.5.0"):
-            self.reviewed(version="0.6.0")
+        with self.assertRaisesRegex(ConfigError, r"parecer.version: versão de handoff desconhecida; use 0.6.0"):
+            self.reviewed(version="0.7.0")
 
     def test_trivial_review_numbers_the_acceptance_from_c1(self):
         self.backlog("T001 | TODO | — | corrigir texto | [TRIVIAL] só texto. total soma a lista")
@@ -364,7 +364,7 @@ class HandoffTests(DeliveryCase):
                 handoff = read_handoff(example, role, "T001", role)
                 self.assertEqual((handoff["role"], handoff["version"]), (role, HANDOFF_VERSION))
                 fields.setdefault(role, set()).update(handoff)
-        self.assertEqual(HANDOFF_VERSION, "0.5.0")
+        self.assertEqual(HANDOFF_VERSION, "0.6.0")
         self.assertLessEqual({"findings", "criteria", "previous_findings"}, fields[REVIEWER])
         self.assertLessEqual({"files", *PLAN_LISTS}, fields[PLANNER])
         self.assertLessEqual({"tests", "fixtures", "limitations"}, fields[TESTER])

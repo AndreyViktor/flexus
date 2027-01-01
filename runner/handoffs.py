@@ -10,13 +10,13 @@ from flexus_config.configuration import ConfigError, unique_json_object, validat
 from runner.roles import PLANNER, REVIEWER, SECOND_REVIEWER
 
 SCHEMAS = {version: Path(__file__).resolve().parents[1] / f"schemas/handoff-{version}.schema.json"
-           for version in ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0")}
+           for version in ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0")}
 # A new session writes this version. The earlier ones stay readable in the history and in a resumed delivery.
-HANDOFF_VERSION = "0.5.0"
+HANDOFF_VERSION = "0.6.0"
 # Versions whose plan lists its files with path, symbols and reason.
-PLAN_WITH_FILES = ("0.3.0", "0.4.0", "0.5.0")
+PLAN_WITH_FILES = ("0.3.0", "0.4.0", "0.5.0", "0.6.0")
 # Versions whose plan decides whether to split a large file that it changes.
-PLAN_WITH_DIVISION = ("0.5.0",)
+PLAN_WITH_DIVISION = ("0.5.0", "0.6.0")
 # Versions of the earlier rule, where every finding of a review returns to the developer.
 EVERY_FINDING_BLOCKS = ("0.1.0", "0.2.0", "0.3.0")
 

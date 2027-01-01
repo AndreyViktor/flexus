@@ -1,9 +1,11 @@
 """Rehearse the declaration and the review of the existing tests that a stage changed."""
+import json
 import unittest
 
-from runner.delivery import TEST_FILE, RecoverableError
+from flexus_config.configuration import ConfigError
+from runner.delivery import TEST_FILE, RecoverableError, read_handoff
 
-from delivery_case import RED_TEST, OLD_TEST, DEVELOPER, REVIEWER, FULL, case, declare, judge, DeliveryCase
+from delivery_case import RED_TEST, OLD_TEST, TESTER, DEVELOPER, REVIEWER, FULL, case, declare, judge, DeliveryCase
 
 
 class TestDeclarationTests(DeliveryCase):
@@ -168,6 +170,63 @@ class TestDeclarationTests(DeliveryCase):
         for path in ("runner/delivery.py", "src/latest/index.ts", "src/contest.ts", "docs/evidence/T001.md", "src/testing.ts",
                      "src/attestation/key.ts"):
             self.assertFalse(TEST_FILE.search(path), path)
+
+
+class ManyTestsTests(DeliveryCase):
+    """A delivery that moves files changes the import of many tests (T138)."""
+
+    def setUp(self):
+        super().setUp()
+        self.many = [f"tests/test_many_{number:02}.py" for number in range(40)]
+        for path in self.many:
+            self.write(path, case("Many", "self.assertTrue(product.NAME)"))
+        self.commit("test: muitos testes")
+
+    def develop(self, altered, declared):
+        self.implement(test_changes=declare(*declared))
+        for path in altered:
+            self.write(path, case("Many", "self.assertEqual(product.NAME, 'flexus')"))
+
+    def read_changes(self, role, number, version="0.6.0", **item):
+        fields = {TESTER: {"red": {"gate": "unit", "test": "t", "cause": "c"}, "tests": [], "fixtures": [],
+                           "limitations": []},
+                  DEVELOPER: {"summary": "s", "evidence": ["e.md"], "decisions": [], "deviations": [],
+                              "components": [], "tests_added": []}}[role]
+        changes = [{"path": f"tests/test_{index}.py", "reason": "r", **item} for index in range(number)]
+        return read_handoff(json.dumps({"version": version, "task": "T001", "role": role, **fields,
+                                        "test_changes": changes}), role, "T001", "entrega")["test_changes"]
+
+    def test_handoff_declares_up_to_200_changed_tests(self):
+        for role in (TESTER, DEVELOPER):
+            with self.subTest(role=role):
+                for number in (31, 200):
+                    self.assertEqual(len(self.read_changes(role, number)), number)
+                with self.assertRaisesRegex(ConfigError, "entrega.test_changes"):
+                    self.read_changes(role, 201)
+                with self.assertRaisesRegex(ConfigError, "test_changes.0.reason"):
+                    self.read_changes(role, 31, reason="")
+                self.assertEqual(len(self.read_changes(role, 30, "0.5.0")), 30)
+                with self.assertRaisesRegex(ConfigError, "entrega.test_changes"):
+                    self.read_changes(role, 31, "0.5.0")
+
+    def test_cycle_delivers_and_reviews_more_than_30_changed_tests(self):
+        develop = lambda: self.develop(self.many, self.many)
+        self.assertStops(f"avaliar exatamente.*{self.many[-1]}", FULL, developer=[develop],
+                         reviewer=[lambda: self.review(test_changes=judge(*self.many[:-1]))])
+        self.sessions.clear()
+        result, _ = self.run_task(developer=[develop], reviewer=[lambda: self.review(test_changes=judge(*self.many))])
+        self.assertEqual((result, self.roles()), (0, FULL))
+        self.assertEqual(self.fields("Testes existentes alterados"), [", ".join(self.many)])
+        self.assertEqual(self.fields("Mudança em teste existente"), [self.change(path, 2) for path in self.many])
+
+    def test_declaration_of_many_tests_stays_exact(self):
+        *declared, last = self.many
+        for name, altered, listed, message in (
+            ("omitido", self.many, declared, f"sem justificativa: {last}. Declarações excedentes: nenhum"),
+            ("sem mudança", declared, self.many, f"sem justificativa: nenhum. Declarações excedentes: {last}"),
+        ):
+            with self.subTest(name):
+                self.assertStops(message, FULL[:3], developer=[lambda: self.develop(altered, listed)])
 
 
 if __name__ == "__main__":

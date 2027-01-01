@@ -1,0 +1,24 @@
+{
+  "version": "0.4.0",
+  "task": "T138",
+  "role": "developer",
+  "summary": "O handoff 0.6.0 aceita até 200 testes alterados em test_changes de developer e tester, com a conferência exata de antes e a lista inteira na revisão.",
+  "evidence": ["docs/evidence/T138.md"],
+  "decisions": [
+    "O schema 0.6.0 só muda o limite de test_changes; o 0.5.0 e os anteriores ficam intactos",
+    "O parecer do reviewer sobre testes já não tinha limite e continua sem, porque soma os testes de todas as etapas"
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "schemas/handoff-0.6.0.schema.json", "symbols": ["test_changes"]},
+    {"path": "runner/handoffs.py", "symbols": ["SCHEMAS", "HANDOFF_VERSION", "PLAN_WITH_FILES", "PLAN_WITH_DIVISION"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_test_declaration.py", "symbols": ["ManyTestsTests.test_handoff_declares_up_to_200_changed_tests", "ManyTestsTests.test_cycle_delivers_and_reviews_more_than_30_changed_tests", "ManyTestsTests.test_declaration_of_many_tests_stays_exact"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_test_declaration.py", "reason": "acrescenta os casos com mais de 30 testes alterados, sem mudar os casos existentes"},
+    {"path": "tests/runner/test_handoffs.py", "reason": "a versão atual esperada passa de 0.5.0 para 0.6.0, e a versão desconhecida do exemplo, para 0.7.0"},
+    {"path": "tests/runner/test_events.py", "reason": "o evento review traz a versão atual do handoff, agora 0.6.0"}
+  ]
+}

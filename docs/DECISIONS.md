@@ -54,3 +54,4 @@
 | [0050](adr/0050-divisao-do-codigo-no-plano.md) | Proposto | O handoff 0.5.0 registra no plano a responsabilidade de cada arquivo novo e se um arquivo grande é dividido, a revisão ganha a categoria `design` e o Runner informa tamanhos e crescimento. |
 | [0051](adr/0051-imports-no-topo.md) | Proposto | O verificador `code-limits` reprova import interno novo sem motivo escrito num comentário ao lado, e a revisão julga cada motivo. |
 | [0052](adr/0052-pastas-por-assunto.md) | Proposto | Os módulos do `runner` ficam em pastas por assunto, a começar pelos gates, e a promoção recusa o commit sem um arquivo que o runtime importa. |
+| [0053](adr/0053-limite-de-testes-declarados.md) | Proposto | O handoff 0.6.0 aceita até 200 testes alterados em `test_changes` de developer e tester, um item por teste. |

@@ -109,7 +109,7 @@ class EventTests(DeliveryCase):
         self.assertEqual(first["previous"], {"resolved": 0, "persists": 0, "withdrawn": 0})
         self.assertEqual(second["previous"]["resolved"], 1)
         self.assertEqual(sum(second["severity"].values()), 0)
-        self.assertEqual({event["handoff_version"] for event in reviews}, {"0.5.0"})
+        self.assertEqual({event["handoff_version"] for event in reviews}, {"0.6.0"})
         for written in Path(temporary.name).iterdir():
             if written.suffix in (".ndjson", ".jsonl"):
                 self.assertNotIn(secret, written.read_text(encoding="utf-8"), written.name)

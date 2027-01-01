@@ -213,7 +213,7 @@ Cota esgotada e provedor indisponível encerram o ciclo em [espera](#espera-de-c
 
 A mesma falha repetida na etapa do papel também para o ciclo, mesmo que reste autorização. A comparação usa o motivo e a saída do gate, sem durações, endereços e diretórios temporários.
 
-Quando `test_changes` diverge, o motivo separa os testes sem justificativa das declarações excedentes e informa o commit inicial do papel. Para corrigir só a declaração, basta um novo handoff. Declarar de novo um teste já justificado em etapa aceita gera um aviso no terminal e não consome recuperação.
+Quando `test_changes` diverge, o motivo separa os testes sem justificativa das declarações excedentes e informa o commit inicial do papel. Para corrigir só a declaração, basta um novo handoff. Developer e tester declaram até 200 testes, um item por teste, cada um com motivo ([ADR 0053](adr/0053-limite-de-testes-declarados.md)); acima disso, a tarefa precisa ser dividida. Declarar de novo um teste já justificado em etapa aceita gera um aviso no terminal e não consome recuperação.
 
 ## Causa da parada
 
@@ -455,7 +455,7 @@ Todos os eventos têm `version` (`0.17.0`; `load_events` também lê as anterior
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
 | `recovery` | `cause`, `used`, `limit`, da sessão recusada |
 | `correction` | `round`, `findings` (quantidade), `review` (handoff do parecer) |
-| `review` | `round`, `verdict`, `handoff_version` (desde `0.10.0`) e contagens com zero para cada valor das listas do [handoff 0.5.0](../schemas/handoff-0.5.0.schema.json), com `design` em `category`, iguais às da 0.2.0: `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Nenhum texto do parecer entra |
+| `review` | `round`, `verdict`, `handoff_version` (desde `0.10.0`) e contagens com zero para cada valor das listas do [handoff 0.6.0](../schemas/handoff-0.6.0.schema.json), com `design` em `category`, iguais às da 0.2.0: `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Nenhum texto do parecer entra |
 | `interruption` | `cause`: a tarefa aberta parou sem `task_end` |
 | `task_end` | `result` (`done` ou `human_wait`), `commit`, `acceptance_pending` (`true` para `DONE + ACEITE_PENDENTE`) |
 | `wait` | `cause` (`quota` ou `provider`), `provider`, `resumes_at` (`null` sem renovação informada) e `count` (esperas seguidas). Gravado no fechamento do ciclo parado pela espera, antes de `interruption` |

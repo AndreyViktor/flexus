@@ -63,7 +63,7 @@ When you approve, mark the task `DONE` according to the workflow and move its se
 
 ```json
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "approved",
@@ -76,7 +76,7 @@ To request changes, keep `IN_PROGRESS` and describe each defect, with a unique `
 
 ```json
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "task": "T001",
   "role": "reviewer",
   "verdict": "changes_requested",
