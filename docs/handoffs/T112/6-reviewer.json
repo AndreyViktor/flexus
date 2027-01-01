@@ -1,0 +1,165 @@
+{
+  "version": "0.6.0",
+  "task": "T112",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "A correção resolve o R1, e nenhum critério fica sem prova. Conferi no Brave sem janela, fora da sandbox, com perfil temporário, sem rede e com uma página de teste que usa os módulos e o estilo reais: a lista em 200 px e a área lateral em 120 px ficaram no lugar depois de um redesenho. Ler a rolagem depois da troca, como antes, faz test_scroll.py falhar. Repeti em 390 e 1280 px a abertura, o detalhe e o ícone, com eventos de mouse, toque e teclado simulados. Li os dois catálogos com as 21 frases neste código e no runtime ativo. R2 a R6 não bloqueiam e vão para docs/FINDINGS.md. Notas: app.js não tem teste próprio que prove a chamada de redraw, conferida na leitura; as mudanças não notadas pelo Runner estão em R3.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "No navegador, com 20 gates: grupos com contagem, Passaram recolhido e lista de 400 px que rola e fica em 200 px depois de um redesenho. tests/panel/test_scroll.py, test_gate_list.py e test_style.py. Ver R4."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "No navegador: abre no reprovado, com a frase, os testes e o tempo de costume; sem reprovado, no que roda; só com aprovados, no primeiro. Um clique troca o detalhe, e a escolha sobrevive ao redesenho. Ver R3."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "No navegador: em 390 px o detalhe aparece logo abaixo da linha escolhida e o do lado some; em 1280 px ocorre o contrário. Sem rolagem lateral nas duas larguras."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/config/test_gate_description.py e tests/panel/test_gate_catalog.py. No navegador, o gate com frase a mostra, e o sem frase mostra o comando."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Catálogos com as frases de docs/evidence/T112.md: 19 e 2 gates aceitos por este código, e recusados pelo runtime 0816d35 com 'gates.0.description: campo desconhecido'. Os versionados seguem sem o campo, como a restrição prevê."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_task_about.py e test_milestones.py. No navegador, com eventos simulados: mouse, foco, clique e toque abrem o texto; sair, perder o foco, segundo clique, segundo toque e Esc o fecham. Ver R2 e R5."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/panel/test_cycles_page.py, e nenhum dos dois textos existe mais em panel/static. A caixa Retomada continua com a causa e o momento da parada."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "panel/static/about.js",
+      "problem": "Depois de fechar o texto com Esc ou com o segundo clique, o foco continua no botão. Na leitura seguinte com dado novo, app.js devolve o foco ao botão redesenhado, e o ouvinte de focus abre o texto de novo, por cima do cartão. Reproduzido no navegador nos dois casos. A decisão do developer diz que ele só reabre quando o clique o mantinha.",
+      "correction": "O texto que a pessoa fechou continua fechado depois de uma leitura, até ela sair do botão e voltar ou clicar.",
+      "cause": {
+        "description": "O foco devolvido pelo redesenho é tratado como foco da pessoa.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/panel/test_gate_list.py",
+      "problem": "Partes do aceite só têm prova manual. Na revisão anterior, estas mudanças passaram nos testes de tests/panel: abrir no que roda antes do reprovado, não listar os testes que falharam, ignorar a escolha, não mostrar o comando sem frase, trocar obrigatório por só informa, tirar a troca do detalhe em tela estreita e não manter aberto o texto clicado. A correção só acrescentou o teste da rolagem. A busca do Runner confirma que também faltam o caso com mode diferente de required, a entrada do catálogo sem id, o catálogo ilegível, a conferência sem próxima tarefa e a tarefa aberta pelo endereço de Ciclos.",
+      "correction": "Casos para rodada com reprovado e rodando, gate sem frase, gate que só informa e regra do @media de 760 px, e page_case.py capaz de disparar cliques, como o plano previa, para a escolha e o ícone.",
+      "cause": {
+        "description": "page_case.py descarta os ouvintes, e o tester declarou essas lacunas como limite.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "panel/static/style.css",
+      "problem": ".spoken é absoluto, e .gates, que rola, não é posicionado. Os textos ocultos das linhas abaixo do corte escapam da lista e aumentam a altura da página. Com 20 gates aprovados e a lista no fim da página, a revisão anterior mediu 1340 px, contra 1169 com .gates posicionado: 171 px vazios no fim. Nesta revisão, numa página de teste, posicionar a lista também eliminou a altura a mais.",
+      "correction": "position: relative em .gates, para a lista conter os textos ocultos.",
+      "cause": {
+        "description": "Um elemento absoluto só é cortado por um ancestral que rola quando este é posicionado.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C6",
+      "file": "panel/milestones.py",
+      "problem": "O ícone mostra só a primeira frase da tarefa. O desenho aprovado mostra a descrição de T103 com as duas frases. Em T112, o texto omite o ícone e a saída dos links, duas das três partes da tarefa. No cartão Próxima tarefa, o ícone diz menos que o resumo já visível logo abaixo.",
+      "correction": "Mostrar o resumo inteiro da tarefa, como no desenho, ou uma pessoa confirmar que basta a primeira frase.",
+      "cause": {
+        "description": "describer reutiliza _sentence, a regra da lista de Andamento, e o plano fala em resumo sem citar o corte.",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "design",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/source.py",
+      "problem": "O arquivo ficou com 498 linhas em parte por juntar linhas: a chamada de board.board em _board passou a 150 colunas e o import de panel a 143, quando o resto do código fica perto de 120. Isso cumpre o limite de 500 linhas sem reduzir o arquivo.",
+      "correction": "Quebrar as duas linhas como antes e abrir espaço movendo um assunto, por exemplo a leitura de textos do projeto.",
+      "cause": {
+        "description": "O arquivo já estava no limite, e a extração de catalog.py liberou poucas linhas.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "redraw lê scrollLeft e scrollTop antes de trocar o conteúdo. No navegador, 200 e 120 px foram mantidos, e o teste novo falha com a leitura antiga."
+    },
+    {
+      "finding": "R2",
+      "status": "persists",
+      "reason": "Reproduzido no navegador: com o texto fechado pelo segundo clique, devolver o foco ao botão redesenhado o abre de novo. about.js não mudou."
+    },
+    {
+      "finding": "R3",
+      "status": "persists",
+      "reason": "Só a rolagem ganhou teste. page_case.py continua sem disparar ouvintes, e as mudanças não notadas pelo Runner repetem as lacunas."
+    },
+    {
+      "finding": "R4",
+      "status": "persists",
+      "reason": "style.css não mudou: no navegador, .gates continua com position static."
+    },
+    {
+      "finding": "R5",
+      "status": "persists",
+      "reason": "describer não mudou e ainda usa só a primeira frase."
+    },
+    {
+      "finding": "R6",
+      "status": "persists",
+      "reason": "source.py não mudou: as linhas 16 e 156 têm 143 e 150 colunas."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "approved": true,
+      "reason": "só acrescenta o caso do ciclo retomado sem os dois links e com a caixa Retomada"
+    },
+    {
+      "path": "tests/panel/test_milestones.py",
+      "approved": true,
+      "reason": "só acrescenta o caso do milestone, das dependências e da frase da próxima tarefa"
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "approved": true,
+      "reason": "só acrescenta a regra de altura máxima e rolagem da lista de gates"
+    }
+  ]
+}
