@@ -1,0 +1,409 @@
+{
+  "version": "0.4.0",
+  "task": "T134",
+  "role": "developer",
+  "summary": "Os 65 módulos restantes estão nas pastas do mapa, e sete fronteiras impedem os imports entre pastas que não existiam. Promoção e rollback simulados a partir da versão instalada e do commit anterior. No tests/panel, 17 casos que abrem porta local não rodaram na sandbox.",
+  "evidence": [
+    "docs/evidence/T134.md"
+  ],
+  "decisions": [
+    "as fronteiras são os pares de pastas sem import, e a coluna Importa do mapa lista os demais",
+    "os módulos da raiz ficam sem fronteira"
+  ],
+  "deviations": [
+    {
+      "reason": "decisão das fronteiras registrada no ADR existente",
+      "paths": [
+        "docs/adr/0052-pastas-por-assunto.md"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "quality-gates/code-rules.json",
+      "symbols": [
+        "boundaries"
+      ]
+    },
+    {
+      "path": "runner/runtimes.py",
+      "symbols": [
+        "worker_command"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "symbols": [
+        "CodeRulesTests.test_import_between_folders_of_the_runner_that_the_map_does_not_foresee_fails"
+      ]
+    },
+    {
+      "path": "tests/config/test_runner_folders.py",
+      "symbols": [
+        "RunnerFoldersTests.test_the_map_foresees_every_import_between_folders_and_the_rules_forbid_the_others"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_runner_folders.py",
+      "reason": "sai a tolerância que valia até a T134, entram o nome repetido entre pastas e a comparação dos imports com o mapa"
+    },
+    {
+      "path": "tests/panel/panel_case.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_agency.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_board.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_comparison.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_cycles.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_diagram.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_executions.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_single_panel.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_stops.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/panel/test_workflows.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/providers/test_adapters.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_backlog.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_calibration.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "reason": "caso novo: as fronteiras reais reprovam um import não previsto"
+    },
+    {
+      "path": "tests/runner/test_context.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_cycle.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_division.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_escalation_records.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_escalation_resume.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_executions.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_experiment.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_experiment_decision.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_experiment_report.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_findings.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_home.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_installation_guards.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_installations.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_ledger.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_linux.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_opening.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_parallel.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_prices.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_profile_agents_flow.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_profile_marker.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_profile_selection.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_reading.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_releases.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_requests.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_role_flow.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_schedule.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_scheduler.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_status.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_telemetry.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_test_declaration.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_token_divergence.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_tracking.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_validity.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_waits.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/runner/test_workflow_flow.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_resumption.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_tick.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "reason": "só o caminho dos módulos movidos: imports, substituições e nomes de arquivo"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "caminho dos módulos nos imports e na lista que o agente simulado sobrescreve"
+    }
+  ],
+  "limit_exceptions": [
+    {
+      "path": "panel/live.py",
+      "value": 511,
+      "reason": "o import único de runner virou um por pasta, e dividir o arquivo por isso sai do escopo"
+    },
+    {
+      "path": "runner/report.py",
+      "value": 644,
+      "reason": "o import único de runner virou um por pasta, e dividir o arquivo por isso sai do escopo"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "value": 740,
+      "reason": "o import único de runner virou um por pasta, e dividir o arquivo por isso sai do escopo"
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "value": 886,
+      "reason": "o import único de runner virou um por pasta, e dividir o arquivo por isso sai do escopo"
+    }
+  ]
+}
