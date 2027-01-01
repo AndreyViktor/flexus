@@ -350,6 +350,17 @@ class TaskStartTests(StateCase):
         self.assertEqual((event["purpose"], event["previous_state"], event["reason"], event["quality_failure"]),
                          ("experiment", "stopped", None, None))
 
+    def test_task_start_records_the_context_builder_of_the_state(self):
+        # T123 C1: a cycle that ran with the Context Builder says so in the task_start of its attempt.
+        records = tempfile.TemporaryDirectory(prefix="flexus-events-")
+        self.addCleanup(records.cleanup)
+        execution = self.begin(execution=Recorder(self.directory, {**CYCLE, "context_builder": True}))
+        with Telemetry(Path(records.name)) as telemetry_records:
+            telemetry_records.begin("T001", execution.document)
+        path, = Path(records.name).glob("*.events.ndjson")
+        start, = [event for event in telemetry.load_events(path) if event["event"] == "task_start"]
+        self.assertIs(start.get("context_builder"), True)
+
     def test_first_attempt_and_a_cycle_without_state(self):
         records = tempfile.TemporaryDirectory(prefix="flexus-events-")
         self.addCleanup(records.cleanup)

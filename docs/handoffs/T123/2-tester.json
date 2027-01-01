@@ -1,0 +1,29 @@
+{
+  "version": "0.6.0",
+  "task": "T123",
+  "role": "tester",
+  "red": {
+    "gate": "runner-cycle",
+    "test": "test_task_start_records_the_context_builder_of_the_state",
+    "cause": "AssertionError: None is not True"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_events.py",
+      "symbols": ["TaskStartTests.test_task_start_records_the_context_builder_of_the_state"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [],
+  "limitations": [
+    "Prova só que um estado com context_builder true grava context_builder true no task_start. Não prova context_version igual a validity.VERSION, o caso com a chave false, o estado sem a chave (false) nem o estado ausente (null e null).",
+    "Não prova a versão 0.18.0, a fixture tests/runner/fixtures/events/0.18.0.ndjson, nem a recusa de um task_start 0.17.0 com a chave nova.",
+    "Não cobre os critérios C2 a C7 (painel: classificação das tarefas, filtro, medianas, amostra pequena, tarefas mistas e texto de comparação)."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "acrescenta o caso do RED test_task_start_records_the_context_builder_of_the_state ao fim de TaskStartTests; os demais casos ficam como estavam"
+    }
+  ]
+}
