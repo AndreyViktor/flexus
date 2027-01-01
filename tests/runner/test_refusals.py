@@ -64,6 +64,11 @@ class FlowTests(DeliveryCase):
         self.metrics = {3: metrics(refusal(by="rule"))}
         self.assertStops("A recusa não é automática: rule", [PLANNER, TESTER, DEVELOPER])
 
+    def test_a_refused_push_with_a_complete_delivery_reaches_the_review(self):
+        self.metrics = {3: metrics(refusal(action="push", by="rule"))}
+        result, _ = self.run_task()
+        self.assertEqual((result, self.roles()), (0, FULL))
+
     def test_a_failed_gate_follows_the_recovery_and_the_review_is_still_told(self):
         self.recoveries = 1
         self.metrics = {3: metrics(refusal())}

@@ -1,0 +1,31 @@
+{
+  "version": "0.6.0",
+  "task": "T127",
+  "role": "tester",
+  "red": {
+    "gate": "runner-recovery",
+    "test": "test_a_refused_push_with_a_complete_delivery_reaches_the_review",
+    "cause": "PermissionDenied: T001: developer teve 1 permissão(ões) recusada(s). Revise a recusa antes de continuar. Parado. A recusa não é automática: rule."
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_refusals.py",
+      "symbols": ["FlowTests.test_a_refused_push_with_a_complete_delivery_reaches_the_review"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/delivery_case.py", "symbols": ["DeliveryCase"]}
+  ],
+  "limitations": [
+    "Cobre só um push recusado por regra, no developer, com entrega completa. Não cobre as outras cinco ações sensíveis, os outros quem-recusou, nem a recusa de um papel que não seja o developer.",
+    "Não confere as linhas da revisão (C3), o motivo provável (C2), a retomada sem sessão (C9) nem o aviso de efeito sem volta (C5).",
+    "A recusa é simulada pelo harness de teste (DeliveryCase), não por um harness real."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_refusals.py",
+      "reason": "acrescenta o caso RED de push recusado por regra com entrega completa; os casos existentes não mudaram"
+    }
+  ]
+}
