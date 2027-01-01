@@ -31,7 +31,7 @@ DIRECTORY = "flexus-state"
 CURRENT = "current.json"
 REQUEST = "request.json"
 VERSION = "0.1.0"
-SCHEMA = Path(__file__).resolve().parents[1] / "schemas/execution-0.1.0.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "schemas/execution-0.1.0.schema.json"
 # Stages that follow the roles.
 VERIFICATION, DONE, HUMAN_WAIT = "verification", "done", "human_wait"
 # States of a cycle that nothing continues.

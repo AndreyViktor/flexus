@@ -10,7 +10,7 @@ import stat
 import subprocess
 import tempfile
 
-from runner.state import WAITING, Execution
+from runner.machine.state import WAITING, Execution
 
 PREFIX = "refs/flexus/attempts"
 

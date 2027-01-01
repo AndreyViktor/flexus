@@ -17,10 +17,10 @@ import shutil
 import subprocess
 import sys
 
-from runner import state
-from runner.gates import gate_base
 from runner.backlog import parse_tasks
-from runner.locks import Busy, exclusive, lock_path
+from runner.gates import gate_base
+from runner.machine import state
+from runner.machine.locks import Busy, exclusive, lock_path
 
 DIRECTORY = "flexus-executions"
 RECORD = "execution.json"

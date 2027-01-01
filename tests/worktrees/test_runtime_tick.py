@@ -14,7 +14,7 @@ import subprocess
 import time
 import unittest
 
-from runner.state import process_identity
+from runner.machine.state import process_identity
 
 from worktree_case import (BACKLOG, CATALOG, ENTRY, GATE, HANG_SECONDS, ORPHAN_SECONDS, ROLES,
                            WorktreeCase)
@@ -461,8 +461,8 @@ class TickTests(WorktreeCase):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
 
     def test_a_wait_that_ends_while_a_resumed_cycle_runs_is_served_by_the_same_tick(self):
-        self.write("runner/controller.py",
-                   (self.dev / "runner/controller.py").read_text() + "\nRESCAN_SECONDS = 1\n")
+        self.write("runner/machine/controller.py",
+                   (self.dev / "runner/machine/controller.py").read_text() + "\nRESCAN_SECONDS = 1\n")
         self.simulate_clock()
         self.wait_for_quota("--tasks", "T001", at="T001 reviewer")
         later = self.consumer()

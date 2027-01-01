@@ -11,10 +11,11 @@ import os
 from pathlib import Path
 
 from flexus_config.configuration import ConfigError
-from runner import executions, state
+from runner import executions
 from runner.backlog import parse_tasks
 from runner.delivery import Delivery
 from runner.flow import Flow
+from runner.machine import state
 from runner.outcomes import HumanWait, _Reached
 from runner.reading import git
 from runner.records import telemetry

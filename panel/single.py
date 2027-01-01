@@ -18,7 +18,7 @@ import time
 
 from panel import chat
 from panel.__main__ import ADDRESS, Panel, serve, server
-from runner import projects, state
+from runner.machine import projects, state
 
 DEFAULT_PORT = 8790
 RECORD, SESSION, LOCK, LOG = "panel.json", "session.json", "lock", "panel.log"

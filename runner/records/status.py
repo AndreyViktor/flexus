@@ -11,8 +11,8 @@ import sys
 import time
 from typing import Callable
 
-from runner import state
 from runner.executions import PRINCIPAL
+from runner.machine import state
 from runner.records import moments, opening, telemetry
 from runner.records.opening import open_round
 from runner.records.report_sections import ABSENT, MEASURED, REPORTED, _value

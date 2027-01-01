@@ -14,8 +14,8 @@ from providers.contract import Metrics, Session
 from runner import cycle
 from runner.delivery import HANDOFF_VERSION, ROLES, Delivery
 from runner.gates import gates
+from runner.machine.state import Execution
 from runner.records.telemetry import Telemetry
-from runner.state import Execution
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKLOG = "docs/TASKS.md"

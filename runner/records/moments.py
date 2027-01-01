@@ -1,6 +1,6 @@
 """Date and time as the state, the events and the reports record them.
 
-It imports nothing of the Runner, so that both runner.state and runner.records.telemetry may use it.
+It imports nothing of the Runner, so that both runner.machine.state and runner.records.telemetry may use it.
 """
 from __future__ import annotations
 

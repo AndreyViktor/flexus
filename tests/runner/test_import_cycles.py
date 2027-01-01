@@ -106,8 +106,8 @@ class ImportCycleTests(CodeCase):
         self.assertFalse(grouped & {"runner.gates.import_cycles", "runner.gates.module_imports"})
 
     def test_locks_data_folder_and_packaging_exist_and_the_installation_modules_leave_the_cycle(self):
-        created = {"runner.locks", "runner.install.data_folder", "runner.install.packaging"}
-        left = {"runner.executions", "runner.home", "runner.installations", "runner.limits", "runner.install.releases",
+        created = {"runner.machine.locks", "runner.install.data_folder", "runner.install.packaging"}
+        left = {"runner.executions", "runner.home", "runner.installations", "runner.machine.limits", "runner.install.releases",
                 "runner.runtimes"}
         graph = import_cycles._graph(changed_code.current_sources(ROOT, ".py"))
         grouped = set().union(*import_cycles._groups(graph.every))

@@ -15,7 +15,8 @@ from panel_case import BASE, at, repository, runner_cycle
 from panel.__main__ import Panel
 from panel.source import Source
 from providers.contract import Waiting
-from runner import executions, state
+from runner import executions
+from runner.machine import state
 from runner.outcomes import DeliveryError
 from runner.records import moments, telemetry
 

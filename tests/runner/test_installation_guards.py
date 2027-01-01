@@ -11,8 +11,9 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from runner import home, installations, locks, runtimes
+from runner import home, installations, runtimes
 from runner.install import data_folder
+from runner.machine import locks
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "flexus-worktree.py"

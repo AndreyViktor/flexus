@@ -12,7 +12,7 @@ from typing import Callable
 
 from flexus_config.configuration import resolve_config
 from providers import resolve_agents
-from runner import cycle, executions, integration, parallel, scheduler, state, unnoticed
+from runner import cycle, executions, parallel, unnoticed
 from runner.checkouts import require_commit
 from runner.context.pinned_prompt import Instructions, PinnedPrompt
 from runner.cycle_agents import (accept_configuration, announced_agents, check_consumer, new_facts, read_settings,
@@ -22,6 +22,7 @@ from runner.cycle_resume import Preparation, Stop, recorded_stop, resumed_target
 from runner.delivery import Delivery
 from runner.gates import code_limits, gates
 from runner.install import data_folder
+from runner.machine import integration, scheduler, state
 from runner.options import Choice, describe_recoveries, recovery_limit, resumption_limit
 from runner.records import notices, telemetry
 

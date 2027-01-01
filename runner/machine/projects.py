@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 
-from runner import state
+from runner.machine import state
 
 DIRECTORY = "flexus-projects"
 VERSION = "0.1.0"

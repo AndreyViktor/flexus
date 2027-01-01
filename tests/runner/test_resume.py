@@ -9,9 +9,10 @@ import unittest
 from unittest.mock import patch
 
 from providers import HARNESSES, Agent, HarnessError
-from runner import cycle, handoff_checks, state
+from runner import cycle, handoff_checks
 from runner.delivery import Delivery
-from runner.state import StateError
+from runner.machine import state
+from runner.machine.state import StateError
 from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLAN_LISTS, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
                            DeliveryCase, case, declare, finding, judge)
 from test_state import CYCLE, Recorder

@@ -8,8 +8,8 @@ from unittest import mock
 from panel_case import BASE, DEVELOPER, repository
 
 from panel.source import Source
-from runner import state
 from runner.gates.gates import FAIL, PASS, Gate, Result
+from runner.machine import state
 from runner.records import moments, telemetry
 
 BACKLOG = "| T001 | TODO | — | um | evidência |\n| T002 | TODO | — | dois | evidência |\n"

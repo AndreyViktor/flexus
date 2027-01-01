@@ -6,8 +6,8 @@ The new names are imported inside each test, so a missing name fails only the te
 import unittest
 
 from delivery_case import DEVELOPER, FULL, REVIEWER, DeliveryCase, finding
+from runner.machine.state import Execution
 from runner.records.telemetry import Telemetry
-from runner.state import Execution
 from test_resume import ResumeCase
 
 FINDINGS = "docs/FINDINGS.md"

@@ -10,7 +10,6 @@ from typing import Callable, Protocol
 
 from providers import HarnessError
 from providers.contract import CONFIGURATION, PERMISSION, QUOTA, cause_of
-from runner import state
 from runner.backlog import BASELINE, Task, effective
 from runner.cycle_backlog import backlog_at, interrupted_execution, opening_backlog, read_backlog, unmet
 from runner.cycle_closing import Closing, Pending
@@ -20,10 +19,11 @@ from runner.cycle_profiles import CycleProfiles
 from runner.cycle_sequence import Sequence
 from runner.delivery import BACKLOG
 from runner.executions import PRINCIPAL
-from runner.integration import Integration
+from runner.machine import state
+from runner.machine.integration import Integration
+from runner.machine.state import ENDED, WAITING, Execution
 from runner.records import moments, telemetry
 from runner.records.telemetry import Events
-from runner.state import ENDED, WAITING, Execution
 
 eligible_task = BASELINE["eligible_task"]
 validate_selection = BASELINE["validate_selection"]

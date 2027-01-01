@@ -8,7 +8,7 @@ import sys
 
 from runner.checkouts import git
 from runner.context import context
-from runner.state import Execution
+from runner.machine.state import Execution
 
 
 @dataclass(frozen=True)

@@ -9,11 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from runner import cycle, executions, integration, state
+from runner import cycle, executions
 from runner.gates import code_limits, gates
+from runner.machine import integration, state
+from runner.machine.locks import exclusive
 from runner.outcomes import DeliveryError, NoProgress
 from runner.refs import compared_base, integration_prefix
-from runner.locks import exclusive
 from delivery_case import BACKLOG, DEVELOPER, FULL, REVIEWER, DeliveryCase, case
 from test_state import AGENTS, CYCLE
 

@@ -4,9 +4,10 @@ import io
 from unittest.mock import patch
 
 from providers.contract import Waiting
-from runner import cycle, state
+from runner import cycle
+from runner.machine import state
+from runner.machine.state import CANCEL, PAUSE, Execution, StateError
 from runner.records import moments
-from runner.state import CANCEL, PAUSE, Execution, StateError
 
 REASONS = {PAUSE: None, CANCEL: "scope"}
 from delivery_case import DEVELOPER, TESTER
@@ -31,7 +32,7 @@ class RequestTests(StateCase):
 
     def test_failed_exchange_leaves_no_request(self):
         for action, call in ((CANCEL, "os.replace"), (PAUSE, "os.link")):
-            with self.subTest(action=action), patch(f"runner.state.{call}", side_effect=OSError(5, "I/O error")), \
+            with self.subTest(action=action), patch(f"runner.machine.state.{call}", side_effect=OSError(5, "I/O error")), \
                     self.assertRaisesRegex(StateError, "Falha ao gravar o pedido"):
                 Execution(self.directory).request(action, REASONS[action])
             self.assertEqual(self.files(), {})

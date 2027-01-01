@@ -5,12 +5,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from runner import limits, reading
+from runner import reading
 from runner.checkouts import git, require_commit
 from runner.gates import gates, reuse
+from runner.machine import limits
+from runner.machine.state import Execution
 from runner.records.telemetry import Telemetry
 from runner.refs import compared_base
-from runner.state import Execution
 
 
 def gate_context(root: Path, trusted: str | None, previous: str | None,

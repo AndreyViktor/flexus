@@ -10,7 +10,7 @@ from panel_case import CYCLE, ROLES, SECOND, at, critical, repository, runner_cy
 
 from panel.source import Source
 from providers.contract import Waiting
-from runner import state
+from runner.machine import state
 from runner.outcomes import DeliveryError
 from runner.records import moments
 

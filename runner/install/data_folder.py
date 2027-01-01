@@ -12,8 +12,8 @@ import json
 import os
 from pathlib import Path
 
-from runner import projects
 from runner.gates.gate_base import git
+from runner.machine import projects
 
 RECORD = "flexus-home.json"
 VERSION = "0.1.0"

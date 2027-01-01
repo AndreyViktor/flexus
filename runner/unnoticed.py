@@ -25,11 +25,11 @@ import time
 from typing import Callable
 import venv
 
-from runner import limits
 from runner.gates import gates
 from runner.gates.line_probe import FAILED, PASSED
 from runner.gates.module_imports import imported, resolve
 from runner.gates.mutations import Mutation, changed_lines, every_line, mutations
+from runner.machine import limits
 from runner.reading import checkout, content, git
 from runner.records import telemetry
 from runner.roles import changes

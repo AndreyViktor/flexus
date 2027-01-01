@@ -9,10 +9,10 @@ from runner.cycle_backlog import read_backlog, unmet
 from runner.cycle_closing import Pending
 from runner.cycle_profiles import CycleProfiles
 from runner.delivery import discard_confirmations, task_base_ref
+from runner.machine.state import Execution
 from runner.reading import git
 from runner.records.telemetry import Telemetry
 from runner.refs import cycle_ref
-from runner.state import Execution
 
 eligible_task = BASELINE["eligible_task"]
 

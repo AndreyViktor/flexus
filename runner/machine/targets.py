@@ -6,8 +6,9 @@ from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 
-from runner import executions, locks
+from runner import executions
 from runner.checkouts import git
+from runner.machine import locks
 
 
 @dataclass(frozen=True)
