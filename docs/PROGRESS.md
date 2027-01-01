@@ -17,4 +17,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `config`, `runner-*`, `panel`, `worktrees-*` e `code-limits` cobrem a mudança.
 
+**Entrega do developer.** Etapas 1 a 4 feitas, com [evidências](evidence/T134.md). Próximo passo: revisão.
+
 **Possíveis bloqueios.** Nenhum.
