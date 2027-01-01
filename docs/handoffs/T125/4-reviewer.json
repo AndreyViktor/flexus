@@ -1,0 +1,135 @@
+{
+  "version": "0.6.0",
+  "task": "T125",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os seis critérios estão provados, e nenhum achado bloqueia. Em cópia, desliguei a segunda decisão, só acrescentei a ela em vez de substituir a primeira e entreguei os resultados fora da vez: cada mutação reprovou test_turn_reuse.py. Tirar a conferência de commit, definição, ambiente ou registro ilegível também reprova o caso de C3. Provei à parte o RED com PASS no HEAD, a rodada que reaproveita só parte após a espera, duas rodadas cujo gate reprova e a etapa feature. Das mudanças não notadas, 170, 182 e 419 são notadas por testes que a ferramenta não chegou a rodar, 470 e 82 têm o mesmo efeito, e a falta de teste da etapa feature já está em T103/5#R2. O código movido para reuse.py não mudou de regra, e a divisão segue o plano. Os pares em opened, no lugar do objeto do plano, têm motivo válido. O ganho de tempo só vale depois da promoção.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_turn_reuse.py: a segunda rodada espera, o comando roda uma vez e report ocorre antes de devolver a vez. tests/worktrees/test_runtime_signals.py: dois run --worktree rodam o gate inicial uma vez. Sem a segunda decisão, ou com a entrega fora da vez, os casos reprovam."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_turn_reuse.py: um FAIL gravado durante a espera faz rodar o gate que tinha PASS. Numa cópia em que a segunda decisão só acrescentava reaproveitamentos, o caso reprovou. Conferi à parte que, se a rodada à frente reprova, a que esperava roda o gate e também reprova."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_turn_reuse.py: outro commit, definição, ambiente e registro ilegível rodam de novo. Em cópias, tirar cada conferência de reuse.py reprovou o subTest correspondente. test_reuse.py mantém as asserções."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_turn_reuse.py (evento gate com reused_from), tests/panel/test_gates_round.py (rodada aberta e terminada) e tests/panel/test_gate_list.py (texto na tela): tirar o commit de cada ponto reprova. Conferi à parte gates_open num ciclo que esperou: reused e reused_from certos."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_turn_reuse.py: três rodadas no mesmo commit, duas à espera, uma execução do comando e reused_from nas duas. Sem a segunda decisão, reprova."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/runner/test_limits.py mantém a contagem de vezes tomadas. confirm_failure não recebe reuse. Numa cópia, com um PASS do gate gravado no HEAD, confirm_red rodou o comando e confirmou o RED."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C4",
+      "file": "tests/runner/test_turn_reuse.py",
+      "problem": "Nenhum teste confere os reaproveitados que um ciclo grava em gates_open. Numa cópia, CycleGates._round passou a entregar uma lista vazia no lugar deles, e test_turn_reuse.py, test_cycle_guards.py, test_status.py, test_runtime_gates.py e test_runtime_signals.py passaram. Os testes do painel chamam records.gates_open direto. Nessa regressão, a rodada aberta deixaria de mostrar os gates reaproveitados e o commit deles até o fim. Hoje o valor está certo.",
+      "correction": "Em test_turn_reuse.py, um caso com dois gates em que só um ganha PASS durante a espera: gates_open traz o outro em gates, o aprovado em reused e o commit dele em reused_from.",
+      "cause": {
+        "description": "Os casos de espera têm um só gate ou terminam sem reaproveitar, e uma rodada toda reaproveitada não grava gates_open.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C6",
+      "file": "tests/runner/test_turn_reuse.py",
+      "problem": "O plano pedia provar que um PASS no HEAD não impede a confirmação do RED de rodar o gate, e nenhum teste faz isso. A evidência se apoia em confirm_failure não receber reuse, o que é verdade hoje. Um reaproveitamento acrescentado ali no futuro não teria teste que o acusasse.",
+      "correction": "Um caso que grave um PASS do gate no HEAD, chame confirm_red e exija uma execução do comando.",
+      "cause": {
+        "description": "O tester declarou C6 sem caso novo, e o developer não o acrescentou.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/gates/gates.py",
+      "problem": "A anotação de opened em confirm_failure continua Callable[[list[str], list[str]], None], mas o segundo argumento passou a ser uma lista de pares nome e commit, como diz o novo tipo Opened usado em execute. Não há efeito em execução, porque o RED entrega sempre uma lista vazia.",
+      "correction": "Usar Opened também em confirm_failure.",
+      "cause": {
+        "description": "A mudança de tipo foi aplicada só em execute e em CycleGates.confirm_red.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_gate_list.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso do gate reaproveitado com o commit. Tirar o texto de rounds.js o reprova."
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "approved": true,
+      "reason": "Troca o nome pelo par nome e commit e acrescenta a exigência do commit nas duas rodadas. Nenhuma asserção saiu."
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só inclui turn_reuse no grupo recovery. Nenhum nome saiu."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Só a versão atual, de 0.18.0 para 0.19.0."
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "approved": true,
+      "reason": "Forma nova de reuse. A asserção de opened ficou mais exigente, com o commit do reaproveitado."
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "approved": true,
+      "reason": "Só a forma nova de reuse, com a mesma contagem de vezes."
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "approved": true,
+      "reason": "As funções vêm de reuse.py, e decide chama last_pass com tracking_files, o mesmo que reusable fazia. Asserções iguais."
+    },
+    {
+      "path": "tests/runner/test_turn_reuse.py",
+      "approved": true,
+      "reason": "Só o auxiliar definition passou a chamar reuse.definition. Os casos do tester não mudaram."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Tabelas com uma versão a mais e reused_from só em gates_open 0.19.0. A versão futura simulada passou a 0.20.0."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_signals.py",
+      "approved": true,
+      "reason": "Só acrescenta a classe SharedGateTests e um import. Os casos existentes não mudaram."
+    }
+  ]
+}
