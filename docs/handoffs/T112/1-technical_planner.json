@@ -1,0 +1,306 @@
+{
+  "version": "0.6.0",
+  "task": "T112",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O detalhe da etapa mostra os gates em uma lista lateral com situação, nome e tempo. Os aprovados ficam recolhidos, e a lista rola sem mudar o resto da página.",
+      "verification": "tests/panel/test_gate_list.py, com rounds.js no Node e 20 gates: um grupo por situação com a contagem, cada linha com ícone, nome e tempo, e o grupo Passaram fechado (sem as linhas dele) enquanto houver gate em outra situação. Um segundo caso redesenha a lista com a mesma chave e exige a escolha e os grupos mantidos. tests/panel/test_style.py exige altura máxima e overflow-y na área da lista."
+    },
+    {
+      "id": "C2",
+      "criterion": "Ao lado, o gate escolhido mostra a descrição, os testes que falharam e o tempo de costume. Abre no reprovado ou, sem reprovado, no que está rodando.",
+      "verification": "tests/panel/test_gate_list.py: numa rodada com reprovado e rodando, abre no reprovado, com os testes e o tempo de costume; só com rodando, abre nele; só com aprovados, abre no primeiro, com o grupo aberto. Um clique em outra linha troca o detalhe e o aria-pressed. tests/panel/test_gate_catalog.py: Source.status() e o endereço de Ciclos trazem o usual também de gate já encerrado."
+    },
+    {
+      "id": "C3",
+      "criterion": "Em tela estreita, o detalhe aparece abaixo do gate escolhido.",
+      "verification": "tests/panel/test_gate_list.py: o detalhe também existe logo depois da linha escolhida, só dela. tests/panel/test_style.py: fora do @media de 760 px essa cópia fica oculta e a do lado aparece; dentro dele, o contrário. Conferência visual em 390 e 1280 px num navegador, registrada na evidência ou, sem navegador na sessão, declarada como limite."
+    },
+    {
+      "id": "C4",
+      "criterion": "Cada gate pode ter no catálogo uma frase simples. Sem ela, o painel mostra só o comando.",
+      "verification": "tests/config/test_gate_description.py: read_catalog aceita description, recusa a vazia, a de mais de 240 caracteres e a com quebra de linha, e o Gate com a frase é igual ao sem ela. tests/panel/test_gate_catalog.py: o gate com a frase a traz, e o sem frase traz só o comando. tests/panel/test_gate_list.py: o detalhe mostra a frase ou, sem ela, o comando."
+    },
+    {
+      "id": "C5",
+      "criterion": "O catálogo do Flexus traz as frases do desenho, e uma versão anterior que não conhece o campo não quebra em silêncio. Como o runtime ativo recusa o campo, as frases entram depois da promoção, e a evidência registra isso.",
+      "verification": "tests/config/test_gate_description.py: com o schema sem o campo, como o da versão anterior, read_catalog recusa com o arquivo, o gate e 'description: campo desconhecido'. docs/evidence/T112.md traz as frases prontas por gate e o resultado de ler os dois catálogos com elas: aceitos por este código e recusados pelo runtime 0816d35, com a mensagem. Os catálogos versionados continuam sem o campo nesta tarefa."
+    },
+    {
+      "id": "C6",
+      "criterion": "Em Status, um ícone ao lado do título mostra a descrição da tarefa, com milestone e dependências, ao passar o mouse, focar ou clicar.",
+      "verification": "tests/panel/test_task_about.py, com about.js no Node: pointerenter de mouse, focus e click mostram o texto, e pointerleave, blur, segundo clique e Escape o escondem; num toque (focus e depois click) ele continua aberto; o botão tem nome acessível e aria-describedby para o texto. tests/panel/test_milestones.py: milestone e dependências de uma tarefa, e sem roadmap nenhum milestone. Source.status() traz esses dados no cartão que roda, no parado e na conferência."
+    },
+    {
+      "id": "C7",
+      "criterion": "Em Ciclos, saem os links 'Ciclo que este continua' e 'Ciclo que continuou este'. A caixa Retomada continua mostrando que o ciclo retomou outro.",
+      "verification": "tests/panel/test_cycles_page.py: com um ciclo retomado, a página não tem nenhum dos dois textos, no cartão de nenhum dos ciclos, e a caixa Retomada aparece e, aberta, diz a causa e o momento da parada anterior."
+    }
+  ],
+  "steps": [
+    "Acrescentar description, opcional, ao gate em schemas/gates-0.1.0.schema.json, com maxLength 240 e o mesmo pattern de exception.reason. Não mudar read_catalog nem Gate.",
+    "Criar panel/catalog.py e mover para ele CATALOGS e a leitura de Source._gates, com os dois formatos que read_catalog aceita. Acrescentar a função que junta o catálogo do projeto com o de metodologia do runtime e dá, por nome, frase, comando em uma linha (shlex.join, ou o nome do verificador), obrigatoriedade e usual de Source.usual['gates'].",
+    "Expor esse mapa uma só vez como gates em Source.status() e na resposta de CYCLE em panel/__main__.py. Em status.js e cycles.js, passá-lo por page até gateList. Em together, cada projeto usa o mapa do próprio status.",
+    "Reescrever gateList em rounds.js conforme o desenho GatesLista: lista em grupos recolhíveis à esquerda e detalhe do escolhido à direita, com a cópia do detalhe sob a linha para a tela estreita. Reusar STATES, left, failures, since, stats e say.duration. Guardar escolha e grupos por chave no módulo, como opened em parts.js, com opened_at da rodada na chave.",
+    "Em app.js, draw guarda também o scrollTop dos elementos com data-flow, para a lista rolada não voltar ao topo a cada leitura.",
+    "Acrescentar em milestones.py a função que dá o milestone de uma tarefa a partir de phases, e em Source.status() o campo about (resumo, milestones e dependências) das tarefas dos cartões.",
+    "Criar panel/static/about.js com o botão e o texto da tarefa e usá-lo em status.js ao lado do título dos cartões, na próxima tarefa da conferência e em Próxima tarefa.",
+    "Tirar de cycles.js a linha dos dois links e a função linked.",
+    "Atualizar PAINEL.md (Rodada de gates, Ciclos, descrição da tarefa, peças prontas e os dois endereços) e GATES.md (campo description e a ordem: promover antes de usar). Escrever docs/evidence/T112.md, com as frases prontas, a recusa do runtime ativo e o tamanho de /status antes e depois."
+  ],
+  "files": [
+    {
+      "path": "schemas/gates-0.1.0.schema.json",
+      "symbols": [
+        "gate"
+      ],
+      "reason": "campo opcional description"
+    },
+    {
+      "path": "panel/catalog.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "lê o catálogo de gates de um projeto e descreve cada gate para a página",
+      "used_by": "panel/source.py, em Status, Ciclos, Configuração e Desempenho"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "CATALOGS",
+        "Source._gates",
+        "Source.status",
+        "Source._drawer",
+        "Source.performance",
+        "Source.configuration"
+      ],
+      "reason": "usa o módulo novo e entrega gates e about",
+      "division": {
+        "choice": "split",
+        "reason": "tem 500 linhas, e a classe Source, mais de 300: nenhum dos dois pode crescer. A leitura do catálogo é outro assunto e sai para panel/catalog.py, o que abre espaço para os dados novos."
+      }
+    },
+    {
+      "path": "panel/milestones.py",
+      "symbols": [
+        "phases"
+      ],
+      "reason": "milestone de uma tarefa a partir do roadmap, com a mesma leitura de Andamento"
+    },
+    {
+      "path": "panel/runtime.py",
+      "symbols": [
+        "gates"
+      ],
+      "reason": "o catálogo de metodologia do runtime passa a dar também comando e frase, sem uma segunda leitura do arquivo"
+    },
+    {
+      "path": "panel/__main__.py",
+      "symbols": [
+        "Panel.get"
+      ],
+      "reason": "a resposta de Ciclos leva o mapa dos gates"
+    },
+    {
+      "path": "panel/static/rounds.js",
+      "symbols": [
+        "gateList",
+        "openRound",
+        "item",
+        "meter"
+      ],
+      "reason": "lista lateral com o detalhe do gate escolhido"
+    },
+    {
+      "path": "panel/static/about.js",
+      "symbols": [],
+      "new": true,
+      "responsibility": "desenha o ícone que mostra a descrição de uma tarefa ao passar o mouse, focar ou clicar",
+      "used_by": "panel/static/sections/status.js"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "passes",
+        "stepDetail",
+        "detail"
+      ],
+      "reason": "leva as descrições dos gates até gateList"
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "path",
+        "named",
+        "checking",
+        "following",
+        "together",
+        "draw"
+      ],
+      "reason": "ícone ao lado do título e descrições dos gates de cada projeto",
+      "division": {
+        "choice": "split",
+        "reason": "tem 431 linhas. O ícone com a descrição é outro assunto e nasce em about.js; em status.js ficam só as chamadas."
+      }
+    },
+    {
+      "path": "panel/static/sections/cycles.js",
+      "symbols": [
+        "inside",
+        "one"
+      ],
+      "reason": "saem os dois links e entram as descrições dos gates"
+    },
+    {
+      "path": "panel/static/app.js",
+      "symbols": [
+        "draw"
+      ],
+      "reason": "mantém a rolagem vertical da lista entre leituras"
+    },
+    {
+      "path": "panel/static/style.css",
+      "symbols": [
+        ".gates",
+        ".gate"
+      ],
+      "reason": "lista, detalhe, tela estreita e texto da tarefa"
+    },
+    {
+      "path": "tests/panel/page_case.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "roda um módulo da página no Node com um documento simulado que guarda classes e ouvintes",
+      "used_by": "tests/panel/test_gate_list.py e tests/panel/test_task_about.py"
+    },
+    {
+      "path": "tests/panel/test_gate_list.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova a lista de gates e o detalhe do gate escolhido",
+      "used_by": "o gate panel"
+    },
+    {
+      "path": "tests/panel/test_gate_catalog.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova os dados de cada gate que o painel lê do catálogo",
+      "used_by": "o gate panel"
+    },
+    {
+      "path": "tests/panel/test_task_about.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova o ícone com a descrição da tarefa",
+      "used_by": "o gate panel"
+    },
+    {
+      "path": "tests/config/test_gate_description.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova o campo description no catálogo e a recusa clara de uma versão anterior",
+      "used_by": "o gate config"
+    },
+    {
+      "path": "tests/panel/test_milestones.py",
+      "symbols": [],
+      "reason": "milestone de uma tarefa"
+    },
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "symbols": [
+        "CyclesPageTest"
+      ],
+      "reason": "ciclo retomado sem os dois links e com a caixa Retomada"
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "symbols": [
+        "StyleTest"
+      ],
+      "reason": "rolagem da lista e troca do detalhe na tela estreita"
+    },
+    {
+      "path": "docs/PAINEL.md",
+      "symbols": [],
+      "reason": "guia das telas, peças e endereços"
+    },
+    {
+      "path": "docs/GATES.md",
+      "symbols": [],
+      "reason": "campo description e quando pode ser usado"
+    },
+    {
+      "path": "docs/evidence/T112.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a verificação por critério, as frases prontas e os limites",
+      "used_by": "a revisão e a pessoa que aplicar as frases depois da promoção"
+    }
+  ],
+  "patterns": [
+    "docs/design/painel/GatesLista.dc.html: estrutura, textos e interação aprovados, na marcação de x-dc e na classe Component. É referência, não código para copiar; fonte, espaço e borda são os do painel.",
+    "panel/static/parts.js: fold guarda em opened o que a pessoa abriu entre leituras; since e stats já formatam tempo e valores.",
+    "tests/panel/test_cycles_page.py: PAGE roda uma seção no Node com um documento mínimo; page_case.py segue essa ideia e guarda também classes e ouvintes.",
+    "panel/static/app.js: draw devolve o foco pelo data-key e a rolagem pelo data-flow.",
+    "schemas/gates-0.1.0.schema.json: exception.reason já limita um texto a uma linha de 240 caracteres."
+  ],
+  "constraints": [
+    "Não pôr description em quality-gates/dogfood.json nem em quality-gates/methodology.json nesta tarefa. Conferido no planejamento: o read_catalog do runtime 0816d35 recusa com 'quality-gates/dogfood.json.gates.0.description: campo desconhecido.'. Isso pararia o ciclo e também a promoção, porque runner/install/activation.py lê o catálogo do candidato com o código do runtime ativo.",
+    "code-limits: panel/source.py não passa de 500 linhas, e a classe Source não cresce. tests/runner/test_gates.py tem 716 linhas e também não pode crescer: os casos do catálogo vão para tests/config.",
+    "A página só cria nós por el, com texto, e sem atributo style: a política do servidor o recusa. Nenhuma cor em JavaScript, que test_style.py confere.",
+    "As classes novas não repetem .about, que já é o resumo do diagrama, nem uma classe dos gráficos.",
+    "panel não importa scripts nem tests. Import interno só com motivo escrito."
+  ],
+  "dependencies": [
+    "T106 e T107 estão DONE. Nenhum pacote novo.",
+    "As frases nos catálogos dependem de uma pessoa promover uma versão com esta tarefa."
+  ],
+  "decisions": [
+    "O campo se chama description e a versão do catálogo continua 0.1.0: é opcional, e o schema anterior já recusa campo desconhecido com o arquivo e o gate na mensagem.",
+    "A frase não entra em Gate. Catalog.revised e definition comparam o que o gate executa: com a frase ali, mudar um texto rodaria o gate duas vezes ou perderia o reaproveitamento. Só o painel a lê, direto do JSON.",
+    "Os dados dos gates vão num mapa por nome, uma vez por resposta, e não em cada gate de cada passagem: /status já estava perto de 200 KB em T106.",
+    "O grupo Passaram fica recolhido enquanto houver gate em outra situação. Só com aprovados, abre, como no desenho, porque a lista ficaria vazia. Também abre quando a pessoa escolheu um gate que passou para ele. Reaproveitados ficam nesse grupo e bloqueados no dos reprovados.",
+    "Sem escolha da pessoa, o gate aberto acompanha a rodada: o primeiro reprovado ou bloqueado, depois o primeiro rodando, depois o primeiro da lista.",
+    "A barra de cada gate contra o usual sai: o desenho não a tem, e o detalhe diz o tempo de costume e, rodando, quanto falta. Isso também encerra a causa do achado T106/4#R3, e opened_at na chave, a de T106/4#R5.",
+    "O detalhe traz a situação na tarefa, obrigatório ou só informa, como no desenho.",
+    "O ícone fica nos cartões com a tarefa no título, na próxima tarefa da conferência e em Próxima tarefa. As listas dobráveis, Na fila e Tarefas anteriores, ficam sem ele: o título delas é o botão que abre a dobra, e um botão dentro de outro quebra teclado e leitor de tela.",
+    "O desenho não tem frase para code-limits, gate posterior a ele. A evidência propõe uma, marcada como nova, para a pessoa aprovar ao aplicar as demais.",
+    "continues e continued_by continuam em panel/cycles.py e no teste atual: só os links saem da página."
+  ],
+  "test_strategy": [
+    "RED no gate panel, por tests/panel/test_gate_list.py: numa rodada com um gate rodando e outros aprovados, o detalhe do que roda aparece ao lado, com a frase. Hoje gateList só faz dobras, e a asserção falha por falta do comportamento, não por import ausente.",
+    "Os demais casos novos entram na mesma entrega do tester: dados em test_gate_catalog.py, por Source com um projeto de fixture, e a página no Node, pulada sem ele como em test_cycles_page.py.",
+    "test_gate_description.py troca gates.SCHEMA por uma cópia sem o campo para representar a versão anterior. A leitura pelo runtime ativo de verdade fica na evidência, porque o caminho dele só existe nesta máquina.",
+    "Antes do commit, o developer roda os módulos afetados de tests/panel e tests/config e a medição de code-limits dos padrões locais. Testes que abrem porta podem exigir sair da sandbox."
+  ],
+  "edge_cases": [
+    "Catálogo ausente, JSON inválido ou no formato antigo de lista: Status e Ciclos continuam abrindo, e o gate fica sem descrição.",
+    "Gate gravado que o catálogo atual não tem mais: mostra nome, situação e tempos, sem inventar comando.",
+    "Gate com verifier, sem comando: mostra o nome do verificador.",
+    "Duas definições do mesmo gate na rodada: a posição as distingue na escolha, como hoje.",
+    "Registro antigo sem início registrado e reprovação sem os testes: os textos atuais continuam.",
+    "Toque: o foco chega antes do clique, e o clique do mesmo toque não pode fechar o que o foco abriu.",
+    "Escape com o texto da tarefa aberto fecha só o texto, e não o detalhe da etapa, que app.js fecha com a mesma tecla.",
+    "[aria-expanded]::after de style.css põe uma seta em todo botão com esse atributo: o ícone e os grupos precisam anulá-la ou usá-la.",
+    "Tarefa sem milestone, sem dependências ou fora do backlog: a linha correspondente não aparece, e sem resumo não há ícone."
+  ],
+  "invariants": [
+    "Os resultados de uma rodada aberta continuam provisórios, e sem medida não há estimativa.",
+    "Uma rodada aparece uma só vez: sob o diagrama ou, com a caixa dela aberta, no detalhe.",
+    "Foco, escolha e rolagem sobrevivem à leitura de cada 10 segundos.",
+    "O painel só lê: nenhuma gravação nem chamada de modelo.",
+    "Os gates que rodam, a ordem e o reaproveitamento não mudam."
+  ],
+  "out_of_scope": [
+    "Pôr as frases em dogfood.json e methodology.json, que uma pessoa autoriza depois da promoção, e as frases dos outros projetos.",
+    "Velocidade de Status (T137).",
+    "Mostrar as frases em Configuração.",
+    "Sugestão para uma pessoa: tirar continues e continued_by de panel/cycles.py, que a página deixa de usar."
+  ],
+  "risks": [
+    "Depois desta tarefa, as frases só aparecem quando alguém promover e aplicar o que a evidência deixa pronto. Até lá, o painel mostra o comando de cada gate do Flexus.",
+    "Sem navegador na sessão, a aparência em 390 e 1280 px fica provada só pelas regras do CSS."
+  ]
+}
