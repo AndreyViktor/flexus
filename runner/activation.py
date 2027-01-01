@@ -8,6 +8,7 @@ from typing import Callable
 from runner import data_folder, gates, home, reuse, telemetry
 from runner.checkouts import git, require_commit
 from runner.cycle_gates import run_gates
+from runner.runtime_files import require_imports
 
 
 def activate(worktrees, revision: str, *, data: Path | None = None) -> None:
@@ -54,6 +55,7 @@ def validate_and_activate(worktrees, reference: str, catalog: Callable[..., gate
         if revision == active:
             raise RuntimeError("O candidato já é a versão ativa.")
     candidate = catalog(worktrees, revision)
+    require_imports(worktrees.development, revision)
     selected = catalog(worktrees, active).revised(candidate) if active else candidate
     promote_gates(worktrees, revision, selected, active)
     if active:

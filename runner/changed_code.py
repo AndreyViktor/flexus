@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 import subprocess
 
+from runner.gate_base import blobs
 from runner.reading import git
 
 
@@ -93,12 +94,4 @@ def reference_files(root: Path, revision: str) -> dict[str, str]:
 def reference_sources(root: Path, revision: str, suffix: str) -> dict[str, bytes]:
     """The files of a commit with this suffix, read by one process."""
     files = {path: name for path, name in reference_files(root, revision).items() if path.endswith(suffix)}
-    output = subprocess.run(["git", "cat-file", "--batch"], cwd=root, capture_output=True, check=True,
-                            input="".join(f"{name}\n" for name in files.values()).encode()).stdout
-    found, position = {}, 0
-    for path in files:
-        start = output.index(b"\n", position) + 1
-        size = int(output[position:start].split()[2])
-        found[path] = output[start:start + size]
-        position = start + size + 1
-    return found
+    return dict(zip(files, blobs(root, files.values())))

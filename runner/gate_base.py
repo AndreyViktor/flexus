@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import subprocess
+from typing import Iterable
 
 from providers.contract import CONFIGURATION
 
@@ -28,3 +29,19 @@ def git(root: Path, *args: str) -> str:
     if result.returncode:
         raise GateError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
     return result.stdout
+
+
+def blobs(root: Path, names: Iterable[str]) -> list[bytes]:
+    """Contents of Git objects, each named by its ID or as revision:path, read by one process."""
+    names = list(names)
+    result = subprocess.run(["git", "cat-file", "--batch"], cwd=root, capture_output=True,
+                            input="".join(f"{name}\n" for name in names).encode())
+    if result.returncode:
+        raise GateError(f"git cat-file: {result.stderr.decode(errors='replace').strip()}")
+    output, found, position = result.stdout, [], 0
+    for _ in names:
+        start = output.index(b"\n", position) + 1
+        size = int(output[position:start].split()[2])
+        found.append(output[start:start + size])
+        position = start + size + 1
+    return found
