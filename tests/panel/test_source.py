@@ -36,18 +36,89 @@ class Case(unittest.TestCase):
         self.runs = self.project / ".git/flexus-runs"
         self.runs.mkdir()
 
-    def cycle(self, name, purpose, sessions=2):
+    def cycle(self, name, purpose, sessions=2, task="T001", builder=False):
         """A finished cycle in the current formats, written by the constants of the Runner."""
         common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "cycle": name}
-        start = event("task_start", 0, purpose=purpose, task_attempt=1, previous_attempt=None, previous_state=None,
-                      reason=None, quality_failure=None, comparable=True, workflow=None)
+        start = event("task_start", 0, **{**dict.fromkeys(telemetry.EVENT_KEYS["task_start"]), "purpose": purpose,
+                                          "task_attempt": 1, "comparable": True, "context_builder": builder})
         review = event("review", 29, round=1, verdict="approved", handoff_version="0.4.0", **dict.fromkeys(
             ("criteria", "severity", "category", "origin", "basis", "previous"), {})) if purpose == "experiment" else None
         end = event("cycle_end", 30, result="finished", code=0, cause=None)
         opened = [event("session", number, role=REVIEWER, session=number) for number in range(1, sessions + 1)]
-        write(self.runs / f"{name}.events.ndjson", [{**item, **common} for item in (start, *opened, review, end) if item])
-        write(self.runs / f"{name}.jsonl", [{**record(number, REVIEWER, cycle=name), "version": telemetry.VERSION}
-                                            for number in range(1, sessions + 1)])
+        write(self.runs / f"{name}.events.ndjson", [{**item, **common, "task": task}
+                                                    for item in (start, *opened, review, end) if item])
+        write(self.runs / f"{name}.jsonl",
+              [{**record(number, REVIEWER, cycle=name, task=task), "version": telemetry.VERSION}
+               for number in range(1, sessions + 1)])
+
+
+VIEWS = ("costs", "performance", "quality", "comparison", "comparison/tasks")
+
+
+def counted(view, found):
+    """The tasks that a tab of Statistics counts."""
+    if view == "costs":
+        items = found["delivery"]["tasks"] if found["delivery"] else []
+    elif view == "performance":
+        items = found["attempts"]
+    elif view == "quality":
+        items = found["tasks"]
+    elif view == "comparison":
+        items = [point for role in found["roles"].values() for point in role["points"]]
+    else:
+        items = found["tasks"]
+    return {item.get("task", item.get("id")) for item in items}
+
+
+class PackageFilterTest(Case):
+    def statistics(self, view, condition):
+        found = Source(self.project)
+        found.refresh()
+        return found.statistics(view, condition)
+
+    def two_groups(self):
+        self.backlog.write_text("| T001 | DONE | — | Primeira | Faz algo. |\n| T002 | DONE | — | Segunda | Faz. |\n")
+        self.cycle(CYCLE, "implementation", builder=True)
+        self.cycle("20261224T000000-1", "implementation", task="T002")
+
+    def test_each_tab_counts_only_the_tasks_of_the_condition(self):
+        # T123 C3.
+        self.two_groups()
+        for view in VIEWS:
+            for condition, tasks in (("all", {"T001", "T002"}), ("with", {"T001"}), ("without", {"T002"})):
+                with self.subTest(view=view, condition=condition):
+                    found = self.statistics(view, condition)
+                    self.assertEqual(counted(view, found), tasks)
+                    self.assertEqual(found["package"]["condition"], condition)
+
+    def test_an_empty_group_answers_every_tab(self):
+        self.cycle(CYCLE, "implementation", builder=True)
+        for view in VIEWS:
+            with self.subTest(view=view):
+                self.assertEqual(counted(view, self.statistics(view, "without")), set())
+
+    def test_mixed_and_unknown_tasks_only_count_in_the_whole(self):
+        # T123 C2 and C6.
+        self.two_groups()
+        self.cycle("20261225T000000-1", "implementation", builder=False)
+        self.cycle("20261226T000000-1", "implementation", task="T003", builder=None)
+        for condition, tasks in (("all", {"T001", "T002", "T003"}), ("with", set()), ("without", {"T002"})):
+            with self.subTest(condition=condition):
+                found = self.statistics("costs", condition)
+                self.assertEqual(counted("costs", found), tasks)
+                self.assertEqual((found["package"]["mixed"], found["package"]["unknown"]), (["T001"], ["T003"]))
+
+    def test_the_experiment_belongs_to_no_group(self):
+        # T123 C7.
+        self.backlog.write_text("| T001 | DONE | — | Primeira | Faz algo. |\n")
+        self.cycle(CYCLE, "implementation")
+        self.cycle("20261224T000000-1", "experiment", builder=True)
+        found = self.statistics("costs", "without")
+        self.assertEqual((found["delivery"]["sessions"], found["experiment"], found["all"]), (2, None, None))
+        compared = found["package"]["compared"]
+        self.assertEqual((compared["without"]["cost"]["of"], compared["with"]["cost"]["of"]), (1, 0))
+        self.assertEqual(self.statistics("costs", "with")["delivery"], None)
+        self.assertEqual(self.statistics("costs", "all")["experiment"]["sessions"], 2)
 
 
 class ReaderTest(Case):

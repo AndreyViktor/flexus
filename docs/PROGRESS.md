@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `runner-cycle`, `panel`, `config` e `code-limits`.
 
 **Possíveis bloqueios.** Nenhum conhecido. A conferência visual depende de um navegador na sessão. Sem ele, fica declarada como limite na evidência.
+
+**Developer.** Implementação entregue, com os critérios e os limites na [evidência](evidence/T123.md). A tarefa segue `IN_PROGRESS`, e o próximo passo é a revisão.

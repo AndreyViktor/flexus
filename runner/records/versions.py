@@ -27,7 +27,9 @@ EVENT_HISTORY = {
                              "quality_failure"),
                    "0.6.0": ("comparable",),
                    # The recorded profile of the task, as in task.workflow of the state, or null without state.
-                   "0.8.0": ("workflow",)},
+                   "0.8.0": ("workflow",),
+                   # Whether the cycle ran with the context package and its version, both null without state.
+                   "0.18.0": ("context_builder", "context_version")},
     # A session opened. Its role, stage, number and attempt are the common keys.
     "session": {"0.1.0": ()},
     "gate": {"0.1.0": ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused",

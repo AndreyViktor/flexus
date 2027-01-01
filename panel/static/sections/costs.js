@@ -2,6 +2,7 @@
 import { el } from "../dom.js";
 import { bars, legend } from "../charts.js";
 import * as say from "../format.js";
+import { groups } from "../package.js";
 import { asTable, card, empty, number, stats, table } from "../parts.js";
 
 const VIEWS = { entregas: ["delivery", "Entregas"], experimento: ["experiment", "Experimento"], tudo: ["all", "Tudo"] };
@@ -113,10 +114,12 @@ export default {
   title: "Custos",
   path: () => "costs",
   draw(all, page) {
-    const [key] = VIEWS[page.argument[1]] || VIEWS.entregas;
+    // With a filter only the deliveries are counted, so another view asked in the address gives way to them.
+    const [key] = (all.package.condition === "all" && VIEWS[page.argument[1]]) || VIEWS.entregas;
     const found = all[key];
-    if (!found) return [choice(key, all), card(null, null, empty("Nenhuma sessão registrada."))];
-    return [choice(key, all), totals(found), byWorkflow(found), toTasks(key),
+    const compared = key === "delivery" && groups(all.package, "cost");
+    if (!found) return [choice(key, all), compared, card(null, null, empty("Nenhuma sessão registrada."))];
+    return [choice(key, all), compared, totals(found), byWorkflow(found), toTasks(key),
       composition(found.parts, found.total),
       passes(found), byModel(found)];
   },

@@ -10,7 +10,7 @@ from runner.records import telemetry, versions
 FIXTURES = Path(__file__).resolve().parent / "fixtures/events"
 RECORDS = Path(__file__).resolve().parent / "fixtures/records"
 VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "0.10.0", "0.11.0",
-            "0.12.0", "0.13.0", "0.14.0", "0.15.0", "0.16.0", "0.17.0")
+            "0.12.0", "0.13.0", "0.14.0", "0.15.0", "0.16.0", "0.17.0", "0.18.0")
 LIFECYCLE = ("wait", "wait_end", "resume", "pause", "cancel", "configuration")
 GATE = ("commit", "gate", "gate_stage", "scope", "required", "status", "duration_seconds", "excused", "waiver_expires",
         "same_as")
@@ -18,42 +18,44 @@ TASK_START = ("purpose", "task_attempt", "previous_attempt", "previous_state", "
 # Required keys of each event in each version, None when the event did not exist.
 EXPECTED = {
     "task_start": (None, None, TASK_START, TASK_START, TASK_START, (*TASK_START, "comparable"),
-                   (*TASK_START, "comparable"), *((*TASK_START, "comparable", "workflow"),) * 10),
-    "session": ((),) * 17,
+                   (*TASK_START, "comparable"), *((*TASK_START, "comparable", "workflow"),) * 10,
+                   (*TASK_START, "comparable", "workflow", "context_builder", "context_version")),
+    "session": ((),) * 18,
     "gate": (GATE, GATE, GATE, (*GATE, "definition", "reused_from"),
              *((*GATE, "definition", "reused_from", "started_at", "finished_at"),) * 11,
              (*GATE, "definition", "reused_from", "started_at", "finished_at", "tests"),
+             (*GATE, "definition", "reused_from", "started_at", "finished_at", "tests", "repeated"),
              (*GATE, "definition", "reused_from", "started_at", "finished_at", "tests", "repeated")),
-    "red": (("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),) * 17,
-    "recovery": (("cause", "used", "limit"),) * 17,
-    "correction": (("round", "findings", "review"),) * 17,
+    "red": (("commit", "gate", "gate_stage", "status", "confirmed", "duration_seconds"),) * 18,
+    "recovery": (("cause", "used", "limit"),) * 18,
+    "correction": (("round", "findings", "review"),) * 18,
     "review": (None, *(("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous"),) * 8,
                *(("round", "verdict", "criteria", "severity", "category", "origin", "basis", "previous",
-                  "handoff_version"),) * 8),
-    "interruption": (("cause",),) * 17,
-    "task_end": (*(("result", "commit"),) * 6, *(("result", "commit", "acceptance_pending"),) * 11),
-    "wait": (None,) * 6 + (("cause", "provider", "resumes_at", "count"),) * 11,
-    "wait_end": (None,) * 6 + (("cause", "provider", "started_at", "duration_seconds"),) * 11,
-    "resume": (None,) * 6 + (("previous_state", "cause", "stopped_at"),) * 11,
-    "pause": (None,) * 6 + (("previous_state",),) * 11,
-    "cancel": (None,) * 6 + (("previous_state", "reason"),) * 11,
-    "configuration": (None,) * 6 + (("commits", "roles"),) * 11,
-    "cycle_end": (("result", "code", "cause"),) * 17,
+                  "handoff_version"),) * 9),
+    "interruption": (("cause",),) * 18,
+    "task_end": (*(("result", "commit"),) * 6, *(("result", "commit", "acceptance_pending"),) * 12),
+    "wait": (None,) * 6 + (("cause", "provider", "resumes_at", "count"),) * 12,
+    "wait_end": (None,) * 6 + (("cause", "provider", "started_at", "duration_seconds"),) * 12,
+    "resume": (None,) * 6 + (("previous_state", "cause", "stopped_at"),) * 12,
+    "pause": (None,) * 6 + (("previous_state",),) * 12,
+    "cancel": (None,) * 6 + (("previous_state", "reason"),) * 12,
+    "configuration": (None,) * 6 + (("commits", "roles"),) * 12,
+    "cycle_end": (("result", "code", "cause"),) * 18,
     # The ninth value is the one of 0.9.0 and the tenth the one of 0.10.0, which changed only review.
-    "escalation": (None,) * 8 + (("original", "used", "reason", "count"),) * 9,
-    "gate_wait": (None,) * 10 + (("gate_stage", "commit", "started_at", "duration_seconds"),) * 7,
+    "escalation": (None,) * 8 + (("original", "used", "reason", "count"),) * 10,
+    "gate_wait": (None,) * 10 + (("gate_stage", "commit", "started_at", "duration_seconds"),) * 8,
     "gates_open": (None,) * 11 + (("gate_stage", "commit", "red", "gates"),) * 4
-                  + (("gate_stage", "commit", "red", "gates", "reused"),) * 2,
+                  + (("gate_stage", "commit", "red", "gates", "reused"),) * 3,
     "gate_provisional": (None,) * 11 + (("gate_stage", "commit", "gate", "status", "duration_seconds"),) * 4
-                        + (("gate_stage", "commit", "gate", "status", "duration_seconds", "tests"),) * 2,
-    "cycle_start": (None,) * 12 + (("purpose", "execution", "runner", "queue", "next", "limit"),) * 5,
-    "gates_waiting": (None,) * 12 + (("gate_stage", "commit"),) * 5,
-    "files_wait": (None,) * 13 + (("holders", "files", "started_at", "duration_seconds"),) * 4,
-    "integration": (None,) * 13 + (("result", "conflicts", "shared"),) * 4,
-    "files_waiting": (None,) * 14 + (("holders", "files"),) * 3,
-    "integration_waiting": (None,) * 14 + (("reason",),) * 3,
-    "integration_open": (None,) * 14 + ((),) * 3,
-    "gate_start": (None,) * 15 + (("gate_stage", "commit", "gate"),) * 2,
+                        + (("gate_stage", "commit", "gate", "status", "duration_seconds", "tests"),) * 3,
+    "cycle_start": (None,) * 12 + (("purpose", "execution", "runner", "queue", "next", "limit"),) * 6,
+    "gates_waiting": (None,) * 12 + (("gate_stage", "commit"),) * 6,
+    "files_wait": (None,) * 13 + (("holders", "files", "started_at", "duration_seconds"),) * 5,
+    "integration": (None,) * 13 + (("result", "conflicts", "shared"),) * 5,
+    "files_waiting": (None,) * 14 + (("holders", "files"),) * 4,
+    "integration_waiting": (None,) * 14 + (("reason",),) * 4,
+    "integration_open": (None,) * 14 + ((),) * 4,
+    "gate_start": (None,) * 15 + (("gate_stage", "commit", "gate"),) * 3,
 }
 # Keys of the session record that each version lacks, and the formats without version.
 UNVERSIONED = ({"task", "role", "attempt", "harness", "model", "duration_seconds", "input_tokens", "cached_input_tokens",
@@ -101,7 +103,7 @@ class EventFixtureTests(unittest.TestCase):
 
     def test_a_new_version_without_format_change_reads_every_fixture(self):
         # C2
-        with patch.object(telemetry, "EVENT_VERSION", "0.18.0"):
+        with patch.object(telemetry, "EVENT_VERSION", "0.19.0"):
             for path in fixture_paths(FIXTURES, ".ndjson"):
                 with self.subTest(version=path.stem):
                     self.assertTrue(telemetry.load_events(path))
@@ -113,7 +115,7 @@ class HistoryTests(unittest.TestCase):
         for name, expected in EXPECTED.items():
             for version, keys in zip(VERSIONS, expected):
                 with self.subTest(name=name, version=version):
-                    derived = versions.event_keys(name, version, "0.17.0")
+                    derived = versions.event_keys(name, version, "0.18.0")
                     self.assertEqual(None if derived is None else derived[0], keys)
 
     def test_public_names_keep_their_values_and_order(self):
@@ -130,7 +132,7 @@ class HistoryTests(unittest.TestCase):
         latest += started
         later = ("escalation", "gate_wait", *progress, *new, *latest)
         waited = ("gate_wait", *progress, *new, *latest)
-        self.assertEqual(telemetry.EVENT_EARLIER, {"0.16.0": (), "0.15.0": started, "0.14.0": (*waits, *started), "0.13.0": latest,
+        self.assertEqual(telemetry.EVENT_EARLIER, {"0.17.0": (), "0.16.0": (), "0.15.0": started, "0.14.0": (*waits, *started), "0.13.0": latest,
                                                    "0.12.0": (*new, *latest),
                                                    "0.11.0": (*progress, *new, *latest),
                                                    "0.10.0": waited, "0.9.0": waited,
@@ -140,7 +142,7 @@ class HistoryTests(unittest.TestCase):
                                                    "0.2.0": ("task_start", *LIFECYCLE, *later),
                                                    "0.1.0": ("review", "task_start", *LIFECYCLE, *later)})
         self.assertEqual(list(telemetry.EVENT_EARLIER),
-                         ["0.16.0", "0.15.0", "0.14.0", "0.13.0", "0.12.0", "0.11.0", "0.10.0", "0.9.0", "0.8.0", "0.7.0", "0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"])
+                         ["0.17.0", "0.16.0", "0.15.0", "0.14.0", "0.13.0", "0.12.0", "0.11.0", "0.10.0", "0.9.0", "0.8.0", "0.7.0", "0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"])
 
     def test_versions_are_compared_by_numeric_order(self):
         # C2
@@ -174,10 +176,10 @@ class LaterKeyTests(unittest.TestCase):
 
     def test_later_keys_are_read_empty_and_refused_filled(self):
         current = {json.loads(line)["event"]: json.loads(line)
-                   for line in (FIXTURES / "0.17.0.ndjson").read_text().splitlines()}
+                   for line in (FIXTURES / "0.18.0.ndjson").read_text().splitlines()}
         for name in ("gate", "task_start", "task_end"):
             for version in VERSIONS[:-1]:
-                keys = versions.event_keys(name, version, "0.17.0")
+                keys = versions.event_keys(name, version, "0.18.0")
                 if keys is None or not keys[1]:
                     continue
                 with self.subTest(name=name, version=version):
@@ -228,8 +230,8 @@ class FixturePresenceTests(unittest.TestCase):
         self.assertEqual(missing_fixtures(), [])
 
     def test_a_raised_version_without_fixture_names_the_file(self):
-        with patch.object(telemetry, "EVENT_VERSION", "0.18.0"), patch.object(telemetry, "VERSION", "0.8.0"):
-            self.assertEqual(missing_fixtures(), ["fixtures/events/0.18.0.ndjson", "fixtures/records/0.8.0.jsonl"])
+        with patch.object(telemetry, "EVENT_VERSION", "0.19.0"), patch.object(telemetry, "VERSION", "0.8.0"):
+            self.assertEqual(missing_fixtures(), ["fixtures/events/0.19.0.ndjson", "fixtures/records/0.8.0.jsonl"])
 
 
 if __name__ == "__main__":

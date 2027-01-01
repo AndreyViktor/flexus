@@ -1,6 +1,7 @@
 // Where the time goes, and which gate or role is worth making faster.
 import { bars, legend } from "../charts.js";
 import * as say from "../format.js";
+import { groups } from "../package.js";
 import { asTable, card, empty, fold, number, role, stats, table, taskLink, wide } from "../parts.js";
 
 const PARTS = { sessions: "Agentes", gates_elapsed: "Gates", red: "Confirmação do RED", runner: "Runner" };
@@ -88,5 +89,6 @@ export default {
   id: "desempenho",
   title: "Desempenho",
   path: () => "performance",
-  draw: found => [attempts(found.attempts), rounds(found.rounds), gates(found.gates), roles(found.roles)],
+  draw: found => [groups(found.package, "seconds"), attempts(found.attempts), rounds(found.rounds), gates(found.gates),
+    roles(found.roles)],
 };

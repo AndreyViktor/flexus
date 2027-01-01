@@ -28,11 +28,12 @@ FILES = {"/" if path.name == "index.html" else f"/{path.relative_to(STATIC).as_p
          for path in STATIC.rglob("*") if path.suffix in KINDS}
 POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; "
           "form-action 'none'; frame-ancestors 'none'")
-VIEWS = ("status", "tasks", "costs", "performance", "quality", "comparison", "workflows", "configuration",
-         "flexus", "progress")
+VIEWS = ("status", "tasks", "workflows", "configuration", "flexus", "progress")
 VIEW = re.compile(rf"/api/projects/([a-z0-9-]+)/({'|'.join(VIEWS)})")
 TASK = re.compile(r"/api/projects/([a-z0-9-]+)/tasks/(T\d{3})")
-PAIR = re.compile(r"/api/projects/([a-z0-9-]+)/comparison/tasks(?:/(T\d{3})/(T\d{3}))?")
+# The tabs of Statistics, which a person may restrict to the tasks that ran with or without the context package.
+STATISTICS = re.compile(r"/api/projects/([a-z0-9-]+)/(costs|performance|quality|comparison/tasks|comparison)"
+                        r"(?:(?<=tasks)/(T\d{3})/(T\d{3}))?(?:\?package=(with|without))?")
 CYCLE = re.compile(r"/api/projects/([a-z0-9-]+)/cycles(?:/(\d{8}T\d{6}-\d+)/(T\d{3}))?")
 SESSION = re.compile(r"/api/projects/([a-z0-9-]+)/sessions/(\d{8}T\d{6}-\d+)/(T\d{3})/(\d{1,4})")
 ANSWER = re.compile(r"/api/chat/([0-9a-f]{32})")
@@ -149,8 +150,8 @@ class Panel:
                 # The list and the open task go together, so that the page does not blink when another one opens.
                 return {"cycles": source.cycles(), "open": match[2] and source.cycles(match[2], match[3]),
                         "gates": source.described_gates()}
-            if (match := PAIR.fullmatch(path)) and (source := self._source(match[1])):
-                return source.compared_tasks([name for name in match.groups()[1:] if name])
+            if (match := STATISTICS.fullmatch(path)) and (source := self._source(match[1])):
+                return source.statistics(match[2], match[5] or "all", [name for name in match.group(3, 4) if name])
             if (match := TASK.fullmatch(path)) and (source := self._source(match[1])):
                 return source.task(match[2])
             if (match := SESSION.fullmatch(path)) and (source := self._source(match[1])):

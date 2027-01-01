@@ -22,8 +22,8 @@ class ComparisonTest(Case):
     def developer(self, name, task, model, effort):
         """A finished cycle of one task whose only session is the developer's, with the agent given."""
         common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "cycle": name}
-        start = event("task_start", 0, task=task, purpose="implementation", task_attempt=1, previous_attempt=None,
-                      previous_state=None, reason=None, quality_failure=None, comparable=True, workflow=None)
+        start = event("task_start", 0, task=task, **{**dict.fromkeys(telemetry.EVENT_KEYS["task_start"]),
+                                                     "purpose": "implementation", "task_attempt": 1, "comparable": True})
         opened = event("session", 1, task=task, role=DEVELOPER, session=1)
         end = event("cycle_end", 2, task=task, result="finished", code=0, cause=None)
         write(self.runs / f"{name}.events.ndjson", [{**item, **common} for item in (start, opened, end)])

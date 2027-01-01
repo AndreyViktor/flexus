@@ -158,9 +158,16 @@ function shown() {
 await import(process.argv[2]);
 await still();
 const steps = [shown()];
-for (const address of args.visits) {
-  location.hash = address;
-  listeners.hashchange();
+for (const visit of args.visits) {
+  // A visit is an address or the data-key of a control of the view, which is clicked.
+  if (visit.startsWith("#")) {
+    location.hash = visit;
+    listeners.hashchange();
+  } else {
+    const control = byIdOf("view").querySelector(`[data-key=${visit}]`);
+    if (!control) throw new Error(`controle ausente: ${visit}`);
+    control.listeners.click();
+  }
   await still();
   steps.push(shown());
 }
@@ -171,7 +178,8 @@ process.exit(0);
 
 def run(answers: dict, *, address: str = "", storage: dict | None = None, storage_fails: bool = False,
         visits: tuple = ()) -> dict:
-    """Loads the panel with the answers of the API, the address and the storage given, and follows the visits.
+    """Loads the panel with the answers of the API, the address and the storage given, and follows the visits, which are
+    addresses or the data-key of a control to click.
 
     Says what the page shows at the end and, in steps, after the load and after each visit.
     """

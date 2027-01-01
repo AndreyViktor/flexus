@@ -52,8 +52,8 @@ class ServerTest(unittest.TestCase):
         for view in VIEWS:
             status, body, _ = self.request(f"/api/projects/projeto/{view}")
             self.assertEqual(status, 200, (view, body))
-        self.assertEqual(json.loads(self.request("/api/projects/projeto/costs")[1]),
-                         {"delivery": None, "experiment": None, "all": None})
+        costs = json.loads(self.request("/api/projects/projeto/costs")[1])
+        self.assertEqual([costs[key] for key in ("delivery", "experiment", "all")], [None, None, None])
         # T121 C5: a tela saiu do painel, e o endereço dela também.
         self.assertEqual(self.request("/api/projects/projeto/experiment")[0], 404)
         self.assertIsNone(json.loads(self.request("/api/projects/projeto/tasks/T001")[1])["task"])
@@ -61,6 +61,18 @@ class ServerTest(unittest.TestCase):
             status, body, _ = self.request(f"/api/projects/projeto/{path}")
             self.assertEqual((status, json.loads(body)["cycles"]), (200, []), path)
         self.assertFalse((self.project / ".git/flexus-runs").exists())
+
+    def test_the_tabs_of_statistics_answer_with_the_context_package_filter(self):
+        # T123 C3: só as cinco leituras de Estatísticas aceitam o filtro, e só com os dois grupos.
+        for view in ("costs", "performance", "quality", "comparison", "comparison/tasks",
+                     "comparison/tasks/T001/T002", "costs"):
+            for condition in ("with", "without"):
+                status, body, _ = self.request(f"/api/projects/projeto/{view}?package={condition}")
+                self.assertEqual((status, json.loads(body)["package"]["condition"]), (200, condition), view)
+        for path in ("costs?package=all", "costs?package=outro", "status?package=with", "tasks?package=without",
+                     "costs/T001/T002", "comparison/T001/T002"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request(f"/api/projects/projeto/{path}")[0], 404)
 
     def test_pages_that_load_together_are_not_refused(self):
         # Nobody accepts yet, so each connection waits in the queue, as when two pages ask for their modules at once.

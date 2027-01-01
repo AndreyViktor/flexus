@@ -16,7 +16,7 @@ import sys
 from typing import IO, Callable, Sequence
 
 from providers.contract import PROVIDER, QUOTA, Metrics, Waiting, cause_of
-from runner.records import moments, prices as price_table, versions
+from runner.records import context_package, moments, prices as price_table, versions
 from runner.records.versions import order
 
 DIRECTORY = "flexus-runs"
@@ -30,7 +30,7 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.17.0"
+EVENT_VERSION = "0.18.0"
 # Events of a round of gates or of a wait while it goes on. They only tell its progress, so the measures leave them out.
 ROUND = ("gates_waiting", "gates_open", "gate_start", "gate_provisional", "files_waiting", "integration_waiting", "integration_open")
 # Events of the lifecycle of a cycle, from 0.7.0.
@@ -370,7 +370,7 @@ class Telemetry:
                     task_attempt=attempt.get("attempt"), previous_attempt=previous.get("attempt"),
                     previous_state=previous.get("state"), reason=reason,
                     quality_failure=None if reason is None else REASONS[reason],
-                    comparable=not (document and document["cycle"].get("previous_attempts")),
+                    **context_package.facts(document),
                     workflow=masked_workflow(attempt.get("workflow", workflow)))
         if resumed:
             stopped = resumed["updated_at"]

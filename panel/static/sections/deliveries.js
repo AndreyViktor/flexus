@@ -226,7 +226,8 @@ function draw(all, page) {
   // The pair is the one of the answer, which may still be the one before the address while it is read.
   const view = { pair: all.pair && all.pair.tasks, measure: MEASURES[asked] ? asked : "custo", task, role };
   const warning = all.unknown.length > 0 && notice("warning", `${all.unknown.join(", ")}: não serve para o par, porque `
-    + "não é uma tarefa concluída deste projeto ou está repetida."
+    + `não é uma tarefa concluída deste projeto${all.package.condition === "all" ? "" : ", está fora do filtro"} `
+    + "ou está repetida."
     + (view.pair ? " O par mostrado é o das duas que rodaram por último." : ""));
   if (!all.tasks.length) {
     return [warning, card(null, null, empty("Ainda não há tarefa concluída para comparar.")), left(all)];
@@ -240,7 +241,5 @@ export default {
   title: "Tarefas",
   path,
   opened,
-  // Another pair is read again without starting the page over.
-  same: true,
   draw,
 };

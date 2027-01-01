@@ -55,8 +55,8 @@ class CorrectionDiagramTest(unittest.TestCase):
                   **dict.fromkeys(("criteria", "category", "origin", "basis", "previous"), {}),
                   "severity": {"high": 1, "medium": 0, "low": 0, "note": 0}}
         items = [
-            event("task_start", 0, purpose="implementation", task_attempt=1, previous_attempt=None,
-                  previous_state=None, reason=None, quality_failure=None, comparable=True, workflow=standard),
+            event("task_start", 0, **{**dict.fromkeys(telemetry.EVENT_KEYS["task_start"]), "purpose": "implementation",
+                                      "task_attempt": 1, "comparable": True, "workflow": standard}),
             event("session", 1, role=DEVELOPER, session=1),
             gate("task", 1, 2),
             event("session", 2, role=REVIEWER, session=2),

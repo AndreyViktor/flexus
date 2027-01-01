@@ -45,15 +45,21 @@ class StatisticsTest(Case):
         super().setUp()
         self.cycle(CYCLE, "implementation")
         self.cycle("20261224T000000-1", "experiment")
+        self.answers = self.read()
+
+    def read(self):
+        """The answers of the API for every tab and condition, as Source gives them."""
         source = Source(self.project)
         source.refresh()
-        found = {"costs": source.costs(), "performance": source.performance(), "quality": source.quality(),
-                 "comparison": source.comparison(), "comparison/tasks": source.compared_tasks([]),
-                 "comparison/tasks/T080/T093": source.compared_tasks(["T080", "T093"])}
+        found = {}
+        for condition, query in (("all", ""), ("with", "?package=with"), ("without", "?package=without")):
+            for view in READINGS.values():
+                found[f"{view}{query}"] = source.statistics(view, condition)
+            found[f"comparison/tasks/T080/T093{query}"] = source.statistics("comparison/tasks", condition,
+                                                                           ["T080", "T093"])
         state = source.status()
         found["status"] = {**state, "machine": machine.machine([("projeto", "projeto", state)], "projeto")}
-        self.answers = {"/api/overview": overview(),
-                        **{f"{API}/{name}": value for name, value in found.items()}}
+        return {"/api/overview": overview(), **{f"{API}/{name}": value for name, value in found.items()}}
 
     def open(self, address="#estatisticas", **options):
         page = run(self.answers, address=address, **options)
@@ -109,6 +115,62 @@ class StatisticsTest(Case):
         self.assertNotIn("experimento em", page["text"])
         self.assertNotIn("#experimento", page["links"])
         self.assertNotIn("#experimento", self.open("#custos/experimento")["links"])
+
+    def compared(self, without, with_, change):
+        """Gives the two groups of the answers of costs and performance, each as (median, quantity)."""
+        side = lambda median, of: {name: {"median": median, "of": of} for name in ("cost", "seconds")}
+        found = {"with": side(*with_), "without": side(*without), "minimum": 5,
+                 "change": {"cost": change, "seconds": change}}
+        for view in ("costs", "performance"):
+            self.answers[f"{API}/{view}"]["package"]["compared"] = found
+
+    def test_the_filter_is_in_every_tab_and_stays_between_them(self):
+        # T123 C3.
+        for name, reading in READINGS.items():
+            with self.subTest(tab=name):
+                steps = self.open(f"#estatisticas/{name}",
+                                  visits=("pacote:with", "pacote:without", "pacote:all"))["steps"]
+                for step, query in zip(steps[1:], ("?package=with", "?package=without", "")):
+                    self.assertIn(f"{API}/{reading}{query}", step["requests"])
+        tabs = tuple(f"#estatisticas/{name}" for name in READINGS)
+        steps = self.open("#estatisticas/modelos", visits=("pacote:with", *tabs))["steps"]
+        for reading, step in zip(READINGS.values(), steps[2:]):
+            with self.subTest(reading=reading):
+                self.assertIn(f"{API}/{reading}?package=with", step["requests"])
+
+    def test_costs_and_performance_compare_the_two_groups(self):
+        # T123 C4, C5 and C7.
+        note = "As tarefas dos dois grupos são diferentes, e o modelo e a versão também mudaram no período."
+        for without, with_, change, small in (((2.0, 5), (1.0, 5), -0.5, False), ((2.0, 5), (1.0, 4), None, True),
+                                             ((2.0, 5), (None, 0), None, True)):
+            self.compared(without, with_, change)
+            for name in READINGS:
+                with self.subTest(tab=name, with_=with_):
+                    text = " ".join(self.open(f"#estatisticas/{name}")["text"].split())
+                    if name not in ("custos", "desempenho"):
+                        self.assertNotIn(note, text)
+                        continue
+                    for expected in (note, "Com pacote", "Sem pacote", "mediana de 5 concluídas",
+                                     f"mediana de {with_[1]} concluída"):
+                        self.assertIn(expected, text)
+                    self.assertEqual(("amostra pequena, menos de 5" in text, "50% a menos" in text),
+                                     (small, not small))
+
+    def test_unknown_tasks_are_counted_and_named(self):
+        # T123 C2 and C6.
+        self.cycle("20261225T000000-1", "implementation", task="T002", builder=None)
+        self.cycle("20261226T000000-1", "implementation", task="T003", builder=True)
+        self.cycle("20261227T000000-1", "implementation", task="T003", builder=False)
+        self.answers = self.read()
+        text = " ".join(self.open("#estatisticas/qualidade")["text"].split())
+        self.assertIn("1 tarefa não informada, só em Todas: T002.", text)
+        self.assertIn("1 tarefa que mudou de condição no meio, só em Todas: T003.", text)
+
+    def test_a_filter_shows_the_deliveries_in_place_of_the_experiment(self):
+        page = self.open("#estatisticas/custos/experimento", visits=("pacote:without",))
+        self.assertIn("Sessões contadas", page["steps"][0]["navs"])
+        self.assertNotIn("Sessões contadas", page["navs"])
+        self.assertIn("Custo de cada entrega com e sem o pacote", page["text"])
 
 
 if __name__ == "__main__":

@@ -4,7 +4,6 @@ Consumption, cost, time and quality come from runner.report, so that the panel a
 """
 from __future__ import annotations
 
-from collections import Counter
 import datetime
 import json
 from pathlib import Path
@@ -13,10 +12,8 @@ from typing import Callable
 
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
-from panel import board, catalog, costs, cycles as history, diagram, live, milestones, performance, proposal, quality, rounds, runtime, session
-from panel import timeline, trials, workflows
-from panel.comparison import comparison
-from panel.difference import difference
+from panel import board, catalog, costs, cycles as history, diagram, live, milestones, package, proposal, rounds
+from panel import runtime, session, statistics, timeline, trials, workflows
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total
 from runner import executions, ledger, report
 from runner.cycle import backlog
@@ -93,15 +90,6 @@ def _stamp(nanoseconds: int) -> str:
     return datetime.datetime.fromtimestamp(nanoseconds / 1e9, datetime.timezone.utc).strftime(moments.MOMENT)
 
 
-def _order(rows: list[dict]) -> list[str]:
-    """Tasks by their latest session, the oldest first."""
-    found: dict[str, None] = {}
-    for row in rows:
-        found.pop(row["task"], None)
-        found[row["task"]] = None
-    return list(found)
-
-
 def _standing(common: Path, events: list[dict], at: str, known: dict | None) -> tuple[dict | None, list[dict]]:
     """The recorded execution and the checks. During a check, the record still says how the previous cycle ended."""
     recorded = live.recorded(common, at)
@@ -143,16 +131,18 @@ class Source:
         # The latest attempt of each task says which workflow really ran.
         self.ran = {row["task"]: {key: row.get(key) for key in ("name", "origin", "reason")}
                     for row in self.document["workflows"]}
+        trial = [row for row in self.rows if row["cycle"] in self.trials]
+        self.cuts = statistics.Cuts(self.common, {**inputs, **kept}, statistics.Cut(
+            self.delivered, self._delivered(self.events), self.document, trial, self.rows, self.events))
         self._signature = signature
 
     def _delivered(self, items: list[dict]) -> list[dict]:
         return [item for item in items if item["cycle"] not in self.trials]
 
-    def _quality(self) -> dict:
-        return {task: found["quality"] for task, found in self.document["tasks"].items()}
-
-    def _board(self) -> dict:
-        return board.board(_read(self.project / BACKLOG), self.delivered, self._quality(), self.ran, runtime.reads_marks(self.promoted), self._held())
+    def _board(self, cut: statistics.Cut | None = None) -> dict:
+        cut = cut or self.cuts.whole
+        return board.board(_read(self.project / BACKLOG), cut.rows, cut.quality(), self.ran,
+                           runtime.reads_marks(self.promoted), self._held())
 
     def progress(self) -> dict:
         """Only the backlog and the roadmap, without the records."""
@@ -190,12 +180,8 @@ class Source:
     def _typical(self, done: list[dict]) -> dict:
         """What a finished delivery of each workflow took, for who decides whether to start another one now."""
         names = {task["id"]: task["workflow"]["name"] for task in done}
-        # The report has one row for each attempt, and a delivery took all of them.
-        lasted = Counter()
-        for row in self.document["time"]:
-            if row["total"] and not row["in_progress"]:
-                lasted[row["task"]] += row["total"]
-        times = [{"workflow": names.get(task), "seconds": seconds} for task, seconds in lasted.items()]
+        times = [{"workflow": names.get(task), "seconds": seconds}
+                 for task, seconds in package.lasted(self.document["time"]).items()]
         return {name: {"cost": found["cost"], "of": found["of"],
                        "seconds": middle([row for row in times if row["workflow"] == name], "seconds")}
                 for name, found in costs.by_workflow(done).items()}
@@ -375,39 +361,37 @@ class Source:
                 return {**session.detail(record, row, self.usual, self.project), "phase": phase}
         return None
 
-    def costs(self) -> dict:
-        changed = {task: found["per_thousand_lines"] for task, found in self.document["tasks"].items()}
-        lines = {task: found["estimated_cost_usd"] if isinstance(found, dict) else None
-                 for task, found in changed.items()}
-        trial = [row for row in self.rows if row["cycle"] in self.trials]
-        found = self._board()
-        names = {task["id"]: task["workflow"]["name"] for task in found["tasks"]}
-        # Only the deliveries are compared with each other: the experiment repeats the same tasks.
-        return {"delivery": costs.costs(self.delivered, lines, found["done"], names, self.events),
-                "experiment": costs.costs(trial, {}, events=self.events),
-                "all": costs.costs(self.rows, {}, events=self.events) if trial and self.delivered else None}
+    def costs(self, cut: statistics.Cut | None = None) -> dict:
+        cut = cut or self.cuts.whole
+        return statistics.costs(cut, self._board(cut))
 
-    def performance(self) -> dict:
-        found = performance.performance(self.document, self._delivered(self.events), self.delivered)
-        own, imposed = {gate["id"] for gate in catalog.gates(self.project)}, runtime.gates(self.promoted)
+    def performance(self, cut: statistics.Cut | None = None) -> dict:
+        return statistics.performance(cut or self.cuts.whole, self.project, self.promoted)
 
-        def owner(name: str) -> str | None:
-            if name in imposed:
-                return "flexus"
-            # Without a catalog to compare, no gate of the project is an old one.
-            return "project" if name in own or not own else None
-        return {**found, "gates": [{**gate, "owner": owner(gate["gate"])} for gate in found["gates"]]}
+    def quality(self, cut: statistics.Cut | None = None) -> dict:
+        return statistics.quality(cut or self.cuts.whole, self.project)
 
-    def quality(self) -> dict:
-        return quality.quality(self._quality(), _order(self.delivered), quality.findings(self.project))
+    def comparison(self, cut: statistics.Cut | None = None) -> dict:
+        cut = cut or self.cuts.whole
+        return statistics.comparison(cut, self._board(cut))
 
-    def comparison(self) -> dict:
-        """The deliveries only: the experiment repeats the same tasks."""
-        return comparison(self.delivered, self._board()["tasks"], self._quality(), _order(self.delivered))
+    def compared_tasks(self, asked: list[str] = (), cut: statistics.Cut | None = None) -> dict:
+        cut = cut or self.cuts.whole
+        return statistics.compared_tasks(cut, self._board(cut), asked)
 
-    def compared_tasks(self, asked: list[str] = ()) -> dict:
-        """The finished deliveries by step, with the difference of the pair asked."""
-        return difference(self.costs()["delivery"], self._board()["tasks"], self._quality(), asked)
+    def statistics(self, view: str, condition: str = package.ALL, asked: list[str] = ()) -> dict:
+        """A tab of Statistics over the tasks of the condition, with what the context package says about them.
+
+        The two groups are always compared, whatever the condition.
+        """
+        cut = self.cuts.cut(condition)
+        found = (self.compared_tasks(asked, cut) if view == "comparison/tasks"
+                 else {"costs": self.costs, "performance": self.performance, "quality": self.quality,
+                       "comparison": self.comparison}[view](cut))
+        done = [task["id"] for task in self._board()["done"]]
+        return {**found, "package": {
+            "condition": condition, "unknown": self.cuts.named(package.UNKNOWN), "mixed": self.cuts.named(package.MIXED),
+            "compared": package.compared(self.cuts.conditions, done, self.delivered, self.document["time"])}}
 
     def _experiment(self) -> dict | None:
         try:

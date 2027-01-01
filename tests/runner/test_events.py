@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from providers import HarnessError
 from providers.contract import Waiting
+from runner.context import validity
 from runner.cycle import cycle
 from runner.gates import gates
 from runner.machine import state
@@ -129,7 +130,7 @@ class EventTests(DeliveryCase):
 
     def test_task_start_is_a_0_3_0_event(self):
         # Since 0.8.0 task_start carries the workflow; 0.7.0 and the earlier events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.17.0")
+        self.assertEqual(telemetry.EVENT_VERSION, "0.18.0")
         self.assertIn("workflow", telemetry.EVENT_KEYS["task_start"])
         # 0.6.0 and earlier lack the events of the lifecycle (0.7.0), escalation (0.9.0), gate_wait (0.11.0)
         # the progress of a round (0.12.0), the simultaneous executions (0.14.0) and the beginning of their waits (0.15.0).
@@ -153,7 +154,8 @@ class EventTests(DeliveryCase):
         self.addCleanup(lambda: [item.unlink() for item in directory.iterdir()] and directory.rmdir())
         path = directory / "old.events.ndjson"
         earlier = {**start, "version": "0.5.0"}
-        del earlier["comparable"]
+        for key in ("comparable", "context_builder", "context_version"):
+            del earlier[key]
         path.write_text(json.dumps(earlier) + "\n", encoding="utf-8")
         self.assertEqual(telemetry.load_events(path)[0]["event"], "task_start")
         path.write_text(json.dumps({**earlier, "version": telemetry.EVENT_VERSION}) + "\n", encoding="utf-8")
@@ -343,7 +345,7 @@ class TaskStartTests(StateCase):
                 self.assertEqual({key: event[key] for key in telemetry.EVENT_KEYS["task_start"]}, {
                     "purpose": "preparation", "task_attempt": 2, "previous_attempt": 1,
                     "previous_state": "cancelled", "reason": reason, "quality_failure": quality, "comparable": True,
-                    "workflow": None})
+                    "context_builder": False, "context_version": None, "workflow": None})
 
     def test_restart_without_a_cancellation_has_no_reason(self):
         event = self.start(stop=True, purpose="experiment")
@@ -360,6 +362,7 @@ class TaskStartTests(StateCase):
         path, = Path(records.name).glob("*.events.ndjson")
         start, = [event for event in telemetry.load_events(path) if event["event"] == "task_start"]
         self.assertIs(start.get("context_builder"), True)
+        self.assertEqual(start["context_version"], validity.VERSION)
 
     def test_first_attempt_and_a_cycle_without_state(self):
         records = tempfile.TemporaryDirectory(prefix="flexus-events-")
@@ -370,6 +373,9 @@ class TaskStartTests(StateCase):
             telemetry_records.begin("T002")
         path, = Path(records.name).glob("*.events.ndjson")
         first, second = [event for event in telemetry.load_events(path) if event["event"] == "task_start"]
+        # A state without the choice ran without the package, and without a state nothing tells.
+        self.assertEqual([(event["context_builder"], event["context_version"]) for event in (first, second)],
+                         [(False, None), (None, None)])
         for event, attempt in ((first, 1), (second, None)):
             self.assertEqual((event["purpose"], event["task_attempt"], event["previous_attempt"], event["reason"],
                               event["quality_failure"]), ("implementation", attempt, None, None, None))

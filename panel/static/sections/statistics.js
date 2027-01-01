@@ -1,4 +1,5 @@
 // The screens of charts in one, each in its tab. The address is #estatisticas/{tab}, followed by what the tab shows.
+import { filter, query } from "../package.js";
 import models from "./compare.js";
 import costs from "./costs.js";
 import deliveries from "./deliveries.js";
@@ -32,8 +33,9 @@ export default {
   id: ID,
   title: "Estatísticas",
   tabs: TABS.map(({ id, title }) => ({ id, title })),
-  path: argument => tabOf(argument[0]).path(argument),
+  path: argument => `${tabOf(argument[0]).path(argument)}${query()}`,
   opened: argument => tabOf(argument[0]).opened?.(argument),
-  same: (after, before) => after[0] === before[0] && Boolean(tabOf(after[0]).same),
-  draw: (found, page) => tabOf(page.argument[0]).draw(found, page),
+  // Another reading of the same tab, by another pair or filter, does not start the page over.
+  same: (after, before) => after[0] === before[0],
+  draw: (found, page) => [filter(found.package, page.reread), ...tabOf(page.argument[0]).draw(found, page)],
 };

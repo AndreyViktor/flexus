@@ -29,7 +29,7 @@ A coluna `Importa` lista as pastas que cada uma pode importar. Os outros pares s
 | `runner/context/` | Pacote de contexto e prompt | `context`, `pinned_prompt`, `prompt`, `prompt_facts`, `validity` | `cycle`, `delivery`, `gates`, `machine`, `records` |
 | `runner/machine/` | Execuções na máquina: controle, limites, agenda e estado | `consult`, `controller`, `integration`, `limits`, `linux`, `locks`, `projects`, `scheduler`, `state`, `targets`, `tracking` | `context`, `cycle`, `delivery`, `gates`, `install`, `records` |
 | `runner/install/` | Instalação, ativação e arquivos do runtime | `activation`, `data_folder`, `packaging`, `releases`, `runtime_compat`, `runtime_files` | `cycle`, `gates`, `machine`, `records` |
-| `runner/records/` | Relatórios, eventos e registros | `calibration`, `experiment`, `experiment_run`, `moments`, `notices`, `opening`, `prices`, `report_sections`, `status`, `telemetry`, `versions` | `context`, `cycle`, `delivery`, `gates`, `machine` |
+| `runner/records/` | Relatórios, eventos e registros | `calibration`, `context_package`, `experiment`, `experiment_run`, `moments`, `notices`, `opening`, `prices`, `report_sections`, `status`, `telemetry`, `versions` | `context`, `cycle`, `delivery`, `gates`, `machine` |
 | `runner/` | Raiz: o pacote | `__init__` | qualquer pasta |
 | `runner/` | Raiz: nome procurado no commit por versões instaladas | `executions`, `home`, `installations`, `parallel`, `runtimes` | qualquer pasta |
 | `runner/` | Raiz: comando `python -m` documentado | `experiment_report`, `ledger`, `report`, `unnoticed` | qualquer pasta |

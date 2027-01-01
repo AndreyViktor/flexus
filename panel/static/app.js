@@ -139,7 +139,7 @@ const linkOf = name => name && [...view.querySelectorAll("a, [data-key]")].find(
 
 function draw() {
   const { project, overview, argument, chosen, opened, detail } = state;
-  const page = { project, overview, argument, chosen, opened, detail, redraw: draw, choose };
+  const page = { project, overview, argument, chosen, opened, detail, redraw: draw, reread: enter, choose };
   const held = view.contains(document.activeElement) && nameOf(document.activeElement);
   // A diagram wider than the window and a long list of gates stay where the person left them.
   redraw(view, state.section.draw(state.found, page).flat().filter(Boolean));
