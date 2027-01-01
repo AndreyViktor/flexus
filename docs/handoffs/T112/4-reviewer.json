@@ -1,0 +1,148 @@
+{
+  "version": "0.6.0",
+  "task": "T112",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Falta corrigir um defeito (R1): cada leitura com dado novo devolve ao começo a lista de gates e também a rolagem lateral dos diagramas, que funcionava antes. O resto do aceite está certo. Abri a página no Brave sem janela, fora da sandbox, com perfil temporário, sem rede, sem porta e com a política de segurança do painel: registros deste projeto e uma rodada fictícia de 20 gates nas três situações, 1280, 800 e 390 px, mouse, teclado e toque, sem erro de script. Isso fecha os limites da evidência sobre navegador. Comparei a rolagem com o commit inicial. Li os dois catálogos com as 21 frases neste código e no runtime ativo. Sete mutações da página passaram nos testes (R3). Nota: continues e continued_by ficam sem uso na página, como o plano já avisa.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "not_proven",
+      "evidence": "Grupos, contagem, tempo e Passaram recolhido conferidos no navegador com 20 gates. Falta a rolagem: a lista rola até 400 px, mas volta ao começo a cada leitura com dado novo (R1)."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "No navegador: abre no reprovado com os testes e o tempo de costume, no que roda quando não há reprovado e no primeiro quando todos passaram. Um clique troca o detalhe, e a escolha sobrevive à leitura."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "No navegador: em 390 px o detalhe aparece sob a linha escolhida, sem rolagem lateral da página, e o do lado some. Em 1280 px ocorre o contrário."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/config/test_gate_description.py e tests/panel/test_gate_catalog.py. No navegador, um gate com frase a mostra, e os sem frase mostram o comando."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "Reli os dois catálogos com as frases de docs/evidence/T112.md: 19 e 2 gates aceitos por este código, e recusa do runtime ativo com o arquivo, o gate e 'description: campo desconhecido'. Os versionados seguem sem o campo."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "No navegador: mouse, foco, clique e toque mostram o texto com milestone e dependências. Segundo clique, segundo toque e Esc o fecham, e Esc não fecha o detalhe da etapa. Ver R2 e R5."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/panel/test_cycles_page.py. Com os 74 ciclos reais abertos, nenhum dos dois textos aparece, e a caixa Retomada continua, com a causa e o momento da parada anterior."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "regression",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "panel/static/app.js",
+      "problem": "draw passou a guardar o próprio elemento de cada data-flow e a ler scrollLeft e scrollTop só depois de replaceChildren. Fora da página, um elemento tem rolagem 0. No navegador, com um dado novo na leitura: a lista de gates rolada a 200 px voltou a 0, e o diagrama rolado a 120 px, em janela de 800 px, também voltou a 0. No commit inicial o diagrama ficava em 120.",
+      "correction": "Guardar os valores de scrollLeft e scrollTop antes de replaceChildren, e não o elemento. Numa cópia com essa troca, a lista ficou em 200 e o diagrama em 120. Conferir os dois casos ou registrar como foram conferidos, porque PAINEL.md diz que a rolagem sobrevive.",
+      "consequence": "Quem acompanha um ciclo em Status perde o lugar na lista de gates a cada leitura de 10 segundos que traz dado novo, e em janela estreita perde também a posição de todos os diagramas do painel, o que antes funcionava.",
+      "cause": {
+        "description": "Os valores são lidos do elemento já retirado da página. A evidência registrou que esse caminho não foi exercitado.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "panel/static/about.js",
+      "problem": "Depois de fechar o texto com Esc ou com o segundo clique, o foco continua no botão. Na leitura seguinte com dado novo, app.js devolve o foco ao botão redesenhado, e o ouvinte de focus abre o texto de novo, por cima do cartão. Reproduzido no navegador nos dois casos. A decisão do developer diz que ele só reabre quando o clique o mantinha.",
+      "correction": "O texto que a pessoa fechou continua fechado depois de uma leitura, até ela sair do botão e voltar ou clicar.",
+      "cause": {
+        "description": "O foco devolvido pelo redesenho é tratado como foco da pessoa.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/panel/test_gate_list.py",
+      "problem": "Partes do aceite só têm prova manual. Numa cópia, estas mudanças passaram nos testes de tests/panel ligados a elas: abrir no que roda antes do reprovado, não listar os testes que falharam, ignorar a escolha, não mostrar o comando sem frase, trocar obrigatório por só informa, tirar a troca do detalhe em tela estreita e não manter aberto o texto clicado. Também não há caso com mode diferente de required, com entrada do catálogo sem id nem com conferência sem próxima tarefa.",
+      "correction": "Casos para rodada com reprovado e rodando, gate sem frase, gate que só informa e regra do @media de 760 px, e page_case.py capaz de disparar cliques, como o plano previa, para a escolha e o ícone.",
+      "cause": {
+        "description": "page_case.py descarta os ouvintes, e o tester declarou essas lacunas como limite.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C1",
+      "file": "panel/static/style.css",
+      "problem": ".spoken é absoluto, e .gates, que rola, não é posicionado. Os textos ocultos das linhas abaixo do corte escapam da lista e aumentam a altura da página. Com 20 gates aprovados e a lista no fim da página, a altura foi de 1340 px, contra 1169 com .gates posicionado: 171 px vazios no fim.",
+      "correction": "position: relative em .gates, para a lista conter os textos ocultos.",
+      "cause": {
+        "description": "Um elemento absoluto só é cortado por um ancestral que rola quando este é posicionado.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C6",
+      "file": "panel/milestones.py",
+      "problem": "O ícone mostra só a primeira frase da tarefa. O desenho aprovado mostra a descrição de T103 com as duas frases. Em T112, o texto omite o ícone e a saída dos links, duas das três partes da tarefa. No cartão Próxima tarefa, o ícone diz menos que o resumo já visível logo abaixo.",
+      "correction": "Mostrar o resumo inteiro da tarefa, como no desenho, ou uma pessoa confirmar que basta a primeira frase.",
+      "cause": {
+        "description": "describer reutiliza _sentence, a regra da lista de Andamento, e o plano fala em resumo sem citar o corte.",
+        "basis": "assessed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "design",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/source.py",
+      "problem": "O arquivo ficou com 498 linhas em parte por juntar linhas: a chamada de board.board em _board passou a 150 colunas e o import de panel a 143, quando o resto do código fica perto de 120. Isso cumpre o limite de 500 linhas sem reduzir o arquivo.",
+      "correction": "Quebrar as duas linhas como antes e abrir espaço movendo um assunto, por exemplo a leitura de textos do projeto.",
+      "cause": {
+        "description": "O arquivo já estava no limite, e a extração de catalog.py liberou poucas linhas.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_cycles_page.py",
+      "approved": true,
+      "reason": "só acrescenta o caso do ciclo retomado sem os dois links e com a caixa Retomada"
+    },
+    {
+      "path": "tests/panel/test_milestones.py",
+      "approved": true,
+      "reason": "só acrescenta o caso do milestone, das dependências e da frase da próxima tarefa"
+    },
+    {
+      "path": "tests/panel/test_style.py",
+      "approved": true,
+      "reason": "só acrescenta a regra de altura máxima e rolagem da lista de gates"
+    }
+  ]
+}
