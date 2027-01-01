@@ -19,4 +19,6 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 **Gates.** `config`, `runner-*`, `panel`, `worktrees-*` e `code-limits` cobrem a mudança. O Runner roda todos os obrigatórios.
 
+**Entrega do developer.** Etapas 1 a 4 feitas, com [evidências](evidence/T133.md). Próximo passo: revisão.
+
 **Possíveis bloqueios.** Nenhum. Até a promoção, as sessões recebem da versão ativa o comando antigo que mede os limites do código, e ele falha depois da mudança. Vale o de `docs/ENGINEERING-STANDARDS.md` do checkout.

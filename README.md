@@ -33,7 +33,7 @@ flowchart TD
 - **Runner** (`runner/`): the state machine. It owns task selection, Git checks, role sessions, handoff validation, gates, recovery, execution state and telemetry. It is plain Python with no model calls in its decisions.
 - **Harness adapters** (`providers/`): one contract for coding-agent CLIs, covering command, permissions, model aliases, event parsing, usage and a closed list of failure causes. Claude Code is the harness in use; a Codex CLI adapter also exists.
 - **Methodology and roles** (`methodology/`, `agents/`): the engineering standards and the instructions for each role, shared by every project that uses Flexus.
-- **Quality gates** (`quality-gates/`, `runner/gates.py`): a catalog per project, run in parallel, with results recorded per gate.
+- **Quality gates** (`quality-gates/`, `runner/gates/`): a catalog per project, run in parallel, with results recorded per gate.
 - **Configuration** (`flexus_config/`, `schemas/`): a declarative `flexus.yaml` validated against versioned JSON Schemas, with stack profiles and explicit overrides.
 
 ### Installing the `flexus` command

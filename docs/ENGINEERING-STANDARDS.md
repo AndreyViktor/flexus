@@ -11,7 +11,7 @@ A suíte `tests/runner` roda em [grupos](DOGFOODING.md#grupos-do-gate-runner), u
 O gate `code-limits` confere os [limites do código](GATES.md#limites-do-código) que a tarefa mexeu. Instale `requirements-dev.txt` no `.venv`. Antes do commit, o developer mede a própria entrega com o mesmo verificador, informando o commit inicial da tarefa:
 
 ```sh
-.venv/bin/python -c 'import sys; from pathlib import Path; from runner import code_limits, gates; print(code_limits.check(gates.Context(Path.cwd(), sys.argv[1], frozenset())) or "dentro dos limites")' <commit-inicial>
+.venv/bin/python -c 'import sys; from pathlib import Path; from runner.gates import code_limits, gates; print(code_limits.check(gates.Context(Path.cwd(), sys.argv[1], frozenset())) or "dentro dos limites")' <commit-inicial>
 ```
 
 Para ver a complexidade de um arquivo, use `.venv/bin/ruff check --isolated --select C901 <arquivo>`.
@@ -21,6 +21,8 @@ Em `tests/worktrees`, um teste espera o evento que prova, nunca um tempo fixo. U
 Nenhum gate de comando lê `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/FINDINGS.md`, `docs/specs/` ou `docs/design/` do próprio checkout: o ciclo novo [reaproveita os gates](GATES.md#conferência-inicial) quando só esses documentos mudaram. Um teste que precise de um deles usa uma cópia na fixture.
 
 No gate [`code-limits`](GATES.md#outras-regras), as fronteiras entre os pacotes e os nomes chamados de fora do Flexus ficam em [code-rules.json](../quality-gates/code-rules.json), cada um com o motivo.
+
+Um módulo novo de `runner` vai para a pasta do assunto no [mapa de pastas](ARCHITECTURE.md#pastas-do-runner).
 
 O [guia de gates](GATES.md) descreve etapas, resultados e exceções. Inclua os gates do consumidor, a CLI e seus códigos de saída quando a integração fizer parte do aceite.
 

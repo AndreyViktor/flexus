@@ -1,0 +1,248 @@
+{
+  "version": "0.4.0",
+  "task": "T133",
+  "role": "developer",
+  "summary": "Os 16 módulos dos gates estão em runner/gates/, com o mapa das pastas, a prática nos documentos e a recusa, no init e na promoção, de import sem arquivo nas subpastas. No tests/panel, 17 casos que abrem porta local não rodaram na sandbox.",
+  "evidence": [
+    "docs/evidence/T133.md"
+  ],
+  "decisions": [
+    "a conferência dos imports fica em require_imports, em runner/runtime_files.py, chamada por validate_and_activate depois do catálogo e antes dos gates",
+    "a leitura em lote de objetos Git fica em blobs, em runner/gates/gate_base.py, usada também por reference_sources"
+  ],
+  "deviations": [
+    {
+      "reason": "módulos movidos pelo git mv para runner/gates/, com o caminho antigo removido; só mudam imports e caminhos",
+      "paths": [
+        "runner/changed_code.py",
+        "runner/code_limits.py",
+        "runner/code_rules.py",
+        "runner/doc_links.py",
+        "runner/duplicates.py",
+        "runner/failures.py",
+        "runner/file_sizes.py",
+        "runner/gate_base.py",
+        "runner/gates/code_limits.py",
+        "runner/gates/doc_links.py",
+        "runner/gates/duplicates.py",
+        "runner/gates/failures.py",
+        "runner/gates/file_sizes.py",
+        "runner/gates/import_cycles.py",
+        "runner/gates/inner_imports.py",
+        "runner/gates/leaked_secrets.py",
+        "runner/gates/line_probe.py",
+        "runner/gates/module_imports.py",
+        "runner/gates/mutations.py",
+        "runner/gates/reuse.py",
+        "runner/import_cycles.py",
+        "runner/inner_imports.py",
+        "runner/leaked_secrets.py",
+        "runner/line_probe.py",
+        "runner/module_imports.py",
+        "runner/mutations.py",
+        "runner/reuse.py"
+      ]
+    },
+    {
+      "reason": "importadores dos módulos movidos: só a linha de import muda",
+      "paths": [
+        "runner/cycle_gates.py",
+        "runner/cycle_start.py",
+        "runner/data_folder.py",
+        "runner/executions.py",
+        "runner/experiment_run.py",
+        "runner/flow.py",
+        "runner/handoff_checks.py",
+        "runner/home.py",
+        "runner/installations.py",
+        "runner/integration.py",
+        "runner/notices.py",
+        "runner/outcomes.py",
+        "runner/packaging.py",
+        "runner/prompt_facts.py",
+        "runner/releases.py",
+        "runner/runtimes.py"
+      ]
+    },
+    {
+      "reason": "testes que trocam caminho de import, de substituição ou de arquivo, como os steps do plano preveem",
+      "paths": [
+        "tests/config/test_pilot_proposal.py",
+        "tests/config/test_planning_documents.py",
+        "tests/config/test_run_group.py",
+        "tests/config/test_worktree_waits.py",
+        "tests/panel/test_gates_round.py",
+        "tests/panel/test_opening.py",
+        "tests/runner/code_case.py",
+        "tests/runner/delivery_case.py",
+        "tests/runner/test_code_limits.py",
+        "tests/runner/test_code_rules.py",
+        "tests/runner/test_events.py",
+        "tests/runner/test_facts.py",
+        "tests/runner/test_file_sizes.py",
+        "tests/runner/test_gates.py",
+        "tests/runner/test_handoffs.py",
+        "tests/runner/test_integration.py",
+        "tests/runner/test_limits.py",
+        "tests/runner/test_recovery.py",
+        "tests/runner/test_reuse.py",
+        "tests/runner/test_unnoticed.py"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "runner/runtime_files.py",
+      "symbols": [
+        "require_imports",
+        "undeclared_imports",
+        "runtime_files"
+      ]
+    },
+    {
+      "path": "runner/gates/gate_base.py",
+      "symbols": [
+        "blobs"
+      ]
+    },
+    {
+      "path": "runner/activation.py",
+      "symbols": [
+        "validate_and_activate"
+      ]
+    },
+    {
+      "path": "runner/gates/__main__.py",
+      "symbols": [
+        "main"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "symbols": [
+        "ImportTests.test_missing_module_of_the_gates_folder_is_reported_with_its_importer"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_pilot_proposal.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/config/test_planning_documents.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/config/test_run_group.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/config/test_worktree_waits.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/panel/test_gates_round.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/panel/test_opening.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/code_case.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/delivery_case.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "reason": "glob vira rglob, para a busca seguir cobrindo os módulos em runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_code_limits.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_code_rules.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_cycle_guards.py",
+      "reason": "alvo do mock.patch de confirm_failure no caminho novo"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "caminho de import de gates; sai o import repetido dentro de um teste, que o code-limits trataria como import interno novo"
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_file_sizes.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_gates.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_handoffs.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_import_cycles.py",
+      "reason": "caminho de import e nomes novos dos módulos procurados nos ciclos"
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "reason": "caminho de import e nomes novos em WITHOUT_DEPENDENCIES"
+    },
+    {
+      "path": "tests/runner/test_integration.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_limits.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_reuse.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "reason": "acrescenta o caso com code_limits.py retirado da lista do repositório real (C4) e remove o import local repetido dele"
+    },
+    {
+      "path": "tests/runner/test_unnoticed.py",
+      "reason": "só o caminho de import dos módulos movidos para runner/gates/"
+    },
+    {
+      "path": "tests/worktrees/worktree_case.py",
+      "reason": "caminho de gates.py na lista que o agente simulado sobrescreve"
+    }
+  ],
+  "limit_exceptions": [
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "value": 754,
+      "reason": "os dois casos de promoção do tester ficam neste arquivo, o único que o gate worktrees-promotion executa"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "function": "PromotionTests",
+      "value": 731,
+      "reason": "os dois casos de promoção do tester ficam neste arquivo, o único que o gate worktrees-promotion executa"
+    }
+  ]
+}

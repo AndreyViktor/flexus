@@ -1,6 +1,6 @@
 # Gates de metodologia e de projeto
 
-O executor em [runner/gates.py](../runner/gates.py) aplica na mesma rodada o [catálogo de metodologia](../quality-gates/methodology.json) do Flexus e o catálogo do projeto. O ciclo por papéis o usa sozinho, no Flexus e em um consumidor com `run --project-dir`. No consumidor, o catálogo do projeto é o `quality-gates/project.json` do commit inicial do ciclo, e o ciclo exige que esse commit passe antes da primeira sessão. Para uma execução manual, use o checkout de desenvolvimento do Flexus com o ambiente do [guia de configuração](CONFIGURATION.md):
+O executor em [runner/gates/gates.py](../runner/gates/gates.py) aplica na mesma rodada o [catálogo de metodologia](../quality-gates/methodology.json) do Flexus e o catálogo do projeto. O ciclo por papéis o usa sozinho, no Flexus e em um consumidor com `run --project-dir`. No consumidor, o catálogo do projeto é o `quality-gates/project.json` do commit inicial do ciclo, e o ciclo exige que esse commit passe antes da primeira sessão. Para uma execução manual, use o checkout de desenvolvimento do Flexus com o ambiente do [guia de configuração](CONFIGURATION.md):
 
 ```sh
 .venv/bin/python -m runner.gates --project-dir /caminho/do/projeto --stage task --base main --catalog quality-gates/project.json
@@ -156,5 +156,7 @@ Limites das regras:
 - O que já estava quebrado, sem uso ou gravado na referência passa.
 
 A revisão também recebe avisos que nunca reprovam: blocos Python copiados com nomes trocados (ao menos 6 linhas e 60 nós, até 10), texto literal de 16 ou mais caracteres atribuído a nome sensível, caminho removido que um documento não alterado ainda cita, arquivo Python alterado com mais de 400 linhas (`Arquivo grande`), módulo que passou a importar mais módulos do projeto (`Mais imports`), ambos com o número antes e depois, e `Ciclo só de anotação`.
+
+Um verificador novo do código fica em `runner/gates/`, com os demais.
 
 O verificador `progress` não é de metodologia. Ele recusa, em `paths.progress` da configuração, uma seção `## ` cujo título cita uma tarefa `DONE` no backlog, com ou sem aceite, e lista as tarefas encontradas. Sem o arquivo, passa. O Flexus o declara no seu catálogo de dogfooding, obrigatório na etapa task. Esse catálogo usa o formato de objeto, com `version` e `gates`.

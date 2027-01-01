@@ -182,7 +182,6 @@ class EventTests(DeliveryCase):
 
     def test_gate_records_when_it_ran_since_0_5_0(self):
         # C5: Recorder.gate writes started_at and finished_at; a 0.4.0 gate without them remains readable.
-        from runner.gates import gates
         recorder = Telemetry()
         ran = gates.Result(gates.Gate("runner", gates.PROJECT, ("x",)), gates.PASS, "", duration=2.0,
                            started=1767225600.0, finished=1767225602.0)
