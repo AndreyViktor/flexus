@@ -1,0 +1,104 @@
+{
+  "version": "0.4.0",
+  "task": "T132",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovado. Repeti a lista do Ruff, comparei numa cópia o que cada módulo carrega antes e depois, sondei a regra com entradas de borda e desliguei partes dela. Os seis motivos procedem: workflows, report e linux importam o módulo que os importa, e o painel leva a carga de 0,12 s para 0,22 s. _parallel_code é o trecho original sem mudança. R1 a R4 são casos estreitos e não bloqueiam. Sem achado: runner.experiment passou a exigir yaml, como o plano previu, mas a evidência não diz; nenhum comando o carrega sem yaml. runner.controller carrega em 0,17 s, antes 0,12 s. A evidência atribui a test_facts.py o caso do motivo já existente, que está em test_inner_imports.py. O import a mais em code_limits.py é a ligação da regra, e a linha 263 de controller.py, sem teste ligado, só chama a função extraída.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "Ruff PLC0415 repetido no HEAD: 49 em scripts/flexus-worktree.py e 5 no resto, todos com motivo. Numa cópia, tirar o motivo de runner/calibration.py reprova test_the_code_of_flexus_has_a_reason_for_every_inner_import."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_inner_imports.py, 8 casos aprovados; com judge desligado, dois reprovam, inclusive o do RED. O movido entre arquivos que ficam foi provado por sonda nesta revisão e falta como teste, em R1."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_only_the_review_receives_the_reason_of_an_inner_import confere o prompt de cada papel. Rodei code_limits.claims sobre esta entrega: saíram os cinco motivos de import e o do arquivo. O caminho errado de R2 exige motivo repetido."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Importei cada módulo dos seis pacotes, menos flexus-worktree.py, com yaml e jsonschema bloqueados, em b886960 e no HEAD: só runner.experiment mudou, e quem o importa já os exigia. Com yaml no topo de runner/locks.py, o caso novo reprova. Gates aprovados em 471b24e."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C2",
+      "file": "tests/runner/test_inner_imports.py",
+      "problem": "Nenhum teste cobre o import movido entre dois arquivos que continuam existindo. O caso atual remove a.py e cria b.py igual, o que o Git trata como arquivo renomeado, e por isso não passa pela contagem moved de judge. Numa cópia, desliguei essa contagem, e test_inner_imports, test_code_limits, test_code_rules, test_facts e test_import_cycles passaram. O código está certo: numa sonda, o import que sai de a.py e entra em b.py passa, e sem a contagem ele é reprovado.",
+      "correction": "Um caso em que a.py perde a função com o import, b.py já existia e a recebe, e a entrega passa.",
+      "cause": {
+        "description": "o caso de arquivo movido usa um arquivo igual ao removido, que vira renomeação no Git",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "runner/inner_imports.py",
+      "problem": "claims pode dar à revisão o arquivo errado. A comparação ignora o caminho e segue a ordem dos nomes. Na sonda, z.py já tinha um import de json com motivo e só ganhou outra linha, e a.py nasceu com o mesmo import e o mesmo motivo. A linha saiu com z.py, e a.py não apareceu. A revisão julgaria o motivo no arquivo antigo. Só ocorre com o mesmo módulo e o mesmo texto de motivo em dois arquivos alterados. judge já evita isso, porque desconta primeiro o import do mesmo arquivo.",
+      "correction": "Descontar primeiro o motivo que já estava no mesmo arquivo e só depois o que veio de outro, como em judge, com um caso de teste.",
+      "cause": {
+        "description": "a chave de _reasons não tem o caminho, e o primeiro arquivo em ordem alfabética consome o motivo existente",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "runner/inner_imports.py",
+      "problem": "Um import interno novo passa sem motivo quando, na mesma entrega, outro arquivo sobe o import do mesmo módulo ou escreve o motivo dele. Nas duas sondas, a.py tinha import json dentro de função sem motivo; ele subiu para o topo ou ganhou motivo, b.py nasceu com import json dentro de função, e nada foi apontado. O import não mudou de lugar, porque a.py continua com ele. O guia só diz que o import que mudou de lugar passa. Exige a coincidência do módulo na mesma entrega, e no Flexus só restam sem motivo os imports dos testes.",
+      "correction": "Não contar como movido o import cujo módulo continua no arquivo de origem, no topo ou com motivo, ou registrar o limite no guia.",
+      "cause": {
+        "description": "moved conta tudo o que deixou de estar sem motivo na referência, sem ver se o import ainda existe no arquivo",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C2",
+      "file": "runner/inner_imports.py",
+      "problem": "A comparação usa o nome importado, não só o módulo. Um import interno antigo from json import loads que passa a from json import loads, dumps é reprovado, e a saída chama json.dumps de módulo. O guia e o ADR 0051 dizem que a comparação é pelo nome do módulo. A dependência de json já existia. O efeito é pequeno: basta subir o import ou escrever o motivo.",
+      "correction": "Comparar e mostrar o módulo de origem quando o nome importado não é um módulo, ou dizer no guia e no ADR que um nome novo também conta.",
+      "cause": {
+        "description": "_modules usa a primeira opção de imported, que junta o módulo e o nome",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "só acrescenta inner_imports ao grupo resume"
+    },
+    {
+      "path": "tests/runner/test_facts.py",
+      "approved": true,
+      "reason": "só acrescenta o caso de C3; os existentes não mudaram"
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "approved": true,
+      "reason": "o caso do RED ficou igual, e os demais foram acrescentados"
+    }
+  ]
+}
