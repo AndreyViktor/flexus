@@ -11,8 +11,8 @@ import unittest
 
 from jsonschema import Draft202012Validator
 
-from runner.machine.state import process_identity
-from runner.records import telemetry
+from runner import telemetry
+from runner.state import process_identity
 
 from worktree_case import BACKLOG, HANG_SECONDS, ROLES, WorktreeCase
 

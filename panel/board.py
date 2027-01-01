@@ -7,7 +7,7 @@ import re
 
 from flexus_config import workflows
 from panel.records import EXPERIMENT, total
-from runner.cycle.backlog import BASELINE, MANUAL, PENDING, TASK_ROW, effective, parse_tasks
+from runner.backlog import BASELINE, MANUAL, PENDING, TASK_ROW, effective, parse_tasks
 
 DIRECTORY = "docs"
 LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from flexus_config import workflows as profiles
 from flexus_config.configuration import ConfigError
 from providers import HARNESSES, Agent
-from runner.records import report_sections
+from runner import report_sections
 from delivery_case import DEVELOPER, DeliveryCase
 
 from test_escalation import BASE, MISSING_EVIDENCE, with_policy

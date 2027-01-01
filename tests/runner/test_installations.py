@@ -6,8 +6,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from runner import executions, installations
-from runner.machine import projects, state
+from runner import executions, installations, projects, state
 from test_state import AGENTS, CYCLE
 
 REVISION = "a" * 40

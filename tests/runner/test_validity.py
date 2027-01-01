@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from runner.context import validity
+from runner import validity
 
 BASE = validity.Identity("/projeto", "a" * 40, "0" * 64, "r" * 40)
 CHANGES = {"project": "/outro", "commit": "b" * 40, "sha256": "1" * 64, "runtime": "s" * 40, "version": "9.9.9"}

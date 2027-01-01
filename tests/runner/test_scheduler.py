@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from providers import HARNESSES
-from runner.machine import linux, scheduler
+from runner import linux, scheduler
 
 ROOT = Path("/tmp/meu projeto/it's 100% R&D")
 DECLARED = {"PATH": "/opt/git bin:/usr/bin", "HOME": "/Users/x"}

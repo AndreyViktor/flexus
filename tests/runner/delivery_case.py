@@ -11,11 +11,11 @@ from unittest.mock import patch
 
 from providers import HARNESSES, Agent
 from providers.contract import Metrics, Session
-from runner.cycle import cycle
-from runner.delivery.delivery import HANDOFF_VERSION, ROLES, Delivery
+from runner import cycle
 from runner.gates import gates
-from runner.machine.state import Execution
-from runner.records.telemetry import Telemetry
+from runner.delivery import HANDOFF_VERSION, ROLES, Delivery
+from runner.state import Execution
+from runner.telemetry import Telemetry
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKLOG = "docs/TASKS.md"

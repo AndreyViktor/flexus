@@ -14,10 +14,10 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, validate
 from panel.editing import NAME
-from runner.cycle.backlog import parse_tasks
+from runner.backlog import parse_tasks
 from runner.gates.gates import METHODOLOGY_CATALOG
-from runner.records.moments import MOMENT
 from runner.runtimes import COMMIT
+from runner.moments import MOMENT
 
 OWN = Path(__file__).resolve().parents[1]
 SCHEMA = "schemas/flexus-0.1.0.schema.json"

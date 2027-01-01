@@ -12,8 +12,8 @@ PACKAGES = ("runner", "panel", "scripts", "providers", "flexus_config", "launche
 WITHOUT_DEPENDENCIES = (
     "launcher.flexus_build", "launcher.flexus_launcher", "providers.claude_code", "providers.codex",
     *(f"runner.gates.{name}" for name in ("failures", "gate_base", "line_probe", "module_imports")),
-    "runner.delivery.refusals", "runner.install.runtime_compat", "runner.install.runtime_files",
-    "runner.machine.locks", "runner.machine.tracking", "runner.records.moments", "runner.records.versions")
+    *(f"runner.{name}" for name in ("locks", "moments", "refusals", "runtime_compat", "runtime_files", "tracking",
+                                    "versions")))
 LOAD = "def load(path):\n    import json{}\n    return json.loads(path)\n\n\nprint(load)\n"
 
 

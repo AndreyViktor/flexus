@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from flexus_config.configuration import ConfigError
 from providers import HARNESSES, Agent
-from runner.cycle import cycle
-from runner.delivery.delivery import Delivery
-from runner.machine.state import Execution
+from runner import cycle
+from runner.delivery import Delivery
+from runner.state import Execution
 from delivery_case import BACKLOG, DEVELOPER, FULL, PLANNER, REVIEWER, ROLES, TESTER
 from test_resume import ResumeCase
 

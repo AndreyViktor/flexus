@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 
-from runner.install import releases
+from runner import releases
 from test_runtime_files import RepositoryCase
 
 

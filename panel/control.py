@@ -6,9 +6,8 @@ import subprocess
 import sys
 
 from panel import runtime
-from runner import executions
-from runner.machine import state
-from runner.records.telemetry import REASONS
+from runner import executions, state
+from runner.telemetry import REASONS
 
 TIMEOUT = 60
 

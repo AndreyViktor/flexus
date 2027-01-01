@@ -1,7 +1,7 @@
 """Rehearse the declaration and the review of the existing tests that a stage changed."""
 import unittest
 
-from runner.delivery.delivery import TEST_FILE, RecoverableError
+from runner.delivery import TEST_FILE, RecoverableError
 
 from delivery_case import RED_TEST, OLD_TEST, DEVELOPER, REVIEWER, FULL, case, declare, judge, DeliveryCase
 

@@ -5,7 +5,7 @@ are imported inside each test, so a missing name fails only the tests that need 
 """
 import unittest
 
-from runner.cycle.backlog import BASELINE, parse_tasks
+from runner.backlog import BASELINE, parse_tasks
 from test_resume import ResumeCase
 import test_workflow_flow
 

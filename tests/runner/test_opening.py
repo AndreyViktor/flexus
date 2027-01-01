@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from runner.records import opening  # noqa: E402
+from runner import opening  # noqa: E402
 
 ALIVE, GONE, UNVERIFIED = (lambda start: True), (lambda start: False), (lambda start: None)
 

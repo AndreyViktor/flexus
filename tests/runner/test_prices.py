@@ -4,8 +4,6 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from runner.records import prices
-
 
 PRICES = {"input": 4, "cache_write_5m": 5, "cache_write_1h": 8, "cache_read": 0.2, "output": 20}
 
@@ -32,10 +30,14 @@ class LoadTableTests(unittest.TestCase):
         return path
 
     def test_a_table_with_one_entry_per_period_loads(self):
+        from runner import prices
+
         path = self.table(entry(valid_from="2026-01-01", valid_until="2026-06-01"), entry(valid_from="2026-06-01"))
         self.assertIsNotNone(prices.load_table(path))
 
     def test_overlapping_validity_of_one_model_is_refused(self):
+        from runner import prices
+
         path = self.table(entry(valid_from="2026-01-01", valid_until="2026-06-01"), entry(valid_from="2026-05-01"))
         with self.assertRaisesRegex(ValueError, "claude-test-1"):
             prices.load_table(path)
@@ -57,15 +59,21 @@ def record(models, responses=None, **values):
 
 class LoadTableValidationTests(LoadTableTests):
     def test_repository_table_and_tiers_load(self):
+        from runner import prices
+
         self.assertTrue(prices.load_table()["version"])
         tiered = {**entry(), "context_tiers": [{"above_input_tokens": 1000, "prices": TIER}]}
         self.assertIsNotNone(prices.load_table(self.table(tiered)))
 
     def test_open_entry_after_another_open_one_is_refused(self):
+        from runner import prices
+
         with self.assertRaisesRegex(ValueError, "claude-test-1"):
             prices.load_table(self.table(entry(valid_from="2026-01-01"), entry(valid_from="2026-06-01")))
 
     def test_invalid_tables_are_refused(self):
+        from runner import prices
+
         cases = [{**entry(), "prices": {key: value for key, value in PRICES.items() if key != missing}}
                  for missing in PRICES]
         cases += [{**entry(), "prices": {**PRICES, "output": -1}}, {**entry(), "source": "guess"},
@@ -81,6 +89,8 @@ class LoadTableValidationTests(LoadTableTests):
 
 class EstimateTests(unittest.TestCase):
     def test_the_eight_opus_sessions_of_the_report_are_reproduced(self):
+        from runner import prices
+
         table = prices.load_table()
         sessions = json.loads(FIXTURE.read_text(encoding="utf-8"))["sessions"]
         self.assertEqual(len(sessions), 8)
@@ -91,6 +101,8 @@ class EstimateTests(unittest.TestCase):
                 self.assertAlmostEqual(result["usd"], session["cost_usd"], delta=0.001)
 
     def test_null_cost_has_a_reason(self):
+        from runner import prices
+
         priced = table(entry(model="claude-test-1"))
         cases = [(record({"outro": TOKENS}), "no_price"),
                  (record({"claude-test-1": TOKENS}, started_at="2025-12-31T23:00:00Z"), "no_price"),
@@ -108,6 +120,8 @@ class EstimateTests(unittest.TestCase):
         self.assertIsNotNone(ended["usd"])
 
     def test_context_tier_uses_each_response(self):
+        from runner import prices
+
         tiered = table({**entry(), "context_tiers": [{"above_input_tokens": 1000, "prices": TIER}]})
         small = ["claude-test-1", 100, 0, 500, 10]
         large = ["claude-test-1", 200, 0, 1000, 20]

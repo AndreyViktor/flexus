@@ -9,15 +9,13 @@ from pathlib import Path
 
 from delivery_case import DeliveryCase, DEVELOPER, OLD_TEST, PLAN_LISTS, PLANNER, REVIEWER, TESTER
 
-from runner.context import context, validity
-
 PLAN = "docs/handoffs/T001/1-technical_planner.json"
 MARK = "total soma a lista"
 TOKEN = "ghp_" + "a" * 36
 
 
 class ContextBuilderTests(DeliveryCase):
-    """The package that runner.context.context.build gives each role, read from Git commits only (T035)."""
+    """The package that runner.context.build gives each role, read from Git commits only (T035)."""
 
     def setUp(self):
         super().setUp()
@@ -34,6 +32,7 @@ class ContextBuilderTests(DeliveryCase):
         return self.git("rev-parse", "HEAD")
 
     def build(self, role, plan, **fields):
+        from runner import context
         stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
         return context.build(root=self.root, commit=plan, task_id="T001", role=role, base=self.base,
                              stages=stages, rules=[], **fields)
@@ -106,6 +105,7 @@ class ContextBuilderTests(DeliveryCase):
         self.assertNotIn(TOKEN, text)
 
     def test_rules_stay_whole_outside_the_limit_for_every_role(self):
+        from runner import context
         plan = self.plan([{"path": "product.py", "symbols": [], "reason": "soma", "new": False}])
         rule = context.Rule(context.RUNTIME, "AGENTS.md", plan, "REGRA " * 50)
         stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
@@ -185,6 +185,7 @@ class ContextBuilderTests(DeliveryCase):
         self.assertIn("return sum(values)", text)
 
     def test_rule_and_item_lines_carry_runtime_and_package_version(self):
+        from runner import context, validity
         plan = self.plan([])
         rule = context.Rule(context.RUNTIME, "AGENTS.md", plan, "REGRA")
         text = context.build(root=self.root, commit=plan, task_id="T001", role=DEVELOPER, base=self.base,
@@ -206,6 +207,7 @@ class ContextBuilderTests(DeliveryCase):
         self.write("novo.py", "Y = 2\n")
         self.commit("feat: entrega")
         head = self.git("rev-parse", "HEAD")
+        from runner import context
         stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
         for role in (DEVELOPER, REVIEWER):
             text = context.build(root=self.root, commit=head, task_id="T001", role=role, base=self.base,
@@ -235,6 +237,7 @@ class ContextBuilderTests(DeliveryCase):
         self.write(PLAN, json.dumps(json.loads(self.blob(plan, PLAN)), indent=2))
         self.commit("docs: plano indentado")
         plan = self.git("rev-parse", "HEAD")
+        from runner import context
         stages = [{"role": PLANNER, "base": self.base, "handoff": PLAN, "commit": plan}]
         for role, omitted in ((PLANNER, 2), (DEVELOPER, 3)):
             text = context.build(root=self.root, commit=plan, task_id="T001", role=role, base=self.base,

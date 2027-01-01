@@ -11,8 +11,8 @@ import posixpath
 import re
 from urllib.parse import unquote
 
+from runner import telemetry
 from runner.gates.changed_code import Change, Violation, project_files, reference_files, reference_sources
-from runner.records import telemetry
 
 # Their text is moved or copied from other documents without change, and their relative links with it.
 EXCLUDED = ("docs/history/progress/", "docs/FINDINGS.md")

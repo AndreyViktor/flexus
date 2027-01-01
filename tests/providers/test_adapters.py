@@ -17,7 +17,7 @@ from unittest.mock import patch
 from flexus_config.configuration import resolve_config
 from providers import HARNESSES, HarnessError, resolve_agent, resolve_agents
 from providers.contract import CONFIGURATION
-from runner.records.prices import load_table
+from runner.prices import load_table
 
 
 FAKE_CLI = r"""import json, os, sys

@@ -13,10 +13,9 @@ import sys
 import yaml
 
 from flexus_config.configuration import StrictLoader, resolve_config
+from runner import data_folder, releases, state
 from runner.gates.gate_base import git
-from runner.install import data_folder, releases
-from runner.machine import state
-from runner.machine.locks import lock_path, versions_lock
+from runner.locks import lock_path, versions_lock
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
@@ -110,5 +109,5 @@ def worker_command(worktrees, target, revision: str, lease_command: list[str]) -
     needed = "runner/home.py" if data_folder.data(worktrees.common) else "runner/runtimes.py"
     if path == stable or git(worktrees.development, "ls-tree", revision, "--", needed):
         return [*python, str(entry), *lease_command], path
-    compat = Path(__file__).with_name("install") / "runtime_compat.py"
+    compat = Path(__file__).with_name("runtime_compat.py")
     return [*python, str(compat), str(path), str(lock_path(target.home)), *lease_command], path

@@ -13,7 +13,6 @@ Cada módulo tem a pasta do [mapa](../ARCHITECTURE.md#pastas-do-runner) ou um mo
 - **Raiz.** Ficam os arquivos que versões instaladas procuram pelo nome no commit, os comandos `python -m` documentados, as opções da linha de comando e o `__init__.py`.
 - **Nomes.** `machine`, `install` e `records`, porque uma pasta com o nome de um módulo da raiz o esconderia.
 - **Sem repasse.** Os módulos movidos não deixam cópia na raiz. `python -m runner.gates` continua pelo `__main__.py` da pasta.
-- **Fronteiras.** Cada par de pastas sem import hoje vira uma fronteira em `quality-gates/code-rules.json`, e a coluna `Importa` do mapa lista os pares previstos. A raiz fica sem fronteira.
 - **Promoção.** `init` e `promote` recusam pasta com código sem `__init__.py` e import de primeira parte sem arquivo, antes dos gates. O rollback volta a uma versão já validada e não confere os imports.
 
 ## Consequências

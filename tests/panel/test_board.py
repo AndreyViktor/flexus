@@ -7,8 +7,8 @@ from panel_case import CYCLE, DEVELOPER, REVIEWER, at, event, gate, recorded_eve
 
 from panel.board import board
 from panel.timeline import DETAILS, history
-from runner.cycle.backlog import BASELINE, effective, parse_tasks
-from runner.records import telemetry
+from runner import telemetry
+from runner.backlog import BASELINE, effective, parse_tasks
 
 BACKLOG = """
 | T001 | DONE | — | A · primeira [parte](x.md) | feito. [Especificação](specs/a.md#t001). [Evidências](evidence/T001.md) |

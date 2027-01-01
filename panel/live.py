@@ -10,13 +10,10 @@ from typing import Callable
 
 from panel import rounds
 from panel.records import EXPERIMENT, total, usual
-from runner import executions
-from runner.cycle import cycle as cycling
-from runner.machine import state
-from runner.records import moments, opening
-from runner.records.moments import parse_moment
-from runner.records.status import IDLE_MINUTES
-from runner.records.telemetry import FAILED, FINISHED, ROUND
+from runner import cycle as cycling, executions, moments, opening, state
+from runner.moments import parse_moment
+from runner.status import IDLE_MINUTES
+from runner.telemetry import FAILED, FINISHED, ROUND
 
 RECENT = 12
 # A step is slow only well beyond the longest one in the records, and never before the idle time of the status.
@@ -153,7 +150,7 @@ def _started_by(active: Callable[[str], bool | None]) -> Callable[[dict], bool |
 
 def description(events: list[dict], members: list[dict], now: str, active: Callable[[str], bool | None],
                  known: dict | None = None) -> dict:
-    """An opening as runner.records.opening describes it, with the moment from which its box counts the time.
+    """An opening as runner.opening describes it, with the moment from which its box counts the time.
 
     It also has the round that runs, gate by gate, and the gates already recorded.
     """

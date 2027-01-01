@@ -9,10 +9,9 @@ from jsonschema import Draft202012Validator
 
 from delivery_case import DEVELOPER, PLANNER, REVIEWER, TESTER, DeliveryCase
 from providers.contract import Metrics
-from runner.machine import state
-from runner.machine.state import Execution
-from runner.records import telemetry
-from runner.records.telemetry import Telemetry
+from runner import state, telemetry
+from runner.state import Execution
+from runner.telemetry import Telemetry
 
 SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "status-0.5.0.schema.json"
 ROLES = (PLANNER, TESTER, DEVELOPER, REVIEWER)
@@ -34,8 +33,8 @@ class StatusTests(DeliveryCase):
 
     def module(self):
         """A missing module fails the test by its name, before any cycle starts."""
-        self.assertIsNotNone(importlib.util.find_spec("runner.records.status"), "runner.records.status não existe")
-        return importlib.import_module("runner.records.status")
+        self.assertIsNotNone(importlib.util.find_spec("runner.status"), "runner.status não existe")
+        return importlib.import_module("runner.status")
 
     def observe(self, status, now):
         return status.snapshot(status.collect(self.common), now)

@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from runner.install.runtime_files import runtime_files, undeclared_imports
+from runner.runtime_files import runtime_files, undeclared_imports
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,6 +60,8 @@ class RuntimeFilesTests(RepositoryCase):
     """A list of runtime files comes from the tracked files of the commit, not from a list written by hand."""
 
     def test_new_tracked_module_of_a_declared_package_joins_the_runtime(self):
+        from runner.runtime_files import runtime_files
+
         first = self.declared_layout()
         self.assertIn("runner/a.py", runtime_files(self.root, first))
         self.write("runner/new.py")
@@ -67,6 +69,8 @@ class RuntimeFilesTests(RepositoryCase):
         self.assertIn("runner/new.py", runtime_files(self.root, second))
 
     def test_untracked_and_staged_only_modules_stay_out_of_the_commit(self):
+        from runner.runtime_files import runtime_files
+
         self.declared_layout()
         self.write("runner/untracked.py")
         self.write("runner/staged.py")
@@ -93,6 +97,8 @@ class ImportTests(RepositoryCase):
     """Every first-party import of a runtime module resolves to a file of the derived list."""
 
     def test_first_party_import_outside_the_declaration_is_reported(self):
+        from runner.runtime_files import undeclared_imports
+
         self.declared_layout()
         self.write("extra/__init__.py")
         # The function-level import of extra is outside the list. The relative import of a is inside it.
@@ -117,6 +123,8 @@ class ImportTests(RepositoryCase):
         self.assertIn(("runner.gates.code_limits", "runner/gates/gates.py"), result)
 
     def test_real_repository_imports_resolve_to_declared_files(self):
+        from runner.runtime_files import runtime_files, undeclared_imports
+
         result = undeclared_imports(ROOT, "HEAD", [ENTRY, *runtime_files(ROOT, "HEAD")])
         self.assertEqual(list(result), [])
 

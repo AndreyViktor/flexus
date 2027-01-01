@@ -7,7 +7,7 @@ from statistics import median
 
 from panel.records import middle
 from panel.timeline import interval, seconds
-from runner.records.telemetry import ROUND
+from runner.telemetry import ROUND
 
 # A round of the project runs every gate. The confirmation of the RED runs one or a few.
 FULL_ROUND = 4

@@ -4,8 +4,8 @@ from __future__ import annotations
 import datetime
 
 from panel.records import total
-from runner.records.moments import MOMENT
-from runner.records.telemetry import ROUND
+from runner.moments import MOMENT
+from runner.telemetry import ROUND
 
 # What each event adds to the line. Sessions and gates have their own rows.
 DETAILS = {"red": ("gate", "status", "confirmed"), "correction": ("round", "findings"),

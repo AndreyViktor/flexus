@@ -8,11 +8,9 @@ from unittest.mock import patch
 from flexus_config import workflows as profiles
 from providers import HARNESSES, HarnessError
 from providers.contract import Metrics, Waiting
-from runner import report
-from runner.cycle import cycle
-from runner.delivery.delivery import Delivery
-from runner.records import report_sections
-from runner.records.telemetry import Telemetry
+from runner import cycle, report, report_sections
+from runner.delivery import Delivery
+from runner.telemetry import Telemetry
 from delivery_case import BACKLOG, DEVELOPER, PLANNER
 from test_escalation import BASE, MISSING_EVIDENCE, with_policy
 from test_report import inputs

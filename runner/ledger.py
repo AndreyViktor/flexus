@@ -18,7 +18,7 @@ import sys
 
 from providers.claude_code import supervisor_responses
 from providers.contract import TOKEN_CATEGORIES
-from runner.records import telemetry
+from runner import telemetry
 
 SUPERVISION = "supervision.ndjson"
 ANNOTATIONS = "annotations.ndjson"

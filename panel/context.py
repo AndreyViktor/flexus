@@ -9,7 +9,7 @@ import re
 
 from flexus_config import workflows
 from panel.source import Source
-from runner.records.telemetry import mask
+from runner.telemetry import mask
 
 MAXIMUM = 12000
 RECENT = 8

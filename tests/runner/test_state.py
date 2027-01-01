@@ -15,11 +15,11 @@ import time
 import unittest
 from unittest.mock import patch
 
-from providers.contract import HarnessError, Metrics
-from runner.cycle import cycle
-from runner.delivery.delivery import altered_tests
-from runner.machine import state
-from runner.machine.state import Execution, StateError
+from providers import HarnessError
+from providers.contract import Metrics
+from runner import cycle, state
+from runner.delivery import altered_tests
+from runner.state import Execution, StateError
 from delivery_case import (BACKLOG, CAUSE, DEVELOPER, FULL, OLD_TEST, PLANNER, RED_TEST, REVIEWER, ROLES, TESTER,
                            DeliveryCase, case, declare, judge)
 
@@ -275,7 +275,7 @@ class TransitionTests(DeliveryCase):
                 raise OSError(28, "No space left on device")
             real(source, target)
 
-        with patch("runner.machine.state.os.replace", fail), self.assertRaisesRegex(StateError, "No space left"):
+        with patch("runner.state.os.replace", fail), self.assertRaisesRegex(StateError, "No space left"):
             self.run_task()
         self.assertEqual(self.roles(), [PLANNER])
 
@@ -341,7 +341,7 @@ class StorageTests(StateCase):
     def test_failure_before_the_exchange_keeps_the_previous_document(self):
         execution = self.begin()
         before = self.current.read_bytes()
-        with patch("runner.machine.state.os.replace", side_effect=OSError(5, "I/O error")), \
+        with patch("runner.state.os.replace", side_effect=OSError(5, "I/O error")), \
                 self.assertRaisesRegex(StateError, re.escape(str(self.current))):
             execution.open(PLANNER, COMMIT, 1, 1)
         self.assertEqual(self.current.read_bytes(), before)
@@ -471,7 +471,7 @@ class AttemptTests(StateCase):
         first = self.current.read_bytes()
         for _ in range(2):
             # Closing the failed cycle must not change the state that was just archived.
-            with patch("runner.machine.state.os.replace", side_effect=OSError(5, "I/O error")), \
+            with patch("runner.state.os.replace", side_effect=OSError(5, "I/O error")), \
                     self.assertRaises(StateError), Recorder(self.directory) as execution:
                 self.begin(execution=execution)
             self.assertEqual((self.current.read_bytes(), (self.directory / "T001-1.json").read_bytes()), (first, first))
@@ -489,7 +489,7 @@ class AttemptTests(StateCase):
 
         with self.assertRaises(StateError), self.begin() as execution:
             first = self.current.read_bytes()
-            with patch("runner.machine.state.os.replace", fail_once):
+            with patch("runner.state.os.replace", fail_once):
                 self.begin("T002", execution)
         self.assertEqual((self.current.read_bytes(), (self.directory / "T001-1.json").read_bytes()), (first, first))
         self.begin("T002")

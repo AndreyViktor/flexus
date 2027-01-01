@@ -18,8 +18,7 @@ from panel_case import repository
 
 from panel import chat, control
 from providers.claude_code import ClaudeCode
-from runner import executions
-from runner.machine import state
+from runner import executions, state
 
 
 class ControlTest(unittest.TestCase):

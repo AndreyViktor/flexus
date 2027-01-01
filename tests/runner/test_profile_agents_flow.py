@@ -8,8 +8,8 @@ from unittest.mock import patch
 from flexus_config.configuration import ConfigError
 from flexus_config import workflows as profiles
 from providers import HARNESSES, Agent, HarnessError
-from runner.delivery.outcomes import ScopeViolation
-from runner.machine.state import Execution
+from runner.outcomes import ScopeViolation
+from runner.state import Execution
 from delivery_case import DEVELOPER, FULL, REVIEWER, ROLES, SECOND, DeliveryCase
 
 CLAUDE = HARNESSES["claude-code"]

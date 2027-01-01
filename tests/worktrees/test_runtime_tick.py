@@ -14,7 +14,7 @@ import subprocess
 import time
 import unittest
 
-from runner.machine.state import process_identity
+from runner.state import process_identity
 
 from worktree_case import (BACKLOG, CATALOG, ENTRY, GATE, HANG_SECONDS, ORPHAN_SECONDS, ROLES,
                            WorktreeCase)
@@ -36,7 +36,7 @@ class TickTests(WorktreeCase):
         """Install a runtime whose clock is a file. Production code has no option for that."""
         self.clock = self.root / "clock"
         self.clock.write_text(str(int(time.time())))
-        self.write("runner/records/moments.py", (self.dev / "runner/records/moments.py").read_text() + (
+        self.write("runner/moments.py", (self.dev / "runner/moments.py").read_text() + (
             "\n\nfrom pathlib import Path\n\n\ndef now():\n"
             f"    seconds = int(Path({str(self.clock)!r}).read_text())\n"
             "    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(MOMENT)\n"))
@@ -461,8 +461,8 @@ class TickTests(WorktreeCase):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
 
     def test_a_wait_that_ends_while_a_resumed_cycle_runs_is_served_by_the_same_tick(self):
-        self.write("runner/machine/controller.py",
-                   (self.dev / "runner/machine/controller.py").read_text() + "\nRESCAN_SECONDS = 1\n")
+        self.write("runner/controller.py",
+                   (self.dev / "runner/controller.py").read_text() + "\nRESCAN_SECONDS = 1\n")
         self.simulate_clock()
         self.wait_for_quota("--tasks", "T001", at="T001 reviewer")
         later = self.consumer()

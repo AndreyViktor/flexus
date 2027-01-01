@@ -16,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from runner.gates import gates
-from runner.records.telemetry import MASK
+from runner.telemetry import MASK
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = "quality-gates/project.json"

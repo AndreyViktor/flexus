@@ -8,7 +8,7 @@ from collections import defaultdict
 from statistics import median
 
 from panel.performance import ran
-from runner.records.opening import open_round
+from runner.opening import open_round
 
 WAITING, RUNNING, PASSED, FAILED, BLOCKED, REUSED = "waiting", "running", "passed", "failed", "blocked", "reused"
 # A record older than the starts of the gates does not say whether a gate is waiting or running.
@@ -28,7 +28,7 @@ def usual(events: list[dict]) -> dict[str, dict]:
 
 
 def opened(events: list[dict], known: dict[str, dict] | None = None) -> dict | None:
-    """The round still running, as runner.records.opening tells it, with the situation of each of its gates."""
+    """The round still running, as runner.opening tells it, with the situation of each of its gates."""
     found = open_round(events)
     if not found:
         return None

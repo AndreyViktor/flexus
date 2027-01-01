@@ -8,10 +8,8 @@ import argparse
 import sys
 import webbrowser
 
-from runner import runtimes
-from runner.install import data_folder, releases
-from runner.machine import projects
-from runner.machine.targets import locate_target
+from runner import data_folder, projects, releases, runtimes
+from runner.targets import locate_target
 
 
 def panel_command(worktrees, args: argparse.Namespace) -> int:

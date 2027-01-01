@@ -10,9 +10,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from runner.delivery.delivery import failed_note
+from runner import telemetry
 from runner.gates import gates, reuse
-from runner.records import telemetry
+from runner.delivery import failed_note
 
 RUNTIME = "a" * 40
 

@@ -14,15 +14,14 @@ from typing import Callable
 from flexus_config import workflows as declared
 from flexus_config.configuration import ConfigError, resolve_config
 from panel import board, costs, cycles as history, diagram, live, milestones, performance, proposal, quality, rounds, runtime, session
-from panel import timeline, trials, workflows
+from panel import timeline
+from panel import trials
+from panel import workflows
 from panel.comparison import comparison
 from panel.difference import difference
 from panel.records import EXPERIMENT, STEPS, middle, sessions, total
-from runner import executions, experiment_report, ledger, report
-from runner.cycle import backlog
-from runner.delivery.roles import DEVELOPER, TESTER
-from runner.machine import state
-from runner.records import experiment, moments, prices, telemetry
+from runner import backlog, executions, experiment, experiment_report, ledger, moments, prices, report, state, telemetry
+from runner.roles import DEVELOPER, TESTER
 
 BACKLOG = "docs/TASKS.md"
 ROADMAP = "docs/ROADMAP.md"

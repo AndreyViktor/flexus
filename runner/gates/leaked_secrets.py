@@ -4,8 +4,8 @@ from __future__ import annotations
 import ast
 import re
 
+from runner import telemetry
 from runner.gates.changed_code import Change, Violation, only
-from runner.records import telemetry
 
 # The formats that hide the whole credential. The others keep what surrounds it and also match ordinary code.
 FORMATS = tuple(pattern for pattern, replacement in telemetry.CREDENTIALS if replacement == telemetry.MASK)

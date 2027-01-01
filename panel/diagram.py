@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from panel import costs, rounds, timeline
 from panel.records import HARMLESS, STEPS as ROLE_ORDER, total
-from runner.delivery.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER
-from runner.records import opening
-from runner.records.status import open_round
-from runner.records.telemetry import ACCEPTED, CHANGES_REQUESTED
+from runner import opening
+from runner.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER
+from runner.status import open_round
+from runner.telemetry import ACCEPTED, CHANGES_REQUESTED
 
 ROLE, RED, GATES, INTEGRATION, CHECK = "role", "red", "gates", "integration", "check"
 DONE, NOW, RETURNED, HELD, PAUSED, CANCELLED, STOPPED, UNKNOWN, NEXT, SKIPPED = (
@@ -59,7 +59,7 @@ def box(identifier: str, kind: str, state: str, rows: list[dict] = ()) -> dict:
 
 
 def checked(drawn: dict, found: dict) -> dict:
-    """The diagram with the check of the project before its first step. Found comes from runner.records.opening."""
+    """The diagram with the check of the project before its first step. Found is the description of runner.opening."""
     usual = found["usual"]
     step = _step(CHECK, CHECK, None, usual and {"seconds": usual["median"], "cost": None, "of": usual["of"]})
     how = {opening.RUNNING: HELD if found["waiting_since"] else NOW, opening.UNKNOWN: UNKNOWN,

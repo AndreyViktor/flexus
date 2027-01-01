@@ -16,9 +16,6 @@ import sys
 import tempfile
 import unittest
 
-from runner import ledger
-from runner.records import telemetry
-
 CHECKOUT = Path(__file__).resolve().parents[2]
 MARKER = "SEGREDO-T045"
 UTC = datetime.timezone.utc
@@ -231,6 +228,7 @@ class LedgerTests(unittest.TestCase):
     def test_annotates_each_attempt_of_an_old_cycle(self):
         self.write_cycles()
         before = self.report()
+        from runner import telemetry
         first = self.run_ledger("annotate", "--cycle", OLD_CYCLES[0], "--task", "T008", "--attempt", "1")
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertEqual(self.report(), before)
@@ -269,6 +267,7 @@ class LedgerTests(unittest.TestCase):
         correction = self.run_ledger("annotate", "--cycle", OLD_CYCLES[1], "--task", "T008", "--attempt", "2",
                                      "--previous-attempt", "1", "--reason", "scope")
         self.assertEqual(correction.returncode, 0, correction.stderr)
+        from runner import ledger, telemetry
         by_cycle = {record["cycle"]: record for record in ledger.load_annotations(annotations)}
         self.assertEqual(by_cycle[OLD_CYCLES[1]]["reason"], "scope")
         self.assertEqual(by_cycle[OLD_CYCLES[1]]["quality_failure"], telemetry.REASONS["scope"])

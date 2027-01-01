@@ -16,10 +16,8 @@ import subprocess
 import sys
 
 from providers.claude_code import first_prompt
-from runner import report
-from runner.context.context import RULE
-from runner.cycle import backlog
-from runner.records import experiment, telemetry
+from runner import backlog, experiment, report, telemetry
+from runner.context import RULE
 
 # The parts of the protocol whose last commit must come before the first execution B.
 PROTOCOL_FILES = ("docs/adr/0020-protocolo-do-experimento-de-contexto.md",

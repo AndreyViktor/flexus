@@ -2,7 +2,7 @@
 import unittest
 
 from runner import experiment_report
-from runner.context.context import RULE
+from runner.context import RULE
 
 TASKS = ["T901", "T902", "T903", "T904", "T905"]
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from runner.machine import limits
-from runner.records.telemetry import PURPOSES, REASONS
+from runner import limits
+from runner.telemetry import PURPOSES, REASONS
 
 # The value of limits --executions that removes the maximum.
 NO_MAXIMUM = "none"

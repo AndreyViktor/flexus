@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from panel.board import _text
-from runner.cycle.backlog import PENDING
+from runner.backlog import PENDING
 
 # Groups of the bar, in the order of the page. Their sum is the total of the percentage, which leaves deferred tasks out.
 GROUPS = ("done", "active", "person", "blocked", "todo")

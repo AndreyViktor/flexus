@@ -13,8 +13,8 @@ import unittest
 from jsonschema import Draft202012Validator
 
 from panel.source import Source
-from runner.records import telemetry
-from runner.records.status import open_round
+from runner import telemetry
+from runner.status import open_round
 
 from agent_scripts import CHECK, LIMITS
 from worktree_case import BACKLOG, CATALOG, GATE, ORPHAN_SECONDS, ROLES, WorktreeCase

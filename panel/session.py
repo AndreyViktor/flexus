@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 
 from panel.records import EXPERIMENT, KINDS
-from runner.delivery.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER, handoff_path
-from runner.records import telemetry
+from runner import telemetry
+from runner.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER, handoff_path
 
 # Fields of the handoff that say what the session did. The others serve the next role and not a person.
 DELIVERED = {PLANNER: ("criteria", "steps", "decisions", "risks", "files"), TESTER: ("red", "tests", "limitations"),
