@@ -1,0 +1,115 @@
+{
+  "version": "0.6.0",
+  "task": "T124",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os seis critérios estão provados, e nenhum achado bloqueia. As quatro mudanças não notadas não são lacunas: a ferramenta não chegou a rodar os testes que as cobrem. Refiz três delas em cópias, e ContextBuilderTests reprovou cada uma. A quarta, tirar a opção do comando, quebraria os mesmos testes, que a usam. Rodei também a prévia sem --harness, --worktree e --parallel, sem teste na entrega, e a escolha chegou às sessões. Recontei os eventos: os 57 e 30 pares, as paradas com o pacote e os 4 RED não confirmados conferem com a evidência. O código segue a divisão do plano. O padrão só vale depois da promoção.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_usage.py: sem opção, os prompts dos 4 papéis trazem o bloco no Flexus e num consumidor, e o estado grava true. O RED falhou porque nenhum prompt trazia o bloco."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_usage.py: seis combinações de arquivo e opção, no estado e nos prompts. Inverter a condição de package_choice numa cópia reprova todas. tests/config/test_configuration.py recusa texto, número e nulo."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_usage.py: uma linha com estado e origem no início e no --dry-run. Numa cópia, tirar a linha ou mostrar sempre ligado reprova. Conferi à parte a prévia sem --harness, no Flexus e num consumidor."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_usage.py: o ciclo sem a chave, forma dos registrados antes da mudança, retoma sem o pacote com o arquivo em true, e o inverso retoma com ele. Numa cópia em que --no-context-builder passava com --resume, o teste reprovou."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_consumer.py: A sem o bloco, mesmo com true no projeto, e B com ele. Numa cópia em que A não passa --no-context-builder, o teste reprovou."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/worktrees/test_runtime_usage.py: com uma tentativa anterior no Git e sem a opção, nada é oferecido e comparable é true. --previous-attempts sozinho, ou com --no-context-builder, é recusado."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "low",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/worktrees/test_runtime_usage.py",
+      "problem": "Nenhum teste cobre a linha do pacote na prévia sem --harness, que segue outro ramo de CycleStart.resolve, nem a escolha do pacote em run --worktree e run --parallel. Hoje os três funcionam: numa cópia, a prévia mostrou a origem certa, e com context_builder false no arquivo as sessões saíram sem o pacote, e com --context-builder, com ele.",
+      "correction": "Acrescentar a prévia sem --harness a um dos casos de origem, e um caso de --parallel que confira os prompts com a opção contrária ao arquivo.",
+      "cause": {
+        "description": "O plano citou os três como casos de borda, e o tester os declarou como limitação.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": null,
+      "file": "docs/adr/0027-decisao-do-experimento-de-contexto.md",
+      "problem": "A nota da T124 diz que as causas de parada do ADR são acompanhadas pelo relatório e pelos eventos, separadas pelo pacote. Só o RED não confirmado pode ser contado assim. O relatório não separa paradas por pacote, e o evento recovery grava só a causa delivery, sem dizer se foi o summary do reviewer ou um módulo fora das listas. A evidência da tarefa já diz isso.",
+      "correction": "Dizer na nota que só o RED é contado pelos eventos, e que o motivo das outras duas causas não fica registrado.",
+      "cause": {
+        "description": "A nota repetiu a previsão do plano sem o limite que a contagem encontrou.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "testing",
+      "criterion": null,
+      "file": "tests/worktrees/test_runtime_promotion.py",
+      "problem": "O teste do runtime fixado repete 12 vezes record[\"prompt\"].split(\"## Contexto inicial do Runner\")[0], com o título escrito à mão em vez de HEADER, e test_runtime_consumer.py repete a mesma separação 3 vezes num só laço. Uma mudança do título faria a separação deixar de cortar o pacote em todas essas linhas.",
+      "correction": "Uma variável por laço, ou um auxiliar em worktree_case.py que devolva as instruções sem o pacote, usado nos dois arquivos.",
+      "cause": {
+        "description": "O plano proibiu os dois arquivos de crescer uma linha, e o tester repetiu a expressão em vez de extraí-la.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/config/test_configuration.py",
+      "approved": true,
+      "reason": "Só acrescenta o caso do campo novo, com padrão, valores aceitos e recusados."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_consumer.py",
+      "approved": true,
+      "reason": "A separação antes do bloco é necessária, porque o pacote traz o diff com o texto que a sessão simulada altera. As regras continuam conferidas inteiras. As condições A e B ficaram mais estritas, e o laço de B faz as mesmas duas execuções."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_gates.py",
+      "approved": true,
+      "reason": "Um teste contradizia C1 e o outro foi para test_runtime_usage.py com todas as asserções. A que conferia regra obrigatória no manifesto continua em tests/runner/test_context.py."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "O estado esperado ganha só context_builder true, que é o padrão novo."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "approved": true,
+      "reason": "As mesmas asserções, aplicadas às instruções antes do pacote, que lê o projeto e não o runtime fixado. A repetição está em R3."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_usage.py",
+      "approved": true,
+      "reason": "Só acrescenta a classe ContextBuilderTests. Os testes de UsageTests não mudaram."
+    }
+  ]
+}
