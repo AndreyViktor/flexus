@@ -22,11 +22,11 @@ from jsonschema import Draft202012Validator
 
 from flexus_config.configuration import ConfigError, inside_project, resolve_config, unique_json_object, validate
 from providers.contract import DELIVERY, SECURITY
-from runner.gates import code_limits
 from runner.backlog import TASK_ROW
+from runner.context.prompt import failed_note
+from runner.gates import code_limits
 from runner.gates.failures import MAX_TESTS, failed_tests, fingerprint
 from runner.gates.gate_base import GateError, GateUnavailable, git
-from runner.prompt import failed_note
 from runner.reading import once, text
 
 CHECKOUT = Path(__file__).resolve().parents[2]

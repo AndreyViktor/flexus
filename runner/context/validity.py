@@ -15,7 +15,7 @@ from typing import Iterable
 from runner.attempts import PREFIX
 from runner.roles import HANDOFFS
 
-# Version of the package format built by runner.context.
+# Version of the package format built by runner.context.context.
 VERSION = "0.2.0"
 ITEM, DIFF, RUNTIME_RULE, LOCAL_RULE = "item do projeto", "item do Runner", "regra do runtime", "regra local"
 # Parts of the identity on which each kind depends.

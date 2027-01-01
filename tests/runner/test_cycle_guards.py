@@ -8,9 +8,9 @@ import unittest
 from unittest import mock
 
 from runner import attempts, cycle_gates, cycle_start, options, targets
+from runner.context.pinned_prompt import PinnedPrompt
 from runner.cycle_gates import CycleGates
 from runner.cycle_resume import Preparation, Stop
-from runner.pinned_prompt import PinnedPrompt
 from test_installation_guards import commit, load_script, repository
 
 REVISION = "b" * 40

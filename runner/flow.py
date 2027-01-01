@@ -10,6 +10,8 @@ from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import cause_of
 from runner.backlog import Task
+from runner.context.prompt import failed_note, listed, one_line
+from runner.context.prompt_facts import Known, requirement, unplanned
 from runner.corrections import SECOND_DONE_NOTE, integration_correction, requested
 from runner.gates.gates import GateFailure, fingerprint
 from runner.handoff_checks import (approval_state, backlog_state, check_declaration, check_development, check_findings,
@@ -18,8 +20,6 @@ from runner.handoff_checks import (approval_state, backlog_state, check_declarat
 from runner.handoffs import PLAN_WITH_FILES, plan_criteria, review_counts
 from runner.outcomes import (DeliveryError, HumanWait, NoProgress, PermissionDenied, RecoverableError, ScopeViolation,
                              _Reached, outcome, refused)
-from runner.prompt import failed_note, listed, one_line
-from runner.prompt_facts import Known, requirement, unplanned
 from runner.reading import clean_checkout, git
 from runner.records import telemetry
 from runner.refs import accepted_ref, plan_update

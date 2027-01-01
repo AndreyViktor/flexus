@@ -14,8 +14,8 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Sequence
 
-from runner import validity
-from runner.prompt import linked_sections, section, task_row
+from runner.context import validity
+from runner.context.prompt import linked_sections, section, task_row
 from runner.records import telemetry
 from runner.roles import BACKLOG, DEVELOPER, PLANNER, REVIEWER, REVIEWERS, TEST_FILE, TESTER, TRACKING
 
