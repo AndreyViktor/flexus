@@ -1,0 +1,29 @@
+{
+  "version": "0.6.0",
+  "task": "T136",
+  "role": "tester",
+  "red": {
+    "gate": "runner-resume",
+    "test": "test_resumed_role_is_running_at_its_first_gate",
+    "cause": "AssertionError: Lists differ: ['interrupted'] != ['running']"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_resume_start.py",
+      "symbols": ["ResumeStartTests.test_resumed_role_is_running_at_its_first_gate"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_resume.py", "symbols": ["ResumeCase", "ResumeCase.interrupted", "ResumeCase.resume", "ResumeCase.load"]},
+    {"path": "runner/records/telemetry.py", "symbols": ["Telemetry"]}
+  ],
+  "limitations": [
+    "Cobre só o C1 no primeiro gate da retomada de um revisor interrompido antes da sessão. Não prova a gravação de task_start e resume antes dos gates nem o caso em que o gate já foi aberto.",
+    "Não cobre C2 (status e painel durante a rodada), C3 (gate reprovado ou processo encerrado deixa a tarefa parada com o motivo novo), C4 e C5 (aproveitamento de PASS em tests/runner/test_resume_reuse.py), nem os ajustes de asserções planejados em tests/runner/test_resume.py e tests/worktrees/test_runtime_tick.py.",
+    "Os módulos tests/panel/test_resumed_round.py e tests/worktrees/test_runtime_interruption.py, previstos no plano, ainda não foram escritos."
+  ],
+  "test_changes": [
+    {"path": "tests/run_group.py", "reason": "inclui test_resume_start.py no grupo resume; sem isso a divisão de tests/runner reprova todos os gates runner-*"}
+  ]
+}
