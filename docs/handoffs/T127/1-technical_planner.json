@@ -1,0 +1,449 @@
+{
+  "version": "0.6.0",
+  "task": "T127",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "Uma recusa, sozinha, nunca para o ciclo, seja qual for a ação e quem recusou (checagem, regra ou hook). Com entrega completa e válida, a tarefa segue para os gates e a revisão.",
+      "verification": "tests/runner/test_refusals.py: developer com recusa e entrega completa conclui a tarefa, com um subTest por ação (unknown, push, credential, cost, network, outside, delete, git), um por quem recusou (classifier, safetyCheck, rule, hook, ausente) e os casos repetidos de T120 (Bash, classifier, unknown) e T132 (Bash, safetyCheck, unknown, limpeza de temporários). Cada um confere que os gates rodaram depois da sessão, que a revisão abriu e que o resultado gravado é accepted. Um HarnessError com recusa mantém a própria causa: cota espera a renovação, em vez de parar com permission."
+    },
+    {
+      "id": "C2",
+      "criterion": "Com entrega incompleta vale a regra de entrega incompleta, e a recusa aparece como motivo provável.",
+      "verification": "tests/runner/test_refusals.py: depois de uma recusa, sessão sem handoff e sessão com handoff inválido. Com recuperação disponível, o papel reabre, gasta uma recuperação, e o prompt traz a ação e quem recusou como motivo provável. Sem recuperação, para com causa delivery e a mesma indicação na mensagem. A mesma falha em duas sessões, só a segunda com recusa, continua sendo falha repetida."
+    },
+    {
+      "id": "C3",
+      "criterion": "A revisão recebe a lista das recusas de todos os papéis da tarefa, com ID, ação, motivo e suspeita de repetição, e confere se o agente chegou ao mesmo resultado por outro meio.",
+      "verification": "tests/runner/test_refusals.py: com recusa do planner, do tester e do developer, o prompt da revisão traz uma linha de cada, com ID, papel, ferramenta, quem recusou, ação, caminhos e a suspeita quando repeated. Depois de uma retomada, as linhas continuam iguais. Nenhuma revisão recebe as recusas da outra. Um teste das instruções confere que agents/reviewer.md manda conferir o mesmo resultado por outro meio."
+    },
+    {
+      "id": "C4",
+      "criterion": "Recusa aceita não gera achado. Recusa contornada gera achado de segurança que bloqueia, e o developer desfaz o efeito e resolve sem ele, no limite normal de correções.",
+      "verification": "tests/runner/test_refusals.py: revisão que aprova com a recusa na lista conclui sem correção. Revisão com achado high de categoria security sobre a recusa devolve ao developer, conta uma correção e a aprovação seguinte conclui. Achado repetido até o limite do perfil para por falta de progresso, com a mesma contagem de qualquer outro achado. Um teste das instruções confere a regra em agents/reviewer.md e agents/developer.md."
+    },
+    {
+      "id": "C5",
+      "criterion": "Quando o efeito contornado não tem volta (push, envio de dados), o ciclo não para e a tarefa não volta ao developer por isso. A pessoa é notificada uma vez, e o aviso fica no painel e no relatório até ela marcar como visto.",
+      "verification": "tests/runner/test_refusals.py: revisão aprovada com irreversible sobre um push conclui sem correção; a outra revisão ou a rodada seguinte que repete o ID não gera novo aviso; ID que a revisão não recebeu é recusado. tests/runner/test_notices.py: com a política ligada sai um aviso human com motivo irreversible; sem a política nada é enviado, e o evento review traz o aviso do mesmo jeito. tests/runner/test_report.py, tests/panel e tests/worktrees/test_runtime_control.py: o aviso aparece antes do comando seen e some depois dele."
+    },
+    {
+      "id": "C6",
+      "criterion": "Push, credencial, custo, rede e escrita fora do projeto aparecem em destaque no painel e no relatório, mesmo quando foram só barrados.",
+      "verification": "tests/panel/test_session.py: o detalhe da sessão traz as recusas de qualquer sessão encerrada, inclusive as antigas com resultado denied, e marca sensitive nas cinco ações e em nenhuma outra. tests/runner/test_report.py: a seção de recusas lista as cinco primeiro e com destaque, sem a revisão ter dito nada, e um registro antigo sem o campo continua lido."
+    },
+    {
+      "id": "C7",
+      "criterion": "Quando a ação não pôde ser lida, a mensagem diz por quê, e não só unknown, sem mostrar o comando.",
+      "verification": "tests/providers/test_refusals.py: um caso por motivo (caminho com variável ou expansão, programa desconhecido, comando complexo, caminho ilegível, ferramenta desconhecida) confere o valor de why. tests/runner/test_refusals.py: a linha da revisão mostra o texto em português de cada motivo e não contém o comando nem parte dele. O filtro do contrato descarta um why fora da lista fechada."
+    },
+    {
+      "id": "C8",
+      "criterion": "No harness que só informa a quantidade de recusas (Codex), o ciclo também segue, e a revisão recebe a quantidade e o aviso de que falta o detalhe.",
+      "verification": "tests/runner/test_refusals.py: sessão com denials 2 e refusals ausente segue até DONE, e a revisão recebe uma linha com papel, sessão, a quantidade 2 e o aviso de que o harness não deu o detalhe, também depois de uma retomada. Com menos itens do que a contagem, vêm os itens e uma linha com a diferença. O painel e o relatório mostram a quantidade."
+    },
+    {
+      "id": "C9",
+      "criterion": "Numa retomada autorizada por uma pessoa, com o handoff do papel já em commit e válido, o Runner vai direto aos gates, sem abrir sessão nova.",
+      "verification": "tests/runner/test_committed_delivery.py: ciclo interrompido depois do commit do papel, com handoff válido, inválido e ausente, contando as sessões. Válido: planner, tester e developer são aceitos sem sessão, o RED ou os gates rodam uma vez e a etapa seguinte abre. Inválido, ausente ou recusado pelos gates: abre uma sessão do papel, sem gastar recuperação. Trabalho parcial preservado e papel de revisão abrem sessão como hoje. run --resume --dry-run diz qual dos dois vai acontecer."
+    },
+    {
+      "id": "C10",
+      "criterion": "As instruções de todos os papéis mandam abandonar a ação recusada, seguir com o resto e registrar no handoff o que deixou de ser feito.",
+      "verification": "Um teste em tests/runner/test_refusals.py lê o texto que o Runner entrega a cada um dos cinco papéis e confere a regra única: abandonar, seguir, registrar e em qual campo do handoff. Confere também que nenhuma instrução entregue manda parar por causa de uma recusa automática, de regra ou de hook."
+    },
+    {
+      "id": "C11",
+      "criterion": "Os achados ligados T109/9#R3, R7, R9 e R10 estão resolvidos ou respondidos na evidência.",
+      "verification": "tests/providers/test_refusals.py, um caso por forma citada em docs/FINDINGS.md. R3: gravação recusada e refeita na sandbox, depois um commit com $(cat <<'EOF'), sai com repeated false. R7: .GIT/hooks, .Claude/settings.json e .ENV têm a ação do nome em minúsculas, e apagar a raiz do projeto sai outside. R9: separador entre aspas ou escapado sai unknown com why. R10: glob que alcança .env.local sai credential na ferramenta Grep, no filtro e no caminho. docs/evidence/T127.md responde cada ID."
+    }
+  ],
+  "steps": [
+    "RED: em tests/runner/test_refusals.py, um developer com push recusado por regra e entrega completa chega à revisão e conclui. Hoje o ciclo para com causa permission.",
+    "Parada (C1, C8): tirar check_denials, unresolved, AUTOMATIC, LOCAL e a exceção PermissionDenied. OverageNotAuthorized e a causa permission ficam para o uso pago. telemetry.DENIED fica só para ler registros antigos. StageSession grava as recusas da sessão em execution.refused ao medir, no sucesso e no HarnessError, antes de ler o handoff.",
+    "Itens (C3, C7, C8): StageSession.refusals devolve cada item com papel, sessão, número, tool, by, action, why, paths e repeated, mais um item só com count quando falta detalhe. schemas/execution-0.1.0.schema.json aceita esses campos como opcionais, toda ação e by nulo; em runner/machine/state.py só muda a docstring de refused. runner/delivery/refusals.py monta o ID (<sessão>.<n> ou <sessão>) e a linha `Permissão recusada`, usada por prompt_facts.",
+    "Motivo provável (C2): _session põe as recusas da sessão num atributo do erro de entrega. A mensagem final e a nota da recuperação acrescentam o motivo provável; fingerprint usa a mensagem sem ele. Flow._accept sai, o que abre espaço na classe Flow, que não pode crescer.",
+    "Classificação (C7, C11): classify devolve também why, de uma lista fechada. providers/shell.py levanta o motivo junto do ValueError e recusa o separador entre aspas ou escapado. _locate compara sem caixa, apagar a raiz vira outside, e o glob passa a alcançar variantes de .env. Um comando posterior ilegível só conta como repetição quando cita o alvo recusado.",
+    "Efeito sem volta (C5): campo opcional irreversible no reviewer do handoff 0.6.0, [{refusal, effect}]. check_review recusa ID que a revisão não recebeu. Flow._record passa ao evento review os itens novos, que não estão em nenhum parecer já aceito da tarefa, com refusal e action. O evento review ganha a chave irreversible na versão 0.20.0, e Notices.observe envia human com motivo irreversible.",
+    "Marcar como visto (C5): comando seen --task Txxx do runtime, com --project-dir para consumidores. Grava em .git/flexus-runs/seen.ndjson por runner/ledger.py, com ciclo, tarefa e ID da recusa. O parser entra em runner/command_line.py, o tratamento em consult.py e a entrada numa linha existente de COMMANDS e no dicionário de query_command, porque flexus-worktree.py está com 500 linhas.",
+    "Relatório (C5, C6): mover a seção de recusas de runner/report.py e report_sections.py para runner/records/refusal_report.py, com as sensíveis primeiro, as contagens sem detalhe e os efeitos sem volta ainda não vistos.",
+    "Painel (C5, C6, C7): session.py devolve as recusas de toda sessão encerrada, com sensitive e why. source.py acrescenta os avisos sem volta não vistos à leitura de Status, com o comando seen montado por panel/runtime.py. detail.js e status.js mostram, e format.js ganha os rótulos.",
+    "Retomada (C9): runner/delivery/committed.py decide se a entrega em commit pode ser aceita. Flow._stage chama depois de _enter e antes do laço, só na retomada com commits do papel aberto. Reusar Flow._read_result e o accept do papel, como _check_open já faz na prévia, com before igual ao commit inicial do papel e roles.outside_role para os handoffs das sessões anteriores. Aceita, a etapa é gravada por _record, como no fim do laço. Em runner/delivery/delivery.py, preview diz se haverá sessão.",
+    "Instruções (C3, C4, C10): um só parágrafo em agents/codex-executor.md para todos os papéis, coerente com o AGENTS.md já mudado em c628312. Campo de cada papel: risks no planner, limitations no tester, decisions no developer e summary nas revisões. agents/reviewer.md ganha a regra de recusa aceita, contornada e sem volta. agents/developer.md manda desfazer o efeito e resolver sem ele.",
+    "Testes que fixam a regra antiga, a atualizar e declarar: DecisionTests, FlowTests e ResumedFlowTests em test_refusals.py, e os casos de permissão recusada em test_recovery.py, test_causes.py, test_escalation_resume.py, test_state.py, test_report.py e tests/panel/test_session.py. Em test_resume.py mudam os pontos after de InterruptionTests. Os arquivos acima de 500 linhas não crescem. test_committed_delivery.py entra no grupo resume de tests/run_group.py.",
+    "Versão dos eventos: fixture da 0.20.0 em tests/runner/fixtures/events, test_versions.py e test_events.py.",
+    "Documentação: ADR 0055 e a linha em docs/DECISIONS.md, com nota de substituição nos ADRs 0009, 0012 e 0045. docs/DOGFOODING.md (tabela do que volta e do que para, causa permission, seção Recusa resolvida, resultado denied, notificações, eventos), docs/WORKFLOW.md, docs/PAINEL.md, docs/CONFIGURATION.md, docs/ENGINEERING-STANDARDS.md e docs/ARCHITECTURE.md. Se o título da seção mudar, corrigir as âncoras de WORKFLOW, PAINEL e do próprio DOGFOODING. Evidência em docs/evidence/T127.md."
+  ],
+  "files": [
+    {
+      "path": "providers/refusals.py",
+      "symbols": [
+        "classify",
+        "Refusals",
+        "_locate",
+        "_reaches_credential",
+        "ACTIONS"
+      ],
+      "reason": "lista de ações sensíveis, motivo da ação ilegível, comparação sem caixa, raiz do projeto, globs de .env e suspeita de repetição sem o commit legítimo"
+    },
+    {
+      "path": "providers/shell.py",
+      "symbols": [
+        "read",
+        "_clean",
+        "UNKNOWN_PROGRAM"
+      ],
+      "reason": "diz por que o comando não pôde ser lido e não toma separador entre aspas ou escapado por separador real"
+    },
+    {
+      "path": "providers/contract.py",
+      "symbols": [
+        "_refusal",
+        "Transcript.measure"
+      ],
+      "reason": "deixa passar why, só com valor da lista fechada",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 427 linhas e muda duas expressões do filtro que já existe, sem assunto novo"
+      }
+    },
+    {
+      "path": "runner/delivery/refusals.py",
+      "symbols": [
+        "line",
+        "unresolved",
+        "AUTOMATIC",
+        "LOCAL"
+      ],
+      "reason": "sai a decisão de parar; entram o ID, a linha da revisão, os rótulos de why e o motivo provável"
+    },
+    {
+      "path": "runner/delivery/handoff_checks.py",
+      "symbols": [
+        "check_denials",
+        "check_review"
+      ],
+      "reason": "sai a parada por recusa; a revisão só cita em irreversible um ID que recebeu"
+    },
+    {
+      "path": "runner/delivery/stage_session.py",
+      "symbols": [
+        "StageSession.open",
+        "StageSession.refusals"
+      ],
+      "reason": "grava as recusas em qualquer resultado e não troca mais a causa do erro do harness"
+    },
+    {
+      "path": "runner/delivery/outcomes.py",
+      "symbols": [
+        "PermissionDenied",
+        "outcome",
+        "DeliveryError",
+        "HumanWait"
+      ],
+      "reason": "sai PermissionDenied; o erro de entrega carrega o motivo provável fora da mensagem comparada"
+    },
+    {
+      "path": "runner/delivery/flow.py",
+      "symbols": [
+        "Flow._stage",
+        "Flow._session",
+        "Flow._accept",
+        "Flow._recover",
+        "Flow._record"
+      ],
+      "reason": "liga a entrega em commit, o motivo provável e os efeitos sem volta",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 498 linhas e a classe Flow já passa de 300. A saída de _accept e da parada abre o espaço das chamadas novas, e a lógica nova fica em committed.py e refusals.py. Dividir Flow é limpeza maior, fora desta tarefa"
+      }
+    },
+    {
+      "path": "runner/delivery/committed.py",
+      "symbols": [
+        "accept_committed"
+      ],
+      "new": true,
+      "responsibility": "decide, na retomada, se a entrega já em commit da última sessão do papel pode ser aceita sem sessão nova, e por que não",
+      "used_by": [
+        "runner/delivery/flow.py",
+        "runner/delivery/delivery.py"
+      ]
+    },
+    {
+      "path": "runner/context/prompt_facts.py",
+      "symbols": [
+        "Known._reviewed"
+      ],
+      "reason": "a revisão recebe toda recusa, com ID, motivo e suspeita, ou a quantidade sem detalhe"
+    },
+    {
+      "path": "runner/command_line.py",
+      "symbols": [
+        "add_execution_commands"
+      ],
+      "reason": "opções do comando seen"
+    },
+    {
+      "path": "runner/machine/consult.py",
+      "symbols": [
+        "show_limits"
+      ],
+      "reason": "função ao lado, que atende o comando seen do projeto escolhido"
+    },
+    {
+      "path": "runner/ledger.py",
+      "symbols": [
+        "_append",
+        "_load",
+        "load_annotations"
+      ],
+      "reason": "guarda e lê o que a pessoa marcou como visto, com o mesmo cuidado de gravação"
+    },
+    {
+      "path": "runner/records/telemetry.py",
+      "symbols": [
+        "EVENT_VERSION",
+        "Telemetry.review"
+      ],
+      "reason": "o evento review leva os efeitos sem volta novos",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 579 linhas e não pode crescer: só muda a versão e um argumento de review, nas linhas que já existem"
+      }
+    },
+    {
+      "path": "runner/records/versions.py",
+      "symbols": [
+        "EVENT_HISTORY"
+      ],
+      "reason": "chave irreversible do evento review na 0.20.0"
+    },
+    {
+      "path": "runner/records/notices.py",
+      "symbols": [
+        "Notices.observe"
+      ],
+      "reason": "evento review com efeito sem volta vira aviso human, motivo irreversible"
+    },
+    {
+      "path": "runner/records/refusal_report.py",
+      "symbols": [
+        "refusals",
+        "unseen",
+        "markdown"
+      ],
+      "new": true,
+      "responsibility": "recusas de todas as sessões, com as sensíveis em destaque, e efeitos sem volta ainda não vistos, para o relatório e o painel",
+      "used_by": [
+        "runner/report.py",
+        "panel/source.py"
+      ]
+    },
+    {
+      "path": "runner/report.py",
+      "symbols": [
+        "collect",
+        "build",
+        "markdown"
+      ],
+      "reason": "troca a seção Recusas resolvidas pela chamada ao módulo novo",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 644 linhas e diminui: a seção de recusas sai para runner/records/refusal_report.py. Dividir o resto é outra tarefa"
+      }
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "COMMANDS",
+        "query_command"
+      ],
+      "reason": "encaminha o comando seen",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 500 linhas, e a entrada cabe em linhas existentes; o tratamento fica em consult.py"
+      }
+    },
+    {
+      "path": "schemas/execution-0.1.0.schema.json",
+      "symbols": [
+        "task.refusals"
+      ],
+      "reason": "aceita toda ação, by nulo, why, repeated e a quantidade sem detalhe, e continua lendo os itens antigos"
+    },
+    {
+      "path": "schemas/handoff-0.6.0.schema.json",
+      "symbols": [
+        "reviewer",
+        "irreversible"
+      ],
+      "reason": "campo opcional do parecer, na mesma versão, como limit_exceptions na 0.4.0"
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "Reader.collect",
+        "Source.status"
+      ],
+      "reason": "avisos sem volta não vistos entram em Status",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 471 linhas e só chama o módulo novo; a regra fica em refusal_report.py"
+      }
+    },
+    {
+      "path": "panel/session.py",
+      "symbols": [
+        "_refusals"
+      ],
+      "reason": "mostra as recusas de toda sessão encerrada, com destaque, motivo e quantidade sem detalhe"
+    },
+    {
+      "path": "panel/static/detail.js",
+      "symbols": [
+        "refusals"
+      ],
+      "reason": "texto da seção, destaque, motivo e suspeita"
+    },
+    {
+      "path": "panel/static/sections/status.js",
+      "symbols": [
+        "alertText",
+        "alerts",
+        "STANDING"
+      ],
+      "reason": "aviso do efeito sem volta, com o comando para marcar como visto",
+      "division": {
+        "choice": "keep",
+        "reason": "tem 435 linhas e ganha um tipo de aviso na lista que já existe"
+      }
+    },
+    {
+      "path": "agents/codex-executor.md",
+      "symbols": [
+        "Permission refusals"
+      ],
+      "reason": "regra única para todos os papéis: abandonar, seguir e registrar"
+    },
+    {
+      "path": "agents/reviewer.md",
+      "symbols": [
+        "Recusa resolvida"
+      ],
+      "reason": "recusa aceita, contornada e sem volta, e o campo irreversible"
+    },
+    {
+      "path": "docs/adr/0055-recusa-como-aviso.md",
+      "symbols": [
+        "Decisão",
+        "Consequências"
+      ],
+      "new": true,
+      "responsibility": "registra que a recusa vira aviso julgado pela revisão, o campo irreversible e o canal human, e o que substitui dos ADRs 0009, 0012 e 0045",
+      "used_by": [
+        "docs/DECISIONS.md",
+        "docs/DOGFOODING.md"
+      ]
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "symbols": [
+        "DecisionTests",
+        "FlowTests",
+        "ResumedFlowTests"
+      ],
+      "reason": "RED da tarefa e os casos de C1 a C5, C7, C8 e C10"
+    },
+    {
+      "path": "tests/runner/test_committed_delivery.py",
+      "symbols": [
+        "CommittedDeliveryTests"
+      ],
+      "new": true,
+      "responsibility": "retomada com entrega já em commit: válida, inválida, ausente, recusada pelos gates e prévia",
+      "used_by": [
+        "tests/run_group.py"
+      ]
+    }
+  ],
+  "patterns": [
+    "runner/delivery/flow.py, _check_open: já lê e aceita a entrega em commit na prévia do comando _check. C9 segue o mesmo caminho, com os gates de verdade.",
+    "runner/delivery/refusals.py, line, e Known._reviewed: uma linha de fato por recusa, só para a revisão.",
+    "limit_exceptions no handoff 0.4.0 (T114): campo opcional novo sem subir a versão.",
+    "runner/ledger.py, annotate: o que a pessoa acrescenta fica em arquivo próprio em .git/flexus-runs, sem mudar os registros.",
+    "EVENT_HISTORY em versions.py: chave nova declarada com a versão que a trouxe; a leitura das versões anteriores continua.",
+    "tests/runner/delivery_case.py (DeliveryCase, self.metrics) e ResumeCase de test_resume.py (interrupted, resume) para os testes de fluxo."
+  ],
+  "constraints": [
+    "Nenhuma permissão nova, e o Runner nunca executa a ação recusada.",
+    "Comando, saída e texto livre não entram em estado, evento, registro, notificação nem painel. Só valores de listas fechadas, caminhos do projeto, contagens e IDs.",
+    "O texto de effect fica só no handoff. O evento leva o ID e a ação.",
+    "Python 3.9: sem BaseException.add_note.",
+    "code-limits: no máximo 500 linhas por arquivo, 300 por classe e complexidade 10 por função; quem já passou não cresce. runner não importa panel nem scripts, e providers não importa outro pacote do projeto.",
+    "Só uma pessoa muda linhas existentes de docs/FINDINGS.md. A resposta aos achados fica na evidência.",
+    "O arquivo de notificações da pessoa continua válido sem mudança: os eventos da política são os mesmos cinco."
+  ],
+  "dependencies": [
+    "T109 e T117 estão DONE. T113 (_check), T114 (limit_exceptions) e T136 (adoção antes da evidência) são as bases reaproveitadas.",
+    "A regra só vale para os ciclos depois da promoção do runtime, que não faz parte desta tarefa."
+  ],
+  "decisions": [
+    "Efeito sem volta: a revisão usa irreversible, separado de findings, com qualquer veredicto. Um achado high devolveria a tarefa por algo que o developer não pode desfazer. Se também houver parte reversível, ela vira achado normal.",
+    "Canal da notificação: o evento human de T029, com o motivo novo irreversible. Quem já recebe avisos de espera humana recebe este sem mudar a configuração. Um evento novo ficaria desligado em toda política existente.",
+    "O aviso viaja na chave nova do evento review, e não num evento próprio: o parecer já é gravado uma vez por aceite, e telemetry.py não pode crescer.",
+    "Uma vez por recusa: conta como novo só o ID que nenhum parecer já aceito da tarefa citou. Não precisa de campo no estado e vale depois de uma retomada.",
+    "Marcar como visto é um comando do runtime, seen, que o painel mostra pronto para copiar. O painel hoje só lê esses registros, e um botão abriria uma escrita nova.",
+    "Todas as recusas são gravadas, inclusive as da sessão que terminou com erro do harness. A causa do erro não muda: cota espera, provedor espera, configuração para.",
+    "Nenhuma revisão recebe as recusas da outra, como hoje, para não expor o primeiro parecer. Elas aparecem no painel e no relatório.",
+    "Ações sensíveis são uma lista só, push, credential, cost, network e outside, em providers/refusals.py ao lado de ACTIONS. Relatório e painel a usam sem criar import circular entre runner/records e runner/delivery.",
+    "A entrega em commit é aceita em qualquer retomada, manual ou do tick, porque as duas dependem de autorização dada por uma pessoa. Revisões abrem sessão de novo, porque nenhum gate confere um parecer.",
+    "C11 cobre os achados ligados, que o aceite cita fora da tabela. R4 perde o objeto na parte da causa permission; fica o teste da ação refeita por um subagente."
+  ],
+  "test_strategy": [
+    "RED no gate runner-recovery, em tests/runner/test_refusals.py: push recusado por regra, entrega completa do developer, e a asserção de que a revisão abriu e a tarefa concluiu. Hoje falha com PermissionDenied.",
+    "Fluxo em tests/runner com DeliveryCase, sem harness real: métricas com recusas por sessão, prompts capturados, contagem de sessões, de correções e de recuperações.",
+    "Classificação em tests/providers com tabelas de subTest, um comando por motivo e por achado.",
+    "Retomada em tests/runner/test_committed_delivery.py com ResumeCase, e um caso de ponta a ponta em tests/worktrees/test_runtime_resumption.py que confere que nenhum harness foi chamado para o papel.",
+    "Comando seen em tests/worktrees/test_runtime_control.py, no Flexus e num consumidor, com o aviso antes e depois em status do painel e relatório.",
+    "Compatibilidade: estado com itens antigos de task.refusals, eventos 0.19.0 e registros denied continuam lidos.",
+    "Conferência visual do painel, Status e detalhe da sessão, em tema claro e escuro e em tela estreita, com dados de exemplo e sem dado real na evidência."
+  ],
+  "edge_cases": [
+    "Recusa em sessão que termina com espera humana legítima: continua espera humana, com o motivo provável ao lado.",
+    "Recusa mais mudança fora do papel: continua parando com causa security, que não é a recusa.",
+    "Recusa e uso pago não autorizado na mesma sessão: para por uso pago, com as recusas gravadas.",
+    "Comando misto com push e parte ilegível: a ação sensível prevalece e why continua no item.",
+    "Handoff de uma sessão já recusada e última sessão sem handoff: vale a última sessão, então abre sessão nova.",
+    "Handoff válido com gates reprovados na retomada: abre a sessão com os testes que falharam, sem gastar recuperação.",
+    "Retomada derrubada durante os gates da entrega em commit: a seguinte tenta o mesmo caminho, sem sessão.",
+    "Developer reaberto por integração recusada: a entrega em commit só vale se for posterior à atualização da branch.",
+    "irreversible vazio ou com ID repetido no mesmo parecer: um aviso por ID, nenhum quando vazio.",
+    "seen sem aviso pendente: diz que não há e não grava. Duas tentativas da mesma tarefa têm IDs iguais, então o ciclo entra na chave.",
+    "Registro de um ciclo antigo, sem a chave irreversible: nenhum aviso e nenhum erro."
+  ],
+  "invariants": [
+    "Mudança fora do papel, perfil mínimo, marcador de pessoa, segredo e uso pago continuam parando o ciclo.",
+    "Nenhuma entrega é aceita sem o RED ou os gates que o papel exige, com ou sem sessão nova.",
+    "A aprovação sem a verificação final é revista de novo.",
+    "A segunda revisão não fica sabendo do parecer nem das recusas da primeira.",
+    "Uma falha de notificação não muda o resultado do ciclo.",
+    "A mesma falha repetida no papel continua parando por falta de progresso."
+  ],
+  "out_of_scope": [
+    "Botão no painel para marcar como visto. Fica o comando.",
+    "Detalhe das recusas do Codex, que o harness não informa.",
+    "Dividir Flow, runner/report.py, runner/records/telemetry.py e scripts/flexus-worktree.py além do necessário para não crescerem.",
+    "Detectar contorno que não deixou rastro na entrega, no Git nem no registro da sessão.",
+    "Mudar permissões, regras de negação, sandbox ou o AGENTS.md, que a pessoa já atualizou.",
+    "Promoção do runtime e push."
+  ],
+  "risks": [
+    "A revisão passa a ser a única trava depois da recusa, e um contorno sem rastro não é percebido. É o limite aceito pela decisão da pessoa; o ADR o registra.",
+    "Os sinais falham para os dois lados: repeated é só suspeita, e a classificação do comando é aproximada. Por isso nenhum deles decide nada sozinho.",
+    "Um processo derrubado entre gravar o aceite da revisão e gravar o evento perde o aviso da notificação. A janela já existe hoje para o evento review. O developer pode gravar o evento antes, se couber sem repetir em retomada.",
+    "A tarefa toca mais de 30 arquivos com testes e documentos, o limite de files. Os que faltam estão em steps, e o developer os declara como desvios.",
+    "É uma entrega grande. Se o developer não fechar tudo numa sessão, a ordem é C1, C8, C2, C3, C4, C10, depois C7 e C11, C5 e C6, e por fim C9."
+  ]
+}
