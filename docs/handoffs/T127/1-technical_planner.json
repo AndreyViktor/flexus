@@ -166,10 +166,7 @@
       ],
       "new": true,
       "responsibility": "decide, na retomada, se a entrega já em commit da última sessão do papel pode ser aceita sem sessão nova, e por que não",
-      "used_by": [
-        "runner/delivery/flow.py",
-        "runner/delivery/delivery.py"
-      ]
+      "used_by": "runner/delivery/flow.py, runner/delivery/delivery.py"
     },
     {
       "path": "runner/context/prompt_facts.py",
@@ -236,10 +233,7 @@
       ],
       "new": true,
       "responsibility": "recusas de todas as sessões, com as sensíveis em destaque, e efeitos sem volta ainda não vistos, para o relatório e o painel",
-      "used_by": [
-        "runner/report.py",
-        "panel/source.py"
-      ]
+      "used_by": "runner/report.py, panel/source.py"
     },
     {
       "path": "runner/report.py",
@@ -342,10 +336,7 @@
       ],
       "new": true,
       "responsibility": "registra que a recusa vira aviso julgado pela revisão, o campo irreversible e o canal human, e o que substitui dos ADRs 0009, 0012 e 0045",
-      "used_by": [
-        "docs/DECISIONS.md",
-        "docs/DOGFOODING.md"
-      ]
+      "used_by": "docs/DECISIONS.md, docs/DOGFOODING.md"
     },
     {
       "path": "tests/runner/test_refusals.py",
@@ -363,9 +354,7 @@
       ],
       "new": true,
       "responsibility": "retomada com entrega já em commit: válida, inválida, ausente, recusada pelos gates e prévia",
-      "used_by": [
-        "tests/run_group.py"
-      ]
+      "used_by": "tests/run_group.py"
     }
   ],
   "patterns": [
