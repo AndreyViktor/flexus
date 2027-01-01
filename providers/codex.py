@@ -43,11 +43,12 @@ class CodexTranscript(Transcript):
     # Last error message, until the session answers again.
     failure: str | None = None
 
-    def _command(self, command: str, output: object) -> None:
+    def _command(self, command: str, output: object, declined: bool) -> None:
         kind, directory, paths = tools.classify(command)
         self.tool(kind, len(output) if isinstance(output, str) else 0)
         for path, spec in paths:
-            self.files.add(path, directory, spec)
+            # A declined command did not run, so none of its lines were seen.
+            self.files.add(path, directory, None if declined else spec)
 
     def read(self, event: dict) -> None:
         kind = event.get("type")
@@ -63,7 +64,7 @@ class CodexTranscript(Transcript):
             elif item["type"] == "error":
                 self.report("warning", item["message"])
             elif item["type"] == "command_execution" and isinstance(item.get("command"), str):
-                self._command(item["command"], item.get("aggregated_output"))
+                self._command(item["command"], item.get("aggregated_output"), item.get("status") == "declined")
             elif item["type"] == "file_change":
                 self.tool(tools.EDIT, 0)
             elif item["type"] in ("mcp_tool_call", "web_search"):

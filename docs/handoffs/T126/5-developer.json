@@ -1,0 +1,29 @@
+{
+  "version": "0.6.0",
+  "task": "T126",
+  "role": "developer",
+  "summary": "Correção de R1 e R2: chamada sem sucesso não dá linhas lidas, e os testes das duas telas conferem a célula.",
+  "evidence": ["docs/evidence/T126.md"],
+  "decisions": [
+    "No Claude Code, todo resultado do Bash com is_error deixa as leituras sem medida, mesmo que o comando tenha rodado e saído com erro",
+    "No Codex, só o comando declined fica sem medida; um comando failed rodou",
+    "A leitura sem sucesso continua em reads, como pede a correção"
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "providers/claude_code.py", "symbols": ["_seen"]},
+    {"path": "providers/codex.py", "symbols": ["CodexTranscript._command", "CodexTranscript.read"]}
+  ],
+  "tests_added": [
+    {"path": "tests/providers/test_line_ranges.py", "symbols": ["LineRangeTests.test_a_call_without_success_has_no_lines_and_does_not_make_the_next_read_repeated"]},
+    {"path": "tests/panel/test_session.py", "symbols": ["cells", "PerformancePageTest.test_average_is_only_of_the_measured_sessions"]}
+  ],
+  "test_changes": [
+    {"path": "tests/providers/test_line_ranges.py", "reason": "acrescenta, nos dois harnesses, a chamada sem sucesso seguida da leitura real (R1)"},
+    {"path": "tests/panel/test_session.py", "reason": "confere a célula não medida nas duas telas e a média só das sessões medidas (R2)"}
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "Resultado do Bash com is_error e command_execution declined gravam null em read_lines, sem mudar reads. O caso novo dá 0 repetidas e 1 não medida nos dois harnesses."},
+    {"finding": "R2", "action": "Os testes conferem a célula de Desempenho e do detalhe, com um papel de uma sessão medida e outra não. As três mutações descritas reprovam."}
+  ]
+}

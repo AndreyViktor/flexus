@@ -106,12 +106,12 @@ def _text(output: object) -> str:
 
 
 def _seen(paths: list, numbered: bool, text: str, failed: object) -> list:
-    """The paths of a call with the lines that its result really showed."""
+    """The paths of a call with the lines that its result really showed. A failed call may not have run at all."""
     if numbered:
         spec = None if failed else line_ranges.numbered(text)
         return [(path, spec) for path, _ in paths]
     # The harness kept a long output in a file and showed only its start.
-    if text.startswith("<persisted-output>"):
+    if failed or text.startswith("<persisted-output>"):
         return [(path, None) for path, _ in paths]
     return paths
 

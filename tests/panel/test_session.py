@@ -21,6 +21,10 @@ def detail(raw, project=ROOT / "ausente", **known):
     return session.detail(raw, row, {"session": known, "checks": {}}, project)
 
 
+def cells(drawn):
+    return [node["text"] for node in drawn["nodes"] if node["tag"] == "td"]
+
+
 class DetailTest(unittest.TestCase):
     RAW = record(responses=[[MODEL, 2, 500, 20000, 100], [MODEL, 3, 300, 30000, None], [MODEL, 5, 200, 50000, 1900]],
                  tool_output={"search": {"calls": 9, "chars": 50}, "read": {"calls": 2, "chars": 4000}},
@@ -63,18 +67,30 @@ class DetailTest(unittest.TestCase):
         for raw in (self.RAW, record(reads={"a.py": ["x", "x"]}, read_lines=None)):
             with self.subTest(lines=raw["read_lines"]):
                 drawn, = draw("detail.js", ["detail", {"detail": detail(raw), "gates": {}}, "#status", "T001", None])
-                self.assertIn("não medida", drawn["text"])
+                # The note above the table has the same words, so only the cell proves it.
+                self.assertIn("não medida", cells(drawn))
 
 
 class PerformancePageTest(unittest.TestCase):
-    def test_role_without_lines_says_not_measured(self):
-        raw = record(reads={"a.py": ["x", "x"]}, read_lines=None)
-        found = inputs([raw])
+    def repeated(self, *raws):
+        """The repeated reads of the developer: the values of the document and the cell drawn."""
+        found = inputs(list(raws))
         document = report.build(found)
         rows = records.sessions(document, found["records"], found["prices"])
         roles = performance.performance(document, [], rows)["roles"]
-        self.assertEqual((roles[DEVELOPER]["repeated_reads"], roles[DEVELOPER]["measured_sessions"]), (None, 0))
         drawn, = draw("sections/performance.js", ["roles", roles])
+        own = roles[DEVELOPER]
+        # Columns: role, initial context, largest, answers, repeated reads, what filled the context.
+        return own["repeated_reads"], own["measured_sessions"], cells(drawn)[4]
+
+    def test_role_without_lines_says_not_measured(self):
+        raw = record(reads={"a.py": ["x", "x"]}, read_lines=None)
+        self.assertEqual(self.repeated(raw), (None, 0, "não medida"))
+
+    def test_average_is_only_of_the_measured_sessions(self):
+        measured = record(reads={"a.py": ["x", "x"]}, read_lines={"a.py": [[[1, 5]], [[5, 9]]]})
+        old = record(2, reads={"a.py": ["x", "x"]}, read_lines=None)
+        self.assertEqual(self.repeated(measured, old), (1, 1, "1"))
 
 
 class DeliveryTest(unittest.TestCase):

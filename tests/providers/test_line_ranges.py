@@ -7,6 +7,7 @@ import unittest
 
 from providers.claude_code import ClaudeTranscript
 from providers.codex import CodexTranscript
+from runner.records import rereads
 
 MODEL = "gpt-6.2-sol"
 TWENTY = "".join(f"linha {number}\n" for number in range(1, 21))
@@ -89,6 +90,28 @@ class LineRangeTests(unittest.TestCase):
         metrics = transcript.measure(1.0)
         self.assertEqual(metrics.read_lines, {"a.md": [[[2, 3]], [[4, 4]], None, None, [[1, 2]], None]})
         self.assertEqual(len(metrics.reads["a.md"]), 6)
+
+    def test_a_call_without_success_has_no_lines_and_does_not_make_the_next_read_repeated(self):
+        command = "sed -n 1,5p a.md"
+        claude = ClaudeTranscript(self.project, "claude-opus-5-5", lambda kind, text: None)
+        for identity, failed in (("1", True), ("2", False)):
+            claude.read({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "tool_use", "id": identity, "name": "Bash", "input": {"command": command}}]}})
+            claude.read({"type": "user", "parent_tool_use_id": None, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": identity, "is_error": failed,
+                 "content": "<tool_use_error>Cancelled: parallel tool call errored</tool_use_error>" if failed
+                 else "linha 1\n"}]}})
+        codex = CodexTranscript(self.project, MODEL, lambda kind, text: None)
+        for status in ("declined", "completed"):
+            codex.read({"type": "item.completed", "item": {"type": "command_execution", "command": command,
+                                                           "aggregated_output": "", "status": status}})
+        for harness, transcript in (("claude-code", claude), ("codex", codex)):
+            with self.subTest(harness=harness):
+                metrics = transcript.measure(1.0)
+                self.assertEqual(metrics.read_lines, {"a.md": [None, [[1, 5]]]})
+                self.assertEqual(len(metrics.reads["a.md"]), 2)
+                [found] = rereads.count([{"session": 1, **dataclasses.asdict(metrics)}], ["T001"])
+                self.assertEqual((found["repeated_reads"], found["unmeasured_reads"]), (0, 1))
 
 
 if __name__ == "__main__":
