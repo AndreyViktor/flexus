@@ -489,7 +489,7 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 - **Decisão do plano.** Com a entrega incompleta, avaliar se vale continuar a mesma sessão, com o motivo da recusa, em vez de abrir outra. Se não valer, a parada atual fica.
 - **Restrições.** Nenhuma permissão nova, e a ação recusada nunca é executada pelo Runner. Comando e saída brutos não entram no registro.
 - **Achados ligados.** `T109/9#R3` trata da mesma repetição falsa. `T109/9#R7`, `R9` e `R10` afetam a leitura do que foi recusado e precisam ser resolvidos ou respondidos aqui, porque a ação ilegível deixa de parar o ciclo.
-- **Workflow sugerido.** `critical`, porque a tarefa afrouxa uma parada de segurança. Só uma pessoa marca esse perfil.
+- **Workflow.** `critical`, porque a tarefa afrouxa uma parada de segurança. Marcado por uma pessoa em 2027-01-01.
 - **Documentação.** ADR, porque muda a decisão de T109.
 
 ## T136
@@ -538,3 +538,18 @@ Trocar o comando em cada projeto existente e apagar as versões antigas são pas
 - **Decisão.** Uma versão nova do schema do handoff, sem alterar as anteriores, como no [ADR 0021](../adr/0021-conhecimento-reutilizavel-no-handoff.md). Os outros limites de 30 ficam como estão.
 - **Restrições.** O motivo por teste continua obrigatório. Nenhum teste alterado deixa de ser declarado.
 - **Documentação.** Instruções do developer e do tester, dogfooding e ADR.
+
+## T139
+
+**Retomar depois de apagar um arquivo.** Em 2027-01-01, a cota acabou enquanto o developer de T121 trabalhava. Ele tinha apagado `panel/static/sections/experiment.js`. As outras mudanças foram gravadas um segundo antes da parada, mas um arquivo apagado não tem horário, e a retomada automática foi recusada. O ciclo ficou parado até uma pessoa confirmar. Pedido de uma pessoa em 2027-01-01.
+
+| Aceite | Verificação |
+| --- | --- |
+| Um arquivo apagado pelo papel antes da parada não impede a retomada automática. | Parada por cota com um arquivo apagado, sozinho e junto de outras mudanças. |
+| Um arquivo apagado depois da parada continua exigindo confirmação. | Apagamento depois da parada, com e sem outras mudanças. |
+| Sem prova do momento, a retomada continua recusada, e a mensagem diz quais arquivos impedem e por quê. | Registro ausente ou incompleto. |
+| Arquivo renomeado segue a mesma regra. | Renomeado antes e depois da parada. |
+
+- **Decisão do plano.** Como provar o momento. Sugestão: registrar na parada a lista das mudanças locais e comparar na retomada. O horário da pasta sozinho não basta, porque outra mudança nela o altera.
+- **Restrições.** O registro guarda caminhos e resumos, nunca conteúdo. Uma queda sem registro da parada continua como hoje.
+- **Documentação.** Dogfooding.
