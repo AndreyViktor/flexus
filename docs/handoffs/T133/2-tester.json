@@ -1,0 +1,61 @@
+{
+  "version": "0.4.0",
+  "task": "T133",
+  "role": "tester",
+  "red": {
+    "gate": "runner-cycle",
+    "test": "test_import_of_a_module_missing_from_a_subfolder_is_reported_with_its_importer",
+    "cause": "AssertionError: False is not true : []"
+  },
+  "tests": [
+    {
+      "path": "tests/config/test_runner_folders.py",
+      "symbols": ["RunnerFoldersTests.test_every_module_of_runner_is_in_the_map_once_and_in_its_folder"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/config/test_runner_folders.py",
+      "symbols": ["RunnerFoldersTests.test_the_sixteen_gate_modules_live_in_runner_gates"],
+      "criteria": ["C2"]
+    },
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "symbols": [
+        "ImportTests.test_import_of_a_module_missing_from_a_subfolder_is_reported_with_its_importer",
+        "RuntimeFilesTests.test_subfolder_of_a_package_without_its_init_is_refused_with_its_path"
+      ],
+      "criteria": ["C4"]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "symbols": [
+        "PromotionTests.test_candidate_without_a_module_of_a_subfolder_is_refused_with_its_path",
+        "PromotionTests.test_candidate_subfolder_without_its_init_is_refused_with_its_path"
+      ],
+      "criteria": ["C4"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["RepositoryCase.declared_layout"]},
+    {"path": "tests/worktrees/worktree_case.py", "symbols": ["WorktreeCase.init"]}
+  ],
+  "limitations": [
+    "C3 e C5 não têm teste: C3 fica com a evidência dos comandos e C5 com a leitura dos textos.",
+    "C6 não tem caso novo: vale o gate code-limits e os casos atuais de tests/runner/test_doc_links.py.",
+    "As subpastas dos casos são runner/extra/ de fixture. Não provam a pasta real runner/gates/, que pede caso com code_limits.py removido, a cargo do developer.",
+    "test_runtime_promotion.py já tinha 735 linhas e PromotionTests 712; com os dois casos, code-limits reprova o crescimento (754 e 731). O developer declara limit_exceptions com motivo ou divide o arquivo. O gate worktrees-promotion só executa esse arquivo, por isso o caso ficou nele.",
+    "O F401 de time em test_runtime_promotion.py já existia no commit inicial e não foi alterado.",
+    "Não rodei worktrees-promotion inteiro. Rodei os dois casos novos com unittest -k subfolder -k module, e os dois falham com 'AssertionError: 0 != 1' porque o promote aceita o candidato.",
+    "O mapa do teste de C1 falha por causa da seção ausente; a causa só aparece em tests/config, que não é o gate declarado no RED."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_runtime_files.py",
+      "reason": "acrescenta os casos de subpasta incompleta (C4) e importa runtime_files e undeclared_imports no topo, para os casos novos; os imports locais antigos ficam como estão"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_promotion.py",
+      "reason": "acrescenta os dois casos de promoção com subpasta incompleta (C4), com a recusa pelo caminho"
+    }
+  ]
+}

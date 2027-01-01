@@ -439,6 +439,25 @@ class PromotionTests(WorktreeCase):
         self.assertIn("providers/__init__.py", output)
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
+    def test_candidate_without_a_module_of_a_subfolder_is_refused_with_its_path(self):
+        self.init()
+        self.write("runner/extra/__init__.py", "")
+        self.write("runner/extra/main.py", "from runner.extra import part\n")
+        self.commit("candidato com import de módulo ausente da subpasta")
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não contém os arquivos do runtime", output)
+        self.assertRegex(output, r"runner[./]extra[./]part")
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
+    def test_candidate_subfolder_without_its_init_is_refused_with_its_path(self):
+        self.init()
+        self.write("runner/extra/part.py", "")
+        self.commit("candidato com subpasta sem __init__")
+        output = self.cli(self.runtime, "promote", code=1)
+        self.assertIn("não contém os arquivos do runtime", output)
+        self.assertIn("runner/extra/__init__.py", output)
+        self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
+
     def test_candidate_with_a_linked_package_file_is_refused_with_its_path(self):
         self.init()
         self.git(self.dev, "rm", "-q", "runner/telemetry.py")

@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from runner.runtime_files import runtime_files, undeclared_imports
+
 
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY = "scripts/flexus-worktree.py"
@@ -77,6 +79,13 @@ class RuntimeFilesTests(RepositoryCase):
         self.assertNotIn("runner/untracked.py", files)
         self.assertNotIn("runner/staged.py", files)
 
+    def test_subfolder_of_a_package_without_its_init_is_refused_with_its_path(self):
+        self.declared_layout()
+        self.write("runner/extra/part.py")
+        revision = self.commit("subpasta sem __init__")
+        with self.assertRaisesRegex(RuntimeError, "runner/extra/__init__.py"):
+            runtime_files(self.root, revision)
+
     def test_scripts_and_worktree_fixture_no_longer_keep_file_lists(self):
         namespace = runpy.run_path(str(ROOT / ENTRY))
         self.assertFalse("EXECUTION" in namespace, "EXECUTION ainda existe no script de worktrees")
@@ -97,6 +106,16 @@ class ImportTests(RepositoryCase):
         revision = self.commit("import fora da declaração")
         result = undeclared_imports(self.root, revision, ["runner/__init__.py", "runner/a.py", "runner/b.py"])
         self.assertEqual({(module, importer) for module, importer in result}, {("extra", "runner/b.py")})
+
+    def test_import_of_a_module_missing_from_a_subfolder_is_reported_with_its_importer(self):
+        self.declared_layout()
+        self.write("runner/extra/__init__.py")
+        self.write("runner/extra/main.py", "from runner.extra import part\n")
+        revision = self.commit("import de módulo ausente da subpasta")
+        result = undeclared_imports(self.root, revision,
+                                    ["runner/__init__.py", "runner/extra/__init__.py", "runner/extra/main.py"])
+        self.assertTrue(any(importer == "runner/extra/main.py" and module.endswith("part") for module, importer in result),
+                        result)
 
     def test_real_repository_imports_resolve_to_declared_files(self):
         from runner.runtime_files import runtime_files, undeclared_imports
