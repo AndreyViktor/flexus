@@ -11,7 +11,7 @@ import sys
 import time
 import unittest
 
-from runner.runtime_files import runtime_files
+from runner.install.runtime_files import runtime_files
 from worktree_case import (BACKLOG, CATALOG, ENTRY, GATE, HANG_SECONDS, LEGACY, ON_DEMAND_DOCS, ORPHAN_SECONDS,
                            ROLES, ROOT, RULES, WorktreeCase)
 
@@ -469,8 +469,6 @@ class PromotionTests(WorktreeCase):
         self.assertEqual(self.git(self.runtime, "rev-parse", "HEAD"), self.first)
 
     def test_mounted_project_follows_the_declaration_and_the_instructions(self):
-        from runner.runtime_files import runtime_files
-
         self.init()
         mounted = set(self.git(self.dev, "ls-tree", "-r", "--name-only", self.first).splitlines())
         self.assertEqual(set(runtime_files(self.dev, self.first)), set(runtime_files(ROOT, "HEAD")))

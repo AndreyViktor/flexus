@@ -5,8 +5,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-from runner import releases, runtimes
+from runner import runtimes
 from runner.gates.gate_base import git
+from runner.install import releases
 
 BUILDER = "launcher/flexus_build.py"
 

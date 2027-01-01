@@ -6,10 +6,11 @@ from pathlib import Path
 
 from flexus_config.configuration import resolve_config
 from providers import resolve_agents
-from runner import attempts, releases, state, telemetry
+from runner import attempts, state, telemetry
 from runner.checkouts import git, tracked
 from runner.cycle_resume import Stop
 from runner.delivery import TRACKING
+from runner.install import releases
 from runner.resumption import configuration_commits
 
 
