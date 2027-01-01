@@ -1,0 +1,32 @@
+{
+  "version": "0.6.0",
+  "task": "T121",
+  "role": "developer",
+  "summary": "Modelos, Tarefas, Custos, Desempenho e Qualidade viram abas de Estatísticas, com a última aba guardada e os endereços antigos traduzidos. A tela Experimento e o código que só ela lia saem do painel.",
+  "evidence": ["docs/evidence/T121.md"],
+  "decisions": [
+    "Retomado do trabalho parcial em refs/flexus/attempts/T121-1, aplicado e conferido, com os testes e os guias acrescentados.",
+    "Sem o experimento, que era a única leitura que podia ser vazia, Panel.get devolve a leitura sem o `or {}`.",
+    "Sem navegador na sessão, toque e larguras de 390 e 1280 px ficam declarados como limite na evidência."
+  ],
+  "deviations": [],
+  "components": [
+    {"path": "panel/static/sections/statistics.js", "symbols": ["resolve"]},
+    {"path": "panel/static/app.js", "symbols": ["route", "submenu", "reveal"]},
+    {"path": "panel/trials.py", "symbols": ["trials"]},
+    {"path": "panel/source.py", "symbols": ["Source._experiment"]}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_statistics.py", "symbols": ["StatisticsTest"]},
+    {"path": "tests/panel/test_style.py", "symbols": ["StyleTest.test_the_menu_inside_a_screen_scrolls_by_itself"]},
+    {"path": "tests/panel/test_source.py", "symbols": ["SourceTest.test_running_cycle_of_the_experiment_stays_in_the_status"]}
+  ],
+  "test_changes": [
+    {"path": "tests/panel/app_case.py", "reason": "a fixture passa a seguir endereços e a devolver abas, texto, links e leituras de cada passo, para provar C2 a C5"},
+    {"path": "tests/panel/test_statistics.py", "reason": "ganha os casos de abas, última aba, endereços antigos e retirada do experimento (C2 a C5); o caso do RED não mudou"},
+    {"path": "tests/panel/test_source.py", "reason": "saem os dois casos da tela Experimento, que deixou de existir (C5), e entra o do experimento em andamento (C7)"},
+    {"path": "tests/panel/test_server.py", "reason": "/experiment deixa de ser um endereço do painel e responde 404 (C5)"},
+    {"path": "tests/panel/test_numbers.py", "reason": "trials passa a dar só done e of; o caso de custo, condições e revisões da tela apagada vira o de contagem, e sai o import sem uso"},
+    {"path": "tests/panel/test_style.py", "reason": "ganha o caso da rolagem do menu interno (C6)"}
+  ]
+}
