@@ -223,7 +223,7 @@ class CycleStart:
                            resolved.profile, resolved.agents, self.args.confirm_partial, self.args.dry_run)
 
     def _keep_exceeded(self, error: gates.GateError, execution: state.Execution) -> None:
-        """A second excess before the session of a resumption keeps its gates and spends a scheduled unit.
+        """A second excess before a resumption adopts, as in a human wait, keeps its gates and spends a scheduled unit.
 
         So tick stops at the limit instead of repeating without end.
         """

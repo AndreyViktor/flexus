@@ -15,3 +15,5 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 **Gates.** Os da etapa task. Os mais afetados são `runner-resume`, `runner-recovery`, `panel`, `worktrees-interruption`, `worktrees-tick`, `worktrees-resumption` e `code-limits`.
 
 **Possíveis bloqueios.** Nenhum conhecido. Muda uma regra da retomada agendada: um gate reprovado antes da sessão passa a parar a execução até uma pessoa retomar, em vez de o `tick` repetir os gates.
+
+**Implementação.** Pronta para revisão, com critérios e limites nas [evidências](evidence/T136.md). Os testes que abrem porta local não rodam na sandbox do developer. Próximo passo: gates do Runner e revisão.

@@ -16,7 +16,7 @@ GROUPS = {
     "resume": "code_limits code_rules doc_links duplicates import_cycles inner_imports resume resume_start unnoticed",
     "roles": "checking division escalation escalation_records escalation_resume facts file_sizes handoffs reading role_flow role_scope second_review "
              "test_declaration workflow_flow",
-    "recovery": "causes gates recovery refusals requests reuse state status turn_reuse validity waits",
+    "recovery": "causes gates recovery refusals requests resume_reuse reuse state status turn_reuse validity waits",
     "cycle": "backlog calibration context cycle events executions experiment experiment_decision experiment_report "
              "cycle_guards findings home installation_guards installations integration ledger limits linux notices opening parallel prices "
              "profile_agents_flow profile_marker profile_selection releases "

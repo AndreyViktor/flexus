@@ -116,6 +116,30 @@ class _Walk:
         """The step of a round of gates opened now. After the approval, only a worktree integrates."""
         return INTEGRATION if self.worktree and self.approved() else GATES
 
+    def advance(self, cycle: str) -> None:
+        """Evidence that passed concludes the latest session only in its own cycle: a resumption repeats it before
+        opening the pending role."""
+        if self.session and self.session["cycle"] == cycle:
+            self.passed = True
+
+    def opened(self, event: dict) -> None:
+        row = self.rows.get((event["cycle"], event["session"]))
+        if event["role"] == DEVELOPER:
+            self.rejected = False
+        self.session, self.failed, self.again, self.passed = event, None, None, False
+        if row is None:
+            self.unrecorded.append(event)
+        elif event["role"] in REVIEWERS and row["result"] == CHANGES_REQUESTED:
+            self.rejected = True
+
+    def red(self, event: dict) -> None:
+        self.reds.append({key: event.get(key) for key in ("cycle", "at", "status", "confirmed", "duration_seconds")})
+        if event["confirmed"]:
+            self.failed = None
+            self.advance(event["cycle"])
+        else:
+            self.failed, self.passed = RED, False
+
     def close(self) -> None:
         """End a round. After a session of the developer it is a pass of the gates, and of the integration after the
         approval. The check that concludes a delivery without worktree only counts when it fails."""
@@ -129,7 +153,7 @@ class _Walk:
         if found["failed"]:
             self.failed = step
         else:
-            self.passed = True
+            self.advance(found["cycle"])
         if step == INTEGRATION:
             self.integrations.append({**found, "rejected": False, "events": events})
         elif role == DEVELOPER or found["failed"]:
@@ -145,17 +169,9 @@ class _Walk:
             return
         self.close()
         if name == "session":
-            row = self.rows.get((event["cycle"], event["session"]))
-            if event["role"] == DEVELOPER:
-                self.rejected = False
-            self.session, self.failed, self.again, self.passed = event, None, None, False
-            if row is None:
-                self.unrecorded.append(event)
-            elif event["role"] in REVIEWERS and row["result"] == CHANGES_REQUESTED:
-                self.rejected = True
+            self.opened(event)
         elif name == "red":
-            self.reds.append({key: event.get(key) for key in ("cycle", "at", "status", "confirmed", "duration_seconds")})
-            self.failed, self.passed = (None, True) if event["confirmed"] else (RED, False)
+            self.red(event)
         elif name == "correction":
             # A rejected integration has no findings: it may also have no round of gates, as in a conflict.
             if self.worktree and not event["findings"]:

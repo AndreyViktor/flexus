@@ -1,8 +1,9 @@
 """Choose the recorded results that decide a reuse before a session.
 
 The results of HEAD come from the events of every recorded cycle and promotion. Without one, a new cycle of Flexus may
-reuse a PASS when only planning documents changed since it. A PASS counts for one definition of the gate, and after a
-session only when the tracking files of the task are all that changed.
+reuse a PASS when only planning documents changed since it, and a resumption of Flexus when only those and the tracking
+files of its task did. A PASS counts for one definition of the gate, and after a session only when the tracking files of
+the task are all that changed.
 """
 from __future__ import annotations
 
@@ -98,6 +99,12 @@ def before_session(root: Path, gate: gates.Gate, signature: str, recorded: Seque
     here = [event for event in recorded if event.get("commit") == head and event.get("gate") == gate.id
             and event.get("definition") == signature]
     return last_pass(root, gate, signature, here or wider, files, directories)
+
+
+def in_history(root: Path, events: Sequence[dict]) -> list[dict]:
+    """Leave out the PASS of another branch, which would hide one of this history. Every FAIL and BLOCKED stays."""
+    history = set(gates.git(root, "rev-list", "HEAD").split())
+    return [event for event in events if event.get("status") != gates.PASS or event.get("commit") in history]
 
 
 def cycle_events(common: Path, current: Sequence[dict], resumed: bool) -> list[dict]:

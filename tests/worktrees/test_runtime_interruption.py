@@ -281,6 +281,52 @@ class InterruptionTests(WorktreeCase):
         self.git(root, "merge-base", "--is-ancestor", person, "HEAD")
         self.assertEqual(self.git(root, "status", "--porcelain"), "")
 
+class ResumptionRoundTests(WorktreeCase):
+    """The round of gates that a resumption runs before its first session."""
+
+    def test_cycle_killed_during_the_gates_of_a_resumption_shows_them_and_resumes_to_done(self):
+        # T136 C1, C2 and C3
+        self.init()
+        hold, gating = self.root / "hold-gate", self.root / "gating"
+        held = (f"{GATE}; import os, time; "
+                f"Path({str(gating)!r}).write_text(str(os.getpid())) if Path({str(hold)!r}).exists() else None; "
+                f"end = time.monotonic() + {ORPHAN_SECONDS}\n"
+                f"while Path({str(hold)!r}).exists() and time.monotonic() < end: time.sleep(0.05)")
+        root = self.consumer(catalog=json.dumps([{"id": "stable", "python": ["-c", held]}]))
+        project = ("--project-dir", str(root))
+        (self.root / "quota").write_text("T001 reviewer")
+        self.cli(self.runtime, "run", *project, "--harness", "claude-code", "--tasks", "T001", code=3)
+        (self.root / "quota").unlink()
+        # Without an earlier record there is no PASS to reuse, so the gate of the resumption runs.
+        runs = root / ".git/flexus-runs"
+        for path in runs.glob("*.events.ndjson"):
+            path.unlink()
+        sessions = len(self.prompts())
+        hold.touch()
+        command = self.command(self.runtime, "run", *project, "--resume", "--now")
+        with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, start_new_session=True) as controller:
+            try:
+                self.until(lambda: gating.exists() and gating.read_text(), "os gates da retomada não começaram")
+                [path] = runs.glob("*.events.ndjson")
+                events = telemetry.load_events(path)
+                status = json.loads(self.cli(self.runtime, "status", *project, "--json"))["execution"]
+            finally:
+                self.kill_held_cycle(controller, root / ".git/flexus-state/current.json")
+        names = [event["event"] for event in events]
+        self.assertEqual(names[:2], ["task_start", "resume"])
+        for name in ("gates_open", "gate_start"):
+            self.assertEqual({event["task"] for event in events if event["event"] == name}, {"T001"})
+        self.assertNotIn("session", names)
+        self.assertEqual(status["state"], "running")
+        self.assertIn("stable", status["round"]["pending"])
+        hold.unlink()
+        self.gone(int(gating.read_text()))
+        stopped = json.loads(self.cli(self.runtime, "status", *project, "--json"))["execution"]
+        self.assertEqual((stopped["runner_active"], stopped["round"]), (False, None))
+        self.assertIn("T001: DONE", self.resume_consumer(root))
+        self.assertEqual(len(self.prompts()), sessions + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

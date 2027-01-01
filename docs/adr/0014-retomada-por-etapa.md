@@ -22,7 +22,7 @@ Uma interrupção deixava commits e handoffs aceitos, mas o fluxo recomeçava pe
 
 **Custo e captura.** O estado não concede uso excedente nem logs. `--allow-overage` e `--logs` precisam ser repetidos na retomada. O uso excedente informado é gravado quando o evento chega, sem esperar o fim da sessão.
 
-**Espera humana.** `BLOCKED` com `[AGUARDA_HUMANO]` segue para a verificação do ciclo sem sessão, porque não aprova nada. Nesse caminho, o estado só é adotado depois dos gates.
+**Espera humana.** `BLOCKED` com `[AGUARDA_HUMANO]` segue para a verificação do ciclo sem sessão, porque não aprova nada. Nesse caminho, o estado só é adotado depois dos gates. Quando há papel a reabrir, o [ADR 0054](0054-retomada-adotada-antes-dos-gates.md) adota o estado antes de repetir a evidência.
 
 ## Alternativas e consequências
 

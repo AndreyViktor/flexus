@@ -125,8 +125,9 @@ def snapshot(inputs: dict, now: datetime.datetime) -> dict:
         if event["event"] != "gate":
             continue
         cycle, name = event["cycle"], event["task"]
-        # Before its task opens, a cycle records gates without its name: those of its initial commit and those that a
-        # resumption repeats. A resumption refused by a gate that exceeded twice names the task and opens none.
+        # Before its task opens, a cycle records gates without its name: those of its initial commit, those that a
+        # resumption of a human wait repeats and, in older records, those of every resumption. A resumption refused by
+        # a gate that exceeded twice names the task and opens none.
         opened = cycle in cycles and (name == task["id"] or name is None and (
             cycle in resumed or event["commit"] == task.get("base")))
         refused = cycle not in started and name == task["id"] and event["at"] >= task["started_at"]

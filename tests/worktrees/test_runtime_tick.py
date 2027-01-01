@@ -120,7 +120,7 @@ class TickTests(TickCase):
                                  (refs, ""))
         self.assertEqual([event["event"] for event in self.events()], ["wait", "refused"])
 
-    def test_two_overruns_before_the_session_spend_a_scheduled_resumption_until_the_limit(self):
+    def test_two_overruns_before_the_session_stop_the_execution_with_the_scheduled_unit_spent(self):
         # T103 C4 and C5
         slow, runs = self.root / "slow", self.root / "runs"
         code = (f"import time; from pathlib import Path; Path({str(runs)!r}).open('a').write('run\\n'); "
@@ -129,7 +129,9 @@ class TickTests(TickCase):
             {"id": "stable", "python": ["-c", code], "timeout": 10}]}))
         self.simulate_clock()
         self.wait_for_quota(at="T001 tester")
-        waiting, sessions = self.execution(), len(self.prompts())
+        sessions = len(self.prompts())
+        for path in (self.dev / ".git").glob("flexus-*/*.events.ndjson"):
+            path.unlink()  # The promotion and the cycle would give back the PASS of this same commit.
         slow.touch()
         runs.unlink()
         self.advance(hours=2)
@@ -139,13 +141,11 @@ class TickTests(TickCase):
         self.assertIn("repetindo uma vez", output)
         self.assertEqual(len(runs.read_text().split()), 2)
         spent = self.execution()
-        waiting["cycle"]["auto_resume"]["used"] = 1
-        self.assertEqual((spent, len(self.prompts())), (waiting, sessions))
-        self.assertEqual([(event["event"], event.get("used")) for event in self.events()][-1], ("refused", 1))
+        self.assertEqual((spent["state"], spent["cycle"]["auto_resume"]["used"], len(self.prompts())),
+                         ("stopped", 1, sessions))
+        self.assertNotIn("wait", spent)
         self.cli(self.runtime, "tick")
         self.assertEqual((self.execution(), len(runs.read_text().split())), (spent, 2))
-        self.assertEqual(self.events()[-1]["event"], "limit")
-        # Status still shows the gate that the refused resumption repeated.
         status = json.loads(self.cli(self.runtime, "status", "--json"))
         self.assertIn(("stable", "FAIL", True), [(gate["gate"], gate["status"], gate["repeated"])
                                                  for gate in status["execution"]["gates"]])

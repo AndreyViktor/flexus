@@ -109,14 +109,15 @@ class ResumeCase(DeliveryCase):
         change(document["task"], document)
         self.current.write_text(json.dumps(document))
 
-    def assertRefused(self, message, **overrides):
-        """Nothing is written and no session opens."""
+    def assertRefused(self, message, stopped=None, **overrides):
+        """No session opens. Nothing is written, except the state and cause given in stopped."""
         before = self.current.read_bytes() if self.current.exists() else None
         self.sessions.clear()
         with self.assertRaisesRegex(RuntimeError, message):
             self.resume(**overrides)
         self.assertEqual(self.sessions, [])
-        self.assertEqual(self.current.read_bytes() if self.current.exists() else None, before)
+        kept = self.current.read_bytes() if self.current.exists() else None
+        self.assertEqual((self.load()["state"], self.load()["cause"]) if stopped else kept, stopped or before)
 
     def rewind(self, commit):
         """Return to a commit without any record, so the next case starts over."""
@@ -441,9 +442,8 @@ class EvidenceTests(ResumeCase):
 
         self.forge(claim)
         self.assertRefused("o Runner não confirma o aceite de developer")
-        # With the ref forged too, the gates still judge HEAD.
         self.git("update-ref", "refs/flexus/accepted/T001/3-developer", head)
-        self.assertRefused("Gate unit falhou")
+        self.assertRefused("Gate unit falhou", stopped=("stopped", "delivery"))  # With the ref forged too, the gates judge HEAD.
 
     def test_red_that_passes_opens_no_developer(self):
         def red():
@@ -453,7 +453,7 @@ class EvidenceTests(ResumeCase):
 
         self.interrupted((3, "before"), tester=[red])
         with patch.dict(os.environ, FLEXUS_GREEN="3"):
-            self.assertRefused("RED não confirmado: o gate unit passou")
+            self.assertRefused("RED não confirmado: o gate unit passou", stopped=("stopped", "delivery"))
 
     def test_approval_that_no_process_confirmed_is_reviewed_again(self):
         self.interrupted((4, "after"))

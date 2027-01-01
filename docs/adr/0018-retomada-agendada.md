@@ -4,7 +4,7 @@
 
 O comando `tick` continua, sem LLM e sem uma pessoa, a execução cuja espera venceu. Isso amplia a [decisão 0009](0009-recuperacao-e-observabilidade.md), que só autorizava sessões extras para falhas corrigíveis.
 
-- **Autorização.** `run --auto-resume N`, de 0 a 20, vale para o ciclo inteiro. Sem a opção, vale `auto_resume` de `flexus.yaml`, com padrão 5 (T084, por decisão de uma pessoa), e 0 desliga. `experiment` não retoma. O consumo é gravado na mesma troca que adota o estado, antes da sessão, então uma queda não devolve a unidade.
+- **Autorização.** `run --auto-resume N`, de 0 a 20, vale para o ciclo inteiro. Sem a opção, vale `auto_resume` de `flexus.yaml`, com padrão 5 (T084, por decisão de uma pessoa), e 0 desliga. `experiment` não retoma. O consumo é gravado na mesma troca que adota o estado, antes da sessão, então uma queda não devolve a unidade. Desde o [ADR 0054](0054-retomada-adotada-antes-dos-gates.md), essa troca acontece antes dos gates repetidos.
 - **Elegibilidade.** Lista fechada: espera de cota ou de provedor com causa coerente e sem uso excedente pago. Qualquer outro estado exige uma pessoa.
 - **Vencimento.** Dois minutos após a renovação informada. Sem ela, intervalos de 15 a 240 minutos, com seis tentativas seguidas. A tentativa é a própria sessão pendente.
 - **Mesmo caminho.** `tick` passa pelas conferências de `run --resume`, sem opções que confirmem trabalho parcial, antecipem o horário ou autorizem custo.

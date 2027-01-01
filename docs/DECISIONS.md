@@ -55,3 +55,4 @@
 | [0051](adr/0051-imports-no-topo.md) | Proposto | O verificador `code-limits` reprova import interno novo sem motivo escrito num comentário ao lado, e a revisão julga cada motivo. |
 | [0052](adr/0052-pastas-por-assunto.md) | Proposto | Os módulos do `runner` ficam em pastas por assunto, a começar pelos gates, e a promoção recusa o commit sem um arquivo que o runtime importa. |
 | [0053](adr/0053-limite-de-testes-declarados.md) | Proposto | O handoff 0.6.0 aceita até 200 testes alterados em `test_changes` de developer e tester, um item por teste. |
+| [0054](adr/0054-retomada-adotada-antes-dos-gates.md) | Proposto | A retomada que reabre um papel grava o estado e os eventos antes de repetir o RED ou os gates, e no Flexus aproveita um `PASS` anterior quando só mudaram documentos e registros da tarefa. |

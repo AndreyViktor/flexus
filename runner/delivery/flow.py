@@ -313,7 +313,7 @@ class Flow:
                 f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
 
     def _reopen(self, role: str, resumption: Resumption) -> tuple[str, list[str]]:
-        """Check what the pending role finds, repeat the evidence and only then adopt the record.
+        """Check what the pending role finds, adopt the record and only then repeat the evidence.
 
         Return the initial commit of the role and what its prompt says about the interruption.
         """
@@ -325,10 +325,10 @@ class Flow:
         self.delivery.authorize(self.task.id, role)
         # A rejected integration reopens the delivery of a cycle that was never interrupted.
         live = self.delivery.execution.document is not None
-        self._repeat_evidence(role, resumption, live)
         if not live:
             self.delivery.execution.adopt(resumption.document)
             self.delivery.records.begin(self.task.id, self.delivery.execution.document, resumption.document)
+        self._repeat_evidence(role, resumption, live)
         # Configuration commits on top of the last accepted stage belong to no role, so the next stage chains to it.
         start = resumption.pending["base"] if resumption.pending else resumption.last
         interruption = [] if live else [

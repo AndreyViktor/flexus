@@ -1,0 +1,34 @@
+{
+  "version": "0.6.0",
+  "task": "T136",
+  "role": "developer",
+  "summary": "A retomada que reabre um papel grava estado e eventos antes do RED ou dos gates, aproveita PASS anterior quando só mudaram documentos e registros da tarefa, e o diagrama não avança a etapa pendente com a evidência repetida. ADR 0054, guias e evidência.",
+  "evidence": ["docs/evidence/T136.md"],
+  "decisions": [
+    "_before_session continua verdadeiro sem estado adotado e, com ele, passa a exigir que o processo não tenha evento session.",
+    "O campo wait da parada permanece no estado durante a rodada, para não zerar a contagem de esperas seguidas.",
+    "A dobra de sessão e de RED do diagrama virou _Walk.opened e _Walk.red, para não aumentar a complexidade de _Walk.event."
+  ],
+  "deviations": [
+    {"reason": "link da evidência e andamento da tarefa", "paths": ["docs/TASKS.md", "docs/PROGRESS.md"]}
+  ],
+  "components": [
+    {"path": "runner/delivery/flow.py", "symbols": ["Flow._reopen"]},
+    {"path": "runner/cycle/cycle_gates.py", "symbols": ["CycleGates._before_session", "CycleGates._wider_passes"]},
+    {"path": "runner/gates/reuse.py", "symbols": ["in_history"]},
+    {"path": "panel/diagram.py", "symbols": ["_Walk.advance", "_Walk.opened", "_Walk.red"]}
+  ],
+  "tests_added": [
+    {"path": "tests/runner/test_resume_reuse.py", "symbols": ["ResumeReuseTests"]},
+    {"path": "tests/panel/test_resumed_round.py", "symbols": ["ResumedRoundTest"]},
+    {"path": "tests/runner/test_resume_start.py", "symbols": ["ResumeStartTests.test_resumed_developer_is_running_when_the_red_repeats", "ResumeStartTests.test_refused_evidence_stops_with_its_cause_and_can_be_resumed_again"]},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "symbols": ["ResumptionRoundTests"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_resume.py", "reason": "gate e RED reprovados numa retomada passam a gravar a parada nova: assertRefused aceita o estado e a causa esperados nesses dois casos"},
+    {"path": "tests/runner/test_resume_start.py", "reason": "o RED passa a exigir também task_start e resume antes do primeiro gate, e o módulo recebe os casos de RED e de evidência reprovada"},
+    {"path": "tests/worktrees/test_runtime_tick.py", "reason": "dois excessos antes da sessão deixam a execução parada com a unidade gasta; o caso apaga os registros que dariam o PASS do mesmo commit e foi renomeado"},
+    {"path": "tests/worktrees/test_runtime_interruption.py", "reason": "classe nova para o processo encerrado durante os gates da retomada"},
+    {"path": "tests/run_group.py", "reason": "inclui test_resume_reuse.py no grupo recovery"}
+  ]
+}

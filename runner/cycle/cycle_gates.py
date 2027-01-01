@@ -113,8 +113,8 @@ class CycleGates:
 
     @property
     def _before_session(self) -> bool:
-        """On a resume, the gates repeated before the session run before the recorded attempt is adopted."""
-        return self.execution.document is None
+        """Whether this process has opened no session, so a round judges no delivery of its own."""
+        return self.execution.document is None or not any(event["event"] == "session" for event in self.records.events)
 
     def _clean_head(self, root: Path) -> str:
         state = reading.clean_checkout(root)
@@ -156,7 +156,7 @@ class CycleGates:
             # An experiment measures its own runs. An unreadable record could hide the last result, so all run.
             if self.experiment or (recorded := reuse.recorded_gates(self.target.common, self.records.events)) is None:
                 return None
-        wider = self._wider_passes(recorded)
+        wider = self._wider_passes(root, recorded)
         if wider is None:
             return None
         events, changeable = wider
@@ -171,15 +171,20 @@ class CycleGates:
 
         return decide
 
-    def _wider_passes(self, recorded: list[dict] | None) -> tuple[list[dict], tuple] | None:
+    def _wider_passes(self, root: Path, recorded: list[dict] | None) -> tuple[list[dict], tuple] | None:
         """The events of the case, with the files and directories that may change since a PASS. None reuses nothing.
 
         Recorded are the results of every cycle, read only before a session.
         """
         task = self._task()
         if task.get("id"):
+            files, directories = reuse.tracking_files(task["id"])
+            # Before a session of Flexus, any task or cycle counts, since its planning documents are known.
+            if recorded is not None and not self.target.consumer:
+                return reuse.in_history(root, recorded), (files | reuse.PLANNING_FILES,
+                                                          (*directories, *reuse.PLANNING_DIRECTORIES))
             events = reuse.cycle_events(self.target.common, self.records.events, bool(self.document))
-            return reuse.task_passes(events, task["id"], task.get("attempt")), reuse.tracking_files(task["id"])
+            return reuse.task_passes(events, task["id"], task.get("attempt")), (files, directories)
         if recorded is None:
             return None
         # Only a new cycle of Flexus may start from another commit, since its planning documents are known.
