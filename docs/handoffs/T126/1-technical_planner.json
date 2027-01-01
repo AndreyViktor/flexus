@@ -284,18 +284,6 @@
       "path": "docs/DOGFOODING.md",
       "symbols": [],
       "reason": "campo read_lines, regra da contagem, limites e versão 0.8.0"
-    },
-    {
-      "path": "docs/ARCHITECTURE.md",
-      "symbols": [],
-      "reason": "rereads no mapa de runner/records"
-    },
-    {
-      "path": "docs/evidence/T126.md",
-      "symbols": [],
-      "new": true,
-      "responsibility": "Liga cada critério ao teste e registra os limites da medida.",
-      "used_by": "a linha da T126 no backlog e a revisão"
     }
   ],
   "patterns": [
@@ -322,7 +310,8 @@
     "repeated_reads de uma sessão é null quando o registro não tem read_lines ou quando houve leituras e nenhuma foi medida. Com parte medida, é a contagem das medidas, e unmeasured_reads diz quantas faltam. Sessão 0.8.0 sem leitura alguma dá 0.",
     "As linhas do Read vêm da numeração do resultado, e não de offset e limit, porque o Claude Code corta um arquivo grande por conta própria. Nas transcrições locais do projeto, a numeração conferiu com a faixa informada pelo harness nos 409 resultados em que as duas existiam.",
     "Uma leitura que passa por pipe ou vai para arquivo fica sem medida, mesmo em cat arquivo | head -50. 2>/dev/null e 2>&1 não escondem a saída.",
-    "O relatório mostra a medida no JSON, como já faz com repeated_reads. O Markdown não tem essa coluna hoje e continua sem ela."
+    "O relatório mostra a medida no JSON, como já faz com repeated_reads. O Markdown não tem essa coluna hoje e continua sem ela.",
+    "files chegou ao limite de 30 itens. Também fazem parte do plano docs/ARCHITECTURE.md (rereads no mapa de runner/records) e docs/evidence/T126.md, novo, com a ligação de cada critério ao teste."
   ],
   "test_strategy": [
     "Sequência de T115 em scripts/flexus-worktree.py, com 1.636 linhas, na ordem dos resultados: 458-842, 1-56, 110-300, 350-460, 56-112, 300-350, 842-1025, 1500-1636, 1470-1500, 1358-1385 e, depois de uma edição, 376-615. Repetidas: 350-460, 56-112, 300-350, 842-1025 e 1470-1500, com 11 linhas repetidas ao todo.",
