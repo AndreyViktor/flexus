@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import copy
 import datetime
-import json
 from pathlib import Path
 import subprocess
 import threading
@@ -101,6 +100,17 @@ def _standing(common: Path, events: list[dict], at: str, known: dict | None) -> 
     recorded = live.recorded(common, at)
     checks = live.checks(events, at, known=known)
     return None if live.current_check(checks, recorded) else recorded, checks
+
+
+def _workflow(cycle: dict, task: dict) -> dict:
+    """The workflow of a cycle, with its steps. A runtime older than the workflows records none.
+
+    That one only knows the simple tasks, whatever else the backlog says.
+    """
+    if cycle["workflow"]:
+        return {key: cycle["workflow"][key] for key in ("name", "roles")}
+    name = declared.select(task.get("workflow", {}).get("origin") == "trivial")
+    return {"name": name, "roles": declared.defaults()[name]["roles"]}
 
 
 class Source:
@@ -205,16 +215,6 @@ class Source:
                        "seconds": middle([row for row in times if row["workflow"] == name], "seconds")}
                 for name, found in costs.by_workflow(done).items()}
 
-    def _running(self, cycle: dict, task: dict) -> dict:
-        """The workflow of a cycle, with its steps. A runtime older than the workflows records none.
-
-        That one only knows the simple tasks, whatever else the backlog says.
-        """
-        if cycle["workflow"]:
-            return {key: cycle["workflow"][key] for key in ("name", "roles")}
-        name = declared.select(task.get("workflow", {}).get("origin") == "trivial")
-        return {"name": name, "roles": declared.defaults()[name]["roles"]}
-
     def _step_usual(self, found: dict) -> Callable[[str], dict]:
         """What each step of a workflow usually takes. Gates and RED have only the time of the checks after a session."""
         names = {task["id"]: task["workflow"]["name"] for task in found["tasks"]}
@@ -234,7 +234,7 @@ class Source:
 
         def described(entry: dict) -> None:
             task = tasks.get(entry["task"], {})
-            entry.update(title=task.get("title"), workflow=self._running(entry, task))
+            entry.update(title=task.get("title"), workflow=_workflow(entry, task))
 
         def drawn(entry: dict, kept: dict | None, integrated: set, **options) -> dict | None:
             """The diagram of a described entry, which loses its events. None without the start of its task."""
@@ -281,7 +281,7 @@ class Source:
         cycles = self._cycles({(item["task"], item["attempt"]) for item in opened})
         live.link(cycles, opened)
         linked = {item["id"]: item for item in opened}
-        trial = self._experiment()
+        trial = trials.recorded(self.project, self.common)
         configured, flows, usual, described, drawn = self._drawer(found)
         about = milestones.describer(_read(self.project / ROADMAP))
         for cycle in cycles:
@@ -412,15 +412,6 @@ class Source:
             "condition": condition, "unknown": self.cuts.named(package.UNKNOWN), "mixed": self.cuts.named(package.MIXED),
             "compared": package.compared(self.cuts.conditions, done, self.delivered, self.document["time"])}}
 
-    def _experiment(self) -> dict | None:
-        try:
-            path = self.project / experiment.PROTOCOL
-            document = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
-            protocol = document and {"tasks": [task["id"] for task in document["tasks"]], "order": document["order"]}
-        except (OSError, ValueError, KeyError, TypeError):
-            protocol = None
-        return trials.trials(protocol, experiment.executions(self.common))
-
     def workflows(self) -> dict:
         return workflows.workflows(self.project, self.document, self.delivered, self._delivered(self.records),
                                    self.prices, self._runtime(), self._step_usual(self._board()))
@@ -457,7 +448,7 @@ class Source:
 
     def propose(self, changes: object) -> dict:
         cycles = self._cycles()
-        running, found = self._open(cycles), self._experiment()
+        running, found = self._open(cycles), trials.recorded(self.project, self.common)
         promoted, harness = self._runtime(), workflows.harness_in_use(self.delivered)
         made = proposal.propose(self.project, changes, promoted, harness=harness,
                                 running=running["task"] if running and running["cycle"] not in self.trials else None,

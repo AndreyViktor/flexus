@@ -9,7 +9,8 @@
     "A mudança é detectada pela comparação dos registros da tarefa: arquivo inalterado devolve os mesmos objetos.",
     "panel/parts.py e panel/openings.py são módulos próprios na pasta do painel, porque live.py já passava de 500 linhas e source.py se aproxima desse limite.",
     "Um pedido recebe uma cópia rasa de Source, e refresh só troca atributos, sem alterar os objetos da leitura anterior.",
-    "A primeira leitura depois de iniciar o painel continua acima de 1 s, e o limite está na evidência."
+    "A primeira leitura depois de iniciar o painel continua acima de 1 s, e o limite está na evidência.",
+    "trials.recorded e _workflow saíram de Source, sem mudar regra, para a classe não crescer."
   ],
   "deviations": [],
   "components": [
