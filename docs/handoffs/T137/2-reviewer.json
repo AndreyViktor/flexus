@@ -1,0 +1,63 @@
+{
+  "version": "0.6.0",
+  "task": "T137",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Os quatro critérios estão provados. Numa cópia dos registros reais, comparei 296 respostas do código anterior e do novo, com o relógio fixo: todas iguais. Retirei 8 ciclos e os devolvi em partes: a leitura incremental deu sempre o mesmo que uma leitura nova. Em 200 pedidos de 8 threads, com os registros mudando, nenhuma resposta saiu errada. Cinco mutações minhas em Source.reading, parts.py e openings.py: três reprovaram. A da tabela de preços não importa, porque ela só muda com outra instalação, e a outra é R2. Das oito não notadas, source.py:144 só custa tempo, parts.py:18 não muda resultado, __main__.py:152 e 159 são código só movido, e as demais são R1 e R2. Para a pessoa saber: com 8 gates e o arquivo de consumo de 3,8 MB regravado antes de cada leitura, 5 de 24 respostas levaram de 1,0 a 1,3 s. Durante os gates a sessão já terminou e só os eventos mudam, caso em que todas ficaram abaixo de 0,9 s. A primeira leitura passa de 1 s, como a evidência diz.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "docs/evidence/T137.md: três medições livres e três com gates, sem e com mudança. Medi de novo, com 8 gates reais ao mesmo tempo, o limite deste Mac, e carga de 21 a 25: 24 leituras sem mudança, de 0,24 a 0,66 s, e 24 com o arquivo de eventos regravado, de 0,40 a 0,86 s. Livre: 0,12 s e 0,22 s."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/panel/test_speed.py, PartsTest: conta as chamadas a report.build. Sem mudança, nenhuma. Com uma sessão nova da T002, só uma, com os registros da T002. Com mudança só no backlog, nenhuma. Li report.build: sessões, qualidade, tempo e workflow de uma tarefa não dependem do backlog nem de outra tarefa."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/panel/test_speed.py, TogetherTest: com Workflows presa num evento, Status responde. Numa cópia, devolver a própria Source em vez da cópia reprovou o caso da leitura que não muda durante outra. O lock do painel só protege a lista de projetos."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "Nenhum teste existente mudou, e o gate panel passou. 296 respostas iguais entre dc0e70a e c720d88 sobre os registros reais: todas as telas, os três filtros de Estatísticas, tarefas, sessões e ciclos. test_the_parts_are_the_ones_of_the_whole_report compara as partes com o relatório inteiro."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": null,
+      "file": "panel/__main__.py",
+      "problem": "Nenhum teste prova a ligação do painel com o experimento. Numa cópia, trocar por False o trial de Panel.post, ou por None o de Source.status, passou em todos os testes de painel que rodam sem abrir porta. Com a primeira troca, control.act deixaria de recusar a pausa ou o cancelamento durante um ciclo do experimento. Com a segunda, Status deixaria de saber que o experimento terminou. A regra é anterior, mas a tarefa moveu as duas linhas. O código atual está certo.",
+      "correction": "Um caso que peça /api/action com um ciclo do experimento em andamento e espere a recusa, e um de trials.recorded com um protocolo e execuções gravados em disco.",
+      "cause": {
+        "description": "os testes cobrem control.act, Source.experimenting e trials.trials separados, sem a ligação entre eles",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "panel/parts.py",
+      "problem": "Parts.update trata à parte os registros sem tarefa, com [None] * (None in records), mas esse caminho nunca dá resultado: report.build falha com um registro sem tarefa, antes e depois desta tarefa. Reproduzi com uma sessão de task null. Por isso nenhum teste nota a troca da condição.",
+      "correction": "Tirar o caso None da lista de tarefas e o tipo None da chave de _kept.",
+      "cause": {
+        "description": "o caso foi previsto sem conferir que o relatório não o aceita",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "exception": {
+    "approved": true,
+    "reason": "O perfil lightweight não tem planner nem tester. O developer acrescentou seis testes, e a evidência diz quais falham no código anterior."
+  }
+}
