@@ -761,6 +761,15 @@ A suíte `tests/runner` roda em quatro gates que executam ao mesmo tempo, `runne
 - **Ordem.** O executor inicia os comandos na ordem do [catálogo](../quality-gates/dogfood.json), até `parallel` ou o número de CPUs. Os gates mais longos vêm primeiro, para não esperarem vaga.
 - **Vigência.** O catálogo novo só vale depois da promoção. Até lá, o ciclo roda o gate `runner` inteiro. A rodada da própria promoção roda o `runner` e os grupos. Depois dela, um commit sem `tests/run_group.py`, como o de uma branch de execução antiga, reprova nos quatro grupos até ser atualizado.
 
+## Gates de tests/worktrees
+
+Cada arquivo `test_runtime_*.py` de `tests/worktrees` roda em um gate `worktrees-*`. A exceção é `test_runtime_tick.py`, o mais demorado, que roda em dois, escolhidos pela classe com `-k`:
+
+- `worktrees-tick` roda `TickTests`: as janelas de cota e a retomada automática de um projeto.
+- `worktrees-projects` roda `ProjectsTests` e `ScheduleTests`: um `tick` sobre vários projetos e os agendamentos que o chamam.
+
+O gate `config` reprova, com o nome do teste, quando uma classe ou um arquivo novo de `tests/worktrees` fica fora dos gates ou roda em mais de um, em [test_worktree_gates.py](../tests/config/test_worktree_gates.py). O catálogo novo só vale depois da promoção. Até lá, o ciclo roda o arquivo inteiro em `worktrees-tick`.
+
 ## Promover e reativar
 
 Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status` para obter os commits validados.

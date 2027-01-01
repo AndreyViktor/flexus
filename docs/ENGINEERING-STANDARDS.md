@@ -8,6 +8,8 @@ O [catálogo de dogfooding](../quality-gates/dogfood.json) define os comandos do
 
 A suíte `tests/runner` roda em [grupos](DOGFOODING.md#grupos-do-gate-runner), um gate por grupo. Um arquivo `test*.py` novo ali entra em um grupo de [tests/run_group.py](../tests/run_group.py), e sem isso os gates `runner-*` reprovam.
 
+Em `tests/worktrees`, um arquivo `test*.py` novo, ou uma classe nova em `test_runtime_tick.py`, entra em [um gate do catálogo](DOGFOODING.md#gates-de-testsworktrees), e sem isso o gate `config` reprova.
+
 O gate `code-limits` confere os [limites do código](GATES.md#limites-do-código) que a tarefa mexeu. Instale `requirements-dev.txt` no `.venv`. Antes do commit, o developer mede a própria entrega com o mesmo verificador, informando o commit inicial da tarefa:
 
 ```sh
