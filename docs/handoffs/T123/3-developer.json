@@ -1,0 +1,42 @@
+{
+  "version": "0.6.0",
+  "task": "T123",
+  "role": "developer",
+  "summary": "O task_start grava o uso e a versão do pacote de contexto (evento 0.18.0), as 5 abas de Estatísticas têm o filtro por grupo, e Custos e Desempenho comparam os dois grupos.",
+  "evidence": ["docs/evidence/T123.md"],
+  "decisions": [
+    "context_package.facts grava context_builder false para um estado sem a chave, e null nos dois campos sem estado.",
+    "Os estados são lidos só quando uma aba pede, uma vez a cada mudança dos registros, sem cache por arquivo: a leitura levou cerca de 0,01 s neste repositório.",
+    "Um evento sem tarefa fica no recorte de um grupo quando o ciclo dele rodou uma tarefa do grupo.",
+    "Source.costs, performance, quality, comparison e compared_tasks aceitam um recorte opcional e, sem ele, respondem sobre todas as entregas, como antes.",
+    "A propriedade same saiu da aba Tarefas: a tela Estatísticas agora mantém a página em qualquer releitura da mesma aba."
+  ],
+  "deviations": [
+    {"reason": "estado, evidência e próximo passo da tarefa", "paths": ["docs/TASKS.md", "docs/PROGRESS.md"]}
+  ],
+  "components": [
+    {"path": "runner/records/context_package.py", "symbols": ["VERSION", "facts"]},
+    {"path": "panel/package.py", "symbols": ["recorded", "conditions", "lasted", "compared"]},
+    {"path": "panel/statistics.py", "symbols": ["Cut", "Cuts", "costs", "performance", "quality", "comparison", "compared_tasks"]},
+    {"path": "panel/source.py", "symbols": ["Source.refresh", "Source.statistics"]},
+    {"path": "panel/__main__.py", "symbols": ["STATISTICS", "Panel.get"]},
+    {"path": "panel/static/package.js", "symbols": ["query", "filter", "groups"]},
+    {"path": "runner/records/versions.py", "symbols": ["EVENT_HISTORY"]}
+  ],
+  "tests_added": [
+    {"path": "tests/panel/test_package.py", "symbols": ["StatesTest", "ComparedTest"]},
+    {"path": "tests/panel/test_source.py", "symbols": ["PackageFilterTest"]},
+    {"path": "tests/panel/test_server.py", "symbols": ["ServerTest.test_the_tabs_of_statistics_answer_with_the_context_package_filter"]},
+    {"path": "tests/panel/test_statistics.py", "symbols": ["StatisticsTest.test_the_filter_is_in_every_tab_and_stays_between_them", "StatisticsTest.test_costs_and_performance_compare_the_two_groups", "StatisticsTest.test_unknown_tasks_are_counted_and_named", "StatisticsTest.test_a_filter_shows_the_deliveries_in_place_of_the_experiment"]}
+  ],
+  "test_changes": [
+    {"path": "tests/runner/test_events.py", "reason": "Versão atual 0.18.0 e chaves novas de task_start: confere a versão do pacote, o caso sem a escolha e sem estado, e o evento 0.5.0 montado nos testes deixa de levar as chaves novas."},
+    {"path": "tests/runner/test_versions.py", "reason": "Acrescenta a versão 0.18.0 ao histórico esperado, e os casos de versão futura passam a usar 0.19.0."},
+    {"path": "tests/panel/app_case.py", "reason": "Uma visita que não é endereço clica no controle com aquela data-key, para provar o filtro."},
+    {"path": "tests/panel/test_source.py", "reason": "A fixture de ciclo parte das chaves atuais de task_start e aceita tarefa e uso do pacote. Casos do filtro acrescentados."},
+    {"path": "tests/panel/test_comparison.py", "reason": "A fixture de task_start parte das chaves atuais, porque o evento na versão atual exige as novas."},
+    {"path": "tests/panel/test_diagram.py", "reason": "A fixture de task_start parte das chaves atuais, porque o evento na versão atual exige as novas."},
+    {"path": "tests/panel/test_server.py", "reason": "A resposta de costs passou a trazer package, então o caso sem registros compara as três chaves anteriores. Caso dos endereços com o filtro acrescentado."},
+    {"path": "tests/panel/test_statistics.py", "reason": "As respostas simuladas vêm de Source.statistics, como o servidor as dá, nas três condições. Casos do filtro e do cartão acrescentados."}
+  ]
+}
