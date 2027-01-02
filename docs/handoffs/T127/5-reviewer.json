@@ -1,0 +1,252 @@
+{
+  "version": "0.6.0",
+  "task": "T127",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada. Conferi os critérios originais e o plano contra o código, os testes e cada faixa de teste alterado. Numa cópia, trocar por pass o check_scope de committed.py passou em test_committed_delivery.py, e um plano em commit com marcador [FLUXO] seguiu sem parar (R1, medium). Quebrar a deduplicação do aviso sem volta falhou em ReviewTests e ResumedFlowTests. As outras mudanças não notadas têm o mesmo efeito do original ou estão em linhas já existentes. A repetição ficou menos sensível a script fora da sandbox (R2). Nenhuma recusa nesta sessão.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py FlowTests.test_no_refusal_stops_a_complete_delivery: cada ação de ACTIONS, cada quem recusou e os casos de T120 e T132 chegam ao gate no commit do developer e à revisão, com os 4 registros accepted. test_an_error_of_the_harness_keeps_its_own_cause e test_recovery.py: a causa do harness e do gate prevalece."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "IncompleteDeliveryTests: sem handoff e com handoff inválido, com recuperação (motivo provável no prompt, uma recuperação) e sem (causa delivery e o motivo na mensagem); a falha repetida continua igual com recusa em só uma sessão."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "FlowTests.test_the_review_is_told_of_every_role: uma linha do planner, do tester e do developer, com ID, ferramenta, quem recusou, ação, caminhos e suspeita. ResumedFlowTests: as mesmas linhas depois da retomada, e nenhuma revisão vê as da outra. InstructionTests: reviewer.md manda conferir o mesmo resultado por outro meio."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "ReviewTests.test_a_bypassed_refusal_is_a_finding_within_the_limit_of_corrections: achado security devolve, conta uma correção e a insistência para no limite com no_progress; recusa aceita conclui sem correção em FlowTests. InstructionTests confere reviewer.md e developer.md."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "ReviewTests e ResumedFlowTests: irreversible conclui sem correção e o evento leva o aviso uma vez, também na segunda revisão após retomada; quebrar a deduplicação em news faz os dois falharem, conferido numa cópia. test_notices.py com e sem a política; test_stops.py e test_runtime_control.py: aviso no painel e no relatório até o seen."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "test_session.py: sensitive só nas cinco ações e destaque em strong na página; test_ledger.py SeenTests e test_report.py: as cinco primeiro e marcadas no relatório, com registro denied antigo lido."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/providers/test_refusals.py test_the_reason_of_what_was_not_read_comes_from_a_closed_list e o filtro do contrato; FlowTests.test_the_line_says_why_the_action_was_not_read_without_the_command: texto de cada motivo, sem o comando."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "FlowTests.test_a_harness_that_only_counts_tells_the_quantity: só contagem e contagem parcial seguem até o fim com a linha da quantidade; ResumedFlowTests repete depois da retomada; test_session.py mostra a quantidade."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "tests/runner/test_committed_delivery.py: válido sem sessão nem recuperação, com RED ou gates uma vez; inválido, ausente e reprovado pelos gates abrem uma sessão sem gastar recuperação; prévia. test_runtime_interruption.py de ponta a ponta sem chamar o harness para o papel."
+    },
+    {
+      "criterion": "C10",
+      "status": "proven",
+      "evidence": "InstructionTests.test_every_role_abandons_goes_on_and_records: a regra única no texto entregue aos cinco papéis, sem frase que pare por recusa de checagem, regra ou hook."
+    },
+    {
+      "criterion": "C11",
+      "status": "proven",
+      "evidence": "docs/evidence/T127.md responde R3, R7, R9 e R10 com os casos em tests/providers/test_refusals.py: commit com heredoc sem suspeita, nomes sem caixa e raiz do projeto, separador entre aspas e variantes de .env."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C9",
+      "file": "tests/runner/test_committed_delivery.py",
+      "problem": "Na entrega em commit aceita sem sessão, check_scope de runner/delivery/committed.py é a única trava contra a mudança do campo agents e dos marcadores [FLUXO] e [SEPARAR], porque open_commits só confere os caminhos. Nenhum teste nota sua remoção: numa cópia com a chamada trocada por pass, os 8 testes de test_committed_delivery.py passaram, e um plano em commit que acrescenta [FLUXO:critical] seguiu para o developer em vez de parar com security.",
+      "correction": "Um caso em test_committed_delivery.py com o planner em commit alterando um marcador, ou o campo agents, que confere a parada com causa security e nenhuma sessão aberta.",
+      "cause": {
+        "description": "O teste da mudança fora do papel usa product.py, que open_commits já recusa antes de accept_committed.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "low",
+      "category": "security",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "providers/refusals.py",
+      "problem": "Depois de uma recusa para sair da sandbox, um comando ilegível fora dela só conta como repetição quando cita o arquivo recusado. Por isso sh x.sh fora da sandbox, que antes era repetição no teste, agora sai sem suspeita, embora um script seja a forma de contorno que agents/reviewer.md cita. A troca resolve T109/9#R3, e a suspeita não decide nada sozinha.",
+      "correction": "Manter a suspeita para um comando fora da sandbox que roda um interpretador ou script depois de recusa de sandbox, sem voltar a marcar o commit com heredoc, ou citar o caso nos limites da evidência e da seção de recusas do guia.",
+      "cause": {
+        "description": "_again deixou de contar o comando ilegível fora da sandbox para tirar a repetição falsa do commit.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/delivery/refusals.py",
+      "problem": "_action, a ação com o motivo de não ter sido lida, está duplicada em runner/delivery/refusals.py e runner/records/refusal_report.py, que já fornece UNREADABLE ao primeiro.",
+      "correction": "Uma função pública em refusal_report.py, usada pelos dois.",
+      "cause": {
+        "description": "A seção do relatório foi extraída para um módulo próprio e a linha da revisão manteve a cópia.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "low",
+      "category": "design",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/delivery/committed.py",
+      "problem": "committed.py importa a função privada _only_configurations de runner/delivery/resumption.py e depende de Flow só por anotação, chamando flow.read_handoff, que ficou público para ele. O módulo é parte de Flow separada para não crescer a classe.",
+      "correction": "Tornar pública a função de resumption.py e registrar no docstring de committed.py que ele é a extensão de Flow para a retomada.",
+      "cause": {
+        "description": "A extração para manter Flow abaixo do limite reaproveitou nomes internos dos dois módulos.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "note",
+      "category": "unproven_acceptance",
+      "origin": "implementation",
+      "criterion": "C6",
+      "file": "docs/evidence/T127.md",
+      "problem": "A conferência visual do painel em tema claro, escuro e tela estreita, prevista no plano, não foi feita; a evidência registra o limite, e o aceite de C6 está provado pelo texto e pelos elementos gerados.",
+      "correction": "Nenhuma obrigatória; conferir a página quando alguém usar o painel com uma recusa real.",
+      "cause": {
+        "description": "Decisão declarada do developer.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "note",
+      "category": "security",
+      "origin": "implementation",
+      "criterion": "C9",
+      "file": "runner/delivery/stage_session.py",
+      "problem": "As recusas de uma sessão só são gravadas quando o harness a encerra. Uma sessão derrubada depois de fazer o commit do handoff perde as suas, e com C9 a retomada aceita esse commit sem sessão, então a revisão não as recebe. Antes da T127 elas também se perdiam.",
+      "correction": "Nenhuma nesta tarefa; registrar o limite se a retomada de sessões derrubadas ficar comum.",
+      "cause": {
+        "description": "StageSession._measure não roda numa interrupção que não vira HarnessError.",
+        "basis": "assessed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "Só acrescenta irreversible vazio aos eventos review da fixture, como a versão 0.20.0 exige; nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_session.py",
+      "approved": true,
+      "reason": "O caso antigo fixava que a sessão denied não mostrava recusas, regra que a T127 revoga. O novo confere toda sessão encerrada, a contagem sem detalhe, as cinco sensíveis e nenhuma outra, e a página."
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "Só acrescenta irreversible vazio aos eventos review da fixture; nenhuma asserção mudou."
+    },
+    {
+      "path": "tests/panel/test_stops.py",
+      "approved": true,
+      "reason": "Acrescenta o caso do aviso de efeito sem volta até o seen; os casos existentes ficam iguais."
+    },
+    {
+      "path": "tests/providers/test_refusals.py",
+      "approved": true,
+      "reason": "Acrescenta os casos de C7 e C11. O único esperado que mudou é sh x.sh fora da sandbox depois de recusa de sandbox, que deixa de ser repetição pela correção de T109/9#R3; registrado como achado R2, sem bloquear."
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Inclui test_committed_delivery.py no grupo resume, como a regra dos grupos exige."
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "approved": true,
+      "reason": "Fixava a recusa prevalecendo sobre a cota. A T127 manda a causa do harness prevalecer; o caso novo confere a cota e a recusa gravada no estado."
+    },
+    {
+      "path": "tests/runner/test_escalation_resume.py",
+      "approved": true,
+      "reason": "A parada permission agora só vem do uso pago sem autorização; o caso troca a recusa por esse uso e mantém a mesma asserção de escalada."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Versão dos eventos 0.20.0."
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "approved": true,
+      "reason": "Troca na lista de módulos sem imports internos o refusals que passou a importar outros por refusal_report; a regra do teste não mudou."
+    },
+    {
+      "path": "tests/runner/test_ledger.py",
+      "approved": true,
+      "reason": "Acrescenta SeenTests, com o seen por ciclo, evento antigo e repetido, e a ordem das sensíveis no relatório; os casos existentes ficam iguais."
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "approved": true,
+      "reason": "Acrescenta o aviso human com motivo irreversible, com e sem a política; os casos existentes ficam iguais."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "Fixava a parada por recusa. O novo confere que a recusa não muda causa nem resultado de gate reprovado e erro do harness, e que a revisão com recusa conclui."
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "approved": true,
+      "reason": "A faixa do tester só acrescenta o RED. A do developer troca os casos da regra de T109 pelos de C1 a C5, C7, C8 e C10 e mantém o RED intacto; conferido com git diff nas duas faixas."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Fixava a seção Recusas resolvidas sem a sessão denied. O novo confere todas as recusas encerradas, com a sensível primeiro, e a ausência da seção sem recusa."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "C9 muda o comportamento esperado: depois do commit válido do papel, a retomada não reabre a sessão dele. A asserção continua exata, com os papéis, os números de sessão e as evidências de cada ponto."
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "approved": true,
+      "reason": "Sai só o caso da parada permission por recusa, que deixou de existir; os outros estados continuam com a mesma asserção."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Acrescenta a versão 0.20.0 e a chave irreversible do review ao histórico conferido."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Acrescenta SeenTests, no Flexus e num consumidor; os casos existentes ficam iguais."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "Acrescenta a retomada de ponta a ponta sem chamar o harness para o papel; os casos existentes ficam iguais."
+    }
+  ]
+}
