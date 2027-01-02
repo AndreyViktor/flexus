@@ -66,6 +66,8 @@ class ExecutorCase(RepositoryCase):
         self.book.authorize(lambda steps, started: [])
 
     def deliver(self, task, *, approved=True):
+        # The Runner writes the initial commit of each attempt when it opens the task.
+        git(self.root, "update-ref", f"refs/flexus/task-base/{task}", "HEAD")
         self.states[task] = "DONE"
         self.save_backlog()
         if approved:
@@ -309,6 +311,19 @@ class StopTests(ExecutorCase):
                 self.book.path.unlink(missing_ok=True)
                 self.notices.clear()
                 self.check(outcome, reason)
+
+    def test_an_approval_of_an_earlier_attempt_does_not_count(self):
+        self.deliver("T001")
+        self.states["T001"] = "TODO"
+        self.save_backlog()
+
+        def unverified(tasks):
+            self.deliver("T001", approved=False)
+            self.record("T001", tasks, "stopped")
+            return 1
+
+        self.check(unverified, "failed")
+        self.assertEqual((len(self.launched), self.promoted), (1, []))
 
     def waiting(self, **cycle):
         return self.ends("waiting_quota", 3, "quota",

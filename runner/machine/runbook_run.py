@@ -12,7 +12,7 @@ from typing import Callable
 from runner.cycle.backlog import parse_tasks
 from runner.cycle.checkouts import git
 from runner.cycle.cycle import LIMIT, RESUME, WAIT as NOT_DUE, scheduled_event
-from runner.cycle.refs import ancestor, completed_ref
+from runner.cycle.refs import ancestor, completed_ref, task_base_ref
 from runner.executions import PRINCIPAL
 from runner.machine import limits, runbook, state
 from runner.machine.locks import Busy, exclusive
@@ -275,8 +275,13 @@ class Executor:
     def _unapproved(self, tasks: list[str]) -> list[str]:
         """The tasks that are not DONE at HEAD with the approval that the Runner recorded."""
         done = {task.id for task in self._backlog() if task.state == "DONE"}
-        return [task for task in tasks
-                if task not in done or not ancestor(self.root, completed_ref(task), "HEAD")]
+        return [task for task in tasks if task not in done or not self._approved(task)]
+
+    def _approved(self, task: str) -> bool:
+        """The Runner keeps the ref of an earlier approval when a task reopens. Only one that descends from the
+        initial commit of the current attempt counts."""
+        approval = completed_ref(task)
+        return ancestor(self.root, task_base_ref(task), approval) and ancestor(self.root, approval, "HEAD")
 
     def _done(self, tasks: list[str], document: dict | None) -> Done | None:
         if self._unapproved(tasks):

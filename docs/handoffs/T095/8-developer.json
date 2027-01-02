@@ -1,0 +1,23 @@
+{
+  "version": "0.6.0",
+  "task": "T095",
+  "role": "developer",
+  "summary": "Correção de R7: o roteiro só conta como aprovada a tarefa cuja aprovação é da tentativa atual.",
+  "evidence": ["docs/evidence/T095.md"],
+  "decisions": [
+    "A ref completed só vale quando descende de refs/flexus/task-base da tarefa, que o Runner grava ao abrir cada tentativa, e é ancestral do HEAD. Sem a ref do commit inicial, a tarefa não conta como aprovada.",
+    "R3 a R6 não têm severidade high e ficaram sem alteração."
+  ],
+  "deviations": [],
+  "components": [{"path": "runner/machine/runbook_run.py", "symbols": ["Executor._approved", "Executor._unapproved"]}],
+  "tests_added": [{"path": "tests/runner/test_runbook_run.py", "symbols": ["StopTests.test_an_approval_of_an_earlier_attempt_does_not_count"]}],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "reason": "acrescenta o caso de R7, e a entrega simulada passa a gravar a ref task-base, como o Runner faz ao abrir a tentativa"
+    }
+  ],
+  "resolutions": [
+    {"finding": "R7", "action": "a aprovação de uma tentativa anterior deixa de concluir o passo: o roteiro para, não abre o seguinte e não promove"}
+  ]
+}
