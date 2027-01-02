@@ -15,7 +15,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from providers.contract import HarnessError, Metrics
+from providers.contract import HarnessError
 from runner.cycle import cycle
 from runner.delivery.delivery import altered_tests
 from runner.machine import state
@@ -227,14 +227,12 @@ class TransitionTests(DeliveryCase):
 
         self.recoveries = 0
         start = self.git("rev-parse", "HEAD")
-        for planner, denials, expected in (
-            (interrupt, 0, ("interrupted", "interrupted")), (broken, 0, ("stopped", "unknown")),
-            (outside, 0, ("stopped", "security")), (self.plan, 1, ("stopped", "permission")),
-            (lambda: self.state("IN_PROGRESS"), 0, ("stopped", "delivery")),
+        for planner, expected in (
+            (interrupt, ("interrupted", "interrupted")), (broken, ("stopped", "unknown")),
+            (outside, ("stopped", "security")), (lambda: self.state("IN_PROGRESS"), ("stopped", "delivery")),
         ):
             with self.subTest(expected=expected):
                 self.sessions.clear()
-                self.metrics = {1: Metrics(1.0, denials=denials)}
                 with self.assertRaises((RuntimeError, KeyboardInterrupt)):
                     self.run_task(**{PLANNER: [planner]})
                 document = self.execution.history[-1]

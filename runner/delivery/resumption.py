@@ -133,6 +133,8 @@ class Resumption:
     last: str
     # Commits of the open role, made by sessions that the Runner did not accept.
     commits: tuple[str, ...] = ()
+    # The approval whose final verification did not end, reviewed again.
+    reopened: dict | None = None
 
     @property
     def cause(self) -> str:

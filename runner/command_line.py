@@ -118,6 +118,10 @@ def add_execution_commands(commands) -> None:
     add_execution_option(cancel)
     cancel.add_argument("--reason", required=True, choices=tuple(REASONS),
                         help="motivo do cancelamento. Somente quality conta como falha de qualidade")
+    seen = commands.add_parser(
+        "seen", help="marca como vistos os avisos de efeito sem volta de uma tarefa, que saem do painel e do relatório")
+    add_project_option(seen)
+    seen.add_argument("--task", required=True, metavar="TNNN", help="tarefa do aviso")
 
 
 def add_version_commands(commands) -> None:

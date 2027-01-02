@@ -6,10 +6,9 @@ from typing import TYPE_CHECKING
 
 from providers import Agent, HarnessError
 from providers.contract import Metrics
-from runner.delivery.handoff_checks import check_denials
 from runner.delivery.session import open_session
 from runner.machine.state import SESSION_ID
-from runner.records import telemetry
+from runner.records import refusal_report, telemetry
 from runner.records.moments import now
 
 if TYPE_CHECKING:
@@ -57,7 +56,7 @@ class StageSession:
         self.delivery.records.progress(self._entry(known, None))
 
     def open(self, root: Path, prompt: str) -> None:
-        """Run the session until the harness ends it. A refused permission stops the delivery."""
+        """Run the session until the harness ends it."""
         delivery = self.delivery
         try:
             self.started_at = now()
@@ -66,25 +65,25 @@ class StageSession:
                                    identify_process=delivery.execution.identify_process, progress=self._progress)
             self._measure(session)
         except HarnessError as exc:
-            # A refused permission replaces the cause, not what the harness reported.
             self._measure(exc)
             self.reported = {"renews_at": exc.renews_at, "limit": exc.limit}
-            check_denials(self.task_id, self.role, self.metrics, str(exc))
             raise
         finally:
             self.ended_at = now()
             if self.overage:
                 delivery.charge()
-        check_denials(self.task_id, self.role, self.metrics)
 
     def _measure(self, ended) -> None:
         """Keep the numbers of a session that ended or of the error that ended it."""
         self.metrics, self.overage, self.observed = ended.metrics, self.overage or ended.overage, ended.observed_model
+        if self.refusals():
+            # Kept whatever the result and before the handoff is read, so a resumption still tells the review.
+            self.delivery.execution.refused(self.refusals())
 
     def refusals(self) -> list[dict]:
-        """The refused permissions that the session resolved by itself."""
-        return [{"role": self.role, "session": self.number, **{key: item[key] for key in
-                 ("tool", "by", "action", "paths")}} for item in self.metrics.refusals or ()]
+        """The refused permissions of the session, with the count of those that the harness did not detail."""
+        return [{"role": self.role, "session": self.number, **item}
+                for item in refusal_report.items(self.number, self.metrics.denials, self.metrics.refusals)]
 
     def record(self, result: str | None, cause: str | None) -> None:
         self.delivery.records.record(self._entry(self.metrics, result, cause, **self.reported))

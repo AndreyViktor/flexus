@@ -98,7 +98,7 @@ Milestone é cada linha de uma tabela do roadmap com as colunas `Fase` e `Tarefa
 
 **Conferência inicial.** Antes da primeira tarefa, um cartão mostra que o ciclo confere o projeto, há quanto tempo, o usual, a rodada de gates por dentro, e a tarefa esperada com o diagrama. A espera pela vez dos gates aparece separada. Se um gate reprovar ou o Runner sumir, o cartão diz qual foi e que nenhuma tarefa começou, até outro ciclo. No diagrama, a conferência é a caixa **Conferência**, só na primeira tarefa do ciclo, e o tempo dela não entra no da tarefa. Em Projetos, a coluna Agora diz conferência inicial.
 
-**Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas, arquivos lidos e as [recusas resolvidas](DOGFOODING.md#recusa-resolvida). O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
+**Detalhe da sessão.** Abre sob o diagrama, em Status, e sob a etapa clicada, em Tarefas. Mostra custo, duração, entrega, crescimento do contexto, ferramentas, arquivos lidos e as [permissões recusadas](DOGFOODING.md#permissão-recusada) de qualquer sessão encerrada, com o motivo quando a ação não pôde ser lida, a suspeita de repetição e destaque para push, credencial, custo, rede e escrita fora do projeto. O endereço guarda a sessão aberta, então dá para voltar e compartilhar o link no mesmo computador. Esc fecha.
 
 **Ciclos.** Um ciclo retomado mostra que retomou outro na caixa Retomada, sem link entre os ciclos. Uma tarefa aberta mostra o mesmo diagrama de Status, só com as passagens, os gates, o tempo e o custo daquele ciclo. O título do cartão conta as tarefas concluídas; quando alguma não tem resultado registrado, diz só quantas tarefas o ciclo tem e que o resultado não foi registrado. Etapa feita antes aparece como "em ciclo anterior", e etapa sem nada registrado como "sem registro". Os limites de correção e recuperação contam a entrega inteira até aquele ciclo. A duração vai do primeiro registro ao fim, ou ao último registro quando o Runner sumiu, sem o intervalo até a retomada, que fica na caixa Parada, e com a espera pela vez dos gates, informada ao lado. A parada na conferência inicial fica na caixa Conferência. A lista das tarefas que não começaram vem do primeiro ciclo da cadeia que registrou o início; sem ele, a tela diz o que o registro não informa, sem deduzir do backlog de hoje. O experimento não entra, e o ciclo em execução é acompanhado em Status. A tela mostra os 10 mais recentes, e um botão mostra todos.
 
@@ -121,6 +121,8 @@ Milestone é cada linha de uma tabela do roadmap com as colunas `Fase` e `Tarefa
 | Vazio | Projeto novo, sem ciclo, sem custo ou sem backlog |
 | Dado ausente | Um registro antigo não tem o campo. A tela mostra "—" e nunca zero |
 | Erro de leitura | Mantém os últimos valores e avisa |
+
+**Efeito sem volta.** Quando a revisão confirma que uma ação recusada aconteceu por outro meio e não pode ser desfeita, Status mostra um alerta com a tarefa, a ação e o comando `seen` pronto para copiar. Ele fica até uma pessoa rodar o comando. O painel só lê, então não há botão. [Regra](DOGFOODING.md#permissão-recusada).
 
 **Cores de alerta.** Vermelho é falha, Runner encerrado ou backlog que o Runner recusa. Amarelo é espera, pausa ou lentidão. Uma tarefa que espera uma pessoa não é um alerta urgente.
 

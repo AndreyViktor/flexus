@@ -61,7 +61,7 @@ class Metrics:
     # Each response once, in order of arrival: [model, uncached, cache write, cache read, output]. None without them.
     # The output is the final count of the message, or null when the harness did not report it.
     responses: list[list] | None = None
-    # Refused permissions of the session: tool, by, action, paths and repeated. None when a detail is missing.
+    # Refused permissions of the session: tool, by, action, why, paths and repeated. None when a detail is missing.
     refusals: list[dict] | None = None
 
 
@@ -151,6 +151,7 @@ def _refusal(item: object) -> bool:
     """Only values of closed lists and paths inside the project."""
     return (isinstance(item, dict) and item.get("tool") in (*refusals.TOOLS, "other")
             and item.get("by") in (*refusals.REASONS, None) and item.get("action") in refusals.ACTIONS
+            and item.get("why") in (*refusals.WHY, None)
             and type(item.get("repeated")) is bool and isinstance(item.get("paths"), list)
             and all(isinstance(path, str) and not Path(path).is_absolute() and ".." not in Path(path).parts
                     for path in item["paths"]))
@@ -233,7 +234,7 @@ class Transcript:
         values["reads"], values["read_lines"] = self.files.kept()
         found = self.metrics.get("refusals")
         if isinstance(found, list) and all(map(_refusal, found)):
-            values["refusals"] = [{key: item[key] for key in ("tool", "by", "action", "paths", "repeated")}
+            values["refusals"] = [{key: item.get(key) for key in ("tool", "by", "action", "why", "paths", "repeated")}
                                   for item in found]
         if self.usage:
             # Without a final count, the output of a response is null, never its initial usage.

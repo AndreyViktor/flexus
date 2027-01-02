@@ -51,7 +51,7 @@ class CorrectionDiagramTest(unittest.TestCase):
         """A cycle of T001 whose review asked for a correction: developer, gates, review, correction, developer again."""
         standard = declared.record(declared.STANDARD, declared.defaults()[declared.STANDARD], "default")
         common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "cycle": CYCLE}
-        review = {"round": 1, "verdict": "changes_requested", "handoff_version": "0.4.0",
+        review = {"round": 1, "verdict": "changes_requested", "handoff_version": "0.4.0", "irreversible": [],
                   **dict.fromkeys(("criteria", "category", "origin", "basis", "previous"), {}),
                   "severity": {"high": 1, "medium": 0, "low": 0, "note": 0}}
         items = [
@@ -65,7 +65,7 @@ class CorrectionDiagramTest(unittest.TestCase):
             event("session", 4, role=DEVELOPER, session=3),
             gate("task", 5, 6),
             event("session", 6, role=REVIEWER, session=4),
-            event("review", 7, round=2, verdict="approved", handoff_version="0.4.0",
+            event("review", 7, round=2, verdict="approved", handoff_version="0.4.0", irreversible=[],
                   **dict.fromkeys(("criteria", "category", "origin", "basis", "previous"), {}),
                   severity={"high": 0, "medium": 0, "low": 0, "note": 0}),
             event("cycle_end", 8, result="finished", code=0, cause=None),

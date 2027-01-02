@@ -9,12 +9,9 @@ from typing import Any, Sequence
 from runner.context.prompt import CLAIMS, FACTS, REQUIREMENT, linked_sections, listed, quoted, section, task_row
 from runner.cycle.reading import git
 from runner.delivery import refusals
-from runner.delivery.roles import (BACKLOG, DEVELOPER, HANDOFFS, PLANNER, REVIEWER, REVIEWERS, SECOND_REVIEWER,
-                                   TRACKING, altered_tests, changes)
+from runner.delivery.roles import (BACKLOG, DEVELOPER, HANDOFFS, OTHER_REVIEW, PLANNER, REVIEWERS, TRACKING,
+                                   altered_tests, changes)
 from runner.gates import code_limits, file_sizes
-
-# Neither review learns about the other one.
-OTHER_REVIEW = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}
 
 
 @dataclass(frozen=True)
@@ -90,9 +87,9 @@ class Known:
                   f"{stage['handoff']}" for path, stages in sorted(history.items()) for stage in stages)]
 
     def _reviewed(self, role: str) -> list[str]:
-        """What only a review is told: the resolved refusals and the changes that no test notices."""
+        """What only a review is told: every refused permission and the changes that no test notices."""
         developed = [stage["commit"] for stage in self.stages if stage["role"] == DEVELOPER]
-        return [*(refusals.line(item) for item in self.refused if item["role"] != OTHER_REVIEW[role]),
+        return [*(refusals.line(*found) for found in refusals.received(self.refused, role).items()),
                 *(line for commit in developed[-1:] for line in self.delivery.unnoticed(self.measured, commit))]
 
     def claims(self, role: str, extra: Sequence[str]) -> list[str]:

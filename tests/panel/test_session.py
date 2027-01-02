@@ -10,6 +10,7 @@ from page_case import draw
 from panel_case import DEVELOPER, PLANNER, REVIEWER, ROOT, SECOND, TESTER, inputs, record
 
 from panel import performance, records, session
+from providers.refusals import ACTIONS
 from runner import report
 
 MODEL = "claude-opus-5-5"
@@ -44,12 +45,33 @@ class DetailTest(unittest.TestCase):
         self.assertEqual(found["files"], [{"path": "a.py", "reads": 3, "repeated": 1, "unmeasured": 0},
                                           {"path": "b.py", "reads": 1, "repeated": None, "unmeasured": 1}])
 
-    def test_resolved_refusals_of_the_session(self):
+    def test_refusals_of_every_ended_session(self):
         item = {"tool": "Bash", "by": "classifier", "action": "delete", "paths": ["a.txt"], "repeated": False}
-        shown = {key: item[key] for key in ("tool", "by", "action", "paths")}
-        self.assertEqual(detail(record(refusals=[item]))["refusals"], [shown])
-        for raw in (record(refusals=None), record(refusals=[item], result="denied")):
-            self.assertIsNone(detail(raw)["refusals"])
+        for result in ("accepted", "denied", "failed"):
+            shown, = detail(record(refusals=[item], denials=1, result=result))["refusals"]
+            self.assertEqual(shown, {**item, "id": "1.1", "why": None, "count": None, "sensitive": False})
+        # An earlier record has no detail, and an open session has not said it yet.
+        self.assertEqual([(row["id"], row["count"]) for row in detail(record(refusals=None, denials=2))["refusals"]],
+                         [("1", 2)])
+        for raw in (record(refusals=None, denials=None), record(refusals=[item], result=None)):
+            self.assertEqual(detail(raw)["refusals"], [])
+        found = {action: detail(record(refusals=[{**item, "action": action}]))["refusals"][0]["sensitive"]
+                 for action in ACTIONS}
+        self.assertEqual({action for action, sensitive in found.items() if sensitive},
+                         {"push", "credential", "cost", "network", "outside"})
+
+    def test_page_highlights_the_sensitive_refusals_and_says_what_was_not_read(self):
+        item = {"tool": "Bash", "by": "rule", "action": "delete", "paths": ["a.txt"], "repeated": False}
+        raw = record(denials=5, refusals=[item, {**item, "by": None, "action": "unknown", "why": "complex", "repeated": True},
+                                          {**item, "action": "push", "paths": []}])
+        drawn, = draw("detail.js", ["detail", {"detail": detail(raw), "gates": {}}, "#status", "T001", None])
+        self.assertIn("Permissões recusadas", drawn["text"])
+        self.assertEqual([node["text"] for node in drawn["nodes"] if node["tag"] == "strong" and node["text"] == "push"],
+                         ["push"])
+        self.assertLess(drawn["text"].index("push"), drawn["text"].index("apagar"))
+        for text in ("não identificada : comando complexo", "suspeita", "não informado", "regra de uma pessoa",
+                     "2 recusas sem detalhe do harness"):
+            self.assertIn(text, drawn["text"])
 
     def test_old_or_open_session_says_what_is_missing(self):
         found = detail(record(ended_at=None, partial=True, tool_output=None, reads=None))

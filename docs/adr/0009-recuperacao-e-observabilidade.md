@@ -1,6 +1,6 @@
 # ADR 0009 · Recuperação autorizada e observabilidade
 
-**Data** 2026-12-11. **Estado** aceito.
+**Data** 2026-12-11. **Estado** aceito. O item "Recusa sempre para" foi substituído pelo [ADR 0055](0055-recusa-como-aviso.md).
 
 ## Contexto
 

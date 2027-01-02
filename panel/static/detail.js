@@ -100,9 +100,17 @@ function files(found) {
 
 function refusals(found) {
   if (!found.refusals || !found.refusals.length) return null;
-  return part("Recusas resolvidas", "Permissões recusadas que a sessão contornou por um caminho permitido.",
-    table([wide("Caminhos"), wide("Ferramenta"), wide("Ação"), wide("Quem recusou")],
-    found.refusals.map(({ tool, by, action, paths }) => [paths.join(", ") || say.NONE, tool, action, by])));
+  const doing = ({ action, why, count, sensitive }) => {
+    if (count) return `${say.plural(count, "recusa", "recusas")} sem detalhe do harness`;
+    return [sensitive && [mark("critical"), " "], el(sensitive ? "strong" : "span", {}, say.ACTIONS[action] || action),
+      why && `: ${say.UNREADABLE[why] || why}`];
+  };
+  return part("Permissões recusadas", "O harness barrou estas ações e a sessão seguiu sem elas. A revisão confere se "
+    + "alguma aconteceu por outro meio. Push, credencial, custo, rede e fora do projeto vêm em destaque.",
+    table([wide("Ação"), wide("Caminhos"), wide("Ferramenta"), wide("Quem recusou"), wide("Repetição")],
+      [...found.refusals].sort((one, other) => other.sensitive - one.sensitive).map(item => [doing(item),
+        (item.paths || []).join(", ") || say.NONE, item.tool || say.NONE,
+        item.by ? say.REFUSED_BY[item.by] || item.by : "não informado", item.repeated ? "suspeita" : say.NONE])));
 }
 
 function item({ label, mark: name, text }) {

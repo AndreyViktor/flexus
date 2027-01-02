@@ -20,7 +20,7 @@ from runner import executions, ledger, report
 from runner.cycle import backlog
 from runner.delivery.roles import DEVELOPER, TESTER
 from runner.machine import state
-from runner.records import experiment, moments, prices, telemetry
+from runner.records import experiment, moments, prices, refusal_report, telemetry
 
 BACKLOG = "docs/TASKS.md"
 ROADMAP = "docs/ROADMAP.md"
@@ -72,6 +72,7 @@ class Reader:
                 "tasks": {task.id: [task.state, task.acceptance] for task in tasks},
                 "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
                 "supervision": ledger.load_supervision(self.runs / ledger.SUPERVISION),
+                "seen": ledger.load_seen(self.runs / ledger.SEEN),
                 "prices": prices.load_table(), "paths": report.load_paths(),
                 "profiles": {task.id: declared.selected(task)[0] for task in tasks}, "workflows": self._workflows()}
 
@@ -100,6 +101,17 @@ def _standing(common: Path, events: list[dict], at: str, known: dict | None) -> 
     recorded = live.recorded(common, at)
     checks = live.checks(events, at, known=known)
     return None if live.current_check(checks, recorded) else recorded, checks
+
+
+def _irreversible(source: Source) -> list[dict]:
+    """One alert for each task with effects without return that no person has marked as seen, and the command for it."""
+    found: dict[str, list[dict]] = {}
+    for row in refusal_report.unseen(source.events, source.seen):
+        found.setdefault(row["task"], []).append({key: row[key] for key in ("refusal", "action")})
+    script = source.promoted is not None and (source.promoted / runtime.SCRIPT).is_file()
+    return [{"kind": "irreversible", "level": "critical", "task": task, "effects": effects,
+             "command": runtime.text(source.promoted, source.project, "seen", "--task", task) if script else None}
+            for task, effects in sorted(found.items())]
 
 
 def _workflow(cycle: dict, task: dict) -> dict:
@@ -142,7 +154,7 @@ class Source:
         if signature == self._signature:
             return
         inputs = self.reader.collect(sized=False)
-        self.events, self.records, self.prices = inputs["events"], inputs["records"], inputs["prices"]
+        self.events, self.records, self.prices, self.seen = (inputs[key] for key in ("events", "records", "prices", "seen"))
         # The experiment repeats the same tasks, so their first review and time would mix its executions.
         self.trials = {event["cycle"] for event in self.events
                        if event["event"] in ("cycle_start", "task_start") and event.get("purpose") == EXPERIMENT}
@@ -287,7 +299,7 @@ class Source:
         for cycle in cycles:
             described(cycle)
             cycle["about"] = about(tasks.get(cycle["task"]))
-        attention = live.attention(found, cycles, at, opened, not trial or trial["done"] < trial["of"])
+        attention = [*_irreversible(self), *live.attention(found, cycles, at, opened, not trial or trial["done"] < trial["of"])]
         shown = {cycle["task"] for cycle in cycles if cycle["state"] in (live.RUNNING, live.UNKNOWN)}
         shown |= {item["task"] for item in attention if item["kind"] in STOPS and not item.get("trial", True)}
         previous = live.deliveries(self.events, self.rows, shown)

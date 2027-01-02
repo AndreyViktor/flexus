@@ -6,7 +6,6 @@ import itertools
 from typing import TYPE_CHECKING, Callable, Sequence
 
 from flexus_config import workflows as profiles
-from flexus_config.configuration import ConfigError
 from providers import Agent, HarnessError
 from providers.contract import cause_of
 from runner.context.prompt import failed_note, listed, one_line
@@ -14,14 +13,16 @@ from runner.context.prompt_facts import Known, requirement, unplanned
 from runner.cycle.backlog import Task
 from runner.cycle.reading import clean_checkout, git
 from runner.cycle.refs import accepted_ref, plan_update
+from runner.delivery import refusals
+from runner.delivery.committed import accept_committed
 from runner.delivery.corrections import SECOND_DONE_NOTE, integration_correction, requested
 from runner.delivery.handoff_checks import (approval_state, backlog_state, check_declaration, check_development,
                                             check_findings, check_minimum_profile, check_plan, check_review,
                                             check_scope, check_state, check_tests, committed_handoff, second_approved)
 from runner.delivery.handoffs import PLAN_WITH_FILES, plan_criteria, review_counts
-from runner.delivery.outcomes import (DeliveryError, HumanWait, NoProgress, PermissionDenied, RecoverableError,
-                                      ScopeViolation, _Reached, outcome, refused)
-from runner.delivery.reopening import check_backlog, check_stage, pending_work
+from runner.delivery.outcomes import (DeliveryError, HumanWait, NoProgress, RecoverableError, ScopeViolation, _Reached,
+                                      message, outcome, refused)
+from runner.delivery.reopening import check_backlog, check_stage, pending_work, recorded_workflow
 from runner.delivery.resumption import (GATE_EVIDENCE, RED_EVIDENCE, Resumption, concludes, rejections,
                                         repeated_evidence, transition)
 from runner.delivery.roles import (DEVELOPER, FINDINGS, PLANNER, REVIEWER, REVIEWERS, SECOND_REVIEWER, TESTER,
@@ -57,7 +58,7 @@ class Flow:
         self.stages: list[dict] = []
         self.sessions = record["sessions"] if record else 0
         # An interruption spends no recovery, so only the recorded ones count against the limit.
-        self.workflow = self._workflow(record)
+        self.workflow = recorded_workflow(task, delivery.workflows, record)
         # A record from before T038 has no profile, and agents was the only source when it was written.
         self.agents = (delivery.agents if record and "workflow" not in record
                        else delivery.agents_for(self.workflow["name"]))
@@ -67,8 +68,10 @@ class Flow:
         self.corrections_left = self.workflow["corrections"]
         # Delivery failures recovered by each role in the task, which the escalation policy counts.
         self.failures: dict[str, int] = dict(record.get("failures", {})) if record else {}
-        # Refusals resolved in earlier sessions of the task, which the review checks.
+        # Permissions refused in earlier sessions of the task, which the review checks, and the IDs of those whose effect
+        # without return an accepted review has already told.
         self.refusals: list[dict] = list(record.get("refusals", [])) if record else []
+        self.told: set[str] = set(refusals.confirmed(resumption.reopened or {}) if resumption else ())
         # Until the first session that a resumed flow opens.
         self.resumption = resumption
         self.recorded = list(resumption.accepted) if resumption else []
@@ -107,22 +110,6 @@ class Flow:
         self._receive()
         head = git(self.root, "rev-parse", "HEAD")
         return start if head == before else head
-
-    def _workflow(self, record: dict | None) -> dict:
-        """The profile recorded by the task, checked against the backlog and the floor, or the one that it selects."""
-        name, origin, reason = profiles.selected(self.task)
-        if record is None or "workflow" not in record:
-            # A record from before T038 has no profile and resumes as it did then.
-            return profiles.record(name, self.delivery.workflows[name], origin, reason)
-        recorded = record["workflow"]
-        if recorded["name"] != name:
-            raise refused(self.task.id, f"o perfil registrado {recorded['name']} difere do perfil {name}, que o "
-                          "backlog do commit inicial seleciona")
-        try:
-            profiles.check_floor(recorded["name"], recorded)
-        except ConfigError as exc:
-            raise refused(self.task.id, f"o perfil registrado viola o piso do runtime: {exc}") from exc
-        return recorded
 
     def run(self) -> None:
         if not self.preview:
@@ -181,9 +168,10 @@ class Flow:
             if len(self.reviewers) > 1:
                 # The same line whatever the first review decided, so the second one never learns its verdict.
                 details.append(f"Estado do backlog ao aprovar: {'DONE' if role == SECOND_REVIEWER else 'IN_PROGRESS'}")
+            given = refusals.received(self.refusals, role)
             review = self._stage(role, details,
-                lambda handoff, own, own_findings=own_findings: check_review(
-                    handoff, own, exempt, set(history), own_findings, self.criteria),
+                lambda handoff, own, own_findings=own_findings, given=given: check_review(
+                    handoff, own, exempt, set(history), own_findings, self.criteria, given),
                 facts=facts,
                 claims=[f"Achados da revisão anterior: {', '.join(own_findings)} · {own_review}"]
                 if own_review else [])
@@ -234,6 +222,11 @@ class Flow:
             return self._replay(role)
         # Notes are what only the next session is told. A recovery replaces them.
         start, resumed, notes = self._enter(role, accept)
+        if resumed:
+            own, handoff, refusal = accept_committed(self, role, resumed, accept)
+            if handoff:
+                return self._keep(role, start, own, handoff)
+            notes += refusal
         failures: set[tuple[str, str]] = set()
         scope = [f"Commit inicial do papel: {start}"] if role not in REVIEWERS or resumed else []
         justified = altered_tests(self.root, self.stages) if role == DEVELOPER else {}
@@ -256,10 +249,14 @@ class Flow:
                     raise
                 notes = self._recover(role, own, start, failures, exc)
                 continue
-            head = git(self.root, "rev-parse", "HEAD")
-            self.stages.append({"role": role, "base": start, "handoff": own, "commit": head})
-            self._record(role, handoff, own, head)
-            return handoff
+            return self._keep(role, start, own, handoff)
+
+    def _keep(self, role: str, start: str, own: str, handoff: dict) -> dict:
+        """Record the stage that the handoff concludes."""
+        head = git(self.root, "rev-parse", "HEAD")
+        self.stages.append({"role": role, "base": start, "handoff": own, "commit": head})
+        self._record(role, handoff, own, head)
+        return handoff
 
     def _replay(self, role: str) -> dict:
         """Return the next handoff that was already accepted, which has to be of this role."""
@@ -267,30 +264,31 @@ class Flow:
         if stage["role"] != role:
             raise refused(self.task.id, f"etapas fora de ordem: {stage['role']} registrado onde o fluxo exige {role}")
         self.stages.append(stage)
+        self.told.update(refusals.confirmed(handoff))
         return handoff
 
-    def _enter(self, role: str, accept: Callable[[dict, str], None]) -> tuple[str, bool, list[str]]:
-        """Return the initial commit of the role, whether it was reopened and what only its next session is told."""
+    def _enter(self, role: str, accept: Callable[[dict, str], None]) -> tuple[str, Resumption | None, list[str]]:
+        """Return the initial commit of the role, what reopened it and what only its next session is told."""
         resumption, self.resumption = self.resumption, None
         if self.before:
             self._check_open(role, resumption, accept)
         notes: list[str] = []
         if resumption:
-            start, notes = self._reopen(role, resumption)
+            start, notes = self._reopen(role, resumption, accept)
         else:
             start = git(self.root, "rev-parse", "HEAD")
             self.delivery.authorize(self.task.id, role)
         if (self.delivery.after_plan and len(self.stages) == 1 and self.stages[0]["role"] == PLANNER
                 and not (resumption and resumption.pending)):
             start = self._follow_plan(start)
-        return start, bool(resumption), notes
+        return start, resumption, notes
 
     def _recover(self, role: str, own: str, start: str, failures: set[tuple[str, str]],
                  error: RecoverableError | GateFailure) -> list[str]:
         """Spend one recovery on a failure that did not repeat, and return what the next session is told."""
         limit = self.recovery_limit
         # The path changes in every session. The output of a gate counts without being shown.
-        failure = fingerprint(str(error).replace(own, "")), getattr(error, "fingerprint", "")
+        failure = fingerprint(message(error).replace(own, "")), getattr(error, "fingerprint", "")
         if failure in failures:
             raise NoProgress(f"{self.task.id}: {role} sem progresso, a mesma falha se repetiu: {error}") from error
         if self.recoveries == limit:
@@ -312,7 +310,7 @@ class Flow:
                 *([f"Testes que falharam: {failed_note(error)}"] if isinstance(error, GateFailure) else []),
                 f"Testes existentes alterados pelo papel: {listed(self._altered(start))}"]
 
-    def _reopen(self, role: str, resumption: Resumption) -> tuple[str, list[str]]:
+    def _reopen(self, role: str, resumption: Resumption, accept: Callable[[dict, str], None]) -> tuple[str, list[str]]:
         """Check what the pending role finds, adopt the record and only then repeat the evidence.
 
         Return the initial commit of the role and what its prompt says about the interruption.
@@ -321,7 +319,7 @@ class Flow:
         state = self._state()
         check_backlog(self.task.id, role, resumption, state)
         if self.preview:
-            raise _Reached(role)
+            raise _Reached(role, accept_committed(self, role, resumption, accept)[0])
         self.delivery.authorize(self.task.id, role)
         # A rejected integration reopens the delivery of a cycle that was never interrupted.
         live = self.delivery.execution.document is not None
@@ -364,7 +362,9 @@ class Flow:
         self.delivery.execution.accept(own, head, following, **fields)
         if role in REVIEWERS:
             self.delivery.records.review(self.workflow["corrections"] - self.corrections_left + 1, handoff["verdict"],
-                                         review_counts(handoff), handoff["version"])
+                                         review_counts(handoff), handoff["version"],
+                                         refusals.news(handoff, self.told, self.refusals, role))
+            self.told.update(refusals.confirmed(handoff))
 
     def agent(self, role: str) -> tuple[Agent, dict | None]:
         """The agent of the next session of a role: the configured one, or the active step of its escalation policy."""
@@ -408,40 +408,29 @@ class Flow:
         result = cause = None
         try:
             session.open(self.root, prompt)
-            resolved = session.refusals()
-            if resolved:
-                # Kept before the handoff is read, so a resumption still tells the review.
-                self.refusals += resolved
-                self.delivery.execution.refused(resolved)
-            handoff = self._accept(role, own, before, start, justified, accept, bool(resolved))
+            self.refusals += session.refusals()
+            handoff = self._read_result(role, own, before, start, justified)
+            accept(handoff, own)
             result = (telemetry.CHANGES_REQUESTED if handoff.get("verdict") == "changes_requested"
                       else telemetry.ACCEPTED)
             return handoff
         except BaseException as exc:
+            refusals.explain(exc, session.refusals())
             result, cause = outcome(exc), cause_of(exc)
             raise
         finally:
             session.record(result, cause)
 
-    def _accept(self, role: str, own: str, before: str, start: str, justified: set[str],
-                accept: Callable[[dict, str], None], resolved: bool) -> dict:
-        """Read and judge the delivery. After a resolved refusal, an incomplete one waits for a person."""
-        try:
-            handoff = self._read_result(role, own, before, start, justified)
-            accept(handoff, own)
-        except (DeliveryError, HumanWait) as exc:
-            if not resolved:
-                raise
-            # The delivery is incomplete, so the refused action may still be needed.
-            raise PermissionDenied(f"{self.task.id}: {role} teve permissão recusada e não entregou o resultado "
-                                   f"completo. Revise a recusa antes de continuar. Parado. {exc}") from exc
-        return handoff
-
     def _read_result(self, role: str, own: str, before: str, start: str, justified: set[str]) -> dict:
-        """Validate what the session committed. Only an incomplete handoff can be recovered."""
+        """Validate what the session committed."""
         head = clean_checkout(self.root).head
         changed = changes(self.root, before, head)
         check_scope(self.root, self.task.id, role, own, before, head, changed)
+        return self.read_handoff(role, own, start, justified, head, changed)
+
+    def read_handoff(self, role: str, own: str, start: str, justified: set[str], head: str,
+                     changed: dict[str, str]) -> dict:
+        """The handoff of a checked change, with its state. Only an incomplete handoff can be recovered."""
         state = self._delivered_state(role, start, head)
         if role not in REVIEWERS:
             # An improper state stops the cycle even when the handoff is also wrong.
@@ -480,13 +469,15 @@ class Flow:
     def _check_tests(self, tested: dict, own: str) -> None:
         """The handoff is checked before RED runs again."""
         check_tests(tested, own, self.criteria or ())
-        self.delivery.confirm_red(tested["red"])
+        if not self.preview:
+            self.delivery.confirm_red(tested["red"])
 
     def _check_development(self, developed: dict, own: str, findings: list[str]) -> None:
         check_development(self.root, developed, own, findings,
                           (path for item in self.integrations for path in item["conflicts"]))
-        self.delivery.check_gates(self.root)
-        self._check_feature()
+        if not self.preview:
+            self.delivery.check_gates(self.root)
+            self._check_feature()
 
     def _known(self) -> Known:
         return Known(self.root, self.task.id, self.base, self.measured, self.stages, self.red, self.exception,

@@ -1,12 +1,32 @@
 """What a recorded role has to match before its session reopens, and what its prompt says about the interruption."""
 from __future__ import annotations
 
+from flexus_config import workflows as profiles
+from flexus_config.configuration import ConfigError
+from runner.cycle.backlog import Task
 from runner.delivery.corrections import SECOND_DONE_NOTE
 from runner.delivery.handoff_checks import second_approved
 from runner.delivery.outcomes import refused
 from runner.delivery.resumption import Resumption
 from runner.delivery.roles import DEVELOPER, REVIEWERS
 from runner.machine.state import HUMAN_WAIT, VERIFICATION
+
+
+def recorded_workflow(task: Task, workflows: dict, record: dict | None) -> dict:
+    """The profile recorded by the task, checked against the backlog and the floor, or the one that it selects."""
+    name, origin, reason = profiles.selected(task)
+    if record is None or "workflow" not in record:
+        # A record from before T038 has no profile and resumes as it did then.
+        return profiles.record(name, workflows[name], origin, reason)
+    recorded = record["workflow"]
+    if recorded["name"] != name:
+        raise refused(task.id, f"o perfil registrado {recorded['name']} difere do perfil {name}, que o "
+                      "backlog do commit inicial seleciona")
+    try:
+        profiles.check_floor(recorded["name"], recorded)
+    except ConfigError as exc:
+        raise refused(task.id, f"o perfil registrado viola o piso do runtime: {exc}") from exc
+    return recorded
 
 
 def check_stage(task_id: str, role: str, resumption: Resumption) -> None:

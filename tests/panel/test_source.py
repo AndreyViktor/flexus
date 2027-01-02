@@ -41,7 +41,7 @@ class Case(unittest.TestCase):
         common = {"version": telemetry.EVENT_VERSION, "stage": None, "attempt": None, "cycle": name}
         start = event("task_start", 0, **{**dict.fromkeys(telemetry.EVENT_KEYS["task_start"]), "purpose": purpose,
                                           "task_attempt": 1, "comparable": True, "context_builder": builder})
-        review = event("review", 29, round=1, verdict="approved", handoff_version="0.4.0", **dict.fromkeys(
+        review = event("review", 29, round=1, verdict="approved", handoff_version="0.4.0", irreversible=[], **dict.fromkeys(
             ("criteria", "severity", "category", "origin", "basis", "previous"), {})) if purpose == "experiment" else None
         end = event("cycle_end", 30, result="finished", code=0, cause=None)
         opened = [event("session", number, role=REVIEWER, session=number) for number in range(1, sessions + 1)]
@@ -208,7 +208,7 @@ class SourceTest(Case):
         self.cycle(CYCLE, "implementation")
         path = self.runs / f"{CYCLE}.events.ndjson"
         items = [json.loads(line) for line in path.read_text().splitlines()]
-        review = {**items[1], "event": "review", "round": 1, "verdict": "approved", "handoff_version": "0.4.0",
+        review = {**items[1], "event": "review", "round": 1, "verdict": "approved", "handoff_version": "0.4.0", "irreversible": [],
                   **dict.fromkeys(("criteria", "category", "origin", "basis", "previous"), {}),
                   "severity": {"high": 0, "medium": 1, "low": 0, "note": 0}}
         write(path, [*items[:-1], review, items[-1]])

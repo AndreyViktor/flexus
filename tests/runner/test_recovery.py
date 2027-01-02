@@ -198,7 +198,7 @@ class RecoveryTests(DeliveryCase):
                     f"{path} · {role} · alteração · {refused['before']}..{following['before']} · {recovered['handoff']}"])
                 self.git("reset", "-q", "--hard", start)
 
-    def test_denied_permission_stops_after_the_session(self):
+    def test_a_denied_permission_changes_neither_the_cause_nor_the_result(self):
         denied = Metrics(1.0, denials=1)
 
         def harness_error():
@@ -208,13 +208,15 @@ class RecoveryTests(DeliveryCase):
             error.metrics = denied
             raise error
 
-        self.metrics = {3: denied}
-        for developer in (self.implement, self.returning("0"), harness_error):
+        self.metrics, self.recoveries = {3: denied}, 0
+        for developer, message, result in ((self.returning("0"), "Gate unit falhou", "rejected"),
+                                           (harness_error, "sessão encerrada", "failed")):
             self.records = Telemetry()
-            self.assertStops("developer teve 1 permissão.*recusada", FULL[:3], developer=[developer])
-            self.assertEqual(self.results()[-1], (DEVELOPER, 1, "denied"))
+            self.assertStops(message, FULL[:3], developer=[developer])
+            self.assertEqual(self.results()[-1], (DEVELOPER, 1, result))
         self.metrics = {4: denied}
-        self.assertStops("reviewer teve 1 permissão", FULL)
+        self.sessions.clear()
+        self.assertEqual((self.run_task()[0], self.roles()), (0, FULL))
 
     def test_failures_outside_the_authorization_are_not_repeated(self):
         def outside():

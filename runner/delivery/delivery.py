@@ -132,17 +132,17 @@ class Delivery:
     def __call__(self, task: Task) -> None:
         try:
             Flow(self, task).run()
-        except HumanWait:
-            self._wait(task)
+        except HumanWait as exc:
+            self._wait(task, exc)
 
     def resume(self, task: Task, document: dict) -> None:
         """Continue a recorded delivery, with new sessions only from the pending role on."""
         BASELINE["check_clean_git"](self.root)
         try:
             Flow(self, task, self._recorded(task, document)).run()
-        except HumanWait:
+        except HumanWait as exc:
             # Without a new session, the cycle must verify the wait before it adopts the document.
-            self._wait(task)
+            self._wait(task, exc)
 
     def preview(self, task: Task, document: dict) -> tuple[str | None, list[str]]:
         """Say where resume() would continue, after its checks, without evidence, sessions or writes."""
@@ -157,6 +157,8 @@ class Delivery:
             role = point.role
             number = record["sessions"] + 1
             following = [f"Antes da sessão repete {repeated_evidence(point.role, resumption) or 'nada'}.",
+                         *([f"Entrega em commit válida: {point.committed} segue sem sessão nova de {point.role}. Só "
+                            "abre a sessão abaixo se o RED ou os gates a reprovarem."] if point.committed else []),
                          f"Próxima sessão: {point.role} · {flow.agent(point.role)[0] if point.role in flow.agents else 'agente não resolvido'} · "
                          f"{handoff_path(task.id, number, point.role)}"]
             if self.overage and not self.allow_overage:
@@ -216,13 +218,14 @@ class Delivery:
         if resumption.approved_review:
             # The recorded review ended the open role. Refuse later commits before making that reviewer pending again.
             open_commits(self.root, task.id, resumption, self.execution.refs)
-            review, _ = resumption.accepted[-1]
+            review, approval = resumption.accepted[-1]
             record = document["task"]
             roles = [*record["roles"][:-1], {**review, "commit": None, "handoff": None}]
             record = {**record, "stage": VERIFICATION, "roles": roles, "approved_commit": review["base"]}
-            resumption = Resumption({**document, "task": record}, resumption.accepted[:-1], review["base"])
+            resumption = Resumption({**document, "task": record}, resumption.accepted[:-1], review["base"],
+                                    reopened=approval)
         return replace(resumption, commits=open_commits(self.root, task.id, resumption, self.execution.refs))
 
-    def _wait(self, task: Task) -> None:
+    def _wait(self, task: Task, reached: HumanWait) -> None:
         self.execution.wait()
-        print(f"{task.id}: fluxo interrompido por espera humana.", flush=True)
+        print(f"{task.id}: fluxo interrompido por espera humana.{reached.probable}", flush=True)

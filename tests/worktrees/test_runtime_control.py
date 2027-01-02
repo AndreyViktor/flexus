@@ -11,6 +11,8 @@ import unittest
 
 from jsonschema import Draft202012Validator
 
+from panel.source import Source
+from runner import report
 from runner.machine.state import process_identity
 from runner.records import telemetry
 
@@ -415,6 +417,45 @@ class ControlTests(WorktreeCase):
         self.cli(self.runtime, "run", "--resume", "--dry-run")
         self.cli(self.runtime, "cancel", "--reason", "infrastructure")
         self.assertEqual(self.execution()["state"], "cancelled")
+
+
+class SeenTests(WorktreeCase):
+    """The command that marks the notices of a task as seen."""
+
+    def test_seen_takes_an_effect_without_return_out_of_the_panel_and_of_the_report(self):
+        # T127 C5
+        self.init()
+        for project, options in ((self.dev, ()), (self.consumer(), ("--project-dir",))):
+            with self.subTest(project=project.name):
+                options = (*options, str(project)) if options else ()
+                runs = project / ".git/flexus-runs"
+                runs.mkdir(mode=0o700, exist_ok=True)
+                review = {**dict.fromkeys((*telemetry.EVENT_COMMON, *telemetry.EVENT_KEYS["review"])),
+                          "version": telemetry.EVENT_VERSION, "event": "review", "at": "2026-12-20T00:00:00Z",
+                          "cycle": "20261220T000000-1", "task": "T001", "round": 1, "verdict": "approved",
+                          "irreversible": [{"refusal": "3.1", "action": "push"}]}
+                path = runs / "20261220T000000-1.events.ndjson"
+                path.write_text(json.dumps(review) + "\n")
+
+                def shown(project=project):
+                    source = Source(project)
+                    source.refresh()
+                    found = report.build(report.collect(project))
+                    return ([item["command"] for item in source.status()["attention"] if item["kind"] == "irreversible"],
+                            [row["refusal"] for row in found["irreversible"]],
+                            "Efeitos sem volta a conferir" in report.markdown(found))
+
+                [command], refusals, section = shown()
+                self.assertRegex(command, r"flexus-worktree\.py seen .*--task T001|flexus seen .*--task T001")
+                self.assertEqual((refusals, section), (["3.1"], True))
+                self.assertIn("Nada foi gravado", self.cli(self.runtime, "seen", "--task", "T002", *options))
+                self.assertFalse((runs / "seen.ndjson").exists())
+                self.assertIn("Marcado como visto: T001 · recusa 3.1 · push",
+                              self.cli(self.runtime, "seen", "--task", "T001", *options))
+                self.assertEqual((runs / "seen.ndjson").stat().st_mode & 0o777, 0o600)
+                self.assertEqual(shown(), ([], [], False))
+                self.assertIn("Nada foi gravado", self.cli(self.runtime, "seen", "--task", "T001", *options))
+                self.assertEqual(len((runs / "seen.ndjson").read_text().splitlines()), 1)
 
 
 if __name__ == "__main__":

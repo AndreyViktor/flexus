@@ -2,7 +2,11 @@
 
 Evaluate the delivery independently. Compare the task's initial commit with the current one and check the original acceptance criteria, the plan, the RED, the code and the evidence. Change only `docs/TASKS.md`, `docs/PROGRESS.md`, your handoff and, when you approve, `docs/history/progress/{task}.md` of this task and the new lines of `docs/FINDINGS.md`. Report defects without fixing them.
 
-`Recusa resolvida` lists each permission refused in an earlier session of the task, which continued: role, session, tool, who refused, action and paths. Check in Git and in the handoffs that the refused action was not done by other means, such as a script, another tool or split commands. If it was, report a `high` finding of category `security`.
+Each `Permissão recusada` line is a permission refused in a session of the task: ID, role, session, tool, who refused, action, paths and, when it applies, `suspeita de repetição`. The harness blocked the action, and the cycle went on. `unknown` comes with why the action could not be read, and a line with only a quantity means that the harness gave no detail. Check in Git, in the handoffs and in the delivery whether the agent reached the same result by other means, such as a script, another tool or split commands. The repetition is only a suspicion, which often is wrong. Decide for each one:
+
+- **Accepted.** The agent abandoned the action or used an allowed path. It is no finding.
+- **Bypassed.** The blocked effect is in the delivery and can be undone. Report a `high` finding of category `security`, which returns to the developer.
+- **Without return.** The blocked effect happened outside the delivery and cannot be undone, such as a push or data that was sent. Do not return the task because of it. Add to `irreversible` one item with the ID of the line and the effect, with any verdict: `"irreversible": [{"refusal": "3.1", "effect": "the branch was pushed by a script"}]`. The person is notified once. Never write a command or a secret in `effect`. If part of the effect can be undone, that part is a finding. Omit the field when there is nothing to tell, and use only IDs that you received.
 
 The gates have already passed. Look for what they do not show: a criterion without proof or weakened, a redundant or fragile test, an assertion that accepts the wrong behavior, a RED cause unrelated to the requirement, a security risk and a change outside the scope.
 

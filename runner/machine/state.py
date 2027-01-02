@@ -351,7 +351,7 @@ class Execution:
             self._update(recoveries_left=left)
 
     def refused(self, items: list[dict]) -> None:
-        """Keep the refusals resolved in a session, so the review is told after a resumption too."""
+        """Keep the refused permissions of a session, so the review is told after a resumption too."""
         if self.document:
             self.document["task"].setdefault("refusals", []).extend(items)
             self._write(self.document)

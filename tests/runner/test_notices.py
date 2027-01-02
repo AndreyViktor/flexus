@@ -163,6 +163,18 @@ class EventTests(NoticeCase):
                          [("quota", "sent", 0), ("human", "sent", 0), ("end", "sent", 0)])
         self.assertEqual((self.runs / notices.LOG).stat().st_mode & 0o777, 0o600)
 
+    def test_an_effect_without_return_is_told_while_the_cycle_goes_on(self):
+        source = event("review", role="reviewer", irreversible=[{"refusal": "3.1", "action": "push"}])
+        self.policy(events=("stop", "end"))
+        self.send(self.channel(), source)
+        self.assertEqual((self.received(), self.logged()), ([], []))
+        self.policy(events=("human",))
+        self.send(self.channel(), source, event("review", role="reviewer", irreversible=[]))
+        notice, = self.received()
+        self.assertEqual(set(notice), KEYS)
+        self.assertEqual((notice["event"], notice["reason"], notice["role"], notice["task"]),
+                         ("human", "irreversible", "reviewer", "T001"))
+
     def test_only_the_decisions_that_need_a_person_are_announced(self):
         self.policy()
         channel = self.channel()

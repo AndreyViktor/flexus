@@ -337,7 +337,7 @@ def panel_worker(worktrees: Worktrees, _source: Path, args: argparse.Namespace) 
 
 
 def query_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
-    """The commands that take no lock of a project and only read it."""
+    """The commands that take no lock of a project. Only seen writes, in the ledger of the person."""
     from runner.machine import consult
     from runner.machine.targets import chosen_target
     from scripts.panel_command import panel_command
@@ -346,7 +346,7 @@ def query_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) 
     if args.command == "status":
         return consult.show_execution(worktrees, chosen_target(worktrees, args), args)
     require_fixed(worktrees, source)
-    return {"panel": panel_command, "schedule": schedule, "limits": consult.show_limits}[args.command](
+    return {"panel": panel_command, "schedule": schedule, "limits": consult.show_limits, "seen": consult.mark_seen}[args.command](
         worktrees, args)
 
 
@@ -430,7 +430,7 @@ def version_command(worktrees: Worktrees, source: Path, args: argparse.Namespace
 
 
 COMMANDS = {
-    "status": query_command, "panel": query_command, "schedule": query_command, "limits": query_command,
+    "status": query_command, "panel": query_command, "schedule": query_command, "limits": query_command, "seen": query_command,
     "pause": control_command, "cancel": control_command,
     "init": version_command, "promote": version_command, "rollback": version_command,
     "migrate": migrate_command, "remove": remove_command, "release": release_command,

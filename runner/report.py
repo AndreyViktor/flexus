@@ -19,7 +19,7 @@ from flexus_config.configuration import resolve_config
 from runner import ledger
 from runner.cycle import backlog
 from runner.delivery.findings import BACKLOGGED
-from runner.records import calibration, opening, prices, report_sections, rereads, telemetry, versions
+from runner.records import calibration, opening, prices, refusal_report, report_sections, rereads, telemetry, versions
 from runner.records.report_sections import ABSENT, ESTIMATED, MEASURED, REPORTED, _value
 
 PATHS = Path(__file__).resolve().parents[1] / "defaults/paths-0.1.0.json"
@@ -124,7 +124,7 @@ def collect(project: Path) -> dict:
     tasks = backlog.parse_tasks(tasks_file.read_text(encoding="utf-8")) if tasks_file.is_file() else []
     return {"records": records, "events": events, "tasks": {task.id: [task.state, task.acceptance] for task in tasks},
             "corrections": {task.id: list(task.corrects) for task in tasks if task.corrects},
-            "supervision": ledger.load_supervision(runs / ledger.SUPERVISION),
+            "supervision": ledger.load_supervision(runs / ledger.SUPERVISION), "seen": ledger.load_seen(runs / ledger.SEEN),
             "prices": prices.load_table(), "paths": load_paths(), "commits": commits(project),
             "profiles": {task.id: workflows.selected(task)[0] for task in tasks},
             "workflows": _workflows(resolve_config(project)["workflows"])}
@@ -475,7 +475,8 @@ def build(inputs: dict) -> dict:
             "workflows": report_sections.profiles(events),
             "additional_verification": report_sections.additional_verification(sessions),
             "escalations": report_sections.escalations(events),
-            "refusals": report_sections.refusals(records),
+            "refusals": refusal_report.refusals(records),
+            "irreversible": refusal_report.unseen(inputs["events"], inputs.get("seen", [])),
             "parallel": report_sections.parallelism(events, sessions),
             "calibration": calibration.build(
                 sessions, events, {task for task in task_ids if inputs["tasks"].get(task, [None])[0] == "DONE"},
@@ -603,11 +604,7 @@ def markdown(document: dict) -> str:
         lines += _table(["tarefa", "ciclo", "sessão", "papel", "original", "usado", "motivo", "contagem"],
                         [[row["task"], row["cycle"], row["session"], row["role"], agent(row["original"]),
                           agent(row["used"]), row["reason"], row["count"]] for row in document["escalations"]])
-    if document["refusals"]:
-        lines += ["", "## Recusas resolvidas", ""]
-        lines += _table(["tarefa", "ciclo", "sessão", "papel", "ferramenta", "quem recusou", "ação", "caminhos"],
-                        [[row["task"], row["cycle"], row["session"], row["role"], row["tool"], row["by"],
-                          row["action"], ", ".join(row["paths"]) or None] for row in document["refusals"]])
+    lines += refusal_report.markdown(document["refusals"], document["irreversible"], _table)
     lines += _simultaneity(document["parallel"])
     lines += calibration.markdown(document["calibration"], _table)
     quality = document["quality"]

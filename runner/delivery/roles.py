@@ -11,6 +11,8 @@ ROLES = PLANNER, TESTER, DEVELOPER, REVIEWER = ("technical_planner", "tester", "
 # The second review keeps the scope and the handoff schema of the reviewer. ROLES keeps the four roles of every profile.
 SECOND_REVIEWER = "second_reviewer"
 REVIEWERS = (REVIEWER, SECOND_REVIEWER)
+# Neither review learns about the other one.
+OTHER_REVIEW = {REVIEWER: SECOND_REVIEWER, SECOND_REVIEWER: REVIEWER}
 HANDOFFS = "docs/handoffs"
 BACKLOG = "docs/TASKS.md"
 TRACKING = (BACKLOG, "docs/PROGRESS.md")

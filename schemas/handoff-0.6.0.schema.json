@@ -636,6 +636,18 @@
             }
           }
         },
+        "irreversible": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["refusal", "effect"],
+            "properties": {
+              "refusal": { "type": "string", "pattern": "^[1-9][0-9]*(\\.[1-9][0-9]*)?$" },
+              "effect": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
         "exception": {
           "type": "object",
           "additionalProperties": false,

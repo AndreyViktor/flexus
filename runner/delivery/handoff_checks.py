@@ -11,13 +11,12 @@ from typing import Iterable, Sequence
 
 from flexus_config import workflows as profiles
 from flexus_config.configuration import ConfigError
-from providers.contract import Metrics
 from runner.context.prompt import listed
 from runner.cycle.backlog import BASELINE, parse_tasks, validate_profiles, validate_separations
 from runner.cycle.reading import git, marked_conflicts
-from runner.delivery import findings as backlogged, refusals
+from runner.delivery import findings as backlogged
 from runner.delivery.handoffs import HANDOFF_VERSION, PLAN_WITH_DIVISION, PLAN_WITH_FILES, read_handoff
-from runner.delivery.outcomes import DeliveryError, HumanWait, PermissionDenied, RecoverableError, ScopeViolation
+from runner.delivery.outcomes import DeliveryError, HumanWait, RecoverableError, ScopeViolation
 from runner.delivery.resumption import CONFIG, agents_changed, concludes, project_config
 from runner.delivery.roles import BACKLOG, FINDINGS, SECOND_REVIEWER, changes, existing_tests, handoff_number, in_scope
 from runner.gates.file_sizes import LARGE, SUFFIXES, count
@@ -87,14 +86,6 @@ def committed_handoff(root: Path, task_id: str, role: str, own: str, head: str) 
     if handoff["version"] != HANDOFF_VERSION:
         raise RecoverableError(f"{own}: uma sessão nova grava o handoff na versão {HANDOFF_VERSION}.")
     return handoff
-
-
-def check_denials(task_id: str, role: str, metrics: Metrics, failure: str | None = None) -> None:
-    """A session that failed never resolves a refusal."""
-    reason = refusals.unresolved(metrics)
-    if metrics.denials and (reason or failure):
-        raise PermissionDenied(f"{task_id}: {role} teve {metrics.denials} permissão(ões) recusada(s). "
-                               f"Revise a recusa antes de continuar. Parado. {reason or failure}")
 
 
 def check_minimum_profile(root: Path, task_id: str, base: str, measured: str, profile: str) -> None:
@@ -199,7 +190,11 @@ def check_findings(root: Path, task_id: str, role: str, review: dict, own: str, 
 
 
 def check_review(review: dict, own: str, exempt: bool, altered: set[str], previous: dict[str, str | None],
-                 criteria: list[str] | None) -> None:
+                 criteria: list[str] | None, refused: Iterable[str]) -> None:
+    """Refused has the IDs of the refused permissions that this review was told about."""
+    unknown = sorted({item["refusal"] for item in review.get("irreversible", ())} - set(refused))
+    if unknown:
+        raise DeliveryError(f"{own}: irreversible cita recusa que esta revisão não recebeu: {', '.join(unknown)}.")
     if {item["path"] for item in review.get("test_changes", ())} != altered:
         raise DeliveryError(f"{own}: test_changes precisa avaliar exatamente os testes existentes alterados "
                             f"({listed(altered)}).")

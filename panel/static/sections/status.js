@@ -194,6 +194,11 @@ function alertText(item) {
   if (item.kind === "lost") {
     return "O Runner deste ciclo não existe mais e não registrou o fim. Consulte o estado antes de retomar.";
   }
+  if (item.kind === "irreversible") {
+    const effects = item.effects.map(({ refusal, action }) => `${say.ACTIONS[action] || action} (recusa ${refusal})`);
+    return `A revisão confirmou um efeito sem volta de uma ação recusada: ${effects.join(", ")}. O ciclo seguiu. `
+      + "Confira o que aconteceu e marque como visto.";
+  }
   if (item.kind === "blocked") return `O Runner não abre outra tarefa enquanto ${item.tasks.join(", ")} não terminar.`;
   if (item.kind === "waiting") return waitText(item);
   if (item.kind === "ready") {
@@ -218,7 +223,7 @@ const CARDED = [...CANCELLABLE, "cancelled"];
 /** What to run and what to press for an execution that no process continues. */
 function actions(found, item, page) {
   const way = !item.trial && commandsOf(found, item)[WAY_OUT[item.kind]];
-  return [way && command(way), page.overview.actions && !item.trial && CANCELLABLE.includes(item.kind)
+  return [way && command(way), item.command && command(item.command), page.overview.actions && !item.trial && CANCELLABLE.includes(item.kind)
     && buttons(item.execution, item.task, page, false)];
 }
 

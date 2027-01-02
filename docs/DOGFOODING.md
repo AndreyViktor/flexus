@@ -202,12 +202,11 @@ Um ciclo novo sem a opção usa `recoveries` de [`flexus.yaml`](CONFIGURATION.md
 
 | Volta ao mesmo papel | Para o ciclo |
 | --- | --- |
-| Handoff ausente ou inválido | Permissão recusada [não resolvida](#recusa-resolvida) |
-| RED não confirmado | Erro do harness, exceto cota e provedor |
+| Handoff ausente ou inválido, também depois de uma [permissão recusada](#permissão-recusada) | Erro do harness, exceto cota e provedor |
+| RED não confirmado | Uso excedente pago sem `--allow-overage` |
 | Evidência inexistente ou achado sem resposta | Arquivo fora do papel, estado indevido ou árvore suja |
 | Teste existente alterado sem justificativa, ou declaração de teste que nenhuma etapa aceita alterou | Parecer inválido do reviewer, inclusive linha errada em `docs/FINDINGS.md` |
 | Gate obrigatório com `FAIL` após o developer | Gate `BLOCKED` ou que altera o projeto |
-| | Uso excedente pago sem `--allow-overage` |
 
 Cota esgotada e provedor indisponível encerram o ciclo em [espera](#espera-de-cota-e-de-provedor), sem consumir recuperação.
 
@@ -226,27 +225,44 @@ Cada parada grava uma causa em `cause`, no [estado da execução](#estado-da-exe
 | `delivery` | Entrega recusada, estado indevido, parecer inválido ou gate reprovado. | Revisar a entrega. |
 | `model_access` | Modelo sem crédito, fora do plano, inexistente ou sem acesso para a conta. | [Trocar o modelo](#modelo-indisponível). |
 | `configuration` | CLI, flag, autenticação, plano ou conta, e gate que não inicia ou não se aplica. | Corrigir o ambiente. |
-| `permission` | Permissão recusada ou uso excedente sem autorização. | Avaliar a recusa ou o custo. |
+| `permission` | Uso excedente pago sem autorização. Até a T127, também uma permissão recusada. | Avaliar o custo. |
 | `security` | Arquivo fora do papel, gate que altera o projeto, aceite ou `[TRIVIAL]` alterado pela sessão, modo de permissão ou diretório divergente. | Revisar os commits antes de continuar. |
 | `human` | Espera registrada pelo papel. | Executar a ação indicada no backlog. |
 | `no_progress` | Falha repetida ou limite de recuperações, de correções ou de esperas pelo provedor atingido. | Investigar a falha. |
 | `interrupted` | Interrupção pelo teclado. | Decidir quando continuar. |
 | `unknown` | O que nenhuma regra reconhece, inclusive árvore suja. | Ler a mensagem de erro. |
 
-Permissão recusada não resolvida prevalece sobre as outras causas da sessão. [Decisão](adr/0012-causa-das-interrupcoes.md).
+Uma [permissão recusada](#permissão-recusada) nunca é a causa: a parada mantém a causa própria. [Decisão](adr/0012-causa-das-interrupcoes.md).
 
-### Recusa resolvida
+### Permissão recusada
 
-A sessão com permissão recusada segue para os gates e a revisão quando todas as condições valem:
+Uma recusa nunca para o ciclo sozinha, seja qual for a ação e quem recusou: checagem automática, regra ou hook. O harness já barrou a ação. O papel a abandona, segue com o resto e registra no handoff o que deixou de fazer.
 
-- o harness informou cada recusa e quem recusou, e a recusa foi automática (`classifier`, `safetyCheck`, `sandboxOverride`, `mode` ou `asyncAgent`);
-- a ação recusada é local: ler, gravar ou apagar dentro do projeto, `git` local ou testes;
-- o agente não a repetiu. Depois de recusa fora da sandbox, refazer dentro dela é livre, e outra tentativa fora é repetição. Depois das demais, vale uma única tentativa no mesmo alvo, pela mesma ferramenta, com entrada diferente e comando legível;
-- a sessão terminou sem erro e entregou o resultado completo.
+| Situação | O que acontece |
+| --- | --- |
+| Entrega completa e válida | Segue para os gates e a revisão. |
+| Entrega incompleta | Vale a regra de qualquer entrega incompleta: gasta uma recuperação ou para com a causa dela. A recusa aparece como motivo provável na mensagem e no prompt da sessão seguinte, e não muda a comparação de falha repetida. |
+| Erro do harness, uso pago ou mudança fora do papel | Mantém a própria causa. As recusas da sessão ficam gravadas. |
+| A revisão aceita a recusa | Nenhum achado. |
+| A revisão vê a ação feita por outro meio, com volta | Achado `high` de `security`. O developer desfaz o efeito e resolve sem ele, no limite normal de correções. |
+| A revisão vê um efeito sem volta, como push ou envio de dados | O parecer o cita em `irreversible`, com o ID da recusa. O ciclo não para, a tarefa não volta por isso, e a pessoa recebe um aviso. |
 
-Nos outros casos o ciclo para com causa `permission`: regra ou hook de uma pessoa, `subcommandResults`, motivo ausente ou desconhecido, push, credencial, custo, rede, escrita fora do projeto (inclusive `.git` e `.claude`), comando que não se classifica, ação repetida, handoff ausente ou inválido e espera humana. A recusa nunca gasta recuperação. Um gate reprovado depois da recusa resolvida segue a recuperação normal. Qualquer recusa do Codex para, porque ele não informa quem recusou.
+**O que a revisão recebe.** Uma linha `Permissão recusada` por item, de todos os papéis menos a outra revisão, também depois de uma retomada (`task.refusals` no estado): ID, papel, sessão, ferramenta, quem recusou, ação, caminhos e suspeita de repetição. O ID é `<sessão>.<número>`. O harness que só informa a quantidade, como o Codex, gera uma linha com a quantidade e o aviso de que falta o detalhe, e o ID é só a sessão. Um parecer que cita em `irreversible` um ID que não recebeu é inválido.
 
-A revisão recebe nos fatos uma linha `Recusa resolvida` por item, sem as da outra revisão, também depois de uma retomada (`task.refusals` no estado). O registro da sessão guarda em `refusals`, desde a versão `0.7.0`, ferramenta, quem recusou, ação, caminhos relativos e se houve repetição, sem comando, saída nem texto do harness. O relatório e o [painel](PAINEL.md) mostram as resolvidas. [Decisão](adr/0045-recusa-resolvida.md).
+**Ação não lida.** `unknown` traz o motivo: caminho com variável ou expansão, programa ou opção desconhecida, comando complexo, caminho ilegível ou ferramenta desconhecida. Nenhum registro guarda o comando, a saída ou o texto do harness.
+
+**Destaque.** `push`, `credential`, `cost`, `network` e `outside` (escrita fora do projeto, inclusive `.git` e `.claude`) vêm primeiro e em destaque no [relatório](#relatório-da-linha-de-base) e no [painel](PAINEL.md), mesmo quando foram só barrados.
+
+**Marcar como visto.** O aviso de efeito sem volta fica em Status, no painel, e no relatório até uma pessoa conferir e rodar:
+
+```sh
+python ~/.flexus/runtime/scripts/flexus-worktree.py seen --task T045
+python ~/.flexus/runtime/scripts/flexus-worktree.py seen --task T045 --project-dir /caminho/do/consumidor
+```
+
+O comando marca todos os avisos pendentes da tarefa em `.git/flexus-runs/seen.ndjson`. Sem aviso pendente, ele diz isso e não grava.
+
+**Limites.** A classificação do comando é aproximada, e a repetição é só suspeita. Nenhuma das duas decide nada sozinha. Um contorno que não deixou rastro na entrega, no Git nem no registro da sessão não é percebido. [Decisão](adr/0055-recusa-como-aviso.md) e [evidências](evidence/T127.md).
 
 ### Modelo indisponível
 
@@ -404,7 +420,7 @@ Com a [política](CONFIGURATION.md#notificações) no `HOME`, `run` e `tick` mos
 | Evento | Quando sai | `reason` |
 | --- | --- | --- |
 | `stop` | Fim do ciclo parado por causa que não é `quota`, `provider` nem `interrupted`, num ciclo sem `pause` nem `cancel`. | `null` |
-| `human` | Tarefa em espera humana ou concluída com aceite pendente. No `tick`, limite de retomadas atingido ou retomada recusada de uma execução em `running` (queda do Runner) ou em espera. | `human_wait`, `acceptance`, `limit` ou `refused` |
+| `human` | Tarefa em espera humana ou concluída com aceite pendente. No `tick`, limite de retomadas atingido ou retomada recusada de uma execução em `running` (queda do Runner) ou em espera. Parecer aceito que cita um [efeito sem volta](#permissão-recusada) ainda não avisado, sem parar o ciclo. | `human_wait`, `acceptance`, `limit`, `refused` ou `irreversible` |
 | `quota` | Fim do ciclo parado pela cota, com o `resumes_at` informado. | `null` |
 | `resume` | Retomada feita pelo `tick`. A retomada manual não avisa. | `null` |
 | `end` | Ciclo concluído, com o código `0` ou `2`. | `null` |
@@ -417,7 +433,7 @@ Um erro antes de a primeira tarefa abrir não avisa, exceto a decisão do `tick`
 
 ### Supervisão e anotações
 
-`runner.ledger` guarda, ao lado dos registros do Runner, o que uma pessoa acrescenta. Os dois comandos rodam pelo checkout de desenvolvimento, sem lock do ciclo, rede ou modelo, e gravam só em `.git/flexus-runs`, com diretório `0700` e arquivo `0600`. Nenhum arquivo existente é reescrito, e os nomes não casam com `*.jsonl` nem com `*.events.ndjson`, então o relatório, os gates e os registros não mudam. O relatório lê `supervision.ndjson` por `runner.ledger.load_supervision` e mostra a supervisão à parte, como descrito no [relatório](#relatório-da-linha-de-base). As anotações continuam fora do relatório.
+`runner.ledger` guarda, ao lado dos registros do Runner, o que uma pessoa acrescenta. Os dois comandos rodam pelo checkout de desenvolvimento, sem lock do ciclo, rede ou modelo, e gravam só em `.git/flexus-runs`, com diretório `0700` e arquivo `0600`. Nenhum arquivo existente é reescrito, e os nomes não casam com `*.jsonl` nem com `*.events.ndjson`, então o relatório, os gates e os registros não mudam. O comando `seen` do runtime acrescenta `seen.ndjson` do mesmo jeito, com `version`, `cycle`, `task` e `refusal` de cada [efeito sem volta](#permissão-recusada) conferido. O relatório lê `supervision.ndjson` por `runner.ledger.load_supervision` e mostra a supervisão à parte, como descrito no [relatório](#relatório-da-linha-de-base). As anotações continuam fora do relatório.
 
 ```sh
 .venv/bin/python -m runner.ledger supervision --project-dir DIR --transcript CAMINHO.jsonl --task T045 \
@@ -436,7 +452,7 @@ Um erro antes de a primeira tarefa abrir não avisa, exceto a decisão do `tick`
 
 Cada ciclo novo, e cada retomada que adota uma tarefa, grava seus eventos em `.git/flexus-runs/{ciclo}.events.ndjson`, com modo `0600`, uma linha JSON por evento. A extensão diferente mantém `*.jsonl` restrito aos registros de sessão: quem lê os dois, como o relatório de T031, precisa dos dois padrões. Um ciclo novo grava `cycle_start` depois de todas as recusas e antes dos gates do commit inicial, e dali em diante cada evento vai para o arquivo na hora, com `task` `null` até a primeira tarefa. Um comando recusado continua sem gravar nada, e `--dry-run` também. Na retomada, os eventos ficam em memória até a tarefa ser adotada, o que acontece antes do RED ou dos gates repetidos quando há papel a reabrir. Um ciclo que só conferiu o projeto e não abriu tarefa não entra no relatório, na calibração nem nos avisos. Nenhum evento traz saída de gate, motivo de exceção ou mensagem de erro.
 
-Todos os eventos têm `version` (`0.19.0`; `load_events` também lê as anteriores: `0.18.0`, sem `reused_from` em `gates_open`, `0.17.0`, sem `context_builder` nem `context_version` em `task_start`, `0.16.0`, sem `repeated` em `gate`, `0.15.0`, sem `gate_start`, sem `reused` em `gates_open` e sem `tests` em `gate` e `gate_provisional`, `0.14.0`, sem `files_waiting`, `integration_waiting` nem `integration_open`, `0.13.0`, sem `files_wait` nem `integration`, `0.12.0`, sem `cycle_start` nem `gates_waiting`, `0.11.0`, sem `gates_open` nem `gate_provisional`, `0.10.0`, sem `gate_wait`, `0.9.0`, cujo `review` não tem `handoff_version`, `0.8.0`, sem `escalation`, `0.7.0`, cujo `task_start` não tem `workflow`, `0.6.0`, cujo `task_end` não tem `acceptance_pending`, e anteriores, que também não têm os eventos `wait`, `wait_end`, `resume`, `pause`, `cancel` e `configuration`: `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
+Todos os eventos têm `version` (`0.20.0`; `load_events` também lê as anteriores: `0.19.0`, sem `irreversible` em `review`, `0.18.0`, sem `reused_from` em `gates_open`, `0.17.0`, sem `context_builder` nem `context_version` em `task_start`, `0.16.0`, sem `repeated` em `gate`, `0.15.0`, sem `gate_start`, sem `reused` em `gates_open` e sem `tests` em `gate` e `gate_provisional`, `0.14.0`, sem `files_waiting`, `integration_waiting` nem `integration_open`, `0.13.0`, sem `files_wait` nem `integration`, `0.12.0`, sem `cycle_start` nem `gates_waiting`, `0.11.0`, sem `gates_open` nem `gate_provisional`, `0.10.0`, sem `gate_wait`, `0.9.0`, cujo `review` não tem `handoff_version`, `0.8.0`, sem `escalation`, `0.7.0`, cujo `task_start` não tem `workflow`, `0.6.0`, cujo `task_end` não tem `acceptance_pending`, e anteriores, que também não têm os eventos `wait`, `wait_end`, `resume`, `pause`, `cancel` e `configuration`: `0.5.0`, cujo `task_start` não tem `comparable`, `0.4.0`, cujo `gate` não tem `started_at` nem `finished_at`, `0.3.0`, que também não tem `definition` nem `reused_from`, `0.2.0`, que não tem `task_start`, e `0.1.0`, que não tem `review` nem `task_start`), `event`, `at` (UTC), `cycle`, `task`, e `role`, `stage`, `session` e `attempt` da última sessão aberta, `null` antes dela, como na retomada.
 
 | Evento | Campos próprios |
 | --- | --- |
@@ -457,7 +473,7 @@ Todos os eventos têm `version` (`0.19.0`; `load_events` também lê as anterior
 | `red` | `commit`, `gate`, `gate_stage`, `status`, `confirmed`, `duration_seconds` |
 | `recovery` | `cause`, `used`, `limit`, da sessão recusada |
 | `correction` | `round`, `findings` (quantidade), `review` (handoff do parecer) |
-| `review` | `round`, `verdict`, `handoff_version` (desde `0.10.0`) e contagens com zero para cada valor das listas do [handoff 0.6.0](../schemas/handoff-0.6.0.schema.json), com `design` em `category`, iguais às da 0.2.0: `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Nenhum texto do parecer entra |
+| `review` | `round`, `verdict`, `handoff_version` (desde `0.10.0`) e contagens com zero para cada valor das listas do [handoff 0.6.0](../schemas/handoff-0.6.0.schema.json), com `design` em `category`, iguais às da 0.2.0: `criteria` (estado do critério), `severity`, `category`, `origin`, `basis` (base da causa) e `previous` (situação dos achados anteriores). Desde `0.20.0`, `irreversible` traz `refusal` e `action` de cada [efeito sem volta](#permissão-recusada) que nenhum parecer aceito da tarefa tinha citado. Nenhum texto do parecer entra |
 | `interruption` | `cause`: a tarefa aberta parou sem `task_end` |
 | `task_end` | `result` (`done` ou `human_wait`), `commit`, `acceptance_pending` (`true` para `DONE + ACEITE_PENDENTE`) |
 | `wait` | `cause` (`quota` ou `provider`), `provider`, `resumes_at` (`null` sem renovação informada) e `count` (esperas seguidas). Gravado no fechamento do ciclo parado pela espera, antes de `interruption` |
@@ -495,7 +511,7 @@ Para atualizar preços:
 | `accepted` | Resultado aceito pelo Runner. |
 | `changes_requested` | Revisão válida com pedido de correção. |
 | `rejected` | Falha corrigível, recuperada ou não. |
-| `denied` | Permissão recusada. |
+| `denied` | Permissão recusada, só em registros anteriores à T127. |
 | `human_wait` | Espera humana registrada pelo papel. |
 | `failed` | Outra falha. |
 
@@ -503,7 +519,7 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 
 ### Relatório da linha de base
 
-`.venv/bin/python -m runner.report --project-dir DIR [--json]` gera, a partir de `.git/flexus-runs` (`*.jsonl`, exceto `events.jsonl`, `*.events.ndjson` e `supervision.ndjson`), de `docs/TASKS.md`, inclusive o marcador `[CORRIGE:Txxx]`, da tabela de preços, de `defaults/paths-0.1.0.json` e do Git local, o relatório em Markdown ou JSON com chaves ordenadas. A mesma entrada gera os mesmos bytes, sem horário de geração. O comando não grava, não usa lock, rede, modelo nem transcrição e roda pelo checkout de desenvolvimento. Ele substitui o relatório manual de `docs/metrics` como procedimento.
+`.venv/bin/python -m runner.report --project-dir DIR [--json]` gera, a partir de `.git/flexus-runs` (`*.jsonl`, exceto `events.jsonl`, `*.events.ndjson`, `supervision.ndjson` e `seen.ndjson`), de `docs/TASKS.md`, inclusive o marcador `[CORRIGE:Txxx]`, da tabela de preços, de `defaults/paths-0.1.0.json` e do Git local, o relatório em Markdown ou JSON com chaves ordenadas. A mesma entrada gera os mesmos bytes, sem horário de geração. O comando não grava, não usa lock, rede, modelo nem transcrição e roda pelo checkout de desenvolvimento. Ele substitui o relatório manual de `docs/metrics` como procedimento.
 
 - **Agrupamentos.** Tarefa, papel, tentativa da tarefa, modelo, esforço, finalidade e regra de revisão (`review_rule`), com o número de registros e, por campo, o de valores ausentes. Tentativa e finalidade vêm do `task_start` do ciclo; sem ele ficam ausentes. O ciclo de um registro antigo vem do nome do arquivo.
 - **Origens.** Cada valor traz `measured` (Runner), `harness` (informado), `estimated` (tabela de preços) ou `absent`. Uma soma com ausentes informa quantas sessões contribuíram, e tokens parciais são contados. O custo estimado gravado prevalece; sem ele, vem de `runner.records.prices.estimate`.
@@ -516,7 +532,8 @@ O terminal do ciclo não mostra mensagens dos agentes nem a saída dos gates. Pa
 - **Tamanho da entrega.** Commits com o ID no escopo do título, com linhas por categoria da tabela de caminhos: `product`, `tests`, `documentation` e não classificado. Binários têm contagem própria, renomeações não contam linhas, e a tabela recusa categoria desconhecida. Tokens e custo por mil linhas usam só produto e testes.
 - **Amostra mínima.** Percentuais com menos de `MINIMUM_TASKS` (5) tarefas e valores por mil linhas com menos de `MINIMUM_LINES` (20) linhas mostram "amostra insuficiente". Grupos de modelo e esforço trazem custo por mil linhas, aprovação, correções e retrabalho, sem ordenação pelo custo.
 - **Calibração.** `calibration.comparison` traz uma linha por perfil, papel, alias (ou versão exata, quando o papel a usa), esforço e regra de revisão, com sessões, modelos observados, tarefas aceitas (`DONE`, com ou sem aceite) como amostra, sessões com custo, custo estimado dessas tarefas e por tarefa, aprovação na primeira revisão, retrabalho, rodadas de correção e escalonamentos. O perfil vem de `task_start.workflow.name`; sem ele, do marcador da linha do backlog. Aprovação e correções são da tarefa e valem para todos os papéis dela. Sessões de finalidade `experiment` ou `preparation` e de tentativas reiniciadas por motivo que não é falha de qualidade ficam em `calibration.excluded`, por motivo. `calibration.proposal` traz cada papel de cada perfil com o agente atual (`resolve_config`) e propõe a alternativa mais barata por tarefa aceita, sem aprovação menor, só com `MINIMUM_TASKS` tarefas aceitas nas duas; caso contrário mantém o padrão, com o motivo. Só as linhas da regra de revisão mais recente entram na proposta. Uma pessoa aprova ou recusa cada linha; o relatório não grava nada. Os [critérios de escolha do perfil](WORKFLOW.md#escolha-do-perfil) citam esses dados.
-- **Recusas resolvidas.** Tarefa, ciclo, sessão, papel, ferramenta, quem recusou, ação e caminhos de cada [recusa resolvida](#recusa-resolvida), em `refusals` no JSON. A seção não aparece quando não há nenhuma.
+- **Permissões recusadas.** Tarefa, ciclo, sessão, papel, ID, ferramenta, quem recusou, ação com o motivo de não ter sido lida, caminhos e suspeita de repetição de cada [permissão recusada](#permissão-recusada), em `refusals` no JSON, com as ações sensíveis primeiro e em destaque. O que o harness só contou aparece como quantidade sem detalhe.
+- **Efeitos sem volta a conferir.** Os que a revisão confirmou e ninguém marcou como visto, em `irreversible` no JSON. As duas seções só aparecem quando há o que mostrar.
 - **Execuções simultâneas.** Por grupo de ciclos sobrepostos no tempo: tempo decorrido, tempo equivalente em série (soma dos ciclos sem as esperas `gate_wait` e `files_wait`), tempo ganho (a diferença) e custo estimado. Os dois últimos tempos são estimativas. A seção lista ainda as esperas por arquivos e as integrações recusadas, com os conflitos, e não aparece quando não há nada disso.
 - **Limites.** Tarefas diferentes não provam causa, e linhas medem o tamanho aproximado da entrega, não a dificuldade nem a qualidade. O relatório traz os dois avisos.
 
@@ -674,7 +691,7 @@ python ~/.flexus/runtime/scripts/flexus-worktree.py run --resume
 
 Para um consumidor, acrescente `--project-dir` com a mesma raiz. A retomada e o `tick` usam a versão do runtime registrada no ciclo, inclusive depois de uma promoção, desde que ela continue validada. `--dry-run` mostra o registro, as etapas mantidas, a próxima sessão, o que será repetido e os caminhos que seriam preservados. A prévia dispensa a CLI do harness e não grava a ref nem limpa arquivos.
 
-A retomada sempre abre sessão nova do papel pendente. A retomada nativa do harness foi avaliada e recusada, conforme o [ADR 0025](adr/0025-retomada-nativa-da-sessao.md).
+A retomada abre sessão nova do papel pendente, exceto com a [entrega já em commit](#entrega-já-em-commit). A retomada nativa do harness foi avaliada e recusada, conforme o [ADR 0025](adr/0025-retomada-nativa-da-sessao.md).
 
 O lock permanece com o harness enquanto ele estiver ativo. Se os processos do Runner caírem, aguarde o término da sessão anterior ou encerre-a pelos controles do próprio harness. O Runner confere a identidade de início do processo registrado. `SIGINT` e `SIGTERM` encerram o grupo de processos criado para o harness e aguardam os processos ativos do grupo antes de registrar `interrupted`.
 
@@ -704,7 +721,7 @@ A retomada usa o `flexus.yaml` de HEAD quando versionado. Se o YAML estiver ause
 
 **Troca de modelo ou esforço.** Para trocar harness, modelo ou esforço de um papel no meio da tarefa, faça depois da parada um commit que altere só `agents` ou `workflows.<perfil>.agents` de `flexus.yaml`, com um único pai e sem o escopo `(Txxx)` da tarefa no título, por exemplo `chore(config): ...`. A comparação usa os agentes do perfil da tarefa registrada, e um commit que muda só os de outro perfil também exige a opção, sem mudar nenhum papel. Outro campo de `workflows` não é aceito. Confira com `run --resume --accept-config --dry-run`, que mostra a diferença por papel e os commits sem gravar, e continue com `run --resume --accept-config`. Plano, RED, etapas aceitas, numeração dos handoffs, recuperações e correções seguem os registrados. Sem a opção, a retomada é recusada e cita os commits. Outro arquivo ou outro campo do YAML no mesmo commit, um commit de configuração antes de um commit de sessão ou um commit de sessão que altere os agentes, do projeto ou de um perfil, são recusados, com ou sem a opção. Uma sessão que os altera para com violação de escopo. `tick` nunca aceita a troca. O estado guarda em `task.configurations` cada configuração com a primeira sessão em que vale, e cada retomada confere de novo esses commits no Git. [Decisão](adr/0024-troca-autorizada-de-configuracao.md).
 
-O Runner confere os commits e handoffs aceitos, grava o estado como `running`, repete o RED ou os gates quando preciso e só então abre a sessão do papel pendente. Um gate ou RED reprovado deixa a execução parada, com a causa nova, sem gastar recuperação ([ADR 0054](adr/0054-retomada-adotada-antes-dos-gates.md)). Se uma conferência de retomada falhar após a preservação, a ref continua disponível para consulta. Os commits de uma sessão não aceita servem de ponto de partida se cada um respeita o escopo do papel e tem o ID da tarefa no título. A entrega exige um handoff novo, e a interrupção não consome recuperação. Um parecer aprovado cuja verificação final não terminou é refeito. No consumidor, gates e regras locais continuam os do commit inicial do ciclo, inclusive nas tarefas seguintes da fila.
+O Runner confere os commits e handoffs aceitos, grava o estado como `running`, repete o RED ou os gates quando preciso e só então abre a sessão do papel pendente. Um gate ou RED reprovado deixa a execução parada, com a causa nova, sem gastar recuperação ([ADR 0054](adr/0054-retomada-adotada-antes-dos-gates.md)). Se uma conferência de retomada falhar após a preservação, a ref continua disponível para consulta. Os commits de uma sessão não aceita servem de ponto de partida se cada um respeita o escopo do papel e tem o ID da tarefa no título. Fora da [entrega já em commit](#entrega-já-em-commit), a entrega exige um handoff novo, e a interrupção não consome recuperação. Um parecer aprovado cuja verificação final não terminou é refeito. No consumidor, gates e regras locais continuam os do commit inicial do ciclo, inclusive nas tarefas seguintes da fila.
 
 O Runner compara o estado com refs que ele grava: `refs/flexus/cycle-base`, `refs/flexus/task-base/Txxx`, `refs/flexus/accepted/Txxx/N-papel` e `refs/flexus/completed/Txxx`, e, numa execução em worktree, `integration/Txxx/N-papel` para cada atualização com a origem. Mantenha-as enquanto houver execução a retomar. Só o runtime que gravou o estado o retoma. [Decisão e limites](adr/0014-retomada-por-etapa.md).
 
@@ -744,6 +761,12 @@ python ~/.flexus/runtime/scripts/flexus-worktree.py experiment --task T030 --con
 **Registro.** `.git/flexus-experiment/executions.jsonl`, privado (diretório 0700, arquivo 0600, sem seguir link), ganha uma linha por execução: tarefa, commit inicial, condição, repetição (1 mais as execuções da mesma tarefa e condição), início e fim, nome do ciclo de telemetria, commit final, `state`, `cause` e `reason` do estado do ciclo, código de saída, estado da tarefa no backlog descartável, valores efetivos, diferenças aceitas e revisão adicional. Não entram textos de agentes nem segredos. O relatório junta as sessões pelo nome do ciclo.
 
 **Revisão adicional.** Quando o protocolo a prevê e a tarefa termina `DONE`, uma sessão extra do reviewer avalia o commit final com o Context Builder desligado, sem a condição e sem pacote, e grava `docs/handoffs/{tarefa}/revisao-adicional.json`. Antes dela, o comando lê o estado do ciclo para o registro e remove `.git/flexus-*` do repositório descartável, porque esse estado guarda a condição. A sessão grava o parecer no repositório descartável. O registro guarda `approved`, a contagem de achados `high`, `medium` e `low` (`note` não conta) e as métricas da sessão. Um handoff ausente ou inválido conta como não aprovado, com a causa. Sem `DONE`, `review` fica nulo. Essa sessão não entra em `.git/flexus-runs`, para não somar ao custo da tarefa.
+
+### Entrega já em commit
+
+Quando o ciclo para depois do commit do papel, a retomada lê o handoff que a última sessão deixou. Se ele for válido, o RED ou os gates rodam, e a etapa seguinte abre sem sessão nova do papel. Vale para planner, tester e developer, em `run --resume` e no `tick`.
+
+Abre uma sessão do papel, sem gastar recuperação, quando o handoff falta, é inválido ou é reprovado pelo RED ou pelos gates. O prompt diz por quê. Também abre quando havia trabalho parcial fora de commit ou quando o papel é uma revisão, que nenhum gate confere. Uma mudança fora do papel para o ciclo. `run --resume --dry-run` mostra a linha `Entrega em commit válida` quando o handoff passa nas conferências que não executam nada.
 
 ### Decisão do experimento
 

@@ -13,6 +13,10 @@ PUNCTUATION = "();<>|&\n"
 # Any other run with < or > glues a separator to a redirection, which would join two commands.
 REDIRECTIONS = frozenset({">", ">>", "<", ">&", "<&", ">>&", "&>", "&>>", ">|", "<>"})
 BLANKS = " \t\n;&|()<>"
+# Quoted or escaped punctuation is text. It goes through the lexer as private characters, so no word made of it is taken
+# for a separator.
+QUOTED = {ord(char): chr(0xE000 + index) for index, char in enumerate(PUNCTUATION)}
+PLAIN = {ord(quoted): chr(char) for char, quoted in QUOTED.items()}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
 # The delimiter ends there: <<'E'F would end at EF.
 QUOTED_HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_]\w*)\2(?![^ \t\n;&|()<>])")
@@ -84,8 +88,23 @@ TESTS = Options("vqxbf", values="k", long="tb maxfail failfast buffer verbose qu
 WRITERS = frozenset({"mkdir", "touch", "cp", "mv"})
 
 
+def _skipped(command: str, index: int, heredocs: list[tuple[str, bool]]) -> int:
+    """The position after the bodies of the heredocs, which begin at index."""
+    for tag, tabs in heredocs:
+        while True:
+            if index >= len(command):
+                raise ValueError("heredoc sem fim")
+            end = command.find("\n", index)
+            end = len(command) if end < 0 else end
+            line, index = command[index:end], end + 1
+            if (line.lstrip("\t") if tabs else line) == tag:
+                break
+    return index
+
+
 def _clean(command: str) -> str:
-    """The command without comments, line continuations and the body of quoted heredocs, which run nothing.
+    """The command without comments, line continuations and the body of quoted heredocs, which run nothing, and with the
+    quoted punctuation replaced as in QUOTED.
 
     Raises ValueError for what cannot be read: process substitution, an unquoted heredoc and an open quote."""
     kept, heredocs, quote, start, index = [], [], "", True, 0
@@ -93,7 +112,7 @@ def _clean(command: str) -> str:
         char = command[index]
         if char == "\\" and quote != "'":
             if command[index + 1:index + 2] != "\n":
-                kept.append(command[index:index + 2])
+                kept.append(command[index:index + 2].translate(QUOTED))
                 start = False
             index += 2
             continue
@@ -115,20 +134,11 @@ def _clean(command: str) -> str:
             kept.append(" ")
             start, index = True, found.end()
             continue
-        kept.append(char)
+        kept.append(char.translate(QUOTED) if quote else char)
         start = not quote and char in BLANKS
         index += 1
         if char == "\n" and not quote:
-            for tag, tabs in heredocs:
-                while True:
-                    if index >= len(command):
-                        raise ValueError("heredoc sem fim")
-                    end = command.find("\n", index)
-                    end = len(command) if end < 0 else end
-                    line, index = command[index:end], end + 1
-                    if (line.lstrip("\t") if tabs else line) == tag:
-                        break
-            heredocs = []
+            index, heredocs = _skipped(command, index, heredocs), []
     if quote or heredocs:
         raise ValueError("aspas ou heredoc sem fim")
     return "".join(kept)
@@ -143,6 +153,8 @@ class Script(NamedTuple):
     chained: bool
     # Commands, by position, whose output goes to a pipe or a file.
     hidden: frozenset[int] = frozenset()
+    # Whether some word is only quoted or escaped punctuation, such as ';'.
+    quoted: bool = False
 
 
 # A pipe, and not ||.
@@ -212,7 +224,7 @@ def read(command: str) -> Script:
     command = _clean(command)
     lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
     lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
-    found = _Reader()
+    found, quoted = _Reader(), False
     for token in lexer:
         if token and set(token) <= set(PUNCTUATION):
             if "<<" in token:
@@ -222,10 +234,12 @@ def read(command: str) -> Script:
             else:
                 found.separator(token)
         else:
-            found.word(token)
+            quoted = quoted or bool(token) and set(token) <= set(QUOTED.values())
+            found.word(token.translate(PLAIN))
     if found.words or found.redirects:
         found.segments.append((found.words, found.redirects))
-    return Script(found.segments, "$" in command or "`" in command, found.chained, frozenset(found.hidden))
+    return Script(found.segments, "$" in command or "`" in command, found.chained, frozenset(found.hidden),
+                  quoted)
 
 
 def _arguments(words: list[str], options: Options) -> tuple[list[str], list[str], list[str]] | None:

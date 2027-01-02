@@ -130,7 +130,7 @@ class EventTests(DeliveryCase):
 
     def test_task_start_is_a_0_3_0_event(self):
         # Since 0.8.0 task_start carries the workflow; 0.7.0 and the earlier events remain readable.
-        self.assertEqual(telemetry.EVENT_VERSION, "0.19.0")
+        self.assertEqual(telemetry.EVENT_VERSION, "0.20.0")
         self.assertIn("workflow", telemetry.EVENT_KEYS["task_start"])
         # 0.6.0 and earlier lack the events of the lifecycle (0.7.0), escalation (0.9.0), gate_wait (0.11.0)
         # the progress of a round (0.12.0), the simultaneous executions (0.14.0) and the beginning of their waits (0.15.0).

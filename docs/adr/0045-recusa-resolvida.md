@@ -1,6 +1,6 @@
 # ADR 0045 · Seguir depois de uma recusa resolvida
 
-**Data** 2026-12-28. **Estado** proposto. Substitui em parte o [ADR 0012](0012-causa-das-interrupcoes.md): a recusa deixa de parar o ciclo em todos os casos.
+**Data** 2026-12-28. **Estado** substituído pelo [ADR 0055](0055-recusa-como-aviso.md). Substituía em parte o [ADR 0012](0012-causa-das-interrupcoes.md): a recusa deixa de parar o ciclo em todos os casos.
 
 ## Contexto
 
@@ -8,7 +8,7 @@ Qualquer permissão recusada parava o ciclo, mesmo quando a sessão resolvia por
 
 ## Decisão
 
-O ciclo segue só quando se sabe o que foi recusado e que a recusa foi automática, a ação é local, não houve repetição e a entrega está completa. A [tabela de condições](../DOGFOODING.md#recusa-resolvida) é a referência. A dúvida para o ciclo.
+O ciclo segue só quando se sabe o que foi recusado e que a recusa foi automática, a ação é local, não houve repetição e a entrega está completa. As condições ficavam no guia de dogfooding. A dúvida para o ciclo.
 
 O adaptador classifica a chamada em memória e entrega ao Runner só valores de listas fechadas e caminhos relativos. O Runner decide, sem conhecer o formato do harness. A revisão recebe cada recusa como fato e confere que a ação não foi feita por outro meio.
 

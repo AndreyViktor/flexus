@@ -30,7 +30,7 @@ ADDED = {version: tuple(key for later in versions.record_versions() if order(lat
 EVENTS = "events.jsonl"
 # Events of the cycle, apart from the session records, so that the *.jsonl glob of those does not take them.
 CYCLE_EVENTS = "events.ndjson"
-EVENT_VERSION = "0.19.0"
+EVENT_VERSION = "0.20.0"
 # Events of a round of gates or of a wait while it goes on. They only tell its progress, so the measures leave them out.
 ROUND = ("gates_waiting", "gates_open", "gate_start", "gate_provisional", "files_waiting", "integration_waiting", "integration_open")
 # Events of the lifecycle of a cycle, from 0.7.0.
@@ -56,12 +56,11 @@ PROVIDER_WAITS = (QUOTA, PROVIDER)
 DONE = "done"
 FINISHED = "finished"
 STOPPED = "stopped"
-# Every value that `result` can have in a record.
+# Every value that `result` can have in a new record. An earlier one may also have "denied", for a refused permission.
 ACCEPTED = "accepted"
 CHANGES_REQUESTED = "changes_requested"
 HUMAN_WAIT = "human_wait"
 REJECTED = "rejected"
-DENIED = "denied"
 FAILED = "failed"
 
 MASK = "[MASCARADO]"
@@ -443,8 +442,8 @@ class Telemetry:
     def correction(self, round: int, findings: int, review: str) -> None:
         self._event("correction", round=round, findings=findings, review=review)
 
-    def review(self, round: int, verdict: str, counts: dict[str, dict[str, int]], handoff_version: str) -> None:
-        self._event("review", round=round, verdict=verdict, handoff_version=handoff_version, **counts)
+    def review(self, round: int, verdict: str, counts: dict[str, dict[str, int]], handoff_version: str, irreversible: Sequence[dict] = ()) -> None:
+        self._event("review", round=round, verdict=verdict, handoff_version=handoff_version, irreversible=list(irreversible), **counts)
 
     def task_end(self, result: str, commit: str, acceptance_pending: bool = False) -> None:
         self._event("task_end", result=result, commit=commit, acceptance_pending=acceptance_pending)

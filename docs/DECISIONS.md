@@ -10,7 +10,7 @@
 | [0006](adr/0006-aceite-e-dependencias.md) | Aceito | Aceite manual em eixo próprio, dependências técnicas ou de aceite e migração por linha. |
 | [0007](adr/0007-catalogo-e-executor-de-gates.md) | Aceito | Executor único de gates, base aprovada que a entrega não enfraquece e deduplicação de execuções idênticas. |
 | [0008](adr/0008-papeis-tdd-e-revisao.md) | Aceito | Uma sessão por papel com handoff no Git, RED por gate fixado e conclusão pela revisão. |
-| [0009](adr/0009-recuperacao-e-observabilidade.md) | Aceito | Recuperação por tarefa, 2 por padrão, parada por falha repetida ou permissão recusada e saída bruta somente a pedido. |
+| [0009](adr/0009-recuperacao-e-observabilidade.md) | Aceito | Recuperação por tarefa, 2 por padrão, parada por falha repetida e saída bruta somente a pedido. A parada por permissão recusada foi substituída pela 0055. |
 | [0010](adr/0010-execucao-em-consumidor.md) | Aceito | Ciclo por papéis em um consumidor com o mesmo runtime e lock, versão fixada em `flexus.yaml`, gates da base do ciclo e regras locais separadas. |
 | [0011](adr/0011-estado-da-execucao.md) | Aceito | Estado da execução no diretório Git comum, gravado por troca atômica, sem texto de sessões e sem valor de prova. |
 | [0012](adr/0012-causa-das-interrupcoes.md) | Aceito | Lista fechada de causas, classificação no adaptador e uso excedente pago só com autorização. |
@@ -46,7 +46,7 @@
 | [0042](adr/0042-pasta-de-dados-do-usuario.md) | Proposto | Versões do runtime, worktrees de tarefas e estado compartilhado ficam em `~/.flexus`, com migração repetível e links no lugar antigo; substitui em parte as decisões 0004, 0035 e 0038. |
 | [0043](adr/0043-comando-flexus-e-versao-minima.md) | Proposto | Um comando `flexus` por máquina, instalado de um pacote com o commit inteiro, e projetos que declaram versão mínima ou fixa; substitui em parte a decisão 0035. |
 | [0044](adr/0044-tarefas-sem-correlacao.md) | Proposto | `run --parallel N` executa juntas só tarefas sem dependência, separação nem arquivos em comum nos planos; as demais esperam e recebem a origem antes de continuar. |
-| [0045](adr/0045-recusa-resolvida.md) | Proposto | Uma recusa automática de ação local, resolvida sem repetição e com entrega completa, deixa de parar o ciclo e vai para a revisão; substitui em parte a decisão 0012. |
+| [0045](adr/0045-recusa-resolvida.md) | Proposto | Uma recusa automática de ação local, resolvida sem repetição e com entrega completa, deixa de parar o ciclo e vai para a revisão; substitui em parte a decisão 0012 e foi substituída pela 0055. |
 | [0046](adr/0046-limites-do-codigo.md) | Proposto | Um verificador com o Ruff fixado reprova complexidade, tamanho e nomes só no código que a tarefa mexeu, com exceção declarada e julgada na revisão. |
 | [0047](adr/0047-mudancas-que-nenhum-teste-nota.md) | Proposto | Antes da revisão, o Runner altera uma linha por vez numa cópia e lista as alterações que os testes não notam, sem reprovar a entrega. |
 | [0048](adr/0048-outras-regras-do-codigo.md) | Proposto | O verificador `code-limits` também reprova código sem uso, `except` que engole, fronteira atravessada, segredo e link quebrado no que a tarefa introduziu; duplicação só avisa. |
@@ -56,3 +56,4 @@
 | [0052](adr/0052-pastas-por-assunto.md) | Proposto | Os módulos do `runner` ficam em pastas por assunto, a começar pelos gates, e a promoção recusa o commit sem um arquivo que o runtime importa. |
 | [0053](adr/0053-limite-de-testes-declarados.md) | Proposto | O handoff 0.6.0 aceita até 200 testes alterados em `test_changes` de developer e tester, um item por teste. |
 | [0054](adr/0054-retomada-adotada-antes-dos-gates.md) | Proposto | A retomada que reabre um papel grava o estado e os eventos antes de repetir o RED ou os gates, e no Flexus aproveita um `PASS` anterior quando só mudaram documentos e registros da tarefa. |
+| [0055](adr/0055-recusa-como-aviso.md) | Proposto | Uma permissão recusada nunca para o ciclo: vira aviso que a revisão julga, e um efeito sem volta avisa a pessoa uma vez; substitui a decisão 0045 e parte das 0009 e 0012. Na retomada, a entrega já em commit e válida segue sem sessão nova. |

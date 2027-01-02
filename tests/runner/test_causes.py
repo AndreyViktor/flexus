@@ -221,15 +221,16 @@ class CauseTests(DeliveryCase):
             expected = {"quota": "waiting_quota", "provider": "waiting_provider"}.get(cause, "stopped")
             self.assertEqual((status, recorded, self.roles()), (expected, cause, [PLANNER]))
 
-    def test_refused_permission_prevails_and_the_record_keeps_the_limit(self):
+    def test_quota_prevails_over_a_refused_permission_and_the_record_keeps_the_limit(self):
         error = HarnessError("cota", "quota", renews_at=RENEWS, limit="five_hour")
         error.metrics, error.overage = Metrics(1.0, denials=1), True
         self.assertEqual(self.stop(technical_planner=[self.failing(error)]),
-                         (("stopped", "permission", PLANNER), ["permission"]))
+                         (("waiting_quota", "quota", PLANNER), ["quota"]))
         record, = self.records.records
         self.assertEqual((record.result, record.renews_at, record.limit, record.overage),
-                         ("denied", RENEWS, "five_hour", True))
-        self.assertNotIn(RENEWS, json.dumps(self.execution.history))
+                         ("failed", RENEWS, "five_hour", True))
+        self.assertEqual(self.execution.history[-1]["task"]["refusals"], [
+            {"role": PLANNER, "session": 1, "id": "1", "count": 1}])
 
     def test_paid_overage_stops_before_a_recovery_without_spending_it(self):
         idle = lambda: self.state("IN_PROGRESS")

@@ -43,7 +43,7 @@ export const CAUSES = {
   model_access: ["modelo indisponível", "Troque o modelo em flexus.yaml, faça o commit e retome."],
   delivery: ["entrega recusada", "Revise a entrega antes de retomar."],
   configuration: ["configuração", "Corrija o ambiente: CLI, modelo, autenticação ou gate."],
-  permission: ["permissão recusada", "Avalie a recusa ou o custo antes de retomar."],
+  permission: ["sem autorização", "Autorize o uso excedente pago antes de retomar, ou avalie a recusa."],
   security: ["segurança", "Revise os commits antes de continuar."],
   human: ["espera uma pessoa", "Faça a ação indicada no backlog."],
   no_progress: ["sem progresso", "Investigue a falha que se repetiu."],
@@ -65,7 +65,8 @@ export const SEVERITIES = { high: "alta", medium: "média", low: "baixa" };
 export const VERDICTS = { approved: "aprovada", changes_requested: "pediu correção" };
 export const RESULTS = {
   accepted: "aceita", changes_requested: "pediu correção", rejected: "recusada pelo Runner", failed: "falhou",
-  done: "concluída", finished: "concluído", stopped: "parou",
+  // Before T127 a refused permission ended the session with this result.
+  denied: "parou por permissão recusada", done: "concluída", finished: "concluído", stopped: "parou",
 };
 const held = ({ result, cause: why }) => result === "failed" && HARMLESS.includes(why);
 /** How a session ended, in words and as a mark. Without quota or provider it stopped, and nothing failed. */
@@ -82,6 +83,16 @@ export const CATEGORIES = {
 export const ORIGINS = {
   configuration: "Configuração", context: "Contexto", documentation: "Documentação", implementation: "Implementação",
   infrastructure: "Infraestrutura", planning: "Planejamento", testing: "Teste",
+};
+// What a refused permission would do, who refused it and why the action could not be read.
+export const ACTIONS = {
+  push: "push", credential: "credencial", cost: "custo", network: "rede", outside: "fora do projeto",
+  unknown: "não identificada", delete: "apagar", write: "gravar", git: "Git local", test: "testes", read: "ler",
+};
+export const REFUSED_BY = { rule: "regra de uma pessoa", hook: "hook de uma pessoa" };
+export const UNREADABLE = {
+  expansion: "caminho com variável ou expansão", program: "programa ou opção desconhecida",
+  complex: "comando complexo", path: "caminho ilegível", tool: "ferramenta desconhecida",
 };
 export const TOOLS = {
   read: "Leitura de arquivos", search: "Busca", git: "Git", test: "Testes", edit: "Edição", other: "Outros comandos",

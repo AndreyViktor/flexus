@@ -11,8 +11,9 @@ from panel_case import CYCLE, ROLES, SECOND, at, critical, repository, runner_cy
 from panel.source import Source
 from providers.contract import Waiting
 from runner.delivery.outcomes import DeliveryError
+from runner import ledger
 from runner.machine import state
-from runner.records import moments
+from runner.records import moments, telemetry
 
 BACKLOG = "| T001 | {} | — | Primeira | Faz algo. |\n| T002 | TODO | T001 | Segunda | Faz outra. |\n"
 LATER = "20261223T000000-14701"
@@ -47,6 +48,21 @@ class StopTest(unittest.TestCase):
         self.assertEqual(found["execution"]["auto_resume"], {"limit": 5, "used": 2})
         self.assertEqual(self.alerts(), [("waiting", "warning", "T001")])
         self.assertEqual(self.alerts(now=at(51)), [("ready", "warning", "T001")])
+
+    def test_effect_without_return_stays_until_a_person_marks_it(self):
+        runner_cycle(self.project, KeyboardInterrupt(), request=state.PAUSE)
+        common = self.project / ".git"
+        records = telemetry.Telemetry(common / telemetry.DIRECTORY)
+        records.name = LATER
+        with records:
+            records.begin("T001", state.Execution(common / state.DIRECTORY).load(), None)
+            counts = dict.fromkeys(("criteria", "severity", "category", "origin", "basis", "previous"), {})
+            records.review(1, "approved", counts, "0.6.0", [{"refusal": "3.1", "action": "push"}])
+        found = self.status()["attention"][0]
+        self.assertEqual((found["kind"], found["level"], found["task"], found["effects"]),
+                         ("irreversible", "critical", "T001", [{"refusal": "3.1", "action": "push"}]))
+        self.assertEqual(len(ledger.see(self.project, "T001")), 1)
+        self.assertEqual(self.alerts(), [("paused", "warning", "T001")])
 
     def test_wait_without_a_reported_time(self):
         runner_cycle(self.project, Waiting("sem cota", "quota", "claude-code", None, 1))

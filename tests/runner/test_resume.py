@@ -147,7 +147,7 @@ class ResumeCase(DeliveryCase):
 
 class InterruptionTests(ResumeCase):
     def assertResumes(self, roles, sessions, flow=lambda: {}):
-        """Interrupt the given sessions at every point. Only the pending role and what follows it open again."""
+        """Interrupt the given sessions at every point. Only what no commit had delivered opens again."""
         start = self.git("rev-parse", "HEAD")
         for session in sessions:
             for point in POINTS:
@@ -157,11 +157,11 @@ class InterruptionTests(ResumeCase):
                     self.interrupted((session, point), **flow())
                     self.assertEqual([item["role"] for item in self.first], roles[:session - (point == "before")])
                     result, output = self.resume(**flow())
-                    self.assertEqual((result, self.roles()), (0, roles[session - 1:]))
+                    opened = roles[session - (point != "after" or role == REVIEWER):]
+                    self.assertEqual((result, self.roles()), (0, opened))
                     # A recorded session keeps its number, even when it left nothing behind.
-                    shift = 0 if point == "before" else 1
-                    self.assertEqual([number(item) for item in self.sessions],
-                                     list(range(session + shift, len(roles) + shift + 1)))
+                    numbers = [number(item) - session - (point != "before") for item in self.sessions]
+                    self.assertEqual(numbers, list(range(len(opened))))
                     self.assertEqual(self.evidence(output), self.expected_evidence(roles, session, point))
                     document = self.load()
                     self.assertEqual((document["state"], document["cause"], document["task"]["stage"]),
@@ -178,9 +178,9 @@ class InterruptionTests(ResumeCase):
     @staticmethod
     def expected_evidence(roles, session, point):
         role = roles[session - 1]
-        if point == "after" and role in (TESTER, DEVELOPER):
-            return 0, 0  # RED or the gates still judge the commits of that session.
-        if role == DEVELOPER and session > 1 and roles[session - 2] == TESTER:
+        if point == "after" and role == TESTER:
+            return 1, 0  # RED judges what the commit delivered.
+        if point != "after" and role == DEVELOPER and session > 1 and roles[session - 2] == TESTER:
             return 1, 0
         if session == 1 and point != "after":
             return 0, 0  # HEAD is the commit that the cycle already approved.
@@ -254,8 +254,8 @@ class InterruptionTests(ResumeCase):
                 self.interrupted((4, point), developer=[missing("a")])
                 initial = self.first[2]["before"]
                 result, _ = self.resume()
-                self.assertEqual((result, self.roles()), (0, [DEVELOPER, REVIEWER]))
-                self.assertEqual(self.fields("Commit inicial do papel", 0), [initial])
+                self.assertEqual((result, self.roles()), (0, [DEVELOPER, REVIEWER][point == "after":]))
+                self.assertEqual(self.fields("Commit inicial do papel", 0), [initial][point == "after":])
                 # The interruption spent no recovery.
                 self.assertEqual(self.load()["task"]["recoveries_left"], 1)
         with self.subTest("a recuperação restante continua uma"):

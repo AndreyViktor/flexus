@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from flexus_config import workflows as profiles
 from providers import HARNESSES, HarnessError
-from providers.contract import Metrics, Waiting
+from providers.contract import Waiting
 from runner import report
 from runner.cycle import cycle
 from runner.delivery.delivery import Delivery
@@ -46,22 +46,22 @@ class EscalationStateTests(ResumeCase):
             self.state("BLOCKED")
             self.replace(BACKLOG, "total soma a lista", "[AGUARDA_HUMANO] decidir")
 
-        def denied():
-            self.metrics[3] = Metrics(1.0, denials=1)
-            self.implement()
+        def unpaid():
+            self.overage[3] = True  # Paid extra usage without authorization, before the recovery.
+            self.implement(evidence=[MISSING_EVIDENCE])
 
         repeated = lambda: self.plan(criteria=[])
         for cause, role, sessions, waits in (
             ("quota", DEVELOPER, [quota], True),
             ("provider", DEVELOPER, [lambda: (_ for _ in ()).throw(HarnessError("x", "provider"))], True),
             ("configuration", PLANNER, [lambda: (_ for _ in ()).throw(HarnessError("x", "configuration"))], False),
-            ("permission", DEVELOPER, [denied], False),
+            ("permission", DEVELOPER, [unpaid], False),
             ("security", PLANNER, [outside], False),
             ("human", PLANNER, [human], False),
         ):
             with self.subTest(cause):
                 self.rewind(self.start)
-                self.records, self.metrics = Telemetry(), {}
+                self.records, self.overage = Telemetry(), {}
                 policy = with_policy({role: [{"failures": 1, "model": "coding"}]})
                 with patch.object(profiles, "defaults", return_value=policy), \
                         contextlib.redirect_stdout(io.StringIO()):

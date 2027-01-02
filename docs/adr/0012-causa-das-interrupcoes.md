@@ -1,6 +1,6 @@
 # ADR 0012 · Causa das interrupções
 
-**Data** 2026-12-12. **Estado** aceito.
+**Data** 2026-12-12. **Estado** aceito. O item "Recusa prevalece" foi substituído pelo [ADR 0055](0055-recusa-como-aviso.md).
 
 ## Contexto
 

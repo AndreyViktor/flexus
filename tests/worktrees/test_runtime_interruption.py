@@ -9,7 +9,7 @@ import unittest
 from panel.source import Source
 from runner.records import telemetry
 
-from worktree_case import BACKLOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, leaf_values, WorktreeCase
+from worktree_case import BACKLOG, GATE, HANG_SECONDS, ORPHAN_SECONDS, ROLES, leaf_values, WorktreeCase
 
 
 class InterruptionTests(WorktreeCase):
@@ -283,6 +283,27 @@ class InterruptionTests(WorktreeCase):
 
 class ResumptionRoundTests(WorktreeCase):
     """The round of gates that a resumption runs before its first session."""
+
+    def test_a_delivery_already_in_a_commit_is_resumed_without_calling_the_harness_for_its_role(self):
+        # T127 C9
+        self.init()
+        end = 'print(json.dumps(events[1]), flush=True)'
+        self.change_agent(f"check=True)\n{end}", "check=True)\n"
+                          f'if (fixture / "lost").exists() and (fixture / "lost").read_text() == role:\n'
+                          f"    raise SystemExit(1)\n{end}")
+        for role, others in (("tester", ROLES[2:]), ("developer", ROLES[3:])):
+            with self.subTest(role=role):
+                self.fresh()
+                (self.root / "lost").write_text(role)
+                self.cli(self.runtime, "run", "--harness", "codex", "--tasks", "T001", code=1)
+                (self.root / "lost").unlink()
+                sessions, left = len(self.prompts()), self.execution()["task"]["recoveries_left"]
+                self.assertIn(f"segue sem sessão nova de {role}", self.cli(self.runtime, "run", "--resume", "--dry-run"))
+                output = self.cli(self.runtime, "run", "--resume")
+                self.assertIn(f"entrega em commit de {role} aceita sem sessão nova", output)
+                self.assertIn("T001: DONE", output)
+                self.assertEqual([record["role"] for record in self.prompts()[sessions:]], others)
+                self.assertEqual(self.execution()["task"]["recoveries_left"], left)
 
     def test_cycle_killed_during_the_gates_of_a_resumption_shows_them_and_resumes_to_done(self):
         # T136 C1, C2 and C3

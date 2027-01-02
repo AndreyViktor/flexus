@@ -2,6 +2,7 @@
 
 `supervision` imports, from a Claude Code transcript given by the person, the responses inside a window. Only time,
 model, tokens and message.id are read. `annotate` classifies the attempt of a task in a cycle without task_start.
+The command `seen` of the runtime marks the effects without return of a task that the person has checked.
 The original records and events are never changed.
 """
 from __future__ import annotations
@@ -18,15 +19,17 @@ import sys
 
 from providers.claude_code import supervisor_responses
 from providers.contract import TOKEN_CATEGORIES
-from runner.records import telemetry
+from runner.records import refusal_report, telemetry
 
 SUPERVISION = "supervision.ndjson"
 ANNOTATIONS = "annotations.ndjson"
+SEEN = "seen.ndjson"
 VERSION = "0.1.0"
 SUPERVISION_KEYS = ("version", "task", "from", "to", "response", "at", "model", *TOKEN_CATEGORIES,
                     "cache_write_5m_tokens", "cache_write_1h_tokens")
 ANNOTATION_KEYS = ("version", "cycle", "task", "purpose", "task_attempt", "previous_attempt", "reason",
                    "quality_failure")
+SEEN_KEYS = ("version", "at", "cycle", "task", "refusal")
 TASK = re.compile(r"T\d{3}")
 CYCLE = re.compile(r"\d{8}T\d{6}-\d+")
 
@@ -70,6 +73,11 @@ def load_annotations(path: Path) -> list[dict]:
     """Read the annotations, keeping only the last one of each cycle and task."""
     last = {(line["cycle"], line["task"]): line for line in _load(Path(path), ANNOTATION_KEYS)}
     return list(last.values())
+
+
+def load_seen(path: Path) -> list[dict]:
+    """Read what the person marked as seen: the refusal of a task in a cycle."""
+    return _load(Path(path), SEEN_KEYS)
 
 
 def _append(path: Path, lines: list[dict]) -> None:
@@ -149,6 +157,18 @@ def annotate(project: Path, cycle: str, task: str, attempt: int, previous: int |
         return False
     _append(path, [line])
     return True
+
+
+def see(project: Path, task: str) -> list[dict]:
+    """Mark the effects without return of the task as seen and return them. Without any, nothing is written."""
+    task, runs = _task(task), telemetry.runs_directory(project)
+    events = [event for path in sorted(runs.glob("*." + telemetry.CYCLE_EVENTS)) for event in telemetry.load_events(path)]
+    found = [row for row in refusal_report.unseen(events, load_seen(runs / SEEN)) if row["task"] == task]
+    if found:
+        at = _utc(datetime.datetime.now(datetime.timezone.utc))
+        _append(runs / SEEN, [{"version": VERSION, "at": at, **{key: row[key] for key in SEEN_KEYS[2:]}}
+                              for row in found])
+    return found
 
 
 def main(argv: list[str] | None = None) -> int:

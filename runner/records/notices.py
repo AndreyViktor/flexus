@@ -95,6 +95,16 @@ def load(protected: Sequence[Path]) -> Policy | None:
         return None
 
 
+def _for_a_person(event: dict) -> str | None:
+    """Why the event asks for a person, or None."""
+    if event["event"] == "review":
+        # A refused action that happened anyway and cannot be undone. The cycle goes on.
+        return "irreversible" if event["irreversible"] else None
+    if event["event"] != "task_end":
+        return None
+    return "human_wait" if event["result"] == HUMAN_WAIT else "acceptance" if event["acceptance_pending"] else None
+
+
 class Notices:
     """The notices of one command. Directory holds the log, next to the records of the cycle."""
 
@@ -117,10 +127,8 @@ class Notices:
             self._resumes_at = event["resumes_at"]
         elif name == "resume" and self.scheduled:
             self._send("resume", event, cause=event["cause"])
-        elif name == "task_end" and event["result"] == HUMAN_WAIT:
-            self._send("human", event, reason="human_wait")
-        elif name == "task_end" and event["acceptance_pending"]:
-            self._send("human", event, reason="acceptance")
+        elif reason := _for_a_person(event):
+            self._send("human", event, reason=reason)
         # A cycle that opened no task ends without a notice.
         elif name == "cycle_end" and event["task"]:
             cause = event["cause"]

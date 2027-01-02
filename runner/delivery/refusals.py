@@ -1,32 +1,55 @@
-"""Whether the refused permissions of a session were resolved inside it, and what the review is told about each one."""
+"""What a refused permission means for a delivery: a fact for the review and the probable reason of an incomplete one.
+
+A refusal never stops the cycle by itself. The harness already blocked the action, and the review judges the rest.
+"""
 from __future__ import annotations
 
-from providers.contract import Metrics
+from typing import Iterable, Sequence
 
-# Refusals of the harness itself. A rule or a hook is the decision of a person, and the others do not say whose it is.
-AUTOMATIC = frozenset({"classifier", "safetyCheck", "sandboxOverride", "mode", "asyncAgent"})
-# Actions that stay inside the project. Push, credential, cost, network, outside and unknown wait for a person.
-LOCAL = frozenset({"read", "write", "delete", "git", "test"})
-
-
-def unresolved(metrics: Metrics) -> str | None:
-    """Why the refusals of the session stop the cycle, or None when the delivery may continue."""
-    if not metrics.denials:
-        return None
-    found = metrics.refusals
-    if found is None or len(found) != metrics.denials:
-        return "O harness não informou o que foi recusado."
-    for item in found:
-        if item["by"] not in AUTOMATIC:
-            return f"A recusa não é automática: {item['by'] or 'não informado'}."
-        if item["action"] not in LOCAL:
-            return f"A ação recusada exige uma pessoa: {item['action']}."
-        if item["repeated"]:
-            return "A ação recusada foi repetida."
-    return None
+from providers.contract import DELIVERY, HUMAN
+from runner.context.prompt import one_line
+from runner.delivery.outcomes import DeliveryError, HumanWait
+from runner.delivery.roles import OTHER_REVIEW
+from runner.records.refusal_report import UNREADABLE
 
 
-def line(item: dict) -> str:
+def received(refused: Sequence[dict], role: str) -> dict[str, dict]:
+    """The refusals of the task that a review is told about, by ID. Neither review learns of those of the other."""
+    # An item recorded before the IDs takes its position, which no later session repeats.
+    return {item.get("id", f"{item['session']}.{position}"): item for position, item in enumerate(refused, 1)
+            if item["role"] != OTHER_REVIEW[role]}
+
+
+def _action(item: dict) -> str:
+    return item["action"] + (f" ({UNREADABLE[item['why']]})" if item.get("why") else "")
+
+
+def line(identity: str, item: dict) -> str:
     """One line of the facts of the review."""
-    return (f"Recusa resolvida: {item['role']} · sessão {item['session']} · {item['tool']} · {item['by']} · "
-            f"{item['action']} · {', '.join(item['paths']) or 'nenhum caminho'}")
+    start = f"Permissão recusada: {identity} · {item['role']} · sessão {item['session']}"
+    if "count" in item:
+        return f"{start} · {item['count']} sem detalhe: o harness só informou a quantidade"
+    return one_line(" · ".join([start, item["tool"], item["by"] or "quem recusou não informado", _action(item),
+                                ", ".join(item["paths"]) or "nenhum caminho",
+                                *(["suspeita de repetição"] if item.get("repeated") else [])]))
+
+
+def explain(error: BaseException, refused: Sequence[dict]) -> None:
+    """Keep the refusals of the session as the probable reason of an incomplete delivery, out of the message that
+    identifies a repeated failure."""
+    if refused and isinstance(error, (DeliveryError, HumanWait)) and error.cause in (DELIVERY, HUMAN):
+        found = [f"{item['count']} sem detalhe" if "count" in item
+                 else f"{_action(item)}, por {item['by'] or 'quem o harness não informou'}" for item in refused]
+        error.probable = f" Motivo provável: permissão recusada na sessão: {'; '.join(dict.fromkeys(found))}."
+
+
+def confirmed(review: dict) -> Iterable[str]:
+    """The refusals whose action happened by other means and cannot be undone, each ID once."""
+    return dict.fromkeys(item["refusal"] for item in review.get("irreversible", ()))
+
+
+def news(review: dict, known: set[str], refused: Sequence[dict], role: str) -> list[dict]:
+    """What the event of an accepted review tells of its effects without return. No earlier one had told them."""
+    found = received(refused, role)
+    return [{"refusal": identity, "action": found[identity].get("action", "unknown")}
+            for identity in confirmed(review) if identity not in known]

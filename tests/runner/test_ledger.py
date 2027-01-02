@@ -16,8 +16,9 @@ import sys
 import tempfile
 import unittest
 
-from runner import ledger
-from runner.records import telemetry
+from providers.refusals import ACTIONS
+from runner import ledger, report
+from runner.records import refusal_report, telemetry
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 MARKER = "SEGREDO-T045"
@@ -298,6 +299,49 @@ class LedgerTests(unittest.TestCase):
                 self.assertNotIn(MARKER, result.stderr)
                 self.assertEqual(annotations.read_bytes(), written)
                 self.assertEqual(self.originals(), originals)
+
+
+class SeenTests(unittest.TestCase):
+    """T127 C5 and C6: what the report shows of the refused permissions, until the person marks the effect as seen."""
+
+    def event(self, cycle, *effects, **fields):
+        return {**dict.fromkeys((*telemetry.EVENT_COMMON, *telemetry.EVENT_KEYS["review"])), "task": "T008",
+                "version": telemetry.EVENT_VERSION, "event": "review", "at": "2026-12-20T00:00:00Z", "cycle": cycle,
+                "irreversible": [{"refusal": effect, "action": "push"} for effect in effects], **fields}
+
+    def test_two_attempts_with_the_same_id_are_marked_by_cycle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            runs = root / RUNS
+            runs.mkdir(parents=True, mode=0o700)
+            (runs / "a.events.ndjson").write_text(json.dumps(self.event("a", "3.1")) + "\n")
+            self.assertEqual([row["cycle"] for row in ledger.see(root, "T008")], ["a"])
+            (runs / "b.events.ndjson").write_text(json.dumps(self.event("b", "3.1", "3.2")) + "\n")
+            self.assertEqual([(row["cycle"], row["refusal"]) for row in ledger.see(root, "T008")],
+                             [("b", "3.1"), ("b", "3.2")])
+            self.assertEqual(ledger.see(root, "T008"), [])
+            with self.assertRaises((RuntimeError, ValueError)):
+                ledger.see(root, "../T008")
+
+    def test_an_earlier_event_and_a_repeated_one_add_no_notice(self):
+        old = self.event("a", "3.1", version="0.19.0")
+        del old["irreversible"]
+        found = refusal_report.unseen([old, self.event("a", "3.1"), self.event("a", "3.1", at="2026-12-21T00:00:00Z")], [])
+        self.assertEqual([(row["refusal"], row["at"]) for row in found], [("3.1", "2026-12-20T00:00:00Z")])
+
+    def test_the_report_puts_the_five_sensitive_actions_first_and_shows_the_quantity_without_detail(self):
+        item = {"tool": "Bash", "by": None, "why": None, "paths": [], "repeated": False}
+        record = {"task": "T008", "cycle": "a", "session": 3, "role": "developer", "result": "accepted",
+                  "denials": len(ACTIONS) + 2, "refusals": [{**item, "action": action, "why": "complex" if
+                                                             action == "unknown" else None} for action in ACTIONS[::-1]]}
+        rows = refusal_report.refusals([record, {**record, "session": 2, "denials": None, "refusals": None}])
+        self.assertEqual({row["action"] for row in rows[:5]}, {"push", "credential", "cost", "network", "outside"})
+        self.assertEqual([row["sensitive"] for row in rows], [True] * 5 + [False] * 7)
+        text = "\n".join(refusal_report.markdown(rows, [], report._table))
+        self.assertEqual(text.count("**sensível**"), 5)
+        for expected in ("unknown (comando complexo)", "2 sem detalhe", "3.11"):
+            self.assertIn(expected, text)
 
 
 if __name__ == "__main__":

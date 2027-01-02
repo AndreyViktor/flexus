@@ -12,7 +12,7 @@ import signal
 import sys
 import time
 
-from runner import executions, installations
+from runner import executions, installations, ledger
 from runner.command_line import NO_MAXIMUM
 from runner.cycle import cycle
 from runner.cycle.backlog import parse_tasks
@@ -20,7 +20,7 @@ from runner.cycle.checkouts import git
 from runner.delivery.delivery import BACKLOG
 from runner.machine import limits, state
 from runner.machine.locks import Busy, exclusive
-from runner.machine.targets import Target
+from runner.machine.targets import Target, locate_target
 from runner.records import status, telemetry
 from runner.records.telemetry import mask
 
@@ -110,6 +110,16 @@ def show_limits(worktrees, args: argparse.Namespace) -> int:
     values = (limits.configure(worktrees.common, **changes) if changes else limits.settings(worktrees.common))
     print(f"Execuções simultâneas: {values['executions'] or 'sem máximo'} · "
           f"rodadas de gates simultâneas: {values['gates']} · excedente: {values['excess']}")
+    return 0
+
+
+def mark_seen(worktrees, args: argparse.Namespace) -> int:
+    """Take the effects without return of a task out of the panel and of the report."""
+    found = ledger.see(locate_target(worktrees, args.project_dir).project, args.task)
+    for row in found:
+        print(f"Marcado como visto: {row['task']} · recusa {row['refusal']} · {row['action']} · ciclo {row['cycle']}")
+    if not found:
+        print(f"Nenhum aviso de efeito sem volta pendente em {args.task}. Nada foi gravado.")
     return 0
 
 

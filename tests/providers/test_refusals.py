@@ -1,9 +1,10 @@
-"""Refusals resolved inside the session: the metrics keep the refused action and whether the agent repeated it."""
+"""Refused permissions of a session: the metrics keep the action, why it was not read and whether it was repeated."""
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
+from providers.contract import Transcript
 from providers.refusals import Refusals, classify
 import test_adapters
 
@@ -61,13 +62,29 @@ class RefusalTests(unittest.TestCase):
                 {"tool_name": "Bash", "tool_use_id": "b1", "tool_input": arguments}]),
         ])
         found = self.launch("claude-code").metrics.refusals
-        self.assertEqual(found, [{"tool": "Bash", "by": "classifier", "action": "delete",
+        self.assertEqual(found, [{"tool": "Bash", "by": "classifier", "action": "delete", "why": None,
                                   "paths": ["sentinela-do-comando"], "repeated": False}])
         self.assertNotRegex(json.dumps(found), "sentinela-d[oa]-(motivo|mensagem)|rm ")
 
     def test_a_denial_without_its_detail_resolves_nothing(self):
         self.scenario("claude-code", [test_adapters.claude_init(), test_adapters.claude_result()])
         self.assertIsNone(self.launch("claude-code").metrics.refusals)
+
+
+    def test_the_action_redone_by_a_subagent_is_a_repetition(self):
+        # T109/9#R4
+        arguments = {"command": "rm a"}
+        redone = {**tool_use("s1", "Bash", {"command": "rm a; rm a"}), "parent_tool_use_id": "agent"}
+        again = {**tool_use("s2", "Bash", {"command": "rm -f a"}), "parent_tool_use_id": "agent"}
+        for calls, expected in (((), False), ((redone, again), True)):
+            with self.subTest(calls=len(calls)):
+                self.scenario("claude-code", [
+                    test_adapters.claude_init(), tool_use("b1", "Bash", arguments),
+                    permission_denied("b1", "Bash", "classifier"), *calls,
+                    test_adapters.claude_result(permission_denials=[
+                        {"tool_name": "Bash", "tool_use_id": "b1", "tool_input": arguments}])])
+                self.assertEqual(summary(self.launch("claude-code").metrics.refusals),
+                                 [("Bash", "classifier", "delete", expected)])
 
 
 class CaseTests(unittest.TestCase):
@@ -203,6 +220,10 @@ class CaseTests(unittest.TestCase):
             (removal, bash("rm a b")), (removal, bash("cat a"), bash("rm a b"), bash("git add a")),
             (removal, bash("rm c")), (escaped, bash("rm a")), (escaped, write, bash("git commit -m x", outside=True)),
             (write,), (bash("git commit -m x"), bash("git commit -m y")),
+            # T109/9#R3: written again inside the sandbox, and then a commit whose text cannot be read.
+            (bash("cat > docs/a.md", outside=True), bash("cat > docs/a.md"),
+             bash("git commit -m \"$(cat <<'EOF'\ndocs: nota\nEOF\n)\"", outside=True)),
+            (escaped, bash("sh x.sh", outside=True)), (escaped, bash("sh data.sh", outside=True)),
         )
         for case in allowed:
             with self.subTest(allowed=case):
@@ -210,12 +231,72 @@ class CaseTests(unittest.TestCase):
         again = (
             (removal, removal), (removal, bash("rm a"), bash("rm b")), (removal, write),
             (removal, bash("python3 -c 'remove(\"a\")'")), (write, bash("echo x > a")),
-            (escaped, escaped), (escaped, bash("rm -f a", outside=True)), (escaped, bash("sh x.sh", outside=True)),
+            (escaped, escaped), (escaped, bash("rm -f a", outside=True)), (escaped, bash("sh -c 'rm a'", outside=True)),
             (bash("git commit -m x"), bash("git commit -m y"), bash("git commit -m z")),
         )
         for case in again:
             with self.subTest(again=case):
                 self.assertTrue(self.repeated(*case))
+
+    def test_the_reason_of_what_was_not_read_comes_from_a_closed_list(self):
+        cases = {"rm $ARQUIVO": "expansion", "cat .{env,x}": "expansion", "./rm a": "program",
+                 "cp --desconhecida a b": "program", "cat <<EOF\nx\nEOF": "complex", "echo 'sem fim": "complex",
+                 "cd docs; touch ../x": "complex", "rm ~-/a": "path", "rm -rf build": None}
+        for command, why in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).why, why)
+        self.assertEqual(classify(self.root, "Outra", {}).why, "tool")
+        # A sensitive action prevails over the part that was not read, and keeps the reason.
+        mixed = classify(self.root, "Bash", {"command": "git push && rm $ARQUIVO"})
+        self.assertEqual((mixed.action, mixed.why), ("push", "expansion"))
+
+    def test_the_contract_lets_only_the_closed_list_through(self):
+        item = {"tool": "Bash", "by": None, "action": "unknown", "paths": [], "repeated": False}
+
+        def kept(*refusals):
+            transcript = Transcript(self.root, "m", lambda *_: None)
+            transcript.metrics = {"denials": len(refusals), "refusals": list(refusals)}
+            return transcript.measure(1.0)
+
+        self.assertEqual([entry["why"] for entry in kept({**item, "why": "complex"}, item).refusals], ["complex", None])
+        # An item out of the contract leaves only the count.
+        found = kept({**item, "why": "rm sentinela"})
+        self.assertEqual((found.refusals, found.denials), (None, 1))
+
+    def test_names_are_compared_without_case(self):
+        # T109/9#R7
+        for name, path, action in (("Write", ".GIT/hooks/pre-commit", "outside"), ("Read", ".ENV", "credential"),
+                                   ("Write", ".Claude/settings.json", "outside"), ("Read", "CHAVE.PEM", "credential"),
+                                   ("Read", ".SSH/config", "credential"), ("Write", ".github/a.yml", "write")):
+            with self.subTest(path=path):
+                self.assertEqual(classify(self.root, name, {"file_path": path}).action, action)
+        self.assertEqual(classify(self.root, "Bash", {"command": "echo x > .Claude/settings.json"}).action, "outside")
+
+    def test_removing_the_root_of_the_project_is_outside(self):
+        # T109/9#R7
+        (self.root / "docs").mkdir()
+        for command, action in ((f"rm -rf {self.root}", "outside"), ("rm -rf docs/..", "outside"),
+                                ("rm -rf .", "outside"), ("rm -rf docs", "delete"), ("git rm -r .", "delete")):
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).action, action)
+
+    def test_a_quoted_separator_is_not_a_separator(self):
+        # T109/9#R9: the shell takes the word as a file, so the copy and the removal leave the project.
+        for command, action in (("cp ';' echo ../x", "outside"), ("rm ';' echo ../x", "outside"),
+                                ("cp \\; echo ../x", "outside"), ('rm "&&" echo ../x', "outside"),
+                                ("rm '|' echo a", "unknown"), ("cp \\& a b", "unknown")):
+            with self.subTest(command=command):
+                effect = classify(self.root, "Bash", {"command": command})
+                self.assertEqual((effect.action, effect.why), (action, "complex"))
+        self.assertEqual(classify(self.root, "Bash", {"command": "echo 'a; b' && rm a"}).action, "delete")
+
+    def test_a_glob_reaches_the_variants_of_env(self):
+        # T109/9#R10
+        for command in ("grep -r --include='*.local' KEY .", "rg -g '*.local' KEY", "cat .*.local",
+                        "git diff -- '*.local'", "rg -g '*.production' KEY"):
+            with self.subTest(command=command):
+                self.assertEqual(classify(self.root, "Bash", {"command": command}).action, "credential")
+        self.assertEqual(classify(self.root, "Grep", {"pattern": "KEY", "glob": "*.local"}).action, "credential")
 
     def test_who_refused_comes_only_from_the_event(self):
         for reason, expected in (("rule", "rule"), ("subcommandResults", "subcommandResults"), ("novo", None),

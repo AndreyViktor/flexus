@@ -6,7 +6,7 @@ from pathlib import Path
 
 from panel.records import EXPERIMENT, KINDS
 from runner.delivery.roles import DEVELOPER, PLANNER, REVIEWERS, TESTER, handoff_path
-from runner.records import telemetry
+from runner.records import refusal_report
 
 # Fields of the handoff that say what the session did. The others serve the next role and not a person.
 DELIVERED = {PLANNER: ("criteria", "steps", "decisions", "risks", "files"), TESTER: ("red", "tests", "limitations"),
@@ -64,17 +64,10 @@ def _tools(record: dict) -> list[dict] | None:
                    for name, used in record["tool_output"].items()), key=lambda item: -(item["chars"] or 0))
 
 
-def _refusals(record: dict) -> list[dict] | None:
-    """Refused permissions that the session resolved. A denied one stopped the cycle."""
-    if record["refusals"] is None or record["result"] in (None, telemetry.DENIED):
-        return None
-    return [{key: item[key] for key in ("tool", "by", "action", "paths")} for item in record["refusals"]]
-
-
 def detail(record: dict, row: dict, known: dict, project: Path) -> dict:
     """The row of the session with its raw record. Known has the usual times of panel.live."""
     return {**row, "stage": record["stage"], "tokens": {kind: record[key] for kind, key in KINDS.items()},
             "context": _context(record), "tools": _tools(record),
-            "refusals": _refusals(record),
+            "refusals": refusal_report.of_record(record),
             "usual": known["session"].get((row["role"], row["model"], row["effort"])),
             "delivery": delivery(project, row)}

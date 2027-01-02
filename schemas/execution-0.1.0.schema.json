@@ -380,13 +380,18 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["role", "session", "tool", "by", "action", "paths"],
+            "required": ["role", "session"],
+            "oneOf": [{"required": ["tool", "by", "action", "paths"]}, {"required": ["id", "count"]}],
             "properties": {
               "role": {"enum": ["technical_planner", "tester", "developer", "reviewer", "second_reviewer"]},
               "session": {"type": "integer", "minimum": 1},
+              "id": {"type": "string", "pattern": "^[1-9][0-9]*(\\.[1-9][0-9]*)?$"},
+              "count": {"type": "integer", "minimum": 1},
               "tool": {"type": "string"},
-              "by": {"type": "string"},
-              "action": {"enum": ["read", "write", "delete", "git", "test"]},
+              "by": {"type": ["string", "null"]},
+              "action": {"enum": ["push", "credential", "cost", "network", "outside", "unknown", "delete", "write", "git", "test", "read"]},
+              "why": {"enum": ["expansion", "program", "complex", "path", "tool", null]},
+              "repeated": {"type": "boolean"},
               "paths": {"type": "array", "items": {"type": "string"}}
             }
           }
