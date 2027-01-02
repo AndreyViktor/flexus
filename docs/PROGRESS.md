@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T127 · Continuar depois de uma recusa
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T127/1-technical_planner.json), com os critérios C1 a C11.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T127/1-technical_planner.json), com os critérios C1 a C11. Implementação entregue, com a [evidência](evidence/T127.md). O próximo passo são os gates e as duas revisões. Falta a conferência visual do painel, que fica registrada como limite.
 
 **Objetivo.** Uma permissão recusada deixa de parar o ciclo. Ela vira um aviso para a revisão, o painel e o relatório. Se o agente contornou a trava, a revisão devolve a entrega para correção. Se o efeito não tem volta, a pessoa é notificada uma vez e o aviso fica até ela marcar como visto. Na retomada, uma entrega já em commit e válida vai direto aos gates, sem sessão nova.
 

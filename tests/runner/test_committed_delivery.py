@@ -92,6 +92,12 @@ class CommittedDeliveryTests(ResumeCase):
         result, _ = self.resume()
         self.assertEqual((result, self.roles()), (0, [REVIEWER]))
 
+    def test_the_preview_of_a_dirty_tree_announces_the_session(self):
+        # Before the resumption keeps the partial work aside.
+        self.interrupted((3, "after"))
+        self.write("parcial.txt", "trabalho parcial\n")
+        self.assertNotIn("Entrega em commit válida", self.preview())
+
     def test_a_second_resumption_takes_the_same_way_after_the_gates_were_interrupted(self):
         self.interrupted((3, "after"))
 

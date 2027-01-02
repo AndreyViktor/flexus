@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Callable
 
 from runner.context.prompt import failed_note, one_line
-from runner.cycle.reading import clean_checkout
+from runner.cycle.reading import checkout, clean_checkout
 from runner.delivery.handoff_checks import check_scope
 from runner.delivery.outcomes import DeliveryError, ScopeViolation
 from runner.delivery.resumption import CONFIG, Resumption, _only_configurations, recorded_configurations
@@ -25,6 +25,9 @@ def _own(flow: Flow, role: str, resumption: Resumption) -> str | None:
     snapshot = resumption.document["task"].get("snapshot")
     # No gate checks a review, and partial work kept aside means that the session had not finished.
     if role in REVIEWERS or not resumption.pending or (snapshot and snapshot["role"] == role):
+        return None
+    # The preview comes before the partial work is kept aside, which opens a session.
+    if flow.preview and checkout(flow.root).dirty:
         return None
     own = handoff_path(flow.task.id, resumption.document["task"]["sessions"], role)
     return own if changes(flow.root, resumption.pending["base"], "HEAD").get(own) in ("A", "M") else None

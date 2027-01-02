@@ -438,7 +438,7 @@ class SeenTests(WorktreeCase):
                 path.write_text(json.dumps(review) + "\n")
 
                 def shown(project=project):
-                    source = Source(project)
+                    source = Source(project, self.runtime)
                     source.refresh()
                     found = report.build(report.collect(project))
                     return ([item["command"] for item in source.status()["attention"] if item["kind"] == "irreversible"],

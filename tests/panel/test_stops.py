@@ -6,8 +6,10 @@ import tempfile
 import unittest
 from unittest import mock
 
+from app_case import overview, run
 from panel_case import CYCLE, ROLES, SECOND, at, critical, repository, runner_cycle, runner_request
 
+from panel import machine
 from panel.source import Source
 from providers.contract import Waiting
 from runner.delivery.outcomes import DeliveryError
@@ -61,6 +63,12 @@ class StopTest(unittest.TestCase):
         found = self.status()["attention"][0]
         self.assertEqual((found["kind"], found["level"], found["task"], found["effects"]),
                          ("irreversible", "critical", "T001", [{"refusal": "3.1", "action": "push"}]))
+        # The page tells it and has the command, which the person copies.
+        found = {**self.status(), "machine": machine.machine([("projeto", "projeto", self.status())], "projeto")}
+        found["attention"][0]["command"] = "flexus seen --task T001"
+        text = run({"/api/overview": overview(), "/api/projects/projeto/status": found}, address="#status")["text"]
+        for expected in ("efeito sem volta", "push (recusa 3.1)", "flexus seen --task T001"):
+            self.assertIn(expected, text)
         self.assertEqual(len(ledger.see(self.project, "T001")), 1)
         self.assertEqual(self.alerts(), [("paused", "warning", "T001")])
 

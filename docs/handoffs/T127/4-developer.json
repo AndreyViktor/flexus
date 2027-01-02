@@ -1,0 +1,276 @@
+{
+  "version": "0.6.0",
+  "task": "T127",
+  "role": "developer",
+  "summary": "Uma permissão recusada não para mais o ciclo: vira aviso para a revisão, o painel e o relatório. Um efeito sem volta notifica a pessoa uma vez e fica visível até o comando seen. Na retomada, uma entrega válida já em commit vai direto aos gates, sem sessão nova.",
+  "evidence": [
+    "docs/evidence/T127.md"
+  ],
+  "decisions": [
+    "Com trabalho parcial na árvore, a prévia da retomada anuncia uma sessão, porque a retomada real preserva esse trabalho e abre a sessão.",
+    "Um comando com separador entre aspas sai unknown com motivo complex, em vez de ser interpretado.",
+    "As variantes de .env alcançadas por glob são uma lista de nomes usuais, e não qualquer nome iniciado por .env.",
+    "A conferência visual do painel prevista no plano não foi feita; a página foi conferida pelo texto e pelos elementos, e a evidência registra o limite.",
+    "As linhas de docs/FINDINGS.md não mudaram, porque só uma pessoa as altera. A evidência responde R3, R4, R7, R9 e R10."
+  ],
+  "deviations": [
+    {
+      "reason": "previstos nas etapas do plano, fora de files pelo limite de itens: a regra do developer ao desfazer um contorno, a prévia, a docstring do estado, a seção que saiu do relatório e os rótulos do painel",
+      "paths": [
+        "agents/developer.md",
+        "runner/delivery/delivery.py",
+        "runner/machine/state.py",
+        "runner/records/report_sections.py",
+        "panel/static/format.js"
+      ]
+    },
+    {
+      "reason": "a leitura do perfil registrado saiu de Flow para reopening.py, para a classe Flow não crescer",
+      "paths": [
+        "runner/delivery/reopening.py"
+      ]
+    },
+    {
+      "reason": "a aprovação reaberta acompanha a retomada, para o aviso já dado não se repetir",
+      "paths": [
+        "runner/delivery/resumption.py"
+      ]
+    },
+    {
+      "reason": "OTHER_REVIEW mudou de prompt_facts.py para roles.py, porque refusals.py também usa",
+      "paths": [
+        "runner/delivery/roles.py"
+      ]
+    },
+    {
+      "reason": "documentação prevista nas etapas do plano",
+      "paths": [
+        "docs/ARCHITECTURE.md",
+        "docs/DECISIONS.md",
+        "docs/DOGFOODING.md",
+        "docs/ENGINEERING-STANDARDS.md",
+        "docs/PAINEL.md",
+        "docs/WORKFLOW.md",
+        "docs/adr/0009-recuperacao-e-observabilidade.md",
+        "docs/adr/0012-causa-das-interrupcoes.md",
+        "docs/adr/0045-recusa-resolvida.md",
+        "docs/evidence/T127.md"
+      ]
+    },
+    {
+      "reason": "testes da regra antiga e casos novos fora de files, com o motivo de cada um em test_changes; o último é a fixture da versão 0.20.0 dos eventos",
+      "paths": [
+        "tests/panel/test_diagram.py",
+        "tests/panel/test_session.py",
+        "tests/panel/test_source.py",
+        "tests/panel/test_stops.py",
+        "tests/providers/test_refusals.py",
+        "tests/run_group.py",
+        "tests/runner/test_causes.py",
+        "tests/runner/test_escalation_resume.py",
+        "tests/runner/test_events.py",
+        "tests/runner/test_inner_imports.py",
+        "tests/runner/test_ledger.py",
+        "tests/runner/test_notices.py",
+        "tests/runner/test_recovery.py",
+        "tests/runner/test_report.py",
+        "tests/runner/test_resume.py",
+        "tests/runner/test_state.py",
+        "tests/runner/test_versions.py",
+        "tests/worktrees/test_runtime_control.py",
+        "tests/worktrees/test_runtime_interruption.py",
+        "tests/runner/fixtures/events/0.20.0.ndjson"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "path": "providers/refusals.py",
+      "symbols": [
+        "classify",
+        "Refusals",
+        "SENSITIVE",
+        "WHY"
+      ]
+    },
+    {
+      "path": "providers/shell.py",
+      "symbols": [
+        "read",
+        "_clean",
+        "_skipped"
+      ]
+    },
+    {
+      "path": "runner/delivery/refusals.py",
+      "symbols": [
+        "received",
+        "line",
+        "explain",
+        "confirmed",
+        "news"
+      ]
+    },
+    {
+      "path": "runner/delivery/committed.py",
+      "symbols": [
+        "accept_committed"
+      ]
+    },
+    {
+      "path": "runner/delivery/flow.py",
+      "symbols": [
+        "Flow._stage",
+        "Flow._keep",
+        "Flow.read_handoff"
+      ]
+    },
+    {
+      "path": "runner/records/refusal_report.py",
+      "symbols": [
+        "items",
+        "of_record",
+        "refusals",
+        "unseen",
+        "markdown"
+      ]
+    },
+    {
+      "path": "runner/ledger.py",
+      "symbols": [
+        "see",
+        "load_seen"
+      ]
+    },
+    {
+      "path": "runner/machine/consult.py",
+      "symbols": [
+        "mark_seen"
+      ]
+    },
+    {
+      "path": "runner/records/notices.py",
+      "symbols": [
+        "Notices.observe"
+      ]
+    },
+    {
+      "path": "panel/source.py",
+      "symbols": [
+        "_irreversible"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_committed_delivery.py",
+      "symbols": [
+        "CommittedDeliveryTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "symbols": [
+        "FlowTests",
+        "IncompleteDeliveryTests",
+        "ReviewTests",
+        "ResumedFlowTests",
+        "InstructionTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_ledger.py",
+      "symbols": [
+        "SeenTests"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "symbols": [
+        "SeenTests"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "reason": "os eventos review da fixture ganham a chave irreversible da versão 0.20.0"
+    },
+    {
+      "path": "tests/panel/test_session.py",
+      "reason": "fixava a seção de recusas resolvidas sem a sessão denied; agora confere as recusas de toda sessão encerrada, o destaque e o motivo"
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "reason": "os eventos review da fixture ganham a chave irreversible da versão 0.20.0"
+    },
+    {
+      "path": "tests/panel/test_stops.py",
+      "reason": "acrescenta o aviso de efeito sem volta, com texto e comando na página, até ser marcado como visto"
+    },
+    {
+      "path": "tests/providers/test_refusals.py",
+      "reason": "acrescenta os casos de C7 e C11 e ajusta os esperados que fixavam os achados R3, R7, R9 e R10"
+    },
+    {
+      "path": "tests/run_group.py",
+      "reason": "inclui test_committed_delivery.py no grupo resume"
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "reason": "fixava que a recusa prevalecia sobre a cota; agora a causa do harness prevalece e a recusa fica gravada"
+    },
+    {
+      "path": "tests/runner/test_escalation_resume.py",
+      "reason": "a parada permission passa a vir do uso pago sem autorização, porque uma recusa não para mais"
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "reason": "versão dos eventos passa a 0.20.0"
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "reason": "a lista de módulos sem dependências externas troca runner.delivery.refusals por runner.records.refusal_report"
+    },
+    {
+      "path": "tests/runner/test_ledger.py",
+      "reason": "acrescenta a marcação de visto e a ordem das recusas no relatório"
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "reason": "acrescenta o aviso human com motivo irreversible, com e sem a política"
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "reason": "fixava a parada por recusa; agora confere que ela não muda causa nem resultado e que a revisão segue"
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "reason": "troca os casos da regra antiga pelos de C1 a C5, C7, C8 e C10; o caso RED do tester continua"
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "reason": "fixava a seção Recusas resolvidas; agora confere todas as recusas, com as sensíveis primeiro"
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "reason": "uma interrupção depois do commit válido do papel não abre mais a sessão dele, como pede C9"
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "reason": "sai o caso de parada por recusa, que deixou de existir; os demais estados continuam"
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "reason": "acrescenta a versão 0.20.0 dos eventos e a chave irreversible"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "reason": "acrescenta o comando seen no Flexus e num consumidor"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "reason": "acrescenta a retomada de ponta a ponta sem chamar o harness para o papel"
+    }
+  ]
+}
