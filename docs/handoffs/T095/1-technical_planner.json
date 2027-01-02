@@ -1,0 +1,357 @@
+{
+  "version": "0.6.0",
+  "task": "T095",
+  "role": "technical_planner",
+  "criteria": [
+    {
+      "id": "C1",
+      "criterion": "O roteiro é validado antes da autorização: ciclo sem tarefa, tarefa repetida ou concluída, dependência que não vem antes e promoção sem entrega nova são recusados com o número do passo e o motivo. Promoção em consumidor também.",
+      "verification": "tests/runner/test_runbook.py: um subTest por recusa (ciclo vazio; tarefa repetida no mesmo ciclo e em outro; tarefa DONE; tarefa inexistente; dependência ausente e em ciclo posterior; dependência com aceite pendente; promoção no início, seguida de outra promoção e em consumidor). Cada um confere 'Passo N' e o motivo, e que nada foi autorizado. Uma dependência satisfeita por um ciclo anterior do próprio roteiro é aceita."
+    },
+    {
+      "id": "C2",
+      "criterion": "Mostrar o roteiro não inicia nem grava nada. A autorização registra a lista exata, e uma alteração sem nova autorização não muda o que é executado.",
+      "verification": "tests/runner/test_runbook.py: o rascunho alterado depois de autorizar não muda os passos autorizados, e uma nova autorização muda só os passos não iniciados. tests/worktrees/test_runtime_runbook.py: show compara os arquivos de .git antes e depois e não abre sessão; um rascunho trocado durante o primeiro ciclo não executa, e o mesmo rascunho autorizado executa."
+    },
+    {
+      "id": "C3",
+      "criterion": "O passo seguinte começa quando o anterior termina bem. Se o processo morrer entre os dois, o tick continua sem repetir um passo concluído.",
+      "verification": "tests/runner/test_runbook_run.py: falha injetada em cada gravação (antes de abrir o ciclo, depois do ciclo e antes de marcar o passo, depois de marcar e antes de trocar de processo, depois de ativar e antes de marcar a promoção), e um executor novo continua com um só lançamento por ciclo e uma só ativação. tests/worktrees/test_runtime_runbook.py: SIGKILL real do executor entre ciclo e ciclo e entre ciclo e promoção, seguido de tick, com a contagem de sessões por tarefa em prompts.jsonl."
+    },
+    {
+      "id": "C4",
+      "criterion": "A promoção só começa se todas as tarefas dos ciclos anteriores estiverem aprovadas e o HEAD for o commit em que o último ciclo terminou, com a árvore limpa. Ela roda os gates de release.",
+      "verification": "tests/runner/test_runbook_run.py: tarefa DONE sem ref completed, commit de fora e árvore suja param no passo, com a função de promover nunca chamada. tests/worktrees/test_runtime_runbook.py: commit de fora, árvore suja e gate da etapa release reprovado deixam a versão ativa igual e o roteiro parado na promoção, e o caso aprovado grava a rodada release em .git/flexus-promotions."
+    },
+    {
+      "id": "C5",
+      "criterion": "Depois de promover, o passo seguinte roda em um processo da versão nova, que lê o roteiro gravado pela anterior.",
+      "verification": "tests/worktrees/test_runtime_runbook.py, com duas versões reais do runtime: ciclo, promoção e ciclo. A candidata muda uma linha impressa pelo executor, e a saída do segundo ciclo traz essa linha. O estado do segundo ciclo grava em cycle.runtime o commit promovido, e o roteiro termina com os três passos concluídos."
+    },
+    {
+      "id": "C6",
+      "criterion": "Uma falha, recusa, pausa ou cancelamento para o roteiro no passo e preserva o que foi entregue. Uma espera de cota não.",
+      "verification": "tests/runner/test_runbook_run.py: tabela com os estados da execução do passo (stopped, interrupted, paused, cancelled, running sem processo, recusa sem execução nova, tarefa BLOCKED, limite de retomadas, retomada não autorizada) e o motivo da parada; espera de cota e de provedor mantém o passo em execução. tests/worktrees/test_runtime_runbook.py: pause e cancel durante o ciclo, sessão que falha e uma cota que o tick atravessa até o fim do roteiro, com os commits entregues no HEAD."
+    },
+    {
+      "id": "C7",
+      "criterion": "Uma pessoa pode retomar do passo que parou, parar depois do passo atual ou encerrar. Encerrar não cancela o ciclo ativo sem pedido próprio.",
+      "verification": "tests/worktrees/test_runtime_runbook.py: resume, stop e close com uma sessão presa e entre passos. stop deixa o ciclo terminar e não abre o passo seguinte. close deixa a execução running até o fim normal, e nenhum passo novo abre. resume continua o passo parado por run --resume, sem repetir etapas aceitas, e conclui um passo wait."
+    },
+    {
+      "id": "C8",
+      "criterion": "O fim, a parada e a espera por uma pessoa usam as notificações existentes.",
+      "verification": "tests/runner/test_notices.py: o canal envia end, stop e human com reason runbook, com os mesmos campos do aviso 0.1.0, respeita os eventos escolhidos e registra em notifications.ndjson. tests/worktrees/test_runtime_runbook.py: um comando simulado recebe um aviso de cada, uma vez, inclusive depois de um tick repetido."
+    },
+    {
+      "id": "C9",
+      "criterion": "Há no máximo um roteiro aberto por projeto, e run avulso é recusado enquanto ele tiver passo em execução.",
+      "verification": "tests/runner/test_runbook.py: com um roteiro aberto, autorizar uma lista que não mantém os passos já iniciados é recusado e pede close. tests/worktrees/test_runtime_runbook.py: dois authorize simultâneos deixam um só executor; run, run --worktree e run --parallel são recusados com o passo em execução, inclusive durante a espera de cota; --dry-run continua aceito; depois do fim, run volta a funcionar."
+    },
+    {
+      "id": "C10",
+      "criterion": "O roteiro não guarda credencial, prompt nem saída de sessão. Os locks de ciclo e de promoção não mudam. O executor não herda opções de uso além do plano.",
+      "verification": "tests/runner/test_runbook.py: o schema recusa campo desconhecido e texto livre, e a parada aceita só motivos da lista fechada. tests/runner/test_runbook_run.py: os argumentos de cada lançamento nunca trazem --allow-overage nem --logs. tests/worktrees/test_runtime_runbook.py: uso excedente pago para o roteiro, e um ciclo com lock ocupado deixa o passo para o próximo tick."
+    },
+    {
+      "id": "C11",
+      "criterion": "ADR, configuração, dogfooding e regra de promoção do roadmap descrevem o roteiro.",
+      "verification": "Revisão dos documentos contra a ajuda e a saída dos comandos, e o gate code-limits para links e caminhos."
+    }
+  ],
+  "steps": [
+    "RED em tests/runner/test_runbook.py, gate runner-cycle: uma promoção sem ciclo antes é recusada com o passo e o motivo. Incluir test_runbook e test_runbook_run no grupo cycle de tests/run_group.py, o grupo mais curto na última promoção (282 s).",
+    "Documento em runner/machine/runbook.py: .git/flexus-runbook/current.json no Git comum do projeto, com draft (harness e passos) e authorized (at, harness, state open, waiting, stopped, finished ou closed, reason, stop_after, runner e passos). Cada passo autorizado tem kind, tasks, state pending, running ou done, before e commit. Toda mudança lê, altera e grava sob um flock curto do diretório. Reusar state.sync_directory, state.current_process, state.recorded_process_active, unique_json_object, validate e moments.",
+    "Validação em runner/machine/runbook_plan.py: ler os passos do comando (cycle:T001,T002, promote, wait) e devolver (passo, motivo) de cada problema. Reusar backlog.parse_tasks, effective e BASELINE['validate_selection'], simulando DONE nas tarefas dos ciclos anteriores.",
+    "Executor em runner/machine/runbook_run.py: um processo toma o roteiro (runner ativo impede outro), conclui um passo, grava e troca a si mesmo por os.execv pela CLI estável (_runbook REVISÃO). O processo novo lê o arquivo e segue. Lançar ciclo, promover, trocar de processo e avisar são funções recebidas, para os testes de unidade.",
+    "Passo cycle: gravar before (tarefa e tentativa atuais) e lançar run --tasks por controller.launch. Concluir pelo Git: cada tarefa DONE no backlog do HEAD e refs/flexus/completed/Txxx ancestral do HEAD. Sem isso, decidir pelo estado da execução do passo. Em espera, usar cycle.scheduled_event: WAIT sai com 3, RESUME lança tick, LIMIT, REFUSED ou None param.",
+    "Passo promote: se a versão ativa já contém o commit do último ciclo, está concluído. Senão conferir aprovações, HEAD e árvore, e chamar a promoção de version_command, que mantém exclusive e validate_and_activate. Passo wait: estado waiting e aviso human.",
+    "Comandos em runner/machine/runbook_command.py: runbook set, show, authorize, stop, resume e close, com --project-dir, e --harness em set. authorize mostra a lista que gravou e executa em primeiro plano, como run. Se já há executor, só grava, e a lista vale do próximo passo em diante.",
+    "Tirar schedule de scripts/flexus-worktree.py para scripts/schedule_command.py, sem mudar o comportamento, para abrir espaço no arquivo de 500 linhas. Depois ligar runbook e _runbook em COMMANDS e a recusa de run novo em launch_command.",
+    "tick: em controller.start, com command tick, sem execução em worktree e runbook.pending(common), abrir o executor do roteiro em vez do worker. pending é falso com runner ativo, então o próprio executor pode lançar tick sem recursão. projects.settle mantém registrado o consumidor com roteiro aberto.",
+    "Trocar sys.argv[2:] em controller.start por args.arguments, gravado por command_line.parse, para o executor lançar run e tick com argumentos próprios.",
+    "Avisos: método novo em notices.Notices para end, stop e human com reason runbook, chamado depois de gravar o estado.",
+    "Criar tests/worktrees/test_runtime_runbook.py e o gate worktrees-runbook no catálogo. Rodar o arquivo à mão e anotar o resultado em docs/evidence/T095.md, porque o catálogo fixado deste ciclo não o roda.",
+    "Documentos: ADR 0056, DECISIONS, mapa de pastas, CONFIGURATION, DOGFOODING, INSTALLATION e ROADMAP."
+  ],
+  "files": [
+    {
+      "path": "runner/machine/runbook.py",
+      "symbols": [
+        "Runbook",
+        "pending",
+        "refuse_run"
+      ],
+      "new": true,
+      "responsibility": "guarda o roteiro de um projeto no disco e faz as mudanças de estado dele",
+      "used_by": "os comandos, o executor, controller.start, projects.settle e launch_command"
+    },
+    {
+      "path": "runner/machine/runbook_plan.py",
+      "symbols": [
+        "parse_steps",
+        "problems"
+      ],
+      "new": true,
+      "responsibility": "lê os passos do comando e aponta o que impede a autorização",
+      "used_by": "runbook_command, e depois o editor de T098"
+    },
+    {
+      "path": "runner/machine/runbook_run.py",
+      "symbols": [
+        "Executor"
+      ],
+      "new": true,
+      "responsibility": "executa o passo atual do roteiro e decide se ele terminou, espera ou para",
+      "used_by": "runbook_command e a entrada privada _runbook"
+    },
+    {
+      "path": "runner/machine/runbook_command.py",
+      "symbols": [
+        "runbook_command"
+      ],
+      "new": true,
+      "responsibility": "atende os comandos de roteiro de uma pessoa e mostra a lista",
+      "used_by": "scripts/flexus-worktree.py"
+    },
+    {
+      "path": "scripts/schedule_command.py",
+      "symbols": [
+        "schedule_command"
+      ],
+      "new": true,
+      "responsibility": "imprime ou confere a tarefa agendada que chama tick",
+      "used_by": "scripts/flexus-worktree.py"
+    },
+    {
+      "path": "schemas/runbook-0.1.0.schema.json",
+      "symbols": [],
+      "new": true,
+      "responsibility": "define o formato do roteiro gravado, sem texto livre",
+      "used_by": "runner/machine/runbook.py"
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "schedule",
+        "query_command",
+        "launch_command",
+        "version_command",
+        "COMMANDS",
+        "dispatch"
+      ],
+      "reason": "liga o comando e a entrada privada, passa a promoção ao executor e recusa run novo durante um passo",
+      "division": {
+        "choice": "split",
+        "reason": "Está com 500 linhas, o limite. schedule sai para scripts/schedule_command.py, como panel_command, e o roteiro fica em runner/machine."
+      }
+    },
+    {
+      "path": "runner/command_line.py",
+      "symbols": [
+        "add_backlog_commands",
+        "PRIVATE",
+        "parse"
+      ],
+      "reason": "declara runbook e _runbook e guarda os argumentos recebidos no Namespace"
+    },
+    {
+      "path": "runner/machine/controller.py",
+      "symbols": [
+        "start",
+        "register"
+      ],
+      "reason": "o tick abre o executor de um roteiro pendente, e os argumentos do worker vêm de args.arguments"
+    },
+    {
+      "path": "runner/machine/projects.py",
+      "symbols": [
+        "settle"
+      ],
+      "reason": "mantém no tick o consumidor com roteiro aberto entre dois ciclos"
+    },
+    {
+      "path": "runner/records/notices.py",
+      "symbols": [
+        "Notices"
+      ],
+      "reason": "avisa o fim, a parada e a espera do roteiro"
+    },
+    {
+      "path": "launcher/flexus_launcher.py",
+      "symbols": [
+        "PROJECT_COMMANDS",
+        "NEED_PROJECT"
+      ],
+      "reason": "runbook recebe o projeto da pasta atual e é recusado fora de um repositório"
+    },
+    {
+      "path": "quality-gates/dogfood.json",
+      "symbols": [
+        "gates"
+      ],
+      "reason": "gate worktrees-runbook, exigido pelo gate config para um arquivo novo de tests/worktrees"
+    },
+    {
+      "path": "tests/run_group.py",
+      "symbols": [
+        "GROUPS"
+      ],
+      "reason": "põe os dois arquivos novos no grupo cycle"
+    },
+    {
+      "path": "tests/runner/test_runbook.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova a validação, a autorização da lista exata e o formato gravado",
+      "used_by": "o gate runner-cycle"
+    },
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova as decisões do executor e a continuação depois de cada gravação",
+      "used_by": "o gate runner-cycle"
+    },
+    {
+      "path": "tests/worktrees/test_runtime_runbook.py",
+      "symbols": [],
+      "new": true,
+      "responsibility": "prova o roteiro com processos, versões e sinais reais",
+      "used_by": "o gate worktrees-runbook"
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "symbols": [],
+      "reason": "inclui runbook nos comandos de projeto"
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "symbols": [],
+      "reason": "casos dos três avisos do roteiro"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "symbols": [
+        "Pastas do runner"
+      ],
+      "reason": "módulos novos no mapa, conferido por tests/config/test_runner_folders.py, e o executor no texto"
+    },
+    {
+      "path": "docs/CONFIGURATION.md",
+      "symbols": [
+        "Notificações"
+      ],
+      "reason": "harness do roteiro, o que vem de flexus.yaml e os avisos"
+    },
+    {
+      "path": "docs/DOGFOODING.md",
+      "symbols": [
+        "Retomada agendada",
+        "Notificações",
+        "Gates de tests/worktrees",
+        "Promover e reativar"
+      ],
+      "reason": "seção do roteiro com comandos, estados, paradas e códigos de saída, e as seções que ele afeta"
+    },
+    {
+      "path": "docs/INSTALLATION.md",
+      "symbols": [],
+      "reason": "lista de comandos que recebem o projeto da pasta atual"
+    },
+    {
+      "path": "docs/ROADMAP.md",
+      "symbols": [
+        "Promoções"
+      ],
+      "reason": "a regra passa a aceitar a promoção autorizada antes, em um roteiro"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "symbols": [],
+      "reason": "linha do ADR 0056"
+    },
+    {
+      "path": "docs/adr/0056-roteiro-de-ciclos.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "registra a decisão do roteiro e a mudança na regra de promoção",
+      "used_by": "DECISIONS, DOGFOODING e a revisão"
+    },
+    {
+      "path": "docs/evidence/T095.md",
+      "symbols": [],
+      "new": true,
+      "responsibility": "traz os comandos, os resultados e os limites da entrega",
+      "used_by": "a linha do backlog e a revisão"
+    }
+  ],
+  "patterns": [
+    "runner/machine/state.py, Execution: gravação por arquivo temporário e os.replace, leitura sem seguir link, schema fechado e StateError com o arquivo preservado",
+    "runner/machine/projects.py: registro pequeno em JSON, trocado de uma vez",
+    "runner/machine/locks.py, single_cycle: flock no próprio diretório, sem arquivo a mais",
+    "scripts/panel_command.py: comando fora do script principal, que recebe worktrees e args",
+    "runner/runtimes.py, worker_command: processo filho com python -I -B a partir do worktree da versão",
+    "tests/worktrees/tick_case.py: módulo do runtime trocado na fixture para simular o relógio. Serve também para matar o executor num ponto exato",
+    "tests/worktrees/worktree_case.py: until, ended, gone, hold e kill_held_cycle, sem tempo fixo"
+  ],
+  "constraints": [
+    "Não mudar flexus-runtime.lock, single_cycle, a passagem do lease nem quem os toma. O executor não segura o lock do projeto: cada passo usa o comando que já o toma.",
+    "O executor nunca passa --allow-overage, --logs, --now, --confirm-partial nem --accept-config.",
+    "scripts/flexus-worktree.py termina com no máximo 500 linhas. Função nova com complexidade até 10. Python 3.9.",
+    "runner não importa scripts nem panel: a promoção, que depende de catalog do script, chega ao executor como função.",
+    "Imports no topo. runbook.py não importa controller, projects nem runbook_run, para não fechar ciclo.",
+    "Na fixture de worktrees, o developer de T001 grava stubs que quebram o runtime candidato. Os roteiros com promoção usam outras tarefas."
+  ],
+  "dependencies": [
+    "T085 concluída: tick percorre os projetos sem que um espere o ciclo do outro"
+  ],
+  "decisions": [
+    "Nome no código e na CLI: runbook. Na documentação: roteiro.",
+    "set grava o rascunho mesmo com problemas, show os lista e authorize recusa. T098 precisa mostrar os problemas por passo.",
+    "A lista autorizada de novo mantém, na mesma ordem e com as mesmas tarefas, os passos já iniciados. Outra lista é um segundo roteiro e exige close antes.",
+    "Uma promoção exige um ciclo entre ela e a promoção anterior ou o início do roteiro. Para promover o que já está no HEAD existe promote.",
+    "O passo é concluído pelo Git, e não pelo código de saída: o código se perde se o processo morrer. DONE com aceite pendente conta como aprovada; BLOCKED, TODO e DONE sem ref completed param.",
+    "Trocar de processo depois de todo passo, e não só da promoção, deixa um único caminho entre passos, o mesmo que o tick usa. O PID e os sinais continuam os mesmos.",
+    "Espera de cota encerra o executor com 3, como run, e o tick continua. O passo segue em execução, e auto_resume do projeto limita as retomadas.",
+    "Lock ocupado ou máquina cheia não é falha: um passo que não começou volta a pending, sai com 0 e o tick tenta depois.",
+    "Com o roteiro parado, run --resume manual é aceito, com as opções dele, e runbook resume reconhece o que terminou. Durante um passo, só run novo é recusado: run --resume é do próprio ciclo e disputa o lock de sempre.",
+    "resume de um ciclo cancelado abre um ciclo novo com as tarefas ainda não aprovadas. resume de um ciclo parado, pausado ou interrompido usa run --resume.",
+    "Todo fim, parada ou espera decidido pelo executor avisa com reason runbook, além do aviso do próprio ciclo. stop e close feitos sem passo em execução não avisam, porque a pessoa está no comando.",
+    "Um roteiro novo substitui o arquivo do encerrado. Nenhum critério pede histórico."
+  ],
+  "test_strategy": [
+    "Unidade em tests/runner com repositório Git temporário, execuções gravadas como as reais e funções falsas de lançar, promover e trocar de processo. É a parte que o Runner roda neste ciclo.",
+    "Integração em tests/worktrees/test_runtime_runbook.py com a CLI, agentes simulados, SIGKILL e duas versões. Um caso cobre mais de um critério quando a preparação é a mesma, para o gate ficar abaixo do mais longo.",
+    "Regressão: worktrees-tick, worktrees-projects, worktrees-promotion, worktrees-signals e runner-cycle, por causa de controller.start, projects.settle e schedule."
+  ],
+  "edge_cases": [
+    "Executor morto com o worker ainda vivo, antes de existir a execução do passo: o lock está ocupado e o tick não abre outro ciclo",
+    "Execução anterior com as mesmas tarefas não é confundida com a do passo: comparar tarefa e tentativa com before e a seleção com as tarefas do passo",
+    "Processo morto depois de ativar a versão e antes de marcar o passo",
+    "close ou stop gravado enquanto o executor marca o fim do passo",
+    "Autorização nova durante um passo em execução",
+    "Saída com buffer: esvaziar stdout e stderr antes de os.execv",
+    "Arquivo de roteiro ilegível, de outra versão ou em link: recusar com o caminho, sem sobrescrever, e sem impedir o tick dos outros projetos",
+    "Projeto com execução em worktree aberta: o executor se dirige sempre à execução principal"
+  ],
+  "invariants": [
+    "Sem roteiro, run, tick, promote e schedule se comportam como antes, com a mesma saída",
+    "No máximo um executor por projeto, e um passo concluído nunca volta a executar",
+    "O rascunho nunca é lido para executar",
+    "Nenhum comando de roteiro remove commits, refs, backlog ou alterações locais",
+    "A promoção do roteiro roda os mesmos gates e conferências de promote"
+  ],
+  "out_of_scope": [
+    "Condições, horário marcado, passos em paralelo, push, atualização da versão nos projetos (T088) e roteiro de mais de um projeto",
+    "Ações e telas do painel (T096 e T098), inclusive iniciar o roteiro em segundo plano",
+    "Texto livre no passo wait, saída JSON de show e histórico de roteiros",
+    "Sugestão para uma pessoa: run_cycle e as leituras de catálogo ainda ocupam boa parte de scripts/flexus-worktree.py e podem sair em outra tarefa"
+  ],
+  "risks": [
+    "O gate worktrees-runbook só vale depois da promoção, porque o ciclo usa o catálogo fixado. Neste ciclo, a prova com processos reais depende da execução manual do developer e da revisão, e a promoção o roda por ser definição nova.",
+    "Uma sessão pode gravar em .git do projeto e, portanto, no roteiro, como já acontece com o estado da execução. O roteiro não autoriza custo nem captura, e a promoção repete as conferências. Registrar o limite no ADR.",
+    "Uma espera de cota só continua com o agendador instalado, como em run.",
+    "A tarefa é grande para uma sessão do developer. A ordem dos passos deixa cada parte verificável sozinha."
+  ]
+}

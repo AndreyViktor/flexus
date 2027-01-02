@@ -166,7 +166,7 @@ Roteiros e decisões pelo painel. Pedido de uma pessoa em 2026-12-25.
 
 | ID | Estado | Depende de | Entrega | Descrição |
 | --- | --- | --- | --- | --- |
-| T095 | TODO | T085 | O · roteiro no Runner | Encadeia ciclos e promoções com uma só autorização. Os passos são ciclo, promoção e espera por uma pessoa, e continuam com o painel fechado. Hoje um agente vigia o fim de cada ciclo para promover e iniciar o seguinte. [Especificação](specs/fase-o-roteiros.md#t095). |
+| T095 | IN_PROGRESS | T085 | O · roteiro no Runner | Encadeia ciclos e promoções com uma só autorização. Os passos são ciclo, promoção e espera por uma pessoa, e continuam com o painel fechado. Hoje um agente vigia o fim de cada ciclo para promover e iniciar o seguinte. [Especificação](specs/fase-o-roteiros.md#t095). |
 | T096 | TODO | T060,T095 | O · ações pelo painel | Inicia um ciclo, retoma e promove sem usar o terminal. Cada ação do painel tem prévia e confirmação. Hoje ele só pausa e cancela. [Especificação](specs/fase-o-roteiros.md#t096). |
 | T097 | TODO | T086 | O · agente só para uma tarefa | Troca o modelo de uma só tarefa, sem mudar o projeto. A troca de modelo ou esforço de um papel é feita ao retomar e não altera `flexus.yaml` nem as tarefas seguintes. [Especificação](specs/fase-o-roteiros.md#t097). |
 | T098 | TODO | T092,T096 | O · editor de roteiros | Monta e acompanha a sequência de ciclos em caixas. Cada mudança no roteiro pede nova autorização. [Especificação](specs/fase-o-roteiros.md#t098). |
