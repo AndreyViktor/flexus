@@ -1,0 +1,196 @@
+{
+  "version": "0.6.0",
+  "task": "T095",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "R1 e R2 estão resolvidos. Bloqueia R7, achado novo, que já existia na primeira entrega e a revisão anterior não viu: a ref de uma aprovação antiga vale como a do ciclo, e o roteiro segue e promove depois de um ciclo que falhou. Reproduzi com a CLI real. Rodei test_runbook*.py (30 testes) e, à mão, test_runtime_runbook.py (8 testes, 122 s): todos passaram. Conferi ainda em unidade dois ciclos com promoção cada e um ciclo cancelado entre duas tarefas: promovem o commit certo. A lista de mudanças não notadas não traz nada além do que a revisão anterior julgou. Nenhuma permissão foi recusada.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_runbook.py, ProblemTests, e test_a_refused_authorization_records_nothing, rodados nesta revisão."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_show_writes_nothing_and_only_the_authorized_list_runs e AuthorizationTests, rodados nesta revisão."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_a_death_at_each_write_repeats_no_step e test_tick_continues_after_the_executor_dies_between_steps, rodados nesta revisão. Sonda própria: executor morto com o worker vivo, e o tick não repetiu o ciclo."
+    },
+    {
+      "criterion": "C4",
+      "status": "not_proven",
+      "evidence": "O commit de fora agora para com moved, nos dois caminhos de R1. Falta a aprovação: com uma tarefa reaberta, a ref de uma aprovação antiga vale como a do ciclo, e a promoção ativou uma tarefa que o Runner recusou. Veja R7."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_the_step_after_a_promotion_runs_on_the_new_version, com duas versões reais, rodado nesta revisão."
+    },
+    {
+      "criterion": "C6",
+      "status": "not_proven",
+      "evidence": "StopTests e os casos com a CLI provam a parada de uma tarefa nunca aprovada. Com a tarefa reaberta, o ciclo terminou com erro e o roteiro marcou o passo como concluído e abriu o seguinte. Veja R7."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "test_stop_close_and_resume_with_a_held_session durante o ciclo e test_stop_between_steps_is_immediate_and_launches_nothing entre passos, rodados nesta revisão."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "RunbookTests em tests/runner/test_notices.py e os avisos de test_a_promotion_needs_the_state_of_the_last_cycle_and_the_release_gates."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "test_a_started_step_stays_and_another_list_needs_close e a recusa de run, --worktree e --parallel em test_stop_close_and_resume_with_a_held_session."
+    },
+    {
+      "criterion": "C10",
+      "status": "proven",
+      "evidence": "test_the_record_accepts_no_unknown_field_nor_free_text, test_no_launch_carries_options_of_use_beyond_the_plan e test_a_busy_project_waits_for_tick_and_paid_usage_stops."
+    },
+    {
+      "criterion": "C11",
+      "status": "proven",
+      "evidence": "ADR 0056 com a regra nova do fim do ciclo, CONFIGURATION, DOGFOODING, INSTALLATION e ROADMAP. Descrevem a regra pretendida, que o código descumpre no caso de R7."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R7",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "runner/machine/runbook_run.py",
+      "problem": "_unapproved aceita qualquer refs/flexus/completed/Txxx ancestral do HEAD, também a de uma tentativa anterior: o Runner não apaga essa ref ao reabrir a tarefa. Como _drive olha _done antes do estado do ciclo, uma falha depois do commit DONE da revisão passa por conclusão. Reproduzido com a CLI: T002 aprovada, devolvida a TODO, roteiro cycle:T002 cycle:T003 promote, e a revisão de T002 grava DONE com handoff inválido. O ciclo saiu com ERRO, o passo 1 ficou concluído, T003 rodou, a promoção ativou o commit e o roteiro terminou com 0.",
+      "correction": "Só contar como aprovada a tarefa cuja ref completed é da tentativa atual, por exemplo posterior a refs/flexus/task-base/Txxx, que o Runner grava ao abrir cada tentativa. Cobrir em test_runbook_run.py: tarefa com aprovação antiga, reaberta, cujo ciclo para com DONE no HEAD. O roteiro para no passo, não abre o seguinte e não promove.",
+      "consequence": "Quem autorizou o roteiro recebe como runtime ativo uma tarefa que o Runner recusou, sem parada nem aviso. Ocorre quando uma tarefa já aprovada é reaberta e a verificação final da nova tentativa falha.",
+      "cause": {
+        "description": "a aprovação é conferida só por ancestralidade da ref, sem ligar a ref à tentativa do passo",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "runner/machine/runbook_run.py",
+      "problem": "Um passo cycle pendente cujas tarefas já foram entregues lança run com --tasks vazio. Exemplo reproduzido: roteiro com wait e depois cycle:T003, a pessoa roda T003 à mão durante a espera e usa runbook resume. O argparse encerra o processo com 2, código documentado como espera de uma pessoa, imprime a ajuda de run e deixa o passo em execução com o roteiro aberto. Só o próximo tick ou outro resume o conclui.",
+      "correction": "Antes de abrir um ciclo novo, concluir o passo quando todas as tarefas dele já estão aprovadas.",
+      "cause": {
+        "description": "_cycle só chama _done quando o passo já está em execução",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/worktrees/test_runtime_runbook.py",
+      "problem": "Nenhum teste roda um roteiro de consumidor. O registro que faz o tick visitá-lo entre dois ciclos, em projects.settle, e o --project-dir repassado por _launch, _replace e _start_runbook não têm prova. As alterações em projects.py:32 e :33 não foram notadas. O comportamento está correto: uma sonda com o executor morto entre dois ciclos de um consumidor terminou pelo tick e tirou o registro no fim.",
+      "correction": "Um caso com consumidor: executor morto entre dois ciclos, registro presente, tick sem projeto conclui o roteiro e o registro sai.",
+      "cause": {
+        "description": "os casos com processos reais usam só o checkout do Flexus",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "runner/machine/runbook_run.py",
+      "problem": "Dois passos mudam o roteiro em duas gravações separadas. Em _wait, um close entre _begin e a segunda gravação é desfeito, porque ela põe waiting sem conferir o estado. Em _new_cycle, uma morte entre _begin e a gravação de before faz uma execução antiga das mesmas tarefas passar por ser a do passo: com uma cancelada, o tick parou o roteiro com cancelled sem lançar nada.",
+      "correction": "Gravar before, ou o estado waiting, na mesma mudança que põe o passo em execução.",
+      "cause": {
+        "description": "_begin não recebe o que precisa ser gravado junto",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/machine/runbook.py",
+      "problem": "Runbook._write e _read repetem a gravação por arquivo temporário e a leitura sem seguir link de Execution._replace e _read em runner/machine/state.py. Uma correção de durabilidade ou de segurança teria de ser feita nos dois.",
+      "correction": "Uma função de leitura e uma de gravação em runner/machine/state.py, usadas pelos dois.",
+      "cause": {
+        "description": "o padrão indicado no plano foi copiado em vez de reutilizado",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "previous_findings": [
+    {
+      "finding": "R1",
+      "status": "resolved",
+      "reason": "O passo grava o commit da ref completed que contém as demais. Repeti os dois caminhos com a CLI real: o roteiro parou com moved e a versão ativa não mudou. Os dois testes novos falham com o código anterior."
+    },
+    {
+      "finding": "R2",
+      "status": "resolved",
+      "reason": "test_stop_between_steps_is_immediate_and_launches_nothing prova a parada na hora e que um executor novo não lança nada. A evidência cita o teste."
+    },
+    {
+      "finding": "R3",
+      "status": "persists",
+      "reason": "_cycle não mudou. Uma sonda em unidade lançou run com --tasks vazio outra vez."
+    },
+    {
+      "finding": "R4",
+      "status": "persists",
+      "reason": "Nenhum teste de roteiro com consumidor foi acrescentado, e as alterações em projects.py:32 e :33 seguem sem ser notadas."
+    },
+    {
+      "finding": "R5",
+      "status": "persists",
+      "reason": "_wait e _new_cycle ainda gravam em duas mudanças."
+    },
+    {
+      "finding": "R6",
+      "status": "persists",
+      "reason": "runbook.py:207-212 ainda repete state.py:541-546."
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só acrescenta runbook e runbook_run ao grupo cycle."
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "approved": true,
+      "reason": "Só inclui runbook nas duas listas de comandos."
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "approved": true,
+      "reason": "Só acrescenta RunbookTests."
+    },
+    {
+      "path": "tests/runner/test_runbook.py",
+      "approved": true,
+      "reason": "O caso do RED ficou igual, e os demais foram acrescentados."
+    },
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "approved": true,
+      "reason": "As duas etapas do developer só acrescentaram casos. Falta o de R7, que não enfraquece os existentes."
+    }
+  ]
+}

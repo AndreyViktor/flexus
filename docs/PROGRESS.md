@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T095 · Roteiro no Runner
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T095/1-technical_planner.json), com os critérios C1 a C11. Implementação e [evidências](evidence/T095.md) entregues. A [revisão](handoffs/T095/5-reviewer.json) pediu correção: R1, a promoção aceita um commit de fora feito antes de o passo ser marcado, e R2, falta o teste de `stop` entre passos que a evidência cita. O developer corrigiu R1 e R2, com as provas nas [evidências](evidence/T095.md). O próximo passo é a nova revisão.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T095/1-technical_planner.json), com os critérios C1 a C11. Implementação e [evidências](evidence/T095.md) entregues. A [revisão](handoffs/T095/5-reviewer.json) pediu correção: R1, a promoção aceita um commit de fora feito antes de o passo ser marcado, e R2, falta o teste de `stop` entre passos que a evidência cita. O developer corrigiu R1 e R2, com as provas nas [evidências](evidence/T095.md). A [segunda revisão](handoffs/T095/7-reviewer.json) confirmou as duas correções e pediu outra: R7, a aprovação antiga de uma tarefa reaberta vale como a do ciclo, e o roteiro segue e promove depois de uma falha. O próximo passo é a correção pelo developer.
 
 **Objetivo.** Uma pessoa autoriza uma vez uma sequência de ciclos, promoções e esperas por uma pessoa. O Runner executa um passo depois do outro, sem agente nem painel aberto, e para no passo que falhar.
 
