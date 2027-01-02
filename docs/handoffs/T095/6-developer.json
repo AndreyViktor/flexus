@@ -1,0 +1,33 @@
+{
+  "version": "0.6.0",
+  "task": "T095",
+  "role": "developer",
+  "summary": "Correção de R1 e R2: o passo guarda o commit em que o ciclo terminou, e um commit de fora impede a promoção; o stop entre passos ganhou teste.",
+  "evidence": ["docs/evidence/T095.md"],
+  "decisions": [
+    "O fim do ciclo vem de git merge-base --independent sobre as refs completed do passo. Com refs em ramos separados, nenhuma é o HEAD e a promoção para com moved.",
+    "Os dois caminhos de R1 são provados em unidade, com ciclos simulados."
+  ],
+  "deviations": [],
+  "components": [{"path": "runner/machine/runbook_run.py", "symbols": ["Executor._done"]}],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "symbols": [
+        "BetweenStepsTests.test_a_commit_before_a_dead_executor_marks_the_step_is_not_promoted",
+        "BetweenStepsTests.test_a_commit_after_a_manual_resume_is_not_promoted",
+        "BetweenStepsTests.test_stop_between_steps_is_immediate_and_launches_nothing"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "reason": "acrescenta os dois casos de commit de fora de R1 e o de stop entre passos de R2; os casos anteriores ficam iguais"
+    }
+  ],
+  "resolutions": [
+    {"finding": "R1", "action": "o passo grava o commit em que o ciclo terminou, lido das refs completed, e não o HEAD; cobertos o executor morto antes de marcar o passo e o run --resume manual"},
+    {"finding": "R2", "action": "acrescentado o teste de stop sem passo em execução, que para na hora e não lança nada, e citado na evidência"}
+  ]
+}

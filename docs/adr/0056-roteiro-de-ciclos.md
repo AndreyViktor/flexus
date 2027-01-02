@@ -12,7 +12,7 @@ Encadear ciclos e promoções exigia um agente ou uma pessoa vigiando o fim de c
 
 **Um processo por passo.** O executor conclui um passo, grava e troca a si mesmo pela CLI estável (`_runbook`). O passo depois de uma promoção roda na versão nova, e o `tick` usa o mesmo caminho quando o processo morre. O executor não segura o lock do projeto: cada passo usa o comando que já o toma.
 
-**Git decide o fim.** Um ciclo terminou quando cada tarefa está `DONE` no `HEAD` com `refs/flexus/completed/Txxx` ancestral dele. Uma promoção terminou quando a versão ativa contém o commit do último ciclo. O estado do ciclo só diz por que um passo não terminou.
+**Git decide o fim.** Um ciclo terminou quando cada tarefa está `DONE` no `HEAD` com `refs/flexus/completed/Txxx` ancestral dele. O commit em que o ciclo terminou é, entre essas refs, a que contém as demais, e não o `HEAD` lido quando o executor vê o fim: um commit de fora feito nesse intervalo impede a promoção. Uma promoção terminou quando a versão ativa contém o commit do último ciclo. O estado do ciclo só diz por que um passo não terminou.
 
 **Promoção autorizada antes.** A [regra de promoção](../ROADMAP.md#promoções) passa a aceitar a promoção incluída num roteiro. Ela exige as tarefas aprovadas, o `HEAD` no commit em que o último ciclo terminou e a árvore limpa, e roda os mesmos gates de `promote`.
 

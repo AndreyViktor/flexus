@@ -215,6 +215,58 @@ class AdvanceTests(ExecutorCase):
         self.assertEqual((self.launched, self.states_of_steps()), ([], ["running"]))
 
 
+class BetweenStepsTests(ExecutorCase):
+    def outside_commit(self):
+        self.write("fora.txt")
+        self.commit("de fora")
+
+    def test_a_commit_before_a_dead_executor_marks_the_step_is_not_promoted(self):
+        self.authorize("cycle:T001,T002", "promote")
+
+        def died(_):
+            for task in ("T001", "T002"):
+                self.deliver(task)
+            self.record("T002", ["T001", "T002"])
+            raise Crash
+
+        self.outcomes = [died]
+        with self.assertRaises(Crash):
+            self.drive()
+        ended = git(self.root, "rev-parse", "HEAD")
+        self.outside_commit()
+        self.drive()
+        self.assertEqual((self.outcome(), self.promoted), (("stopped", "moved"), []))
+        self.assertEqual(self.book.authorized()["steps"][0]["commit"], ended)
+
+    def test_a_commit_after_a_manual_resume_is_not_promoted(self):
+        self.authorize("cycle:T001", "promote")
+
+        def paused(tasks):
+            self.record("T001", tasks, "paused")
+            return 130
+
+        self.outcomes = [paused]
+        self.drive()
+        # A person runs run --resume, and the cycle ends out of the runbook.
+        self.deliver("T001")
+        self.record("T001", ["T001"])
+        self.outside_commit()
+        self.book.resume()
+        self.executor(replace=lambda: None).run(person=True)
+        self.drive()
+        self.assertEqual((self.outcome(), self.promoted), (("stopped", "moved"), []))
+
+    def test_stop_between_steps_is_immediate_and_launches_nothing(self):
+        self.authorize("cycle:T001", "cycle:T002")
+        # This executor ends the first step and its replacement has not started yet.
+        self.executor().run()
+        self.assertEqual(self.book.stop(), "Roteiro parado.")
+        self.assertEqual(self.drive(), 0)
+        self.assertEqual((self.outcome(), self.states_of_steps()),
+                         (("stopped", "stop_requested"), ["done", "pending"]))
+        self.assertEqual(len(self.launched), 1)
+
+
 class StopTests(ExecutorCase):
     def ends(self, state, code=1, cause=None, **extra):
         def outcome(tasks):

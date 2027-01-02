@@ -281,7 +281,10 @@ class Executor:
     def _done(self, tasks: list[str], document: dict | None) -> Done | None:
         if self._unapproved(tasks):
             return None
-        return Done(git(self.root, "rev-parse", "HEAD"), bool(document and document["cycle"].get("overage")))
+        # Not HEAD: a commit made before the executor saw the end would pass as what the cycle delivered.
+        # The ref that holds the others is where the cycle ended. Refs on separate branches leave HEAD apart from all.
+        end = git(self.root, "merge-base", "--independent", *map(completed_ref, tasks)).splitlines()[0]
+        return Done(end, bool(document and document["cycle"].get("overage")))
 
     def _execution(self) -> dict | None:
         return state.Execution(self.common / state.DIRECTORY).load()
