@@ -68,6 +68,25 @@ class NoticeCase(unittest.TestCase):
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
+class RunbookTests(NoticeCase):
+    def test_the_three_notices_of_a_runbook_have_the_fields_of_the_others(self):
+        self.policy()
+        channel = self.channel()
+        with contextlib.redirect_stderr(self.errors):
+            for name in ("end", "stop", "human"):
+                channel.runbook(name)
+        self.assertEqual([(notice["event"], notice["reason"], set(notice)) for notice in self.received()],
+                         [(name, "runbook", KEYS) for name in ("end", "stop", "human")])
+        self.assertEqual([line["result"] for line in self.logged()], ["sent"] * 3)
+
+    def test_only_the_chosen_events_are_sent(self):
+        self.policy(events=("stop",))
+        channel = self.channel()
+        channel.runbook("end")
+        channel.runbook("stop")
+        self.assertEqual([notice["event"] for notice in self.received()], ["stop"])
+
+
 class PolicyTests(NoticeCase):
     def test_without_a_file_or_events_nothing_is_on(self):
         self.assertIsNone(self.load())

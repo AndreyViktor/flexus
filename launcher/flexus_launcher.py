@@ -20,9 +20,9 @@ except ImportError:  # Native Windows, which main refuses.
 BUNDLE = Path(__file__).resolve().parent / "flexus_data"
 SCRIPT = "scripts/flexus-worktree.py"
 # Commands about the project of the current folder. tick without a project covers all of them.
-PROJECT_COMMANDS = ("run", "status", "pause", "cancel", "schedule", "panel")
+PROJECT_COMMANDS = ("run", "status", "pause", "cancel", "schedule", "panel", "runbook")
 # Outside a repository, these would act on the installation itself.
-NEED_PROJECT = ("run", "pause", "cancel", "schedule")
+NEED_PROJECT = ("run", "pause", "cancel", "schedule", "runbook")
 
 
 def _git(root: Path, *args: str, data: bytes | None = None, check: bool = True) -> str | None:

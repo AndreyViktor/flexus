@@ -221,41 +221,6 @@ def start_experiment(worktrees: Worktrees, revision: str, args: argparse.Namespa
     return run_experiment(runtime, args)
 
 
-def schedule(worktrees: Worktrees, args: argparse.Namespace) -> int:
-    """Print a job that calls tick, or check its environment. It takes no lock, writes nothing and installs nothing."""
-    from runner.machine import scheduler
-
-    checking = args.action == "check"
-    if checking:
-        findings = [scheduler.check_python()]
-        # Nothing else can be resolved without the configuration dependencies.
-        if findings[0][0] == scheduler.FAILURE:
-            print(" · ".join(findings[0]))
-            return 1
-    from flexus_config.configuration import resolve_config
-    from providers import resolve_agents
-    from runner.machine.targets import locate_target
-
-    target = locate_target(worktrees, args.project_dir)
-    settings = resolve_config(target.root)
-    # The job may run a task of any profile, so its PATH covers the harnesses of all of them.
-    harnesses = list(dict.fromkeys(agent.harness for profile in (None, *settings["workflows"])
-                                   for agent in resolve_agents(settings, args.harness, profile).values()))
-    executables = [harness.executable for harness in harnesses]
-    declared = scheduler.environment(executables)
-    if checking:
-        findings += scheduler.check(declared, harnesses, target.root, target.common)
-        for finding in findings:
-            print(" · ".join(finding))
-        return int(any(status == scheduler.FAILURE for status, *_ in findings))
-    scheduler.require_tools(declared, executables)
-    tick = [sys.executable, str(worktrees.runtime / ENTRY), "tick",
-            *(["--project-dir", str(target.root)] if target.consumer else [])]
-    write = {"launchd": scheduler.launchd, "cron": scheduler.cron}[args.action]
-    print(write(target.root, declared, scheduler.script(tick, target.common)).rstrip("\n"))
-    return 0
-
-
 def require_fixed(worktrees: Worktrees, source: Path) -> None:
     if source != worktrees.runtime:
         raise RuntimeError(f"Use a CLI fixada em {worktrees.runtime / ENTRY}.")
@@ -341,12 +306,13 @@ def query_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) 
     from runner.machine import consult
     from runner.machine.targets import chosen_target
     from scripts.panel_command import panel_command
+    from scripts.schedule_command import schedule_command
 
     keep_index()
     if args.command == "status":
         return consult.show_execution(worktrees, chosen_target(worktrees, args), args)
     require_fixed(worktrees, source)
-    return {"panel": panel_command, "schedule": schedule, "limits": consult.show_limits, "seen": consult.mark_seen}[args.command](
+    return {"panel": panel_command, "schedule": schedule_command, "limits": consult.show_limits, "seen": consult.mark_seen}[args.command](
         worktrees, args)
 
 
@@ -364,7 +330,7 @@ def control_command(worktrees: Worktrees, source: Path, args: argparse.Namespace
 
 
 def launch_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
-    from runner.machine import controller
+    from runner.machine import controller, runbook
     from runner.machine.targets import locate_target, run_target
 
     require_fixed(worktrees, source)
@@ -373,7 +339,10 @@ def launch_command(worktrees: Worktrees, source: Path, args: argparse.Namespace)
         signal.signal(kind, signals)
     if args.command == "tick" and not args.project_dir and not args.execution:
         return controller.tick_every_project(worktrees, args, signals, lambda root: locate_target(worktrees, root))
-    return controller.launch(worktrees, args, run_target(worktrees, args), signals)
+    target = run_target(worktrees, args)
+    if args.command == "run" and not (args.resume or args.dry_run):
+        runbook.refuse_run(target.common)
+    return controller.launch(worktrees, args, target, signals)
 
 
 def experiment_command(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
@@ -429,12 +398,24 @@ def version_command(worktrees: Worktrees, source: Path, args: argparse.Namespace
     return 0
 
 
+def runbook_entry(worktrees: Worktrees, source: Path, args: argparse.Namespace) -> int:
+    from runner.machine.runbook_command import runbook_command
+
+    require_fixed(worktrees, source)
+
+    def promote(commit: str) -> None:
+        version_command(worktrees, source, argparse.Namespace(command="promote", ref=commit))
+
+    return runbook_command(worktrees, args, promote)
+
+
 COMMANDS = {
     "status": query_command, "panel": query_command, "schedule": query_command, "limits": query_command, "seen": query_command,
     "pause": control_command, "cancel": control_command,
     "init": version_command, "promote": version_command, "rollback": version_command,
     "migrate": migrate_command, "remove": remove_command, "release": release_command,
     "run": launch_command, "tick": launch_command, "experiment": experiment_command,
+    "runbook": runbook_entry, "_runbook": runbook_entry,
     "_cycle": worker_command, "_experiment": worker_command, "_adopt": adopt_command, "_panel": panel_worker,
 }
 

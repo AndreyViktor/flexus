@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 
-from runner.machine import state
+from runner.machine import runbook, state
 
 DIRECTORY = "flexus-projects"
 VERSION = "0.1.0"
@@ -20,16 +20,17 @@ KNOWN, HIDDEN = "projects", "hidden"
 
 
 def settle(common: Path, root: Path, project_common: Path) -> None:
-    """Register or remove a consumer according to its recorded execution. The caller holds the lock of the project.
+    """Register or remove a consumer according to its recorded execution and its runbook.
 
-    An unreadable execution raises and leaves the record as it was.
+    The caller holds the lock of the project or runs its runbook. An unreadable file raises and leaves the record.
     """
     record = record_path(common / DIRECTORY, root)
     try:
         document = json.loads((project_common / state.DIRECTORY / state.CURRENT).read_text(encoding="utf-8"))
     except FileNotFoundError:
         document = None
-    if document is None or document["state"] in state.ENDED or "auto_resume" not in document["cycle"]:
+    idle = document is None or document["state"] in state.ENDED or "auto_resume" not in document["cycle"]
+    if idle and not runbook.is_open(project_common):
         record.unlink(missing_ok=True)
         return
     write_record(record, {"version": VERSION, "project": str(root)})

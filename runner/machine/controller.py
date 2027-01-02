@@ -17,7 +17,7 @@ from runner import executions, installations, parallel
 from runner.cycle.backlog import effective, parse_tasks
 from runner.cycle.cycle import validate_selection
 from runner.install import data_folder
-from runner.machine import limits, projects
+from runner.machine import limits, projects, runbook
 from runner.machine.locks import Busy, exclusive, single_cycle
 from runner.runtimes import select, worker_command
 
@@ -100,6 +100,8 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
     first and the worker runs it, while the principal checkout is only read. Planning marks an execution of
     run --parallel that will reserve files, and extra arguments are repeated last to the worker.
     """
+    if args.command == "tick" and not target.execution and runbook.pending(target.common):
+        return _start_runbook(worktrees, target, signals, announce)
     resources = contextlib.ExitStack()
     dry_run = getattr(args, "dry_run", False)
     isolated = getattr(args, "worktree", False) and not dry_run
@@ -155,7 +157,7 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
         command, directory = worker_command(
             worktrees, target, revision,
             ["_experiment" if args.command == "experiment" else "_cycle", revision, str(lease),
-             *_forwarded(sys.argv[2:]), *project, *chosen, *scheduled, *extra])
+             *_forwarded(args.arguments), *project, *chosen, *scheduled, *extra])
         announce()
         process = subprocess.Popen(command, cwd=directory, pass_fds=passed)
     except BaseException:
@@ -163,6 +165,17 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
         raise
     signals.follow(process)
     return Worker(target, process, resources)
+
+
+def _start_runbook(worktrees, target, signals: Signals, announce: Callable[[], None]) -> Worker:
+    """The executor of a pending runbook instead of a worker. Each of its steps takes the locks that it needs."""
+    project = ["--project-dir", str(target.root)] if target.consumer else []
+    command = [sys.executable, "-I", "-B", str(worktrees.runtime / "scripts/flexus-worktree.py"), "_runbook",
+               worktrees.active(), *project]
+    announce()
+    process = subprocess.Popen(command, cwd=worktrees.runtime)
+    signals.follow(process)
+    return Worker(target, process, contextlib.ExitStack())
 
 
 def _forwarded(arguments: list[str]) -> list[str]:

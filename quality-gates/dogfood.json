@@ -16,6 +16,7 @@
     {"id": "worktrees-interruption", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-p", "test_runtime_interruption.py", "-v"]},
     {"id": "panel", "python": ["-m", "unittest", "discover", "-s", "tests/panel", "-v"]},
     {"id": "worktrees-usage", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-p", "test_runtime_usage.py", "-v"]},
+    {"id": "worktrees-runbook", "python": ["-m", "unittest", "discover", "-s", "tests/worktrees", "-p", "test_runtime_runbook.py", "-v"]},
     {"id": "providers", "python": ["-m", "unittest", "discover", "-s", "tests/providers", "-v"]},
     {"id": "config", "python": ["-m", "unittest", "discover", "-s", "tests/config", "-v"]},
     {"id": "dependencies", "python": ["-m", "pip", "check"]},

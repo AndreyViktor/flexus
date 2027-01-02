@@ -139,6 +139,10 @@ class Notices:
             elif cause not in (*PROVIDER_WAITS, INTERRUPTED) and not self._requested:
                 self._send("stop", event, cause=cause)
 
+    def runbook(self, name: str) -> None:
+        """The end, the stop or the wait for a person of a runbook."""
+        self._send(name, {}, reason="runbook")
+
     def decided(self, decision: dict) -> None:
         """A new decision of tick, which opens no cycle."""
         name, recorded = decision["event"], decision["state"]

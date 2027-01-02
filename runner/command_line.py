@@ -163,6 +163,24 @@ def add_backlog_commands(commands) -> None:
     add_experiment_options(trial)
 
 
+def add_runbook_commands(commands) -> None:
+    runbook = commands.add_parser(
+        "runbook", help="monta e executa um roteiro de ciclos, promoções e esperas autorizado de uma vez")
+    add_project_option(runbook)
+    actions = runbook.add_subparsers(dest="action", required=True)
+    for name, text in (("set", "grava o rascunho dos passos"), ("show", "mostra o rascunho e o roteiro autorizado"),
+                       ("authorize", "autoriza a lista do rascunho e a executa"),
+                       ("stop", "para depois do passo atual"), ("resume", "retoma do passo que parou"),
+                       ("close", "encerra o roteiro sem cancelar o ciclo ativo")):
+        action = actions.add_parser(name, help=text)
+        # Also accepted before the action, where the launcher of the package puts it.
+        action.add_argument("--project-dir", type=Path, metavar="CAMINHO", default=argparse.SUPPRESS,
+                            help="raiz Git do consumidor. Padrão: o próprio Flexus")
+        if name == "set":
+            action.add_argument("--harness", metavar="NOME", required=True, help="harness dos ciclos do roteiro")
+            action.add_argument("steps", nargs="+", metavar="PASSO", help="cycle:T001,T002, promote ou wait")
+
+
 def add_machine_commands(commands) -> None:
     board = commands.add_parser(
         "panel", help="abre o painel local desta máquina em segundo plano, ou reaproveita o que já está aberto")
@@ -192,6 +210,7 @@ def command_parser(description: str, source: Path) -> argparse.ArgumentParser:
     add_execution_commands(commands)
     add_version_commands(commands)
     add_backlog_commands(commands)
+    add_runbook_commands(commands)
     add_machine_commands(commands)
     return parser
 
@@ -215,13 +234,19 @@ def add_panel_entry(parser: argparse.ArgumentParser) -> None:
 
 
 # Private entries, absent from the help. All of them start with the revision. _adopt is of the launcher of the package.
-PRIVATE = {"_cycle": add_cycle_entry, "_experiment": add_experiment_entry, "_adopt": None, "_panel": add_panel_entry}
+PRIVATE = {"_cycle": add_cycle_entry, "_experiment": add_experiment_entry, "_adopt": None, "_panel": add_panel_entry,
+           "_runbook": add_project_option}
 
 
 def parse(arguments: list[str], description: str, source: Path) -> argparse.Namespace:
-    """Source is the checkout of the script, which has the number of the version."""
+    """Source is the checkout of the script, which has the number of the version.
+
+    A public command keeps in `arguments` what came after its name, which the controller repeats to the worker.
+    """
     if not arguments or arguments[0] not in PRIVATE:
-        return command_parser(description, source).parse_args(arguments)
+        args = command_parser(description, source).parse_args(arguments)
+        args.arguments = arguments[1:]
+        return args
     worker = argparse.ArgumentParser()
     worker.add_argument("revision")
     if add := PRIVATE[arguments[0]]:
