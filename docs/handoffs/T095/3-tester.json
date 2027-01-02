@@ -1,0 +1,38 @@
+{
+  "version": "0.6.0",
+  "task": "T095",
+  "role": "tester",
+  "red": {
+    "gate": "runner-cycle",
+    "test": "test_promotion_before_any_cycle_is_refused_with_step_and_reason (test_runbook.PromoteFirstTests)",
+    "cause": "AssertionError: runbook_plan ainda não existe: No module named 'runner.machine.runbook_plan'"
+  },
+  "tests": [
+    {
+      "path": "tests/runner/test_runbook.py",
+      "symbols": ["PromoteFirstTests.test_promotion_before_any_cycle_is_refused_with_step_and_reason"],
+      "criteria": ["C1"]
+    },
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "symbols": ["PromoteWithoutCycleTests.test_promotion_without_a_cycle_before_is_not_called"],
+      "criteria": ["C1"]
+    }
+  ],
+  "fixtures": [
+    {"path": "tests/runner/test_runtime_files.py", "symbols": ["RepositoryCase"]}
+  ],
+  "limitations": [
+    "Interface escolhida pelo tester, para o developer seguir: runbook_plan.parse_steps(lista de tokens) e runbook_plan.problems(passos, tarefas) devolvem lista de (número do passo, motivo); runbook_run.Executor(raiz, promote=, launch=, replace=, notify=).run(). O formato de .git/flexus-runbook/current.json no teste segue o plano, com draft e authorized.",
+    "O teste do RED confere só o número do passo e a palavra 'ciclo' no motivo; o texto completo 'Passo N' e o motivo não são fixados aqui.",
+    "O teste do executor confere só que a promoção não é chamada e que algum aviso sai; o motivo da parada, o estado gravado e a continuação entre processos não são provados neste RED.",
+    "Os demais critérios C1 a C11 não têm caso ainda: as outras recusas de C1, a autorização exata, a continuação após SIGKILL, a parada, os avisos e tests/worktrees/test_runtime_runbook.py dependem dos próximos ciclos de teste e do developer.",
+    "O grupo cycle inteiro foi rodado pelo tester: 434 testes em 160 s. Só os dois módulos novos falharam, e cada um pela ausência do módulo de comportamento, como no RED. A divisão de tests/run_group.py é conferida pelo runner-cycle."
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "reason": "acrescenta test_runbook e test_runbook_run ao grupo cycle, para o gate runner-cycle rodar os arquivos novos e não reprovar a divisão"
+    }
+  ]
+}
