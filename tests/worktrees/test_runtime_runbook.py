@@ -164,7 +164,7 @@ class RunbookTests(TickCase):
         broken.unlink()
         self.runbook("resume")
         self.assertEqual((self.active(), self.outcome()[0]), (delivered, "finished"))
-        records = "".join(path.read_text() for path in (self.dev / ".git/flexus-promotions").glob("*.jsonl"))
+        records = "".join(path.read_text() for path in (self.dev / ".git/flexus-promotions").glob("*.events.ndjson"))
         self.assertIn('"release"', records)
         self.assertEqual(received(), ["human", "stop", "stop", "stop", "end"])
         # A repeated tick has nothing to do and sends nothing again.
@@ -228,7 +228,9 @@ class RunbookTests(TickCase):
         (self.root / "quota").unlink()
         self.assertEqual(self.outcome(), ("open", None, ["running", "pending"]))
         self.assertIn("passo 1", self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T004", code=1))
-        self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T004", "--dry-run")
+        # A preview is not refused by the runbook. The backlog of the open cycle still refuses it, as before.
+        self.assertNotIn("roteiro", self.cli(self.runtime, "run", "--harness", "claude-code", "--tasks", "T004",
+                                             "--dry-run", code=1))
         self.assertIn("espera", self.cli(self.runtime, "tick", code=3))
         self.advance(minutes=62)
         self.cli(self.runtime, "tick")

@@ -91,6 +91,21 @@ def _require_parallel(worktrees, args: argparse.Namespace, revision: str) -> Non
         raise RuntimeError(f"A versão {revision[:12]} não executa --parallel. Use uma versão mais nova.")
 
 
+def _hold_principal(resources: contextlib.ExitStack, args: argparse.Namespace, target, occupy: Callable[..., int],
+                    sweep: Callable[[], None], signals: Signals, *, wait: bool) -> tuple[int, ...]:
+    """The locks of a principal checkout or of a recorded execution. Return what the worker inherits, the lock first."""
+    if getattr(args, "dry_run", False):
+        resources.enter_context(single_cycle(target.home, target.root))
+        return (resources.enter_context(exclusive(target.home, target.root)),)
+    # The worker keeps the slot if the controller dies. It does not need to know it, so any version counts.
+    passed = _admit(resources, target, occupy, lambda: signals.received, wait=wait)
+    if args.command != "experiment":
+        sweep()
+    if target.execution and not target.root.is_dir():
+        raise RuntimeError(f"A execução {target.execution} não tem mais o worktree {target.root}.")
+    return passed
+
+
 def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait: bool,
           announce: Callable[[], None] = lambda: None, planning: bool = False,
           extra: tuple[str, ...] = ()) -> Worker:
@@ -131,18 +146,8 @@ def start(worktrees, args: argparse.Namespace, target, signals: Signals, *, wait
                              execution=record.id, origin=record.project)
             passed = (lease, slot)
         else:
-            if dry_run:
-                resources.enter_context(single_cycle(target.home, target.root))
-                lease = resources.enter_context(exclusive(target.home, target.root))
-                passed = (lease,)
-            else:
-                # The worker keeps the slot if the controller dies. It does not need to know it, so any version counts.
-                passed = _admit(resources, target, occupy, lambda: signals.received, wait=wait)
-                lease = passed[0]
-                if args.command != "experiment":
-                    sweep()
-                if target.execution and not target.root.is_dir():
-                    raise RuntimeError(f"A execução {target.execution} não tem mais o worktree {target.root}.")
+            passed = _hold_principal(resources, args, target, occupy, sweep, signals, wait=wait)
+            lease = passed[0]
             revision = (worktrees.active() if args.command == "experiment"
                         else select(worktrees, target, args.command == "tick" or args.resume))
         _require_parallel(worktrees, args, revision)

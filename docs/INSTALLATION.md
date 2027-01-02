@@ -115,7 +115,7 @@ flexus panel
 flexus panel --stop
 ```
 
-`run`, `status`, `pause`, `cancel`, `schedule` e `panel` recebem o projeto da pasta atual, a menos que `--project-dir` seja informado. Fora de um repositório Git, `run`, `pause`, `cancel` e `schedule` são recusados. `tick`, `limits`, `rollback` e `remove` valem para a instalação. `panel` abre o [painel da máquina](DOGFOODING.md#painel-local), em qualquer pasta, e mostra os projetos conhecidos. Os comandos e códigos de saída são os do [guia de operação](DOGFOODING.md).
+`run`, `status`, `pause`, `cancel`, `schedule`, `panel` e `runbook` recebem o projeto da pasta atual, a menos que `--project-dir` seja informado. Fora de um repositório Git, `run`, `pause`, `cancel`, `schedule` e `runbook` são recusados. `tick`, `limits`, `rollback` e `remove` valem para a instalação. `panel` abre o [painel da máquina](DOGFOODING.md#painel-local), em qualquer pasta, e mostra os projetos conhecidos. Os comandos e códigos de saída são os do [guia de operação](DOGFOODING.md).
 
 ## Declarar a versão no projeto
 

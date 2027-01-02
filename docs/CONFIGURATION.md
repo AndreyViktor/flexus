@@ -102,6 +102,10 @@ Sem opções, `limits` mostra os valores. Só o que foi informado muda, e um val
 
 Quantas tarefas de um projeto executam juntas é opção do comando, não configuração: `run --parallel N`, de 1 a 35, sem `--resume` nem `--worktree`. Sem `--tasks`, `--max-tasks` vale N por padrão; com `--tasks`, o tamanho da lista. Cada tarefa ocupa uma vaga de `--executions`, e com o máximo menor que N as demais abrem quando uma vaga se libera. [Operação](DOGFOODING.md#tarefas-em-paralelo).
 
+## Roteiro
+
+O [roteiro](DOGFOODING.md#roteiro-de-ciclos) não tem campo em `flexus.yaml`. O harness vem de `runbook set --harness`. Cada ciclo lê `agents`, `recoveries`, `auto_resume` e `context_builder` de `flexus.yaml` como um `run` sem essas opções. Os avisos seguem a política abaixo.
+
 ## Notificações
 
 Uma pessoa pode ser avisada por um comando local dela. A política fica em `~/.config/flexus/notifications.json`, no `HOME` de quem roda o Runner, e vale para todos os projetos. Ela não fica em `flexus.yaml`, em variável de ambiente nem em `.git`, onde uma entrega grava, e `flexus.yaml` recusa um campo `notifications`. Sem o arquivo, nada é notificado.

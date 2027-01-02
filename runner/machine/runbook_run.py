@@ -95,6 +95,8 @@ class Executor:
         if isinstance(outcome, Pause):
             with self.book.change() as document:
                 document["authorized"]["waiting"] = outcome.resumes_at
+            if outcome.resumes_at:
+                print(f"Passo {index + 1}: em espera até {outcome.resumes_at}. Tick continua.", flush=True)
             return outcome.code
         return self._completed(index, outcome)
 

@@ -304,6 +304,8 @@ python ~/.flexus/runtime/scripts/flexus-worktree.py tick
 
 `--auto-resume N` autoriza até N retomadas automáticas no ciclo inteiro, de 0 a 20. Sem a opção, vale [`auto_resume`](CONFIGURATION.md#configuração-mínima) de `flexus.yaml`, com padrão 5, e 0 desliga. `run` mostra o limite em vigor, inclusive com `--dry-run`. `experiment` nunca retoma. O padrão vem da versão que executa o ciclo: um consumidor fixado numa versão anterior continua com 0 até atualizar a versão que declara. Cada uma abre ao menos uma sessão comum, com o custo dela. `tick` lê o estado e o relógio, sem LLM, e continua a execução se a espera venceu e ainda há autorização. Pode ser chamado a qualquer intervalo, por uma pessoa ou por um agendador. Aceita só `--project-dir`, que limita a verificação a um projeto.
 
+**Roteiro.** O `tick` também abre o executor de um [roteiro](#roteiro-de-ciclos) aberto sem processo, e o consumidor com roteiro aberto continua registrado.
+
 **Vários projetos.** `tick` sem `--project-dir` abre o Flexus e cada projeto registrado, por ordem de caminho, sem esperar o ciclo de um para abrir o próximo, dentro do máximo de [execuções simultâneas](#limites-da-máquina), quando definido. `run` e `tick` registram o consumidor em `.git/flexus-projects` do Flexus quando a execução dele tem retomada autorizada e não terminou, e removem o registro quando ela termina, é cancelada ou não tem autorização. Nada é escrito no consumidor. Uma execução anterior à T084 não está registrada: `tick --project-dir` ou `run --resume` a atende e registra. Um projeto ausente ou movido continua registrado, porque pode ser um volume desmontado, e cada `tick` mostra o erro com o caminho e o arquivo do registro, que uma pessoa pode apagar.
 
 Enquanto houver ciclo aberto por ele, o `tick` continua ativo: tenta de novo quem ficou sem vaga e, a cada 5 minutos, relê os registros e atende as esperas que venceram. Sem ciclo aberto, ele termina, e o que ficou sem vaga é informado e fica para o próximo. A saída de todos os ciclos se mistura, e o `tick` mostra o projeto ao abrir e ao encerrar cada um. SIGINT ou SIGTERM no `tick` encerra todos os ciclos que ele abriu, com o estado preservado, e não abre outro. Um projeto que falhou não é tentado de novo pelo mesmo `tick`.
@@ -424,6 +426,8 @@ Com a [política](CONFIGURATION.md#notificações) no `HOME`, `run` e `tick` mos
 | `quota` | Fim do ciclo parado pela cota, com o `resumes_at` informado. | `null` |
 | `resume` | Retomada feita pelo `tick`. A retomada manual não avisa. | `null` |
 | `end` | Ciclo concluído, com o código `0` ou `2`. | `null` |
+
+O [roteiro](#roteiro-de-ciclos) usa `end`, `stop` e `human` com `reason` `runbook`.
 
 O comando recebe na entrada padrão uma linha JSON com `version`, `event`, `reason`, `at`, `project` (só o nome do diretório), `cycle`, `task`, `role`, `cause`, `resumes_at` e `code`, com `null` no que não se aplica. Cada texto passa pelo mascaramento. Nenhum texto de agente, de gate ou de erro entra. O comando roda em `/`, só com `HOME` e `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, sem os locks do ciclo, e a saída é descartada.
 
@@ -786,6 +790,45 @@ A suíte `tests/runner` roda em quatro gates que executam ao mesmo tempo, `runne
 - **Ordem.** O executor inicia os comandos na ordem do [catálogo](../quality-gates/dogfood.json), até `parallel` ou o número de CPUs. Os gates mais longos vêm primeiro, para não esperarem vaga.
 - **Vigência.** O catálogo novo só vale depois da promoção. Até lá, o ciclo roda o gate `runner` inteiro. A rodada da própria promoção roda o `runner` e os grupos. Depois dela, um commit sem `tests/run_group.py`, como o de uma branch de execução antiga, reprova nos quatro grupos até ser atualizado.
 
+## Roteiro de ciclos
+
+Um roteiro autoriza de uma vez uma sequência de ciclos, promoções e esperas por uma pessoa. O Runner executa um passo depois do outro, sem agente nem painel aberto. [Decisão](adr/0056-roteiro-de-ciclos.md).
+
+```sh
+python ~/.flexus/runtime/scripts/flexus-worktree.py runbook set --harness claude-code cycle:T001,T002 promote wait cycle:T003
+python ~/.flexus/runtime/scripts/flexus-worktree.py runbook show
+python ~/.flexus/runtime/scripts/flexus-worktree.py runbook authorize
+```
+
+Num consumidor, acrescente `--project-dir`. Cada ciclo abre sessões comuns, com o custo delas.
+
+| Comando | Efeito |
+| --- | --- |
+| `runbook set --harness NOME PASSO...` | Grava o rascunho: `cycle:T001,T002`, `promote` ou `wait`. Grava mesmo com problemas. |
+| `runbook show` | Mostra o rascunho, os problemas por passo e o roteiro autorizado. Não grava. |
+| `runbook authorize` | Registra a lista do rascunho e a executa em primeiro plano, como `run`. Com um executor ativo, só registra. |
+| `runbook stop` | Para depois do passo atual. Entre passos, para na hora. |
+| `runbook resume` | Retoma do passo que parou e conclui uma espera por uma pessoa. |
+| `runbook close` | Encerra o roteiro. Não cancela o ciclo ativo, que segue até o fim; para isso, use `cancel`. |
+
+**Autorização.** São recusados, com o número do passo e o motivo: ciclo sem tarefa, tarefa repetida, concluída ou desconhecida, dependência que não vem antes ou com aceite pendente, promoção sem um ciclo desde o início ou a promoção anterior e promoção em consumidor. Alterar o rascunho não muda o que é executado até nova autorização, que mantém os passos já iniciados. Outra lista exige `close`. Há no máximo um roteiro aberto por projeto.
+
+**Passos.** Um ciclo termina quando as tarefas estão `DONE` e aprovadas pelo Runner. A promoção exige as tarefas dos ciclos anteriores aprovadas, o `HEAD` no commit em que o último ciclo terminou e a árvore limpa, e roda os gates de release de [`promote`](#promover-e-reativar). O passo seguinte roda num processo da versão nova.
+
+**`run` e `tick`.** Com um passo em execução, inclusive em espera de cota, `run`, `run --worktree` e `run --parallel` são recusados. `--dry-run` e `run --resume` seguem as regras de sempre. O `tick` abre o executor de um roteiro aberto sem processo. Se o processo morrer entre dois passos, o `tick` continua sem repetir um passo concluído. Espera de cota ou de provedor encerra o executor com `3`, e o `tick` a retoma dentro de `auto_resume`. Projeto ocupado por outro comando deixa o passo para o próximo `tick`.
+
+**Paradas.** O ciclo que falha, é recusado, pausado, cancelado ou interrompido, uma tarefa `BLOCKED` ou sem aprovação, o limite de retomadas, uma espera sem retomada autorizada, o uso excedente pago e uma promoção recusada param o roteiro no passo e preservam o que foi entregue. `resume` continua um ciclo parado, pausado ou interrompido por `run --resume`, sem repetir etapas aceitas, e abre um ciclo novo com as tarefas não aprovadas depois de um cancelamento. Com o roteiro parado, um `run --resume` manual é aceito, e `resume` reconhece o que terminou. O executor não repete `--allow-overage`, `--logs`, `--now`, `--confirm-partial` nem `--accept-config`: quando uma retomada exigir uma dessas opções, rode `run --resume` com ela.
+
+| Código | Resultado |
+| --- | --- |
+| `0` | Concluído, parado a pedido, ou sem nada a fazer agora. |
+| `1` | Parado por falha ou recusa. |
+| `2` | Esperando uma pessoa num passo `wait`. |
+| `3` | Em espera de cota ou de provedor. |
+| `130` | Interrompido. |
+
+**Avisos.** O fim sai como `end`, uma parada como `stop` e a espera como `human`, com `reason` `runbook`, além dos avisos do próprio ciclo. `stop` e `close` sem passo em execução não avisam.
+
 ## Gates de tests/worktrees
 
 Cada arquivo `test_runtime_*.py` de `tests/worktrees` roda em um gate `worktrees-*`. A exceção é `test_runtime_tick.py`, o mais demorado, que roda em dois, escolhidos pela classe com `-k`:
@@ -803,6 +846,8 @@ Ao revisar um candidato, conclua e faça commit no desenvolvimento. Use `status`
 python ~/.flexus/runtime/scripts/flexus-worktree.py promote HEAD
 python ~/.flexus/runtime/scripts/flexus-worktree.py rollback COMMIT_VALIDADO
 ```
+
+Um [roteiro](#roteiro-de-ciclos) pode incluir a promoção, com a mesma troca.
 
 Substitua `COMMIT_VALIDADO` por um hash listado em `status` ou por uma tag que aponte para ele. A troca testa o candidato na etapa release, com os [gates](GATES.md) ativos e com as definições novas ou alteradas. A conferência do candidato deriva os arquivos do runtime da declaração `PACKAGES` e `DATA` em `runner/install/runtime_files.py`, a partir dos arquivos rastreados no commit, e recusa pacote ou subpasta com código sem `__init__.py`, diretório de dados sem arquivo, arquivo declarado ausente ou entrada que não seja arquivo regular, nomeando o caminho. Um módulo novo num pacote declarado ou um arquivo novo num diretório de dados declarado só precisa de commit. Um pacote ou diretório de dados novo entra na declaração. `panel` está nela, então o candidato precisa ter o painel. A promoção e o `init` também recusam o candidato com um import de primeira parte sem arquivo entre os do runtime, inclusive o de um módulo que falta numa subpasta, com o módulo e o arquivo que o importa. `tests/runner/test_runtime_files.py` faz a mesma conferência no repositório. Rollback troca apenas a versão ativa. A promoção roda todos os gates, sem reaproveitar, e grava os resultados, inclusive os reprovados, em `.git/flexus-promotions/{data}.events.ndjson`, separados dos ciclos, para que o [início do ciclo seguinte](GATES.md#conferência-inicial) não repita o que acabou de passar. O relatório e o painel não leem esse diretório. A promoção que instala a primeira versão com esse registro roda o código anterior e não grava, então o primeiro ciclo depois dela roda tudo. Os dois concorrem pelo lock do Flexus e falham imediatamente se houver outra promoção ou um ciclo do próprio Flexus. Não esperam nem interrompem ciclos de consumidores, que usam o worktree da versão deles. Em dogfooding, reserve o worktree de execução para a CLI e faça edições e commits no desenvolvimento. A CLI detecta alterações manuais no runtime e interrompe. O lock coordena processos da CLI sob o mesmo usuário.
 

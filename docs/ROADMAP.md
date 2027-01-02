@@ -108,6 +108,8 @@ flowchart LR
 
 Uma pessoa promove o runtime entre tarefas, com o HEAD limpo e aprovado. Até a promoção, o ciclo roda com a versão anterior, sem o recurso recém-entregue.
 
+Desde a T095, a promoção autorizada antes, como passo de um [roteiro](DOGFOODING.md#roteiro-de-ciclos), também vale.
+
 | Promover após | O que passa a valer |
 | --- | --- |
 | T008 | Uso no consumidor. |

@@ -57,3 +57,4 @@
 | [0053](adr/0053-limite-de-testes-declarados.md) | Proposto | O handoff 0.6.0 aceita até 200 testes alterados em `test_changes` de developer e tester, um item por teste. |
 | [0054](adr/0054-retomada-adotada-antes-dos-gates.md) | Proposto | A retomada que reabre um papel grava o estado e os eventos antes de repetir o RED ou os gates, e no Flexus aproveita um `PASS` anterior quando só mudaram documentos e registros da tarefa. |
 | [0055](adr/0055-recusa-como-aviso.md) | Proposto | Uma permissão recusada nunca para o ciclo: vira aviso que a revisão julga, e um efeito sem volta avisa a pessoa uma vez; substitui a decisão 0045 e parte das 0009 e 0012. Na retomada, a entrega já em commit e válida segue sem sessão nova. |
+| [0056](adr/0056-roteiro-de-ciclos.md) | Proposto | Um roteiro autorizado uma vez encadeia ciclos, promoções e esperas por uma pessoa, um processo por passo, e para no passo que falhar. |

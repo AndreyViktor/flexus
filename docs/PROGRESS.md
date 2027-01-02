@@ -4,7 +4,7 @@ T013 está concluída e aprovada na [segunda revisão](handoffs/T013/6-reviewer.
 
 ## T095 · Roteiro no Runner
 
-**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T095/1-technical_planner.json), com os critérios C1 a C11. O próximo passo é o RED.
+**Estado:** `IN_PROGRESS`. Plano no [handoff do planner](handoffs/T095/1-technical_planner.json), com os critérios C1 a C11. Implementação e [evidências](evidence/T095.md) entregues. O próximo passo é a revisão, que precisa rodar à mão `tests/worktrees/test_runtime_runbook.py`.
 
 **Objetivo.** Uma pessoa autoriza uma vez uma sequência de ciclos, promoções e esperas por uma pessoa. O Runner executa um passo depois do outro, sem agente nem painel aberto, e para no passo que falhar.
 
