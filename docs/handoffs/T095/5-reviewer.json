@@ -1,0 +1,179 @@
+{
+  "version": "0.6.0",
+  "task": "T095",
+  "role": "reviewer",
+  "verdict": "changes_requested",
+  "summary": "Bloqueia o C4: o roteiro promove um commit de fora quando o fim do ciclo é reconhecido depois, por tick ou resume. Reproduzi com a CLI real, em dois caminhos. A evidência também cita um teste de stop entre passos que não existe. Rodei à mão test_runtime_runbook.py, 8 testes, 123 s, todos passaram. Sondas próprias confirmaram: consumidor com executor morto entre ciclos, tick com o worker ainda vivo, stop e close entre passos, run recusado e SIGTERM durante o gate de release, com retomada até promover. Das mudanças não notadas, as de projects.py viraram R4; as de command_line.py, launch_command e query_command são exercidas por test_runtime_runbook.py, fora do catálogo fixado, e as de return None e dataclass não mudam o resultado. schedule_command.py é a função antiga movida, e os dois motivos de import interno procedem. Nenhuma permissão foi recusada.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_runbook.py: ProblemTests cobre cada recusa com passo e motivo, e test_a_refused_authorization_records_nothing. Conferi à parte a dependência com aceite pendente entregue por um ciclo anterior do roteiro: recusada, e aceita com :tecnica."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "test_show_writes_nothing_and_only_the_authorized_list_runs compara os arquivos de .git e troca o rascunho durante o ciclo; AuthorizationTests em unidade. Rodados nesta revisão."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "test_a_death_at_each_write_repeats_no_step e test_tick_continues_after_the_executor_dies_between_steps, com SIGKILL. Sonda própria: consumidor com o executor morto entre dois ciclos, retomado por tick sem projeto até o fim."
+    },
+    {
+      "criterion": "C4",
+      "status": "not_proven",
+      "evidence": "O HEAD só é comparado com o commit gravado no passo, e esse commit é o HEAD lido quando o executor reconhece o fim, não o do fim do ciclo. Nas sondas, o commit de fora foi promovido. Os testes só criam o commit de fora depois de o passo estar marcado. Veja R1."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "test_the_step_after_a_promotion_runs_on_the_new_version: duas versões reais, saída da candidata no passo 3 e cycle.runtime igual ao commit promovido. Rodado nesta revisão."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "StopTests cobre cada estado e motivo; test_pause_cancel_and_a_failed_session_stop_the_step e test_a_quota_wait_is_crossed_by_tick_to_the_end com a CLI."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "test_stop_close_and_resume_with_a_held_session durante o ciclo. Entre passos, sonda própria com a CLI: stop para na hora, tick não abre nada, close encerra e um novo authorize executa. O teste automático de stop entre passos falta: R2."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "RunbookTests em tests/runner/test_notices.py e os avisos recebidos em test_a_promotion_needs_the_state_of_the_last_cycle_and_the_release_gates, sem repetição depois de outro tick."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "test_a_started_step_stays_and_another_list_needs_close e a recusa de run, --worktree e --parallel com a sessão presa e na espera de cota. Sonda própria: run também recusado com a promoção em execução."
+    },
+    {
+      "criterion": "C10",
+      "status": "proven",
+      "evidence": "test_the_record_accepts_no_unknown_field_nor_free_text, test_no_launch_carries_options_of_use_beyond_the_plan e test_a_busy_project_waits_for_tick_and_paid_usage_stops. locks.py não mudou, e _hold_principal só moveu o código de start."
+    },
+    {
+      "criterion": "C11",
+      "status": "proven",
+      "evidence": "ADR 0056, CONFIGURATION, DOGFOODING, INSTALLATION e ROADMAP conferidos contra os comandos, os estados e os códigos de saída. A frase sobre o HEAD do último ciclo só fica verdadeira com a correção de R1."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "high",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C4",
+      "file": "runner/machine/runbook_run.py",
+      "problem": "_done grava como commit do passo o HEAD do momento em que o executor reconhece o fim, e não o commit em que o ciclo terminou. Um commit feito entre os dois vira o commit esperado, e _unready e promote o aceitam. Reproduzido com a CLI em dois caminhos: (1) SIGKILL no executor com o worker vivo, o ciclo termina, commit de fora, tick; (2) pause, run --resume manual, que o guia aceita, commit de fora, runbook resume. Nos dois a versão ativa passou a ser o commit de fora e o roteiro terminou como concluído.",
+      "correction": "Gravar no passo o commit em que o ciclo terminou, que o Runner já registra em refs/flexus/completed/Txxx: entre as tarefas do passo, o que contém os demais. Com outro HEAD, a promoção para com moved. Cobrir os dois caminhos: commit de fora antes de o passo ser marcado, depois da morte do executor e depois de um run --resume manual.",
+      "consequence": "Quem autorizou o roteiro recebe como runtime ativo um commit que nenhuma revisão aprovou e que não fazia parte da lista, sem aviso. Ocorre quando o executor morre ou o ciclo é retomado à mão e alguém faz um commit antes da continuação.",
+      "cause": {
+        "description": "Done usa git rev-parse HEAD em vez da ref completed da última tarefa do ciclo",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "high",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": "C7",
+      "file": "docs/evidence/T095.md",
+      "problem": "A evidência diz que o stop entre passos é provado só em unidade, mas nenhum teste o faz. A única chamada a stop em tests/runner/test_runbook_run.py ocorre dentro do lançamento, com o passo em execução, e a de test_runtime_runbook.py também. O ramo de Runbook.stop que para na hora não tem teste, e a especificação pede os três comandos durante um ciclo e entre passos.",
+      "correction": "Acrescentar o caso de stop sem passo em execução: para na hora, com stop_requested, e um executor novo não lança nada. A evidência cita esse teste.",
+      "consequence": "Quem aceita ou mantém a tarefa confia numa prova que não existe: uma regressão que deixe o roteiro abrir o passo seguinte depois de stop passaria por todos os gates.",
+      "cause": {
+        "description": "o limite foi escrito sem um teste correspondente",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "runner/machine/runbook_run.py",
+      "problem": "Um passo cycle pendente cujas tarefas já foram entregues lança run com --tasks vazio. Exemplo reproduzido: roteiro com wait e depois cycle:T003, a pessoa roda T003 à mão durante a espera e usa runbook resume. O argparse encerra o processo com 2, código documentado como espera de uma pessoa, imprime a ajuda de run e deixa o passo em execução com o roteiro aberto. Só o próximo tick ou outro resume o conclui.",
+      "correction": "Antes de abrir um ciclo novo, concluir o passo quando todas as tarefas dele já estão aprovadas.",
+      "cause": {
+        "description": "_cycle só chama _done quando o passo já está em execução",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "testing",
+      "criterion": "C3",
+      "file": "tests/worktrees/test_runtime_runbook.py",
+      "problem": "Nenhum teste roda um roteiro de consumidor. O registro que faz o tick visitá-lo entre dois ciclos, em projects.settle, e o --project-dir repassado por _launch, _replace e _start_runbook não têm prova. As alterações em projects.py:32 e :33 não foram notadas. O comportamento está correto: uma sonda com o executor morto entre dois ciclos de um consumidor terminou pelo tick e tirou o registro no fim.",
+      "correction": "Um caso com consumidor: executor morto entre dois ciclos, registro presente, tick sem projeto conclui o roteiro e o registro sai.",
+      "cause": {
+        "description": "os casos com processos reais usam só o checkout do Flexus",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C7",
+      "file": "runner/machine/runbook_run.py",
+      "problem": "Dois passos mudam o roteiro em duas gravações separadas. Em _wait, um close entre _begin e a segunda gravação é desfeito, porque ela põe waiting sem conferir o estado. Em _new_cycle, uma morte entre _begin e a gravação de before faz uma execução antiga das mesmas tarefas passar por ser a do passo: com uma cancelada, o tick parou o roteiro com cancelled sem lançar nada.",
+      "correction": "Gravar before, ou o estado waiting, na mesma mudança que põe o passo em execução.",
+      "cause": {
+        "description": "_begin não recebe o que precisa ser gravado junto",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R6",
+      "severity": "low",
+      "category": "unnecessary_code",
+      "origin": "implementation",
+      "criterion": null,
+      "file": "runner/machine/runbook.py",
+      "problem": "Runbook._write e _read repetem a gravação por arquivo temporário e a leitura sem seguir link de Execution._replace e _read em runner/machine/state.py. Uma correção de durabilidade ou de segurança teria de ser feita nos dois.",
+      "correction": "Uma função de leitura e uma de gravação em runner/machine/state.py, usadas pelos dois.",
+      "cause": {
+        "description": "o padrão indicado no plano foi copiado em vez de reutilizado",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "O tester só acrescentou runbook e runbook_run ao grupo cycle. Nenhum grupo perdeu arquivo."
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "approved": true,
+      "reason": "Só inclui runbook nas duas listas de comandos. Nenhuma asserção saiu."
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "approved": true,
+      "reason": "Só acrescenta RunbookTests. Os casos anteriores ficaram iguais."
+    },
+    {
+      "path": "tests/runner/test_runbook.py",
+      "approved": true,
+      "reason": "O caso do RED ficou igual, e os demais foram acrescentados."
+    },
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "approved": true,
+      "reason": "O caso do tester ficou igual, e os demais foram acrescentados. Faltam os casos de R1 e R2, que não enfraquecem os existentes."
+    }
+  ]
+}
