@@ -1,0 +1,140 @@
+{
+  "version": "0.6.0",
+  "task": "T095",
+  "role": "developer",
+  "summary": "Roteiro entregue: runbook set, show, authorize, stop, resume e close, um processo por passo, continuação pelo tick, avisos, ADR 0056 e guias. Os testes afetados passam; o gate worktrees-runbook foi rodado à mão.",
+  "evidence": [
+    "docs/evidence/T095.md"
+  ],
+  "decisions": [
+    "O executor recebe também active, a versão em uso, para concluir sem repetir uma promoção já ativada; run(person=True) distingue o resume de uma pessoa da continuação pelo tick.",
+    "O uso excedente pago para o roteiro mesmo quando o ciclo entregou as tarefas: o passo fica concluído e o seguinte não abre.",
+    "Passo em execução sem execução própria e com o lock do projeto livre é lançado de novo: o ciclo dele nunca abriu tarefa.",
+    "O campo version do roteiro é opcional na leitura, porque o teste do tester grava o arquivo sem ele; o Runner sempre o grava.",
+    "Uma nova autorização sobre um roteiro parado ou em espera no meio de um passo mantém o estado, e só resume o continua.",
+    "A assinatura dos commits falhou na sandbox, sem acesso à chave SSH, e cada git commit foi repetido fora dela, como os padrões locais autorizam. Nenhuma ação foi recusada."
+  ],
+  "deviations": [],
+  "components": [
+    {
+      "path": "runner/machine/runbook.py",
+      "symbols": [
+        "Runbook",
+        "pending",
+        "is_open",
+        "refuse_run"
+      ]
+    },
+    {
+      "path": "runner/machine/runbook_plan.py",
+      "symbols": [
+        "parse_steps",
+        "problems"
+      ]
+    },
+    {
+      "path": "runner/machine/runbook_run.py",
+      "symbols": [
+        "Executor"
+      ]
+    },
+    {
+      "path": "runner/machine/runbook_command.py",
+      "symbols": [
+        "runbook_command"
+      ]
+    },
+    {
+      "path": "scripts/schedule_command.py",
+      "symbols": [
+        "schedule_command"
+      ]
+    },
+    {
+      "path": "schemas/runbook-0.1.0.schema.json",
+      "symbols": []
+    },
+    {
+      "path": "runner/machine/controller.py",
+      "symbols": [
+        "start",
+        "_hold_principal",
+        "_start_runbook"
+      ]
+    },
+    {
+      "path": "runner/machine/projects.py",
+      "symbols": [
+        "settle"
+      ]
+    },
+    {
+      "path": "runner/records/notices.py",
+      "symbols": [
+        "Notices.runbook"
+      ]
+    },
+    {
+      "path": "runner/command_line.py",
+      "symbols": [
+        "add_runbook_commands",
+        "parse"
+      ]
+    },
+    {
+      "path": "scripts/flexus-worktree.py",
+      "symbols": [
+        "runbook_entry",
+        "launch_command",
+        "query_command",
+        "COMMANDS"
+      ]
+    }
+  ],
+  "tests_added": [
+    {
+      "path": "tests/runner/test_runbook.py",
+      "symbols": [
+        "ProblemTests",
+        "AuthorizationTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "symbols": [
+        "AdvanceTests",
+        "StopTests"
+      ]
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "symbols": [
+        "RunbookTests"
+      ]
+    },
+    {
+      "path": "tests/worktrees/test_runtime_runbook.py",
+      "symbols": [
+        "RunbookTests"
+      ]
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/runner/test_runbook.py",
+      "reason": "acrescenta as demais recusas de C1, a autorização exata e o formato gravado; o caso do tester fica igual"
+    },
+    {
+      "path": "tests/runner/test_runbook_run.py",
+      "reason": "acrescenta as decisões do executor e a continuação depois de cada gravação; o caso do tester fica igual"
+    },
+    {
+      "path": "tests/runner/test_launcher.py",
+      "reason": "inclui runbook nos comandos de projeto e nos que exigem um repositório"
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "reason": "acrescenta os três avisos do roteiro"
+    }
+  ]
+}
