@@ -1,0 +1,252 @@
+{
+  "version": "0.6.0",
+  "task": "T127",
+  "role": "reviewer",
+  "verdict": "approved",
+  "summary": "Aprovada, sem achado que bloqueie. Nesta revisão refiz as situações de recusa, retomada e aviso numa cópia e desfiz 22 regras, uma por vez, para ver se os testes notam. Os testes notaram 16. Três das outras viraram o achado R3 e uma virou o R4, porque nenhum teste as cobre, embora o código esteja certo. As duas últimas têm efeito pequeno: uma só perde a mensagem da espera por uma pessoa na retomada, que ainda termina no estado certo, e a outra é um limite na leitura de heredoc. R1 e R2 são casos raros em que a recusa não chega a quem decide. O campo Entrega em commit recusada do prompt não é explicado nas instruções dos papéis, mas o texto dele se entende sozinho. Falta a conferência visual do painel, que a evidência registra como limite.",
+  "criteria": [
+    {
+      "criterion": "C1",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py: test_no_refusal_stops_a_complete_delivery, com um caso por ação e por quem recusou, e test_an_error_of_the_harness_keeps_its_own_cause. Numa cópia, deixar de gravar as recusas reprova os testes."
+    },
+    {
+      "criterion": "C2",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py, IncompleteDeliveryTests: sem handoff e com handoff inválido, com e sem recuperação, e a comparação de falha repetida. Pôr o motivo provável dentro do texto comparado reprova. Conferi também o estado errado no backlog. A árvore com alterações não commitadas fica sem o motivo, no achado R1."
+    },
+    {
+      "criterion": "C3",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py: test_the_review_is_told_of_every_role e os casos de ResumedFlowTests. Entregar a uma revisão as recusas da outra reprova. agents/reviewer.md manda conferir o mesmo resultado por outro meio. O achado R2 trata da sessão cortada antes do evento final."
+    },
+    {
+      "criterion": "C4",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py, ReviewTests: recusa aceita conclui sem correção, e recusa contornada conta uma correção e para no limite. InstructionTests confere a regra em agents/reviewer.md e agents/developer.md."
+    },
+    {
+      "criterion": "C5",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py: test_an_effect_without_return_concludes_and_is_told_once e test_the_other_review_does_not_repeat_the_notice_even_after_a_resumption. tests/runner/test_notices.py, tests/panel/test_stops.py e tests/worktrees/test_runtime_control.py cobrem a política, a página e o comando seen. Tirar o filtro do que já foi avisado ou do que já foi visto reprova."
+    },
+    {
+      "criterion": "C6",
+      "status": "proven",
+      "evidence": "tests/panel/test_session.py, tests/runner/test_ledger.py e tests/runner/test_report.py: as cinco ações em destaque, e primeiro no relatório, também em registros antigos com resultado denied. Trocar a ordem reprova."
+    },
+    {
+      "criterion": "C7",
+      "status": "proven",
+      "evidence": "tests/providers/test_refusals.py: test_the_reason_of_what_was_not_read_comes_from_a_closed_list e test_the_contract_lets_only_the_closed_list_through. tests/runner/test_refusals.py: a linha traz o motivo em português, sem o comando."
+    },
+    {
+      "criterion": "C8",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py: test_a_harness_that_only_counts_tells_the_quantity, com o total e com detalhe parcial, e o mesmo depois de uma retomada. Os itens gerados são válidos no schema do estado."
+    },
+    {
+      "criterion": "C9",
+      "status": "proven",
+      "evidence": "tests/runner/test_committed_delivery.py: entrega válida, inválida, ausente, recusada pelos gates, trabalho parcial, revisão e prévia, com a contagem de sessões. tests/worktrees/test_runtime_interruption.py faz o caminho completo. Numa cópia, pular o RED ou os gates da entrega aceita reprova."
+    },
+    {
+      "criterion": "C10",
+      "status": "proven",
+      "evidence": "tests/runner/test_refusals.py, InstructionTests: lê o texto entregue a cada um dos cinco papéis e confere abandonar, seguir e registrar, com o campo do handoff."
+    },
+    {
+      "criterion": "C11",
+      "status": "proven",
+      "evidence": "tests/providers/test_refusals.py: um caso por forma citada em T109/9#R3, R7, R9 e R10, e docs/evidence/T127.md responde cada ID. Refiz cerca de 60 comandos e ferramentas na classificação, e os quatro saem como a evidência diz."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C2",
+      "file": "runner/delivery/refusals.py",
+      "problem": "Quando a recusa deixa a entrega sem commit, a parada não diz o motivo provável. Reproduzi com um developer que teve o git commit recusado e deixou as alterações na árvore, com uma recuperação disponível. O ciclo para com causa unknown e a mensagem 'Há alterações não commitadas: confira git status antes de executar novas tarefas.', sem citar a recusa. A regra da parada já era essa, e a recusa fica no registro, no painel e no relatório, mas quem lê a parada não liga uma coisa à outra. As duas formas pedidas no aceite, sem handoff e com handoff inválido, estão certas.",
+      "correction": "Mostrar o motivo provável também quando a árvore fica com alterações depois de uma recusa, e cobrir o caso com um teste.",
+      "cause": {
+        "description": "clean_checkout levanta um RuntimeError comum, e refusals.explain só completa DeliveryError e HumanWait.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "category": "implementation_defect",
+      "origin": "implementation",
+      "criterion": "C3",
+      "file": "providers/claude_code.py",
+      "problem": "As recusas de uma sessão cortada antes do evento result se perdem. Simulei um developer com push recusado e o ciclo interrompido depois do commit: a retomada aceita a entrega sem sessão, e a revisão, o painel e o relatório não mostram recusa nenhuma. A perda já existia, mas o ADR 0014 a usava como razão para não aceitar o commit de uma sessão sem resultado confirmado, e agora esse commit é aceito. O caso é raro, entre o commit e o fim da sessão, e a ação já foi barrada pelo harness.",
+      "correction": "Quando a sessão termina sem o evento result, gravar as recusas já recebidas nos eventos permission_denied. Se não for possível, avisar a revisão de que a entrega veio de uma sessão sem resultado confirmado, ou registrar o limite no ADR 0055.",
+      "cause": {
+        "description": "denials e refusals só entram nas métricas no evento result, embora o provedor já guarde cada evento permission_denied em memória.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C9",
+      "file": "tests/runner/test_committed_delivery.py",
+      "problem": "Nenhum teste prova três regras da entrega aceita sem sessão. Numa cópia, passaram em test_committed_delivery e test_resume: tirar check_scope, tirar o novo lançamento de ScopeViolation e tirar o commit de configuração aceito por uma pessoa. Sem check_scope, um planner interrompido que troca [FLUXO:critical] por [FLUXO:standard] teria o plano aceito sem sessão. O código atual recusa esse caso com causa security, como conferi.",
+      "correction": "Testar a retomada com o marcador de fluxo trocado no commit do papel, que deve parar com causa security e sem sessão, e a retomada com um commit de configuração aceito junto de uma entrega válida.",
+      "cause": {
+        "description": "O teste de mudança fora do papel para antes, na conferência de cada commit da retomada, e não chega a runner/delivery/committed.py.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R4",
+      "severity": "medium",
+      "category": "missing_coverage",
+      "origin": "implementation",
+      "criterion": "C5",
+      "file": "tests/runner/test_refusals.py",
+      "problem": "Nenhum teste cobre o aviso do efeito sem volta quando a aprovação é reaberta porque a verificação final caiu. Numa cópia, começar Flow.told vazio, sem ler o parecer reaberto, passou em todos os testes de recusa e de retomada. Com essa troca, a pessoa seria notificada duas vezes pelo mesmo ID. O código atual avisa uma vez, como conferi.",
+      "correction": "Testar a retomada de uma aprovação com irreversible cuja verificação final não terminou, com a nova revisão repetindo o mesmo ID e um só aviso.",
+      "cause": {
+        "description": "Os testes de retomada do aviso só usam pareceres já aceitos, e não o que a retomada reabre.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "R5",
+      "severity": "low",
+      "category": "incorrect_documentation",
+      "origin": "documentation",
+      "criterion": null,
+      "file": "docs/adr/0014-retomada-por-etapa.md",
+      "problem": "Três textos ainda dizem a regra antiga ou ficam incompletos. O ADR 0014 afirma que commits de uma sessão sem resultado confirmado não são entrega. O ADR 0016 afirma que a permissão recusada continua parando com o código 1. Nenhum dos dois ganhou a nota de substituição que 0009, 0012 e 0045 receberam, e o ADR 0055 não os cita. Em docs/DOGFOODING.md, a lista de campos de seen.ndjson não traz at, que o comando grava.",
+      "correction": "Anotar nos ADRs 0014 e 0016 o que o ADR 0055 substitui, citá-los no estado do 0055 e incluir at na lista de campos de seen.ndjson.",
+      "cause": {
+        "description": "A procura pelos textos da regra antiga não alcançou esses dois ADRs.",
+        "basis": "confirmed"
+      }
+    },
+    {
+      "id": "N1",
+      "severity": "note",
+      "category": "implementation_defect",
+      "origin": "planning",
+      "criterion": "C9",
+      "file": "runner/delivery/committed.py",
+      "problem": "Trabalho parcial guardado numa interrupção anterior abre uma sessão mesmo quando a sessão seguinte do papel já entregou tudo em commit. O plano escolheu esse comportamento, e o custo é uma sessão a mais num caso raro.",
+      "correction": "Nenhuma ação necessária nesta tarefa.",
+      "cause": {
+        "description": "O registro do trabalho parcial só sai do estado quando a etapa é aceita.",
+        "basis": "confirmed"
+      }
+    }
+  ],
+  "test_changes": [
+    {
+      "path": "tests/panel/test_diagram.py",
+      "approved": true,
+      "reason": "Só acrescenta a chave irreversible aos eventos review da fixture, exigida pela versão 0.20.0."
+    },
+    {
+      "path": "tests/panel/test_session.py",
+      "approved": true,
+      "reason": "Troca a seção de recusas resolvidas pela lista de toda sessão encerrada, com destaque e motivo, como pede C6. Confere mais do que antes."
+    },
+    {
+      "path": "tests/panel/test_source.py",
+      "approved": true,
+      "reason": "Só acrescenta a chave irreversible aos eventos review da fixture."
+    },
+    {
+      "path": "tests/panel/test_stops.py",
+      "approved": true,
+      "reason": "Acrescenta o aviso do efeito sem volta. Os casos existentes ficaram iguais."
+    },
+    {
+      "path": "tests/providers/test_refusals.py",
+      "approved": true,
+      "reason": "Acrescenta os casos de C7 e C11. Os esperados alterados são as formas de T109/9#R3, R7, R9 e R10, que fixavam os defeitos."
+    },
+    {
+      "path": "tests/run_group.py",
+      "approved": true,
+      "reason": "Só inclui o arquivo de teste novo no grupo resume."
+    },
+    {
+      "path": "tests/runner/test_causes.py",
+      "approved": true,
+      "reason": "Segue C1: a cota mantém a própria causa quando há recusa. O teste ainda confere o registro do limite e passa a conferir a recusa gravada."
+    },
+    {
+      "path": "tests/runner/test_escalation_resume.py",
+      "approved": true,
+      "reason": "A causa permission passa a vir do uso pago sem autorização, a única que restou. As conferências da escalada continuam."
+    },
+    {
+      "path": "tests/runner/test_events.py",
+      "approved": true,
+      "reason": "Só atualiza a versão dos eventos."
+    },
+    {
+      "path": "tests/runner/test_inner_imports.py",
+      "approved": true,
+      "reason": "Troca o módulo na lista sem dependências, porque a leitura das recusas mudou de lugar. A conferência é a mesma."
+    },
+    {
+      "path": "tests/runner/test_ledger.py",
+      "approved": true,
+      "reason": "Acrescenta o comando seen e a ordem das recusas. Nenhuma conferência saiu."
+    },
+    {
+      "path": "tests/runner/test_notices.py",
+      "approved": true,
+      "reason": "Acrescenta o aviso com e sem a política. Nenhuma conferência saiu."
+    },
+    {
+      "path": "tests/runner/test_recovery.py",
+      "approved": true,
+      "reason": "O caso fixava a parada por recusa, que C1 elimina. Agora confere que a recusa não muda a causa nem o resultado e que a tarefa conclui."
+    },
+    {
+      "path": "tests/runner/test_refusals.py",
+      "approved": true,
+      "reason": "Troca os casos da regra antiga pelos de C1 a C5, C7, C8 e C10. O caso RED do tester continua sem mudança."
+    },
+    {
+      "path": "tests/runner/test_report.py",
+      "approved": true,
+      "reason": "Troca a seção de recusas resolvidas por todas as recusas, com as sensíveis primeiro, como pede C6."
+    },
+    {
+      "path": "tests/runner/test_resume.py",
+      "approved": true,
+      "reason": "A interrupção depois do commit válido deixa de abrir a sessão do papel, como pede C9. Antes do commit e na revisão o esperado é o mesmo, com a contagem de sessões."
+    },
+    {
+      "path": "tests/runner/test_state.py",
+      "approved": true,
+      "reason": "Sai só o caso da parada por recusa, que deixou de existir. Os outros estados continuam conferidos."
+    },
+    {
+      "path": "tests/runner/test_versions.py",
+      "approved": true,
+      "reason": "Acrescenta a versão 0.20.0 e a chave irreversible. O histórico das versões anteriores não mudou."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_control.py",
+      "approved": true,
+      "reason": "Acrescenta o comando seen no Flexus e num consumidor. Nenhuma conferência saiu."
+    },
+    {
+      "path": "tests/worktrees/test_runtime_interruption.py",
+      "approved": true,
+      "reason": "Acrescenta a retomada de ponta a ponta sem chamar o harness para o papel. Os outros casos continuam."
+    }
+  ]
+}
